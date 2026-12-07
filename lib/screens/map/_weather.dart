@@ -440,6 +440,19 @@ extension _MapScreenWeather on _MapScreenState {
       final weather = await WeatherService().fetchWeather(targetLat, targetLon);
       if (!mounted) return;
 
+      if (weather.source == WeatherSource.estimated) {
+        setState(() => _windLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Offline: No network connection. Use manual wind entry or saved profiles in the field.',
+            ),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
+
       final speedKmh = mphToKmh(weather.windSpeedMph);
       setState(() {
         _windSpeedMph = weather.windSpeedMph;
@@ -465,8 +478,10 @@ extension _MapScreenWeather on _MapScreenState {
       setState(() => _windLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Could not fetch wind data'),
-          backgroundColor: Colors.red,
+          content: Text(
+            'Offline: Could not connect to weather service. Use manual wind entry or saved profiles.',
+          ),
+          backgroundColor: Colors.orange,
         ),
       );
     }
@@ -513,8 +528,10 @@ extension _MapScreenWeather on _MapScreenState {
       setState(() => _windLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Could not fetch forecast wind data'),
-          backgroundColor: Colors.red,
+          content: Text(
+            'Offline: Forecast wind requires an active internet connection.',
+          ),
+          backgroundColor: Colors.orange,
         ),
       );
     }

@@ -45,6 +45,7 @@ void main() async {
   await subscriptionService.init();
 
   MapboxOptions.setAccessToken(AppConfig.mapboxPublicToken);
+  MapboxMapsOptions.setTileStoreUsageMode(TileStoreUsageMode.READ_AND_UPDATE);
 
   runApp(AtlixApp(subscriptionService: subscriptionService));
 }

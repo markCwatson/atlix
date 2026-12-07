@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart'
     hide Size, ImageSource;
 
@@ -65,11 +66,26 @@ class OfflineRegionService {
   Future<TileRegion> downloadRegion({
     required String id,
     required List<double> bounds, // [south, west, north, east]
-    int minZoom = 0,
-    int maxZoom = 14,
+    int minZoom = 10,
+    int maxZoom = 16,
     OfflineProgressCallback? onProgress,
   }) async {
     await _ensureInit();
+
+    // 1. Download Style Pack (style JSON, fonts, sprites) required for offline rendering
+    try {
+      await _offlineManager!.loadStylePack(
+        MapboxStyles.SATELLITE_STREETS,
+        StylePackLoadOptions(
+          acceptExpired: true,
+          glyphsRasterizationMode:
+              GlyphsRasterizationMode.IDEOGRAPHS_RASTERIZED_LOCALLY,
+        ),
+        null,
+      );
+    } catch (e) {
+      debugPrint('[OfflineRegionService] Warning loading style pack: $e');
+    }
 
     // Build the bounding-box polygon geometry (GeoJSON-like map)
     final south = bounds[0];
@@ -89,13 +105,21 @@ class OfflineRegionService {
       ],
     };
 
-    // Tileset descriptors — the satellite streets style
+    // Tileset descriptors — satellite streets style + 3D terrain DEM + custom overlays
     final descriptors = <TilesetDescriptorOptions>[
       TilesetDescriptorOptions(
         styleURI: MapboxStyles.SATELLITE_STREETS,
         minZoom: minZoom,
         maxZoom: maxZoom,
-        stylePackOptions: StylePackLoadOptions(acceptExpired: false),
+        pixelRatio: 2.0,
+        stylePackOptions: StylePackLoadOptions(acceptExpired: true),
+      ),
+      // 3D terrain elevation DEM tiles for offline elevation & contour lines
+      TilesetDescriptorOptions(
+        styleURI: MapboxStyles.SATELLITE_STREETS,
+        minZoom: minZoom,
+        maxZoom: maxZoom > 14 ? 14 : maxZoom,
+        tilesets: const ['mapbox://mapbox.mapbox-terrain-dem-v1'],
       ),
     ];
 
@@ -104,7 +128,7 @@ class OfflineRegionService {
     if (landTileset.isNotEmpty) {
       descriptors.add(
         TilesetDescriptorOptions(
-          styleURI: '',
+          styleURI: MapboxStyles.SATELLITE_STREETS,
           minZoom: minZoom,
           maxZoom: maxZoom,
           tilesets: ['mapbox://$landTileset'],
@@ -117,7 +141,7 @@ class OfflineRegionService {
     if (setbackTileset.isNotEmpty) {
       descriptors.add(
         TilesetDescriptorOptions(
-          styleURI: '',
+          styleURI: MapboxStyles.SATELLITE_STREETS,
           minZoom: minZoom,
           maxZoom: maxZoom,
           tilesets: ['mapbox://$setbackTileset'],
@@ -128,7 +152,7 @@ class OfflineRegionService {
     final loadOptions = TileRegionLoadOptions(
       geometry: geometry,
       descriptorsOptions: descriptors,
-      acceptExpired: false,
+      acceptExpired: true,
       networkRestriction: NetworkRestriction.NONE,
       metadata: {'name': id, 'createdAt': DateTime.now().toIso8601String()},
     );

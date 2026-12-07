@@ -366,12 +366,13 @@ extension _MapScreenLandOverlay on _MapScreenState {
     List<double>? bounds;
     if (_mapboxMap != null) {
       final cam = await _mapboxMap!.getCameraState();
-      // Estimate bounds from center + zoom (rough bounding box)
-      // At zoom 14, ~0.02° lat/lon. Scale inversely with zoom.
-      final span = 0.02 * (1 << (14 - cam.zoom.round().clamp(0, 14)));
       final center = cam.center;
       final lat = center.coordinates.lat.toDouble();
       final lon = center.coordinates.lng.toDouble();
+      // Cap span to a maximum of 0.10 degrees (~10-12 km) so offline downloads fit within Mapbox tile limits
+      final zoom = cam.zoom.clamp(10.0, 16.0);
+      final shift = (14 - zoom.round()).clamp(0, 14);
+      final span = (0.02 * (1 << shift)).clamp(0.02, 0.10);
       bounds = [
         lat - span, // south
         lon - span, // west

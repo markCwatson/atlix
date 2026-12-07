@@ -18,7 +18,7 @@ class WeatherService {
         '$_baseUrl?latitude=$lat&longitude=$lon'
         '&current=temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,wind_direction_10m',
       );
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+      final response = await http.get(uri).timeout(const Duration(seconds: 4));
       if (response.statusCode != 200) {
         return WeatherData.standard();
       }
@@ -72,7 +72,7 @@ class WeatherService {
         '&start_date=$startDate&end_date=$endDate'
         '&timezone=UTC',
       );
-      final response = await http.get(uri).timeout(const Duration(seconds: 15));
+      final response = await http.get(uri).timeout(const Duration(seconds: 4));
       if (response.statusCode != 200) return null;
 
       final json = jsonDecode(response.body) as Map<String, dynamic>;

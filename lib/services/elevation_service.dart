@@ -10,7 +10,7 @@ class ElevationService {
   Future<double> getElevationMeters(double lat, double lon) async {
     try {
       final uri = Uri.parse('$_baseUrl?latitude=$lat&longitude=$lon');
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+      final response = await http.get(uri).timeout(const Duration(seconds: 3));
       if (response.statusCode != 200) return 0;
 
       final json = jsonDecode(response.body) as Map<String, dynamic>;
@@ -39,7 +39,7 @@ class ElevationService {
       final uri = Uri.parse(
         '$_baseUrl?latitude=$lat1,$lat2&longitude=$lon1,$lon2',
       );
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+      final response = await http.get(uri).timeout(const Duration(seconds: 3));
       if (response.statusCode != 200) return (0.0, 0.0);
 
       final json = jsonDecode(response.body) as Map<String, dynamic>;

@@ -120,10 +120,28 @@ class _OfflineRegionsScreenState extends State<OfflineRegionsScreen> {
       _completedBytes = 0;
     });
 
+    // Clamp bounds to max 0.20° span (~20 km) to ensure the region stays
+    // well below Mapbox's 6,000-tile device quota (max ~2,600 tiles at zoom 16).
+    double south = bounds[0];
+    double west = bounds[1];
+    double north = bounds[2];
+    double east = bounds[3];
+    final latCenter = (south + north) / 2;
+    final lonCenter = (west + east) / 2;
+    if ((north - south).abs() > 0.20) {
+      south = latCenter - 0.10;
+      north = latCenter + 0.10;
+    }
+    if ((east - west).abs() > 0.20) {
+      west = lonCenter - 0.10;
+      east = lonCenter + 0.10;
+    }
+    final safeBounds = [south, west, north, east];
+
     try {
       await _service.downloadRegion(
         id: id,
-        bounds: bounds,
+        bounds: safeBounds,
         minZoom: 10,
         maxZoom: 16,
         onProgress: (completed, required, bytes) {
@@ -148,6 +166,7 @@ class _OfflineRegionsScreenState extends State<OfflineRegionsScreen> {
         _loadRegions();
       }
     } catch (e) {
+      debugPrint('[OfflineDownload] Error: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -509,7 +528,25 @@ class _OfflineRegionsScreenState extends State<OfflineRegionsScreen> {
                         fontSize: 12,
                       ),
                     ),
-                  ] else
+                  ] else ...[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: const [
+                        Text(
+                          'Detail: Zoom 10–16 (High Res)',
+                          style: TextStyle(color: Colors.white54, fontSize: 12),
+                        ),
+                        Text(
+                          'Est. Size: ~25–65 MB',
+                          style: TextStyle(
+                            color: Colors.orangeAccent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
@@ -524,6 +561,7 @@ class _OfflineRegionsScreenState extends State<OfflineRegionsScreen> {
                         ),
                       ),
                     ),
+                  ],
                 ],
               ),
             ),

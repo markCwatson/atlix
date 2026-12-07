@@ -1,19 +1,130 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
+// ignore: depend_on_referenced_packages
+import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart';
+// ignore: depend_on_referenced_packages
+import 'package:in_app_purchase_storekit/store_kit_wrappers.dart';
+// ignore: depend_on_referenced_packages
+import 'package:in_app_purchase_storekit/store_kit_2_wrappers.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../blocs/subscription_cubit.dart';
+
+/// Free trial / introductory offer details parsed from StoreKit product details.
+class FreeTrialOfferInfo {
+  final bool hasFreeTrial;
+  final String trialDuration; // e.g. "1-week"
+  final String localizedPrice;
+
+  const FreeTrialOfferInfo({
+    required this.hasFreeTrial,
+    required this.trialDuration,
+    required this.localizedPrice,
+  });
+
+  factory FreeTrialOfferInfo.fromProduct(ProductDetails? product) {
+    if (product == null) {
+      return const FreeTrialOfferInfo(
+        hasFreeTrial: false,
+        trialDuration: '',
+        localizedPrice: '',
+      );
+    }
+
+    final price = product.price;
+
+    // 1. StoreKit 1 wrapper (AppStoreProductDetails)
+    if (product is AppStoreProductDetails) {
+      final intro = product.skProduct.introductoryPrice;
+      if (intro != null &&
+          intro.paymentMode == SKProductDiscountPaymentMode.freeTrail) {
+        final count = intro.subscriptionPeriod.numberOfUnits;
+        final unit = intro.subscriptionPeriod.unit;
+        String unitStr;
+        switch (unit) {
+          case SKSubscriptionPeriodUnit.day:
+            unitStr = count == 1 ? 'day' : 'days';
+            break;
+          case SKSubscriptionPeriodUnit.week:
+            unitStr = count == 1 ? 'week' : 'weeks';
+            break;
+          case SKSubscriptionPeriodUnit.month:
+            unitStr = count == 1 ? 'month' : 'months';
+            break;
+          case SKSubscriptionPeriodUnit.year:
+            unitStr = count == 1 ? 'year' : 'years';
+            break;
+        }
+        String trialLabel;
+        if (unit == SKSubscriptionPeriodUnit.day && count == 7) {
+          trialLabel = '1-week';
+        } else {
+          trialLabel = count == 1 ? '1-$unitStr' : '$count-$unitStr';
+        }
+        return FreeTrialOfferInfo(
+          hasFreeTrial: true,
+          trialDuration: trialLabel,
+          localizedPrice: price,
+        );
+      }
+    }
+
+    // 2. StoreKit 2 wrapper (AppStoreProduct2Details)
+    if (product is AppStoreProduct2Details) {
+      final offers = product.sk2Product.subscription?.promotionalOffers ?? [];
+      for (final offer in offers) {
+        if (offer.type == SK2SubscriptionOfferType.introductory &&
+            offer.paymentMode == SK2SubscriptionOfferPaymentMode.freeTrial) {
+          final count = offer.period.value;
+          final unit = offer.period.unit;
+          String unitStr;
+          switch (unit) {
+            case SK2SubscriptionPeriodUnit.day:
+              unitStr = count == 1 ? 'day' : 'days';
+              break;
+            case SK2SubscriptionPeriodUnit.week:
+              unitStr = count == 1 ? 'week' : 'weeks';
+              break;
+            case SK2SubscriptionPeriodUnit.month:
+              unitStr = count == 1 ? 'month' : 'months';
+              break;
+            case SK2SubscriptionPeriodUnit.year:
+              unitStr = count == 1 ? 'year' : 'years';
+              break;
+          }
+          String trialLabel;
+          if (unit == SK2SubscriptionPeriodUnit.day && count == 7) {
+            trialLabel = '1-week';
+          } else {
+            trialLabel = count == 1 ? '1-$unitStr' : '$count-$unitStr';
+          }
+          return FreeTrialOfferInfo(
+            hasFreeTrial: true,
+            trialDuration: trialLabel,
+            localizedPrice: price,
+          );
+        }
+      }
+    }
+
+    return FreeTrialOfferInfo(
+      hasFreeTrial: false,
+      trialDuration: '',
+      localizedPrice: price,
+    );
+  }
+}
 
 /// Shows the App Store compliant upgrade paywall bottom sheet.
 ///
 /// Complies with App Store Review Guidelines 2.1(b) and 3.1.2:
 /// - Clear loading & error states (no silent failures or dead buttons)
-/// - Full subscription disclosures (title, price, 1-month auto-renew terms)
+/// - Full subscription disclosures (title, price, free trial & 1-month auto-renew terms)
 /// - Functional links to Terms of Use (EULA) and Privacy Policy
 /// - Restore purchases action with feedback
 Future<void> showUpgradeBottomSheet(BuildContext context) {
   final subCubit = context.read<SubscriptionCubit>();
-  // If product wasn't loaded on initial start, attempt reload when opening sheet
   if (subCubit.state is SubscriptionFree) {
     final freeState = subCubit.state as SubscriptionFree;
     if (freeState.product == null) {
@@ -109,6 +220,7 @@ class _UpgradeSheetContent extends StatelessWidget {
             ? state.product
             : (state is SubscriptionError ? state.product : null);
         final price = product?.price ?? '';
+        final trialInfo = FreeTrialOfferInfo.fromProduct(product);
 
         return SafeArea(
           child: SingleChildScrollView(
@@ -189,7 +301,7 @@ class _UpgradeSheetContent extends StatelessWidget {
                       color: Colors.orangeAccent,
                     ),
                   )
-                else if (product != null)
+                else if (product != null) ...[
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.orangeAccent,
@@ -214,16 +326,30 @@ class _UpgradeSheetContent extends StatelessWidget {
                             ),
                           )
                         : Text(
-                            price.isNotEmpty
-                                ? 'Subscribe — $price / month'
-                                : 'Subscribe to Pro',
+                            trialInfo.hasFreeTrial
+                                ? 'Start ${trialInfo.trialDuration} Free Trial'
+                                : (price.isNotEmpty
+                                    ? 'Subscribe — $price / month'
+                                    : 'Subscribe to Pro'),
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                  )
-                else
+                  ),
+                  if (trialInfo.hasFreeTrial) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      '${trialInfo.trialDuration.replaceAll('-', ' ')} free, then ${trialInfo.localizedPrice} / month',
+                      style: const TextStyle(
+                        color: Colors.orangeAccent,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ] else
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(14),
@@ -280,11 +406,18 @@ class _UpgradeSheetContent extends StatelessWidget {
                 const SizedBox(height: 8),
 
                 // Guideline 3.1.2 disclosures
-                const Text(
-                  'Atlix Pro Monthly • Auto-Renewable Subscription\n'
-                  'Payment will be charged to your Apple ID account at confirmation of purchase. Subscription automatically renews monthly unless auto-renew is turned off at least 24 hours before the end of the current period. Your account will be charged for renewal within 24 hours prior to the end of the current period. You can manage or cancel your subscriptions in your App Store account settings at any time.',
+                Text(
+                  trialInfo.hasFreeTrial
+                      ? 'Atlix Pro Monthly • Auto-Renewable Subscription with Free Trial\n'
+                          'Start with a ${trialInfo.trialDuration.replaceAll('-', ' ')} free trial. The subscription automatically renews at ${trialInfo.localizedPrice} / month unless canceled at least 24 hours before the end of the trial period. Payment will be charged to your Apple ID account upon conclusion of the free trial. Your account will be charged for renewal within 24 hours prior to the end of each billing period. You can manage or cancel your subscriptions anytime in your App Store Account Settings.'
+                      : 'Atlix Pro Monthly • Auto-Renewable Subscription\n'
+                          'Payment will be charged to your Apple ID account at confirmation of purchase. Subscription automatically renews monthly unless auto-renew is turned off at least 24 hours before the end of the current period. Your account will be charged for renewal within 24 hours prior to the end of the current period. You can manage or cancel your subscriptions in your App Store account settings at any time.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white38, fontSize: 10, height: 1.4),
+                  style: const TextStyle(
+                    color: Colors.white38,
+                    fontSize: 10,
+                    height: 1.4,
+                  ),
                 ),
                 const SizedBox(height: 10),
 
