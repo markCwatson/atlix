@@ -22,6 +22,7 @@ class PlantReranker {
     _initAttempted = true;
 
     await PlantForageService.init();
+    await RegionLookup.init();
 
     try {
       final json = await rootBundle.loadString(

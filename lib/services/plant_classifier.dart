@@ -9,19 +9,86 @@ import 'package:tflite_flutter/tflite_flutter.dart';
 
 import '../models/plant_result.dart';
 
+const int _inputSize = 224;
+
+/// Short side the image is scaled to before the 224x224 center crop
+/// (matches the training validation transform: Resize(256) + CenterCrop(224)).
+const int _resizeShortSide = 256;
+
+// ImageNet normalisation constants
+const _mean = [0.485, 0.456, 0.406];
+const _std = [0.229, 0.224, 0.225];
+
+/// Preprocess encoded image bytes into the model's normalised
+/// [1, 224, 224, 3] input tensor.
+///
+/// Applies EXIF orientation, scales the short side to 256 with box-average
+/// (antialiased) interpolation, then center-crops 224x224. Runs in a
+/// background isolate (see [PlantClassifier.classify]).
+List<List<List<List<double>>>> preprocessPlantImage(Uint8List bytes) {
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null) throw ArgumentError('Could not decode image');
+
+  // Bake EXIF orientation so rotated camera photos are right-side-up
+  final image = img.bakeOrientation(decoded);
+
+  // Scale so the short side is 256 (aspect ratio preserved)
+  final scale = _resizeShortSide / min(image.width, image.height);
+  final w = image.width <= image.height
+      ? _resizeShortSide
+      : (image.width * scale).round();
+  final h = image.height <= image.width
+      ? _resizeShortSide
+      : (image.height * scale).round();
+  final resized = img.copyResize(
+    image,
+    width: w,
+    height: h,
+    interpolation: img.Interpolation.average,
+  );
+
+  // Center-crop to 224x224
+  final cropped = img.copyCrop(
+    resized,
+    x: ((w - _inputSize) / 2).round(),
+    y: ((h - _inputSize) / 2).round(),
+    width: _inputSize,
+    height: _inputSize,
+  );
+
+  return _imageToTensor(cropped);
+}
+
+/// Convert image to [1, 224, 224, 3] float32 tensor with ImageNet normalisation.
+List<List<List<List<double>>>> _imageToTensor(img.Image image) {
+  final tensor = List.generate(
+    1,
+    (_) => List.generate(
+      _inputSize,
+      (_) => List.generate(_inputSize, (_) => List.filled(3, 0.0)),
+    ),
+  );
+
+  for (int y = 0; y < _inputSize; y++) {
+    for (int x = 0; x < _inputSize; x++) {
+      final pixel = image.getPixel(x, y);
+      tensor[0][y][x][0] = (pixel.r / 255.0 - _mean[0]) / _std[0];
+      tensor[0][y][x][1] = (pixel.g / 255.0 - _mean[1]) / _std[1];
+      tensor[0][y][x][2] = (pixel.b / 255.0 - _mean[2]) / _std[2];
+    }
+  }
+
+  return tensor;
+}
+
 /// On-device plant species classifier using TFLite.
 ///
 /// Loads an EfficientNet-Lite0 model and runs classification entirely
 /// on-device with no internet required. Unlike [TrackDetector], this is
 /// a whole-image classifier — no bounding boxes or NMS.
 class PlantClassifier {
-  static const int _inputSize = 224;
   static const double _confThreshold = 0.01;
   static const int _topK = 10;
-
-  // ImageNet normalisation constants
-  static const _mean = [0.485, 0.456, 0.406];
-  static const _std = [0.229, 0.224, 0.225];
 
   Interpreter? _interpreter;
   Map<int, String>? _classNames;
@@ -52,23 +119,9 @@ class PlantClassifier {
     }
 
     final bytes = await imageFile.readAsBytes();
-    var image = img.decodeImage(bytes);
-    if (image == null) throw ArgumentError('Could not decode image');
 
-    // Bake EXIF orientation so rotated camera photos are right-side-up
-    image = img.bakeOrientation(image);
-
-    // Aspect-ratio-preserving resize and center-crop to model input size (224x224).
-    // Matches the training validation transform (Resize 256 -> CenterCrop 224)
-    // rather than squashing non-square rectangular camera images.
-    final resized = img.copyResizeCropSquare(
-      image,
-      size: _inputSize,
-      interpolation: img.Interpolation.linear,
-    );
-
-    // Convert to float32 tensor with ImageNet normalisation
-    final input = _imageToTensor(resized);
+    // Decode + resize off the UI thread (box-average resize of a 1920px photo)
+    final input = await compute(preprocessPlantImage, bytes);
 
     // Allocate output: [1, numClasses] logits
     final output = List.generate(1, (_) => List.filled(_numClasses, 0.0));
@@ -92,28 +145,6 @@ class PlantClassifier {
   }
 
   // ── Private helpers ──────────────────────────────────────────────────
-
-  /// Convert image to [1, 224, 224, 3] float32 tensor with ImageNet normalisation.
-  List<List<List<List<double>>>> _imageToTensor(img.Image image) {
-    final tensor = List.generate(
-      1,
-      (_) => List.generate(
-        _inputSize,
-        (_) => List.generate(_inputSize, (_) => List.filled(3, 0.0)),
-      ),
-    );
-
-    for (int y = 0; y < _inputSize; y++) {
-      for (int x = 0; x < _inputSize; x++) {
-        final pixel = image.getPixel(x, y);
-        tensor[0][y][x][0] = (pixel.r / 255.0 - _mean[0]) / _std[0];
-        tensor[0][y][x][1] = (pixel.g / 255.0 - _mean[1]) / _std[1];
-        tensor[0][y][x][2] = (pixel.b / 255.0 - _mean[2]) / _std[2];
-      }
-    }
-
-    return tensor;
-  }
 
   /// Numerically stable softmax.
   List<double> _softmax(List<double> logits) {
