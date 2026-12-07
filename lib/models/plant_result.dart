@@ -4,6 +4,64 @@ import 'package:flutter/material.dart';
 /// Which part of the plant the user photographed.
 enum PlantPart { leaf, flower, bark, fruit, wholePlant }
 
+/// Wildlife and game forage information for a plant species.
+class PlantForageInfo extends Equatable {
+  /// Animals known to eat this plant, with emphasis on game and wildlife.
+  final List<String> animals;
+
+  /// Specific botanical parts consumed (e.g. acorns, buds, twigs, berries).
+  final String? partsEaten;
+
+  /// Qualitative forage value (e.g. "Exceptional (Fall Mast)", "High").
+  final String? forageValue;
+
+  /// Botanical or wildlife authority source (e.g. "USDA FEIS", "USFS Silvics").
+  final String sourceType;
+
+  /// Specific publication or database title (e.g. "USDA Forest Service FEIS: Quercus alba").
+  final String? sourceTitle;
+
+  /// Web link or permalink to the authoritative review or publication.
+  final String? sourceUrl;
+
+  const PlantForageInfo({
+    required this.animals,
+    this.partsEaten,
+    this.forageValue,
+    required this.sourceType,
+    this.sourceTitle,
+    this.sourceUrl,
+  });
+
+  factory PlantForageInfo.fromJson(Map<String, dynamic> json) => PlantForageInfo(
+    animals: (json['animals'] as List).cast<String>(),
+    partsEaten: json['parts_eaten'] as String?,
+    forageValue: json['forage_value'] as String?,
+    sourceType: json['source_type'] as String? ?? 'USDA FEIS',
+    sourceTitle: json['source_title'] as String?,
+    sourceUrl: json['source_url'] as String?,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'animals': animals,
+    if (partsEaten != null) 'parts_eaten': partsEaten,
+    if (forageValue != null) 'forage_value': forageValue,
+    'source_type': sourceType,
+    if (sourceTitle != null) 'source_title': sourceTitle,
+    if (sourceUrl != null) 'source_url': sourceUrl,
+  };
+
+  @override
+  List<Object?> get props => [
+    animals,
+    partsEaten,
+    forageValue,
+    sourceType,
+    sourceTitle,
+    sourceUrl,
+  ];
+}
+
 /// A single species prediction from the plant classifier.
 class PlantPrediction extends Equatable {
   /// Species name predicted by the model (scientific name).
@@ -18,26 +76,33 @@ class PlantPrediction extends Equatable {
   /// Reranked score after metadata adjustments (Phase 2).
   final double? adjustedScore;
 
+  /// Wildlife food and game forage data (e.g. animals that eat this plant).
+  final PlantForageInfo? forageInfo;
+
   const PlantPrediction({
     required this.className,
     required this.confidence,
     this.commonName,
     this.adjustedScore,
+    this.forageInfo,
   });
 
   /// The display score — uses adjusted score if available, else raw confidence.
-  double get displayScore => adjustedScore ?? confidence;
+  /// Clamped to [0.0, 1.0] so confidence display never exceeds 100%.
+  double get displayScore => (adjustedScore ?? confidence).clamp(0.0, 1.0);
 
   PlantPrediction copyWith({
     String? className,
     double? confidence,
     String? commonName,
     double? adjustedScore,
+    PlantForageInfo? forageInfo,
   }) => PlantPrediction(
     className: className ?? this.className,
     confidence: confidence ?? this.confidence,
     commonName: commonName ?? this.commonName,
     adjustedScore: adjustedScore ?? this.adjustedScore,
+    forageInfo: forageInfo ?? this.forageInfo,
   );
 
   Map<String, dynamic> toJson() => {
@@ -45,6 +110,7 @@ class PlantPrediction extends Equatable {
     'confidence': confidence,
     if (commonName != null) 'commonName': commonName,
     if (adjustedScore != null) 'adjustedScore': adjustedScore,
+    if (forageInfo != null) 'forageInfo': forageInfo!.toJson(),
   };
 
   factory PlantPrediction.fromJson(Map<String, dynamic> json) =>
@@ -53,10 +119,21 @@ class PlantPrediction extends Equatable {
         confidence: (json['confidence'] as num).toDouble(),
         commonName: json['commonName'] as String?,
         adjustedScore: (json['adjustedScore'] as num?)?.toDouble(),
+        forageInfo: json['forageInfo'] != null
+            ? PlantForageInfo.fromJson(
+                json['forageInfo'] as Map<String, dynamic>,
+              )
+            : null,
       );
 
   @override
-  List<Object?> get props => [className, confidence, commonName, adjustedScore];
+  List<Object?> get props => [
+    className,
+    confidence,
+    commonName,
+    adjustedScore,
+    forageInfo,
+  ];
 }
 
 /// A saved plant identification result.

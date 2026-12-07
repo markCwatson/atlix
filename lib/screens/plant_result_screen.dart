@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../blocs/plant_cubit.dart';
 import '../models/plant_result.dart';
+import '../services/plant_forage_service.dart';
 
 /// Full-screen results page showing the photo and ranked species predictions.
 class PlantResultScreen extends StatefulWidget {
@@ -28,6 +29,14 @@ class PlantResultScreen extends StatefulWidget {
 
 class _PlantResultScreenState extends State<PlantResultScreen> {
   bool _exporting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    PlantForageService.init().then((_) {
+      if (mounted) setState(() {});
+    });
+  }
 
   Future<void> _exportToGallery() async {
     setState(() => _exporting = true);
@@ -179,14 +188,21 @@ class _PlantImage extends StatelessWidget {
   }
 }
 
-/// Ranked species list sorted by display score.
-class _PredictionsList extends StatelessWidget {
+/// Ranked species list sorted by display score with wildlife forage intelligence.
+class _PredictionsList extends StatefulWidget {
   final PlantResult result;
   const _PredictionsList({required this.result});
 
   @override
+  State<_PredictionsList> createState() => _PredictionsListState();
+}
+
+class _PredictionsListState extends State<_PredictionsList> {
+  int _selectedIndex = 0;
+
+  @override
   Widget build(BuildContext context) {
-    if (result.predictions.isEmpty) {
+    if (widget.result.predictions.isEmpty) {
       return const Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -207,7 +223,17 @@ class _PredictionsList extends StatelessWidget {
       );
     }
 
-    final topScore = result.topPrediction?.displayScore ?? 0;
+    final topScore = widget.result.topPrediction?.displayScore ?? 0;
+    final selectedIdx = _selectedIndex.clamp(
+      0,
+      widget.result.predictions.length - 1,
+    );
+    final selectedPred = widget.result.predictions[selectedIdx];
+    final selectedDisplayName = selectedPred.commonName != null
+        ? selectedPred.commonName!
+        : PlantResult.formatSpeciesName(selectedPred.className);
+    final selectedForage = selectedPred.forageInfo ??
+        PlantForageService.lookup(selectedPred.className);
 
     return Column(
       children: [
@@ -231,14 +257,25 @@ class _PredictionsList extends StatelessWidget {
             ),
           ),
 
+        // Featured Wildlife Forage Section for the identified / selected plant
+        if (selectedForage != null && selectedForage.animals.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+            child: _WildlifeForageCard(
+              forage: selectedForage,
+              plantName: selectedDisplayName,
+              rankNumber: selectedIdx + 1,
+            ),
+          ),
+
         Expanded(
           child: ListView.separated(
-            padding: const EdgeInsets.all(12),
-            itemCount: result.predictions.length,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            itemCount: widget.result.predictions.length,
             separatorBuilder: (_, _) =>
                 const Divider(color: Colors.white12, height: 1),
             itemBuilder: (context, index) {
-              final pred = result.predictions[index];
+              final pred = widget.result.predictions[index];
               final displayName = pred.commonName != null
                   ? pred.commonName!
                   : PlantResult.formatSpeciesName(pred.className);
@@ -248,72 +285,134 @@ class _PredictionsList extends StatelessWidget {
               final hasCommonName = pred.commonName != null;
               final pct = (pred.displayScore * 100).toStringAsFixed(1);
               final color = _colorForConfidence(pred.displayScore);
+              final isSelected = index == selectedIdx;
+              final itemForage = pred.forageInfo ??
+                  PlantForageService.lookup(pred.className);
 
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  children: [
-                    // Rank number
-                    SizedBox(
-                      width: 28,
-                      child: Text(
-                        '#${index + 1}',
+              return InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () {
+                  if (_selectedIndex != index) {
+                    setState(() => _selectedIndex = index);
+                  }
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 8,
+                    horizontal: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? Colors.green.withValues(alpha: 0.08)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(8),
+                    border: isSelected
+                        ? Border.all(
+                            color: Colors.green.withValues(alpha: 0.25),
+                          )
+                        : null,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      // Rank number
+                      SizedBox(
+                        width: 28,
+                        child: Text(
+                          '#${index + 1}',
+                          style: TextStyle(
+                            color: color,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+
+                      // Species name + confidence bar + forage summary
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    displayName,
+                                    style: TextStyle(
+                                      color: isSelected
+                                          ? Colors.white
+                                          : Colors.white.withValues(alpha: 0.9),
+                                      fontSize: 15,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                if (itemForage != null &&
+                                    itemForage.animals.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(left: 4),
+                                    child: Icon(
+                                      Icons.pets,
+                                      size: 13,
+                                      color: Colors.greenAccent.withValues(
+                                        alpha: 0.8,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            if (hasCommonName)
+                              Text(
+                                scientificName,
+                                style: const TextStyle(
+                                  color: Colors.white38,
+                                  fontSize: 12,
+                                  fontStyle: FontStyle.italic,
+                                ),
+                              ),
+                            const SizedBox(height: 4),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: pred.displayScore.clamp(0.0, 1.0),
+                                backgroundColor: Colors.white12,
+                                color: color,
+                                minHeight: 6,
+                              ),
+                            ),
+                            if (itemForage != null &&
+                                itemForage.animals.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                'Eaten by: ${itemForage.animals.take(3).join(', ')}${itemForage.animals.length > 3 ? '...' : ''}',
+                                style: const TextStyle(
+                                  color: Colors.white60,
+                                  fontSize: 11,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(width: 12),
+
+                      // Percentage
+                      Text(
+                        '$pct%',
                         style: TextStyle(
                           color: color,
                           fontWeight: FontWeight.bold,
-                          fontSize: 14,
+                          fontSize: 16,
                         ),
                       ),
-                    ),
-
-                    // Species name + confidence bar
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            displayName,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          if (hasCommonName)
-                            Text(
-                              scientificName,
-                              style: const TextStyle(
-                                color: Colors.white38,
-                                fontSize: 12,
-                                fontStyle: FontStyle.italic,
-                              ),
-                            ),
-                          const SizedBox(height: 4),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              value: pred.displayScore.clamp(0.0, 1.0),
-                              backgroundColor: Colors.white12,
-                              color: color,
-                              minHeight: 6,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(width: 12),
-
-                    // Percentage
-                    Text(
-                      '$pct%',
-                      style: TextStyle(
-                        color: color,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             },
@@ -327,6 +426,142 @@ class _PredictionsList extends StatelessWidget {
     if (conf >= 0.7) return Colors.green;
     if (conf >= 0.4) return Colors.amber;
     return Colors.red;
+  }
+}
+
+/// Card displaying rich wildlife forage information for an identified species.
+class _WildlifeForageCard extends StatelessWidget {
+  final PlantForageInfo forage;
+  final String plantName;
+  final int rankNumber;
+
+  const _WildlifeForageCard({
+    required this.forage,
+    required this.plantName,
+    required this.rankNumber,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (forage.animals.isEmpty) return const SizedBox.shrink();
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.grey[850],
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.green.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.pets, color: Colors.greenAccent, size: 15),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Wildlife Food Value (#$rankNumber $plantName)',
+                  style: const TextStyle(
+                    color: Colors.greenAccent,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.2,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (forage.forageValue != null) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.green.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(
+                      color: Colors.green.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Text(
+                    forage.forageValue!,
+                    style: const TextStyle(
+                      color: Colors.greenAccent,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.black45,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  forage.sourceType,
+                  style: const TextStyle(color: Colors.white38, fontSize: 9),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          RichText(
+            text: TextSpan(
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                height: 1.35,
+              ),
+              children: [
+                const TextSpan(
+                  text: 'Eaten by: ',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                TextSpan(
+                  text: forage.animals.join(', '),
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (forage.partsEaten != null && forage.partsEaten!.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              forage.partsEaten!,
+              style: const TextStyle(
+                color: Colors.white60,
+                fontSize: 11,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ],
+          if (forage.sourceTitle != null) ...[
+            const SizedBox(height: 5),
+            Text(
+              'Source: ${forage.sourceTitle!}',
+              style: const TextStyle(
+                color: Colors.white38,
+                fontSize: 10,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 

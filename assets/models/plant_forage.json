@@ -1,0 +1,1479 @@
+{
+  "abies_balsamea": {
+    "animals": [
+      "Moose",
+      "White-tailed Deer",
+      "Snowshoe Hare",
+      "Spruce Grouse",
+      "American Red Squirrel"
+    ],
+    "parts_eaten": "Needles, tips, buds, and twigs (winter browse); browsed by moose, white-tailed deer, and snowshoe hares.",
+    "forage_value": "High for moose (winter); low for white-tailed deer",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Abies balsamea",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/abibal",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "acer_macrophyllum": {
+    "animals": [
+      "Elk",
+      "Mule Deer"
+    ],
+    "parts_eaten": "Foliage and shoots browsed by mule deer and elk.",
+    "forage_value": "Moderate to High",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Acer macrophyllum",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/acemac",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "acer_negundo": {
+    "animals": [
+      "White-tailed Deer",
+      "Mule Deer"
+    ],
+    "parts_eaten": "Twigs and foliage browsed by mule deer and white-tailed deer (secondary importance).",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Acer negundo",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/aceneg",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "acer_pensylvanicum": {
+    "animals": [
+      "Moose",
+      "White-tailed Deer",
+      "American Beaver"
+    ],
+    "parts_eaten": "Leaves and shoots browsed by moose, white-tailed deer, and beavers.",
+    "forage_value": "High",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Acer pensylvanicum",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/acepen",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "acer_rubrum": {
+    "animals": [
+      "White-tailed Deer",
+      "Moose",
+      "Elk",
+      "Snowshoe Hare"
+    ],
+    "parts_eaten": "Twigs, buds, and foliage browsed by white-tailed deer, moose, elk, and snowshoe hare.",
+    "forage_value": "High for white-tailed deer (late fall/winter)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Acer rubrum",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/acerub",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "acer_saccharum": {
+    "animals": [
+      "White-tailed Deer",
+      "Moose",
+      "Snowshoe Hare",
+      "Eastern Gray Squirrel"
+    ],
+    "parts_eaten": "Twigs, buds, and leaves browsed by white-tailed deer, moose, and snowshoe hare; seeds eaten by gray squirrels.",
+    "forage_value": "High",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Acer saccharum",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/acesac",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "alnus_incana": {
+    "animals": [
+      "American Beaver",
+      "Moose"
+    ],
+    "parts_eaten": "Twigs and bark browsed by moose (low preference) and used by beavers for food caches.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Alnus incana",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/alninc",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "ambrosia_artemisiifolia": {
+    "animals": [
+      "Northern Bobwhite"
+    ],
+    "parts_eaten": "Seeds eaten by northern bobwhite (fall/winter).",
+    "forage_value": "High for northern bobwhite",
+    "source_type": "University Extension (MU Extension MP903)",
+    "source_title": "Quail-Friendly Plants of the Midwest: Ragweed, common (Ambrosia artemisiifolia)",
+    "source_url": "https://extension.missouri.edu/publications/mp903/43",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "aralia_nudicaulis": {
+    "animals": [
+      "American Black Bear",
+      "White-tailed Deer",
+      "Ruffed Grouse"
+    ],
+    "parts_eaten": "Fruits eaten by black bears; foliage browsed by white-tailed deer; used by ruffed grouse.",
+    "forage_value": "Moderate to High",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Aralia nudicaulis",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/aranud",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "arbutus_menziesii": {
+    "animals": [
+      "Mule Deer",
+      "Band-tailed Pigeon"
+    ],
+    "parts_eaten": "Young sprouts, twigs, foliage, and berries eaten by mule/black-tailed deer; berries eaten by band-tailed pigeons.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Arbutus menziesii",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/arbmen",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "arctostaphylos_uva-ursi": {
+    "animals": [
+      "American Black Bear",
+      "Brown Bear",
+      "Elk",
+      "Mule Deer",
+      "Wild Turkey"
+    ],
+    "parts_eaten": "Berries eaten by black and grizzly bears, wild turkey, and other birds; foliage browsed by mule deer and elk.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Arctostaphylos uva-ursi",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/arcuva",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "artemisia_californica": {
+    "animals": [
+      "Mule Deer",
+      "Dusky-footed Woodrat"
+    ],
+    "parts_eaten": "Foliage browsed limitedly by (black-tailed/mule) deer; foliage eaten by dusky-footed woodrats.",
+    "forage_value": "Low for deer; Moderate for woodrats",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Artemisia californica",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/artcal",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "asimina_triloba": {
+    "animals": [
+      "American Black Bear",
+      "Common Raccoon",
+      "Virginia Opossum"
+    ],
+    "parts_eaten": "Fruits eaten by raccoons, opossums, and black bears.",
+    "forage_value": "Moderate (fruit)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Asimina triloba",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/asitri",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "berberis_nervosa": {
+    "animals": [
+      "Mule Deer",
+      "Elk"
+    ],
+    "parts_eaten": "Foliage browsed by black-tailed deer and (in winter) Roosevelt elk.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Berberis nervosa",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/mahner",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "betula_alleghaniensis": {
+    "animals": [
+      "White-tailed Deer",
+      "Moose",
+      "American Beaver",
+      "Ruffed Grouse"
+    ],
+    "parts_eaten": "Twigs and leaves browsed by moose and white-tailed deer; seeds, catkins, and buds eaten by ruffed grouse; bark chewed by beavers.",
+    "forage_value": "Moderate to High",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Betula alleghaniensis",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/betall",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "betula_papyrifera": {
+    "animals": [
+      "Moose",
+      "White-tailed Deer",
+      "American Beaver",
+      "Ruffed Grouse",
+      "Snowshoe Hare"
+    ],
+    "parts_eaten": "Twigs and leaves browsed by moose, white-tailed deer, snowshoe hares, and beavers; catkins and buds eaten by ruffed grouse.",
+    "forage_value": "Moderate to High",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Betula papyrifera",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/betpap",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "callicarpa_americana": {
+    "animals": [
+      "White-tailed Deer",
+      "Northern Bobwhite",
+      "Common Raccoon"
+    ],
+    "parts_eaten": "Foliage browsed by white-tailed deer; fruit eaten by northern bobwhite and raccoons.",
+    "forage_value": "High (deer browse, bobwhite fruit)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Callicarpa americana",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/calame",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "carnegiea_gigantea": {
+    "animals": [
+      "White-winged Dove",
+      "Coyote"
+    ],
+    "parts_eaten": "Fruits and seeds eaten by white-winged doves; seeds consumed by coyotes.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Carnegiea gigantea",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/cargig",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "carya_ovata": {
+    "animals": [
+      "Fox Squirrel",
+      "Wild Turkey",
+      "American Black Bear",
+      "Wood Duck"
+    ],
+    "parts_eaten": "Nuts eaten by fox squirrels, wild turkeys, black bears, and wood ducks.",
+    "forage_value": "High (hard mast)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Carya ovata",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/carova",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "celastrus_orbiculatus": {
+    "animals": [
+      "Wild Turkey",
+      "Ring-necked Pheasant"
+    ],
+    "parts_eaten": "Arils (fruit) eaten by wild turkeys and ring-necked pheasants.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Celastrus orbiculatus",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/celorb",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "cephalanthus_occidentalis": {
+    "animals": [
+      "Wood Duck",
+      "Mallard",
+      "White-tailed Deer"
+    ],
+    "parts_eaten": "Seeds eaten by waterfowl (incl. wood duck, mallard); browse used by white-tailed deer.",
+    "forage_value": "Moderate to High (waterfowl)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Cephalanthus occidentalis",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/cepocc",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "cercis_canadensis": {
+    "animals": [
+      "White-tailed Deer",
+      "Northern Bobwhite"
+    ],
+    "parts_eaten": "Seeds/pods eaten by quail (incl. northern bobwhite) and deer; young trees browsed by deer.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Cercis canadensis",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/cercan",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "chamaecrista_fasciculata": {
+    "animals": [
+      "Northern Bobwhite"
+    ],
+    "parts_eaten": "Seeds eaten by northern bobwhite.",
+    "forage_value": "High for northern bobwhite",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Chamaecrista fasciculata",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/chafas",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "chamaenerion_angustifolium": {
+    "animals": [
+      "Elk",
+      "Moose",
+      "Mule Deer",
+      "White-tailed Deer"
+    ],
+    "parts_eaten": "Shoots and leaves eaten by elk, moose, mule deer, and white-tailed deer (mostly summer).",
+    "forage_value": "Moderate to High (summer)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Chamaenerion angustifolium",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/chaang",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "claytonia_perfoliata": {
+    "animals": [
+      "California Quail"
+    ],
+    "parts_eaten": "Fruits/seeds eaten by California quail and mourning doves.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Claytonia perfoliata",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/claper",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "cornus_canadensis": {
+    "animals": [
+      "White-tailed Deer",
+      "Ruffed Grouse",
+      "American Black Bear"
+    ],
+    "parts_eaten": "Foliage and fruit eaten by white-tailed deer; fruits/seeds eaten by ruffed grouse and black bears.",
+    "forage_value": "Moderate to High",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Cornus canadensis",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/corcan",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "cornus_florida": {
+    "animals": [
+      "White-tailed Deer",
+      "American Black Bear",
+      "Eastern Gray Squirrel"
+    ],
+    "parts_eaten": "Berries eaten by white-tailed deer, black bears, and gray squirrels; browse used by deer.",
+    "forage_value": "Moderate to High",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Cornus florida",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/corflo",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "cornus_sericea": {
+    "animals": [
+      "Moose",
+      "White-tailed Deer",
+      "Elk",
+      "Ruffed Grouse",
+      "American Beaver"
+    ],
+    "parts_eaten": "Stems/twigs browsed by moose, white-tailed deer, elk, and beavers; fruits eaten by ruffed grouse.",
+    "forage_value": "High (browse)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Cornus sericea",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/corser",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "diospyros_virginiana": {
+    "animals": [
+      "White-tailed Deer",
+      "Common Raccoon",
+      "Coyote"
+    ],
+    "parts_eaten": "Leaves and twigs browsed by white-tailed deer; fruit eaten by raccoons and coyotes.",
+    "forage_value": "Moderate to High",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Diospyros virginiana",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/diovir",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "elaeagnus_umbellata": {
+    "animals": [
+      "Wild Turkey",
+      "Northern Bobwhite",
+      "Ring-necked Pheasant",
+      "American Black Bear",
+      "White-tailed Deer"
+    ],
+    "parts_eaten": "Fruits eaten by wild turkeys, bobwhite, pheasants, and black bears; browsed by white-tailed deer.",
+    "forage_value": "Moderate to High",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Elaeagnus umbellata",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/elaumb",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "equisetum_arvense": {
+    "animals": [
+      "American Black Bear"
+    ],
+    "parts_eaten": "Spring/early summer growth eaten by black bears (and grizzlies).",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Equisetum arvense",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/equarv",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "ericameria_nauseosa": {
+    "animals": [
+      "Mule Deer",
+      "Pronghorn",
+      "Black-tailed Jackrabbit"
+    ],
+    "parts_eaten": "Current-year growth, leaves, and flower tops eaten by mule deer, pronghorn, and black-tailed jackrabbits.",
+    "forage_value": "Moderate (fall/winter)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Ericameria nauseosa",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/erinau",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "fagus_grandifolia": {
+    "animals": [
+      "American Black Bear",
+      "White-tailed Deer",
+      "Ruffed Grouse"
+    ],
+    "parts_eaten": "Beechnuts eaten by black bears, deer, and ruffed grouse.",
+    "forage_value": "Moderate to High (mast)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Fagus grandifolia",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/faggra",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "fouquieria_splendens": {
+    "animals": [
+      "Desert Bighorn Sheep",
+      "Mule Deer"
+    ],
+    "parts_eaten": "Leaves/flowers eaten by desert bighorn sheep and mule deer.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Fouquieria splendens",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/fouspl",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "fraxinus_americana": {
+    "animals": [
+      "White-tailed Deer",
+      "American Beaver",
+      "Wood Duck"
+    ],
+    "parts_eaten": "Browse used by white-tailed deer (mostly summer); bark occasionally eaten by beavers; samaras eaten by wood ducks.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Fraxinus americana",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/fraame",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "gaultheria_procumbens": {
+    "animals": [
+      "White-tailed Deer",
+      "Wild Turkey",
+      "American Black Bear"
+    ],
+    "parts_eaten": "Foliage and fruit eaten by white-tailed deer, wild turkeys, and black bears.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Gaultheria procumbens",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/gaupro",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "gaultheria_shallon": {
+    "animals": [
+      "Black-tailed Deer",
+      "Elk",
+      "American Black Bear",
+      "Ruffed Grouse"
+    ],
+    "parts_eaten": "Leaves browsed by black-tailed deer and elk; berries eaten by black bears and ruffed grouse.",
+    "forage_value": "Moderate to High",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Gaultheria shallon",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/gausha",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "geranium_maculatum": {
+    "animals": [
+      "White-tailed Deer"
+    ],
+    "parts_eaten": "Flowers eaten by white-tailed deer.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Geranium maculatum",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/germac",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "gleditsia_triacanthos": {
+    "animals": [
+      "White-tailed Deer",
+      "Northern Bobwhite",
+      "Eastern Gray Squirrel"
+    ],
+    "parts_eaten": "Pods eaten by white-tailed deer, northern bobwhite, and eastern gray squirrels.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Gleditsia triacanthos",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/gletri",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "hamamelis_virginiana": {
+    "animals": [
+      "Ruffed Grouse",
+      "White-tailed Deer",
+      "American Beaver"
+    ],
+    "parts_eaten": "Fruit/seeds eaten by ruffed grouse, white-tailed deer, and beavers.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Hamamelis virginiana",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/hamvir",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "helianthus_annuus": {
+    "animals": [
+      "Ring-necked Pheasant",
+      "White-tailed Deer"
+    ],
+    "parts_eaten": "Seeds eaten by ring-necked pheasants; plants browsed by deer.",
+    "forage_value": "Moderate to High",
+    "source_type": "USDA NRCS Plant Guide",
+    "source_title": "USDA NRCS Plant Guide: Common Sunflower (Helianthus annuus)",
+    "source_url": "https://plants.usda.gov/DocumentLibrary/plantguide/pdf/pg_hean3.pdf",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "heracleum_maximum": {
+    "animals": [
+      "Brown Bear",
+      "Elk",
+      "Moose"
+    ],
+    "parts_eaten": "Stems, petioles, and flower heads eaten by grizzly bears, elk, and moose.",
+    "forage_value": "Moderate to High (grizzly bear, spring)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Heracleum maximum",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/hermax",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "ilex_opaca": {
+    "animals": [
+      "Wild Turkey",
+      "White-tailed Deer"
+    ],
+    "parts_eaten": "Fruit eaten by wild turkeys and deer; foliage sometimes browsed by deer (poor palatability).",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Ilex opaca",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/ileopa",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "ilex_vomitoria": {
+    "animals": [
+      "White-tailed Deer",
+      "Wild Turkey"
+    ],
+    "parts_eaten": "Leaves browsed by white-tailed deer; fruit and seed eaten by wild turkeys.",
+    "forage_value": "Moderate to High (deer browse)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Ilex vomitoria",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/ilevom",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "juglans_nigra": {
+    "animals": [
+      "Fox Squirrel"
+    ],
+    "parts_eaten": "Nuts eaten by fox squirrels.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Juglans nigra",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/jugnig",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "juniperus_communis": {
+    "animals": [
+      "Mule Deer",
+      "White-tailed Deer",
+      "Snowshoe Hare"
+    ],
+    "parts_eaten": "Foliage browsed by mule deer and white-tailed deer in winter; browsed by hares.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Juniperus communis",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/juncom",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "juniperus_virginiana": {
+    "animals": [
+      "White-tailed Deer",
+      "Wild Turkey"
+    ],
+    "parts_eaten": "Berrylike cones eaten by wild turkeys; foliage browsed by deer only when other food is scarce.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Juniperus virginiana",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/junvir",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "larix_laricina": {
+    "animals": [
+      "Spruce Grouse",
+      "Snowshoe Hare",
+      "North American Porcupine"
+    ],
+    "parts_eaten": "Needles and buds eaten by spruce grouse; twigs and bark eaten by snowshoe hares; inner bark eaten by porcupines.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Larix laricina",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/larlar",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "larrea_tridentata": {
+    "animals": [
+      "Black-tailed Jackrabbit"
+    ],
+    "parts_eaten": "Terminal twigs eaten by black-tailed jackrabbits.",
+    "forage_value": "Low",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Larrea tridentata",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/lartri",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "liriodendron_tulipifera": {
+    "animals": [
+      "White-tailed Deer",
+      "Eastern Gray Squirrel"
+    ],
+    "parts_eaten": "Browsed by white-tailed deer; samaras eaten by gray squirrels.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Liriodendron tulipifera",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/lirtul",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "lonicera_japonica": {
+    "animals": [
+      "White-tailed Deer",
+      "Wild Turkey",
+      "Northern Bobwhite",
+      "Eastern Cottontail"
+    ],
+    "parts_eaten": "Leaves browsed by white-tailed deer (esp. winter) and rabbits; used as food by wild turkeys and bobwhite.",
+    "forage_value": "High (winter deer browse)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Lonicera japonica",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/lonjap",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "lonicera_maackii": {
+    "animals": [
+      "White-tailed Deer",
+      "Wild Turkey"
+    ],
+    "parts_eaten": "Twigs and foliage browsed by white-tailed deer; fruit used by wild turkeys.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Lonicera maackii",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/lonspp",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "maianthemum_canadense": {
+    "animals": [
+      "Ruffed Grouse"
+    ],
+    "parts_eaten": "Fruits eaten by ruffed grouse.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Maianthemum canadense",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/maican",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "maianthemum_stellatum": {
+    "animals": [
+      "Elk",
+      "Ruffed Grouse"
+    ],
+    "parts_eaten": "Leaves eaten by elk (summer); berries eaten by ruffed grouse (fall).",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Maianthemum stellatum",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/maiste",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "melilotus_albus": {
+    "animals": [
+      "White-tailed Deer",
+      "Elk",
+      "Mule Deer",
+      "Ring-necked Pheasant",
+      "Eastern Cottontail"
+    ],
+    "parts_eaten": "Foliage eaten by deer and elk; seeds eaten by ring-necked pheasants; eaten by eastern cottontails.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Melilotus albus",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/melspp",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "melilotus_officinalis": {
+    "animals": [
+      "White-tailed Deer",
+      "Elk",
+      "Mule Deer",
+      "Ring-necked Pheasant",
+      "Eastern Cottontail"
+    ],
+    "parts_eaten": "Foliage eaten by deer and elk; seeds eaten by ring-necked pheasants; eaten by eastern cottontails.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Melilotus officinalis",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/melspp",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "mitchella_repens": {
+    "animals": [
+      "Ruffed Grouse",
+      "Northern Bobwhite",
+      "White-tailed Deer"
+    ],
+    "parts_eaten": "Fruit eaten by ruffed grouse and bobwhite; minor part of white-tailed deer diets.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Mitchella repens",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/mitrep",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "neltuma_glandulosa": {
+    "animals": [
+      "White-tailed Deer",
+      "Mule Deer",
+      "Collared Peccary (Javelina)",
+      "Gambel's Quail",
+      "Black-tailed Jackrabbit"
+    ],
+    "parts_eaten": "Seeds/pods eaten by white-tailed and mule deer, collared peccary, Gambel's quail, and black-tailed jackrabbits; leaves eaten by jackrabbits.",
+    "forage_value": "Moderate to High (seeds)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Neltuma glandulosa",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/progla",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "opuntia_polyacantha": {
+    "animals": [
+      "Pronghorn"
+    ],
+    "parts_eaten": "Pads eaten by pronghorn, notably after fire removes spines.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Opuntia polyacantha",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/opupol",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "parthenocissus_quinquefolia": {
+    "animals": [
+      "White-tailed Deer"
+    ],
+    "parts_eaten": "Fruit eaten by deer (songbirds are the principal consumers).",
+    "forage_value": "Low",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Parthenocissus quinquefolia",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/parqui",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "picea_glauca": {
+    "animals": [
+      "Spruce Grouse",
+      "Snowshoe Hare",
+      "American Red Squirrel",
+      "Moose"
+    ],
+    "parts_eaten": "Needles eaten by spruce grouse; browsed by snowshoe hares; seeds eaten by red squirrels; occasionally eaten by moose.",
+    "forage_value": "Moderate (spruce grouse); low for moose",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Picea glauca",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/picgla",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "picea_mariana": {
+    "animals": [
+      "Spruce Grouse",
+      "Snowshoe Hare",
+      "American Red Squirrel"
+    ],
+    "parts_eaten": "Needles eaten by spruce grouse; bark, twigs, and needles eaten by snowshoe hares; seeds eaten by red squirrels.",
+    "forage_value": "Moderate to High (winter)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Picea mariana",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/picmar",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "pinus_contorta": {
+    "animals": [
+      "Elk",
+      "Moose",
+      "Mule Deer",
+      "Dusky Grouse",
+      "Snowshoe Hare"
+    ],
+    "parts_eaten": "Browsed by mule deer, moose, and elk when other food is scarce; seeds and needles eaten by dusky (blue) grouse; cambium eaten by snowshoe hares.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Pinus contorta",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/pinconc",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "pinus_ponderosa": {
+    "animals": [
+      "Wild Turkey",
+      "Abert's Squirrel",
+      "American Black Bear"
+    ],
+    "parts_eaten": "Seeds eaten by wild turkeys and black bears; seeds, buds, twigs, and phloem eaten by Abert's squirrels.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Pinus ponderosa",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/pinponp",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "pinus_strobus": {
+    "animals": [
+      "White-tailed Deer",
+      "Snowshoe Hare"
+    ],
+    "parts_eaten": "Foliage browsed by white-tailed deer and snowshoe hares.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Pinus strobus",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/pinstr",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "platanus_occidentalis": {
+    "animals": [
+      "American Beaver",
+      "Purple Finch"
+    ],
+    "parts_eaten": "Seeds eaten by purple finches and beavers.",
+    "forage_value": "Low",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Platanus occidentalis",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/plaocc",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "pontederia_cordata": {
+    "animals": [
+      "Wood Duck",
+      "Mallard",
+      "Muskrat"
+    ],
+    "parts_eaten": "Seeds eaten by waterfowl (incl. wood duck, mallard); vegetation eaten by muskrats.",
+    "forage_value": "Moderate",
+    "source_type": "USDA NRCS Plant Fact Sheet",
+    "source_title": "USDA NRCS Plant Fact Sheet: Pickerelweed (Pontederia cordata)",
+    "source_url": "https://plants.usda.gov/DocumentLibrary/factsheet/pdf/fs_poco14.pdf",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "populus_deltoides": {
+    "animals": [
+      "White-tailed Deer",
+      "American Beaver",
+      "Eastern Cottontail"
+    ],
+    "parts_eaten": "Bark and leaves of seedlings/saplings eaten by deer and rabbits; used by beavers for food.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Populus deltoides",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/popdel",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "populus_tremuloides": {
+    "animals": [
+      "Elk",
+      "Moose",
+      "Mule Deer",
+      "White-tailed Deer",
+      "American Beaver",
+      "Ruffed Grouse",
+      "Snowshoe Hare"
+    ],
+    "parts_eaten": "Twigs, bark, leaves, and buds browsed by elk, moose, mule deer, white-tailed deer, beavers, and hares; buds and catkins are a primary winter food of ruffed grouse.",
+    "forage_value": "High",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Populus tremuloides",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/poptre",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "prunus_serotina": {
+    "animals": [
+      "American Black Bear",
+      "Wild Turkey",
+      "White-tailed Deer",
+      "Ruffed Grouse",
+      "Common Raccoon"
+    ],
+    "parts_eaten": "Fruit eaten by black bears, wild turkeys, ruffed grouse, and raccoons; leaves and twigs browsed by white-tailed deer.",
+    "forage_value": "High (fruit)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Prunus serotina",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/pruser",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "prunus_virginiana": {
+    "animals": [
+      "Elk",
+      "Mule Deer",
+      "White-tailed Deer"
+    ],
+    "parts_eaten": "Browsed by elk and deer.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Prunus virginiana",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/pruvir",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "pseudotsuga_menziesii": {
+    "animals": [
+      "Mule Deer",
+      "Elk",
+      "Dusky Grouse",
+      "American Red Squirrel"
+    ],
+    "parts_eaten": "Browsed by mule deer and elk; needles and buds eaten by dusky (blue) grouse in winter; seeds from cones stored/eaten by red squirrels.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Pseudotsuga menziesii",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/psemeng",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "quercus_agrifolia": {
+    "animals": [
+      "Mule Deer",
+      "American Black Bear",
+      "Wild Boar"
+    ],
+    "parts_eaten": "Browse for black-tailed (mule) deer; acorns eaten by black bears, feral pigs, and deer.",
+    "forage_value": "High (acorns)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Quercus agrifolia",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/queagr",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "quercus_alba": {
+    "animals": [
+      "White-tailed Deer",
+      "Wild Turkey",
+      "American Black Bear",
+      "Ruffed Grouse",
+      "Eastern Gray Squirrel",
+      "Fox Squirrel"
+    ],
+    "parts_eaten": "Acorns eaten by wild turkeys, black bears, ruffed grouse, and gray and fox squirrels; leaves and shoots eaten by white-tailed deer.",
+    "forage_value": "High (mast)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Quercus alba",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/quealb",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "quercus_macrocarpa": {
+    "animals": [
+      "White-tailed Deer",
+      "Elk",
+      "Wild Turkey",
+      "American Black Bear",
+      "Fox Squirrel"
+    ],
+    "parts_eaten": "Browsed by deer and elk; acorns eaten by wild turkeys, black bears, and fox squirrels.",
+    "forage_value": "Moderate to High",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Quercus macrocarpa",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/quemac",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "quercus_rubra": {
+    "animals": [
+      "White-tailed Deer",
+      "Wild Turkey",
+      "American Black Bear",
+      "Elk",
+      "Ruffed Grouse",
+      "Eastern Gray Squirrel",
+      "Fox Squirrel"
+    ],
+    "parts_eaten": "Acorns eaten by wild turkeys, black bears, ruffed grouse, and gray and fox squirrels; browsed by white-tailed deer and elk.",
+    "forage_value": "High (mast)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Quercus rubra",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/querub",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "rhus_copallinum": {
+    "animals": [
+      "Wild Turkey",
+      "White-tailed Deer"
+    ],
+    "parts_eaten": "Berries eaten by wild turkeys; twigs browsed by white-tailed deer in winter.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Rhus copallinum",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/rhucop",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "rhus_glabra": {
+    "animals": [
+      "Wild Turkey",
+      "White-tailed Deer",
+      "Mule Deer"
+    ],
+    "parts_eaten": "Fruits eaten by wild turkeys; browsed by deer in winter.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Rhus glabra",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/rhugla",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "rhus_typhina": {
+    "animals": [
+      "White-tailed Deer",
+      "Eastern Cottontail"
+    ],
+    "parts_eaten": "Leaves and twigs browsed by white-tailed deer; bark and twigs eaten by rabbits.",
+    "forage_value": "Low",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Rhus typhina",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/rhutyp",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "robinia_pseudoacacia": {
+    "animals": [
+      "White-tailed Deer",
+      "Northern Bobwhite"
+    ],
+    "parts_eaten": "Browsed by white-tailed deer; seeds eaten by northern bobwhite.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Robinia pseudoacacia",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/robpse",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "rosa_multiflora": {
+    "animals": [
+      "Wild Turkey",
+      "Ring-necked Pheasant",
+      "White-tailed Deer",
+      "Eastern Cottontail"
+    ],
+    "parts_eaten": "Hips eaten by wild turkeys and ring-necked pheasants; leaves and hips eaten by white-tailed deer and cottontails.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Rosa multiflora",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/rosmul",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "rubus_idaeus": {
+    "animals": [
+      "American Black Bear",
+      "White-tailed Deer",
+      "Elk"
+    ],
+    "parts_eaten": "Fruit eaten by black bears; foliage eaten by deer and elk.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Rubus idaeus",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/rubida",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "rubus_parviflorus": {
+    "animals": [
+      "Elk",
+      "Mule Deer"
+    ],
+    "parts_eaten": "Browsed by elk and mule deer.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Rubus parviflorus",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/rubpar",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "rubus_spectabilis": {
+    "animals": [
+      "Brown Bear",
+      "American Black Bear",
+      "Elk",
+      "Black-tailed Deer"
+    ],
+    "parts_eaten": "Fruits eaten by grizzly and black bears; leaves and stems browsed by elk and deer.",
+    "forage_value": "Moderate to High",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Rubus spectabilis",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/rubspe",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "rubus_ursinus": {
+    "animals": [
+      "American Black Bear",
+      "Mule Deer",
+      "California Quail"
+    ],
+    "parts_eaten": "Fruit eaten by black bears and California quail; stems and foliage eaten by black-tailed deer.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Rubus ursinus",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/ruburs",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "salix_discolor": {
+    "animals": [
+      "Moose",
+      "White-tailed Deer",
+      "Ruffed Grouse"
+    ],
+    "parts_eaten": "Stems browsed by deer and moose; buds/twigs eaten by ruffed grouse in winter.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Salix discolor",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/saldis",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "sambucus_cerulea": {
+    "animals": [
+      "Mule Deer",
+      "Elk"
+    ],
+    "parts_eaten": "Browsed by elk and mule deer.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Sambucus cerulea",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/samnigc",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "sambucus_racemosa": {
+    "animals": [
+      "American Black Bear",
+      "Brown Bear",
+      "Elk",
+      "Moose"
+    ],
+    "parts_eaten": "Fruit eaten by black and brown/grizzly bears; browsed by elk; minor winter forage for moose.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Sambucus racemosa",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/samrac",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "sassafras_albidum": {
+    "animals": [
+      "White-tailed Deer",
+      "Wild Turkey",
+      "American Black Bear",
+      "Northern Bobwhite"
+    ],
+    "parts_eaten": "Browsed by white-tailed deer; fruits eaten by wild turkeys and bobwhite; leaves eaten by black bears.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Sassafras albidum",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/sasalb",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "securigera_varia": {
+    "animals": [
+      "White-tailed Deer",
+      "Eastern Cottontail"
+    ],
+    "parts_eaten": "Foliage eaten by deer and rabbits.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Securigera varia",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/secvar",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "smilax_bona-nox": {
+    "animals": [
+      "White-tailed Deer",
+      "Wild Turkey"
+    ],
+    "parts_eaten": "Foliage browsed by white-tailed deer; fruits eaten by wild turkeys.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Smilax bona-nox",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/smibon",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "solidago_canadensis": {
+    "animals": [
+      "White-tailed Deer"
+    ],
+    "parts_eaten": "Grazed by white-tailed deer (late summer/autumn).",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Solidago canadensis",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/solcan",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "symphoricarpos_albus": {
+    "animals": [
+      "Elk",
+      "White-tailed Deer"
+    ],
+    "parts_eaten": "Utilized by white-tailed deer in summer and fall; forage value to elk fair.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Symphoricarpos albus",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/symalb",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "taraxacum_officinale": {
+    "animals": [
+      "White-tailed Deer",
+      "Elk",
+      "Mule Deer",
+      "American Black Bear"
+    ],
+    "parts_eaten": "Leaves/flowers eaten by deer and elk; spring/early summer growth browsed by black bears.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Taraxacum officinale",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/taroff",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "thuja_occidentalis": {
+    "animals": [
+      "White-tailed Deer",
+      "Snowshoe Hare",
+      "Moose"
+    ],
+    "parts_eaten": "Foliage browsed by white-tailed deer and snowshoe hares; minor in moose diet.",
+    "forage_value": "Moderate to High (deer winter browse)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Thuja occidentalis",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/thuocc",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "thuja_plicata": {
+    "animals": [
+      "Elk",
+      "Mule Deer",
+      "Black-tailed Deer"
+    ],
+    "parts_eaten": "Seedlings and saplings browsed by black-tailed deer and elk.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Thuja plicata",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/thupli",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "tilia_americana": {
+    "animals": [
+      "White-tailed Deer"
+    ],
+    "parts_eaten": "Preferred browse for white-tailed deer.",
+    "forage_value": "Moderate to High",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Tilia americana",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/tilame",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "toxicodendron_diversilobum": {
+    "animals": [
+      "Mule Deer",
+      "Black-tailed Deer"
+    ],
+    "parts_eaten": "Browsed by black-tailed deer.",
+    "forage_value": "Low to Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Toxicodendron diversilobum",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/toxdiv",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "toxicodendron_radicans": {
+    "animals": [
+      "White-tailed Deer",
+      "Mule Deer",
+      "Wild Turkey",
+      "Ruffed Grouse",
+      "Northern Bobwhite"
+    ],
+    "parts_eaten": "Leaves consumed by white-tailed and mule deer; fruit eaten by wild turkeys, bobwhite, and ruffed grouse.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Toxicodendron radicans",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/toxspp",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "trifolium_repens": {
+    "animals": [
+      "White-tailed Deer",
+      "Northern Bobwhite",
+      "Ruffed Grouse"
+    ],
+    "parts_eaten": "Leaves and flowers grazed by white-tailed deer; seeds eaten by bobwhite and ruffed grouse.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Trifolium repens",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/trirep",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "tsuga_canadensis": {
+    "animals": [
+      "White-tailed Deer",
+      "Snowshoe Hare"
+    ],
+    "parts_eaten": "Winter foliage browsed by white-tailed deer and snowshoe hares.",
+    "forage_value": "Moderate (winter)",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Tsuga canadensis",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/tsucan",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "ulmus_americana": {
+    "animals": [
+      "White-tailed Deer"
+    ],
+    "parts_eaten": "Leaves and twigs occasionally browsed by deer.",
+    "forage_value": "Low",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Ulmus americana",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/ulmame",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "vaccinium_corymbosum": {
+    "animals": [
+      "American Black Bear",
+      "Ruffed Grouse",
+      "Wild Turkey",
+      "Eastern Cottontail"
+    ],
+    "parts_eaten": "Berries eaten by black bears, wild turkeys, ruffed grouse, and cottontails.",
+    "forage_value": "Moderate to High",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Vaccinium corymbosum",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/vaccor",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "vaccinium_myrtilloides": {
+    "animals": [
+      "American Black Bear",
+      "White-tailed Deer"
+    ],
+    "parts_eaten": "Leaves and twigs browsed by white-tailed deer; fruit eaten by black bears and deer.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Vaccinium myrtilloides",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/vacmyt",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "viburnum_acerifolium": {
+    "animals": [
+      "White-tailed Deer",
+      "Wild Turkey",
+      "Ruffed Grouse"
+    ],
+    "parts_eaten": "Fruits eaten by white-tailed deer, wild turkeys, and ruffed grouse.",
+    "forage_value": "Moderate",
+    "source_type": "USDA FEIS",
+    "source_title": "USDA Forest Service Fire Effects Information System (FEIS) Species Review: Viburnum acerifolium",
+    "source_url": "https://research.fs.usda.gov/feis/species-reviews/vibace",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  },
+  "vicia_villosa": {
+    "animals": [
+      "Wild Turkey",
+      "Northern Bobwhite"
+    ],
+    "parts_eaten": "Eaten by bobwhite quail and wild turkeys.",
+    "forage_value": "Moderate",
+    "source_type": "USDA NRCS Plant Guide",
+    "source_title": "USDA NRCS Plant Guide: Hairy Vetch (Vicia villosa)",
+    "source_url": "https://plants.usda.gov/DocumentLibrary/plantguide/pdf/pg_vivi.pdf",
+    "verified": true,
+    "verified_on": "2026-12-07"
+  }
+}

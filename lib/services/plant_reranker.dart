@@ -5,21 +5,23 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../models/plant_metadata.dart';
 import '../models/plant_result.dart';
+import 'plant_forage_service.dart';
 import 'region_lookup.dart';
 
 /// Reranks plant classifier predictions using species metadata,
 /// user location, current season, and selected plant part.
 ///
-/// This is the Phase 2 intelligence layer — pure Dart, no model needed.
+/// Also enriches predictions with wildlife forage data.
 class PlantReranker {
   Map<String, PlantSpeciesMeta>? _metaByName;
   bool _initAttempted = false;
 
-  /// Load species metadata from bundled asset.
-  /// Fails silently — if metadata is unavailable, reranking is a no-op.
+  /// Load species metadata and forage database from bundled assets.
   Future<void> init() async {
     if (_initAttempted) return;
     _initAttempted = true;
+
+    await PlantForageService.init();
 
     try {
       final json = await rootBundle.loadString(
@@ -45,7 +47,7 @@ class PlantReranker {
   /// Rerank predictions using contextual signals.
   ///
   /// If metadata is not loaded, returns predictions unchanged but enriched
-  /// with common names where available.
+  /// with common names and wildlife forage info where available.
   Future<List<PlantPrediction>> rerank(
     List<PlantPrediction> predictions, {
     double? latitude,
@@ -56,7 +58,11 @@ class PlantReranker {
     await init();
 
     if (_metaByName == null || _metaByName!.isEmpty) {
-      return predictions;
+      return predictions.map((pred) {
+        final key = pred.className.toLowerCase().replaceAll(' ', '_');
+        final forage = PlantForageService.lookup(key);
+        return pred.copyWith(forageInfo: forage);
+      }).toList();
     }
 
     // Resolve region from GPS
@@ -68,10 +74,14 @@ class PlantReranker {
     final reranked = predictions.map((pred) {
       final key = pred.className.toLowerCase().replaceAll(' ', '_');
       final meta = _metaByName![key];
+      final forage = PlantForageService.lookup(key);
 
       if (meta == null) {
         // No metadata — return with raw confidence as adjusted score
-        return pred.copyWith(adjustedScore: pred.confidence);
+        return pred.copyWith(
+          adjustedScore: pred.confidence,
+          forageInfo: forage,
+        );
       }
 
       // Region weight
@@ -92,12 +102,16 @@ class PlantReranker {
         partWeight = meta.commonParts.contains(plantPart) ? 1.2 : 0.8;
       }
 
-      final adjustedScore =
-          pred.confidence * regionWeight * seasonWeight * partWeight;
+      final adjustedScore = (pred.confidence *
+              regionWeight *
+              seasonWeight *
+              partWeight)
+          .clamp(0.0, 1.0);
 
       return pred.copyWith(
         commonName: meta.commonName,
         adjustedScore: adjustedScore,
+        forageInfo: forage,
       );
     }).toList();
 

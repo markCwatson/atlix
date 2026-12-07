@@ -52,14 +52,18 @@ class PlantClassifier {
     }
 
     final bytes = await imageFile.readAsBytes();
-    final image = img.decodeImage(bytes);
+    var image = img.decodeImage(bytes);
     if (image == null) throw ArgumentError('Could not decode image');
 
-    // Resize to model input size
-    final resized = img.copyResize(
+    // Bake EXIF orientation so rotated camera photos are right-side-up
+    image = img.bakeOrientation(image);
+
+    // Aspect-ratio-preserving resize and center-crop to model input size (224x224).
+    // Matches the training validation transform (Resize 256 -> CenterCrop 224)
+    // rather than squashing non-square rectangular camera images.
+    final resized = img.copyResizeCropSquare(
       image,
-      width: _inputSize,
-      height: _inputSize,
+      size: _inputSize,
       interpolation: img.Interpolation.linear,
     );
 
