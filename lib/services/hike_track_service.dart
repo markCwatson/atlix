@@ -9,8 +9,25 @@ import '../models/hike_track.dart';
 class HikeTrackService {
   static const _boxName = 'hike_tracks';
   static const _listKey = 'tracks';
+  static const _activeTrackKey = 'active_track_recovery';
 
   Future<Box<String>> _openBox() => Hive.openBox<String>(_boxName);
+
+  /// Save in-progress hike for crash/termination recovery while backgrounded.
+  Future<void> saveInProgress(HikeTrack track) async {
+    try {
+      final box = await _openBox();
+      await box.put(_activeTrackKey, jsonEncode(track.toJson()));
+    } catch (_) {}
+  }
+
+  /// Clear in-progress hike when saved or discarded.
+  Future<void> clearInProgress() async {
+    try {
+      final box = await _openBox();
+      await box.delete(_activeTrackKey);
+    } catch (_) {}
+  }
 
   /// Save a new hike track. Inserts at the front (newest first).
   Future<void> save(HikeTrack track) async {

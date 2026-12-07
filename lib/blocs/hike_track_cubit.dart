@@ -134,16 +134,43 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
 
   // ── Public API ──────────────────────────────────────────────────────
 
-  /// Start recording a hike. Requests "always" location permission on first
-  /// call, then begins a background-capable GPS stream.
+  /// Start recording a hike. Requests location permissions,
+  /// then begins a background-capable GPS stream.
   Future<void> start() async {
     try {
-      // Request "always" permission for background tracking
-      final status = await perm.Permission.locationAlways.request();
-      if (!status.isGranted && !status.isLimited) {
-        // Fall back to "when in use" — background may not work but
-        // foreground tracking will still function.
-        debugPrint('[HikeTrackCubit] locationAlways not granted: $status');
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        emit(
+          const HikeTrackError(
+            'Location services are disabled on this device. Please enable Location in Settings.',
+          ),
+        );
+        return;
+      }
+
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        emit(
+          const HikeTrackError(
+            'Location permission is required to record hike paths. Please allow location access in Settings.',
+          ),
+        );
+        return;
+      }
+
+      // On iOS, request Always permission if possible.
+      // Even if user stays on "While Using", AppleSettings allows background location
+      // with showBackgroundLocationIndicator: true.
+      if (Platform.isIOS && permission != LocationPermission.always) {
+        try {
+          await perm.Permission.locationAlways.request();
+        } catch (e) {
+          debugPrint('[HikeTrackCubit] Always permission request note: $e');
+        }
       }
 
       _points.clear();
@@ -244,12 +271,14 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
       elevationLossMeters: current.track.elevationLossMeters,
     );
 
+    await _service.clearInProgress();
     await _service.save(track);
     emit(const HikeTrackIdle());
   }
 
   /// Discard the current recording without saving.
   void discard() {
+    _service.clearInProgress();
     _positionSub?.cancel();
     _positionSub = null;
     _durationTimer?.cancel();
@@ -294,16 +323,19 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
 
   Future<void> _subscribeToPosition() async {
     await _positionSub?.cancel();
+    _positionSub = null;
+    // Allow any pending stream cancel to fully clear in geolocator_apple
+    await Future.delayed(const Duration(milliseconds: 50));
 
     final LocationSettings settings;
     if (Platform.isAndroid) {
       settings = AndroidSettings(
         accuracy: LocationAccuracy.high,
-        distanceFilter: 0,
+        distanceFilter: 2,
         forceLocationManager: false,
         foregroundNotificationConfig: const ForegroundNotificationConfig(
           notificationTitle: 'Atlix Hunt — Tracking Hike',
-          notificationText: 'Recording your path',
+          notificationText: 'Recording your path in the background',
           enableWakeLock: true,
         ),
       );
@@ -311,7 +343,7 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
       // iOS
       settings = AppleSettings(
         accuracy: LocationAccuracy.high,
-        distanceFilter: 0,
+        distanceFilter: 2,
         activityType: ActivityType.fitness,
         allowBackgroundLocationUpdates: true,
         showBackgroundLocationIndicator: true,
@@ -360,6 +392,27 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
 
     _points.add(point);
     _emitRecording();
+
+    if (_points.length % 5 == 0) {
+      final now = DateTime.now();
+      _service.saveInProgress(
+        HikeTrack(
+          id: _uuid.v4(),
+          name: _defaultName(_hikeStartTime ?? now),
+          points: List.unmodifiable(_points),
+          startTime: _hikeStartTime ?? now,
+          endTime: now,
+          totalDistanceMeters: _distanceMeters,
+          activeDurationSeconds:
+              _accumulatedSeconds +
+              (_segmentStart != null
+                  ? now.difference(_segmentStart!).inSeconds
+                  : 0),
+          elevationGainMeters: _elevGainMeters,
+          elevationLossMeters: _elevLossMeters,
+        ),
+      );
+    }
   }
 
   void _emitRecording() {

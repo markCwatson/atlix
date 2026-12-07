@@ -148,7 +148,10 @@ extension _MapScreenHiking on _MapScreenState {
       _showHikeControlSheet(
         context,
         isRecording: false,
-        onResume: cubit.resume,
+        onResume: () {
+          _stopPositionStream();
+          cubit.resume();
+        },
         onStop: cubit.stop,
         onDiscard: () {
           cubit.discard();
@@ -192,6 +195,7 @@ extension _MapScreenHiking on _MapScreenState {
                 color: Colors.teal,
                 onTap: () {
                   Navigator.pop(ctx);
+                  _stopPositionStream();
                   cubit.start();
                 },
               ),

@@ -80,7 +80,7 @@ class MapScreen extends StatefulWidget {
   State<MapScreen> createState() => _MapScreenState();
 }
 
-class _MapScreenState extends State<MapScreen> {
+class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   MapboxMap? _mapboxMap;
   PointAnnotationManager? _annotationManager;
   PolylineAnnotationManager? _lineManager;
@@ -158,6 +158,7 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initLocation();
     _compassSub = FlutterCompass.events?.listen((event) {
       if (mounted && event.heading != null) {
@@ -215,11 +216,22 @@ class _MapScreenState extends State<MapScreen> {
     _hikeTrackSub = context.read<HikeTrackCubit>().stream.listen((state) {
       if (!mounted) return;
       if (state is HikeTrackRecording) {
+        _stopPositionStream();
+        if (state.points.isNotEmpty) {
+          final last = state.points.last;
+          _userLat = last.lat;
+          _userLon = last.lon;
+          if (!_locationReady) {
+            setState(() => _locationReady = true);
+            _flyToUser();
+          }
+        }
         _updateHikeTrackPath(state.points);
         setState(() {});
       } else if (state is HikeTrackPaused) {
         setState(() {});
       } else if (state is HikeTrackStopped) {
+        _startPositionStream();
         _updateHikeTrackPath(state.track.points);
         setState(() {});
         _openHikeSummary(state.track);
@@ -228,6 +240,7 @@ class _MapScreenState extends State<MapScreen> {
         setState(() {});
         _openHikeSummary(state.track, viewOnly: true);
       } else if (state is HikeTrackIdle) {
+        _startPositionStream();
         _clearHikeTrackPath();
         setState(() {});
       }
@@ -235,9 +248,24 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      final hikeState = context.read<HikeTrackCubit>().state;
+      if (hikeState is HikeTrackRecording && hikeState.points.isNotEmpty) {
+        final last = hikeState.points.last;
+        _userLat = last.lat;
+        _userLon = last.lon;
+        _updateHikeTrackPath(hikeState.points);
+        setState(() {});
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _compassSub?.cancel();
-    _positionSub?.cancel();
+    _stopPositionStream();
     _subSub?.cancel();
     _hikeTrackSub?.cancel();
     _patternSub?.cancel();
@@ -274,8 +302,15 @@ class _MapScreenState extends State<MapScreen> {
     )..load();
   }
 
-  void _startPositionStream() {
+  void _stopPositionStream() {
     _positionSub?.cancel();
+    _positionSub = null;
+  }
+
+  void _startPositionStream() {
+    final hikeState = context.read<HikeTrackCubit>().state;
+    if (hikeState is HikeTrackRecording) return;
+    _stopPositionStream();
     _positionSub = geo.Geolocator.getPositionStream(
       locationSettings: const geo.LocationSettings(
         accuracy: geo.LocationAccuracy.high,
