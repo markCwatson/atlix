@@ -119,9 +119,10 @@ class BallisticSolver {
 
     final dropFt = result.yFt - losY;
     final dropIn = dropFt * 12.0;
-    final driftIn = result.zFt * 12.0;
+    final spinDriftIn = profile.spinDriftInches(result.tof);
+    final totalDriftIn = result.zFt * 12.0 + spinDriftIn;
     final dropMoa = inchesToMoa(dropIn, slantRangeYds);
-    final driftMoa = inchesToMoa(driftIn, slantRangeYds);
+    final driftMoa = inchesToMoa(totalDriftIn, slantRangeYds);
     final dropClk = moaToClicks(dropMoa, profile.clickValueMoa);
     final driftClk = moaToClicks(driftMoa, profile.clickValueMoa);
 
@@ -134,7 +135,7 @@ class BallisticSolver {
       dropInches: dropIn,
       dropMoa: dropMoa,
       dropClicks: dropClk,
-      windDriftInches: driftIn,
+      windDriftInches: totalDriftIn,
       windDriftMoa: driftMoa,
       windDriftClicks: driftClk,
       velocityAtTargetFps: result.velocityFps,
@@ -144,6 +145,7 @@ class BallisticSolver {
       weatherSource: weather.source,
       headwindMph: headwind,
       crosswindMph: crosswind,
+      spinDriftInches: spinDriftIn,
     );
   }
 
@@ -278,6 +280,10 @@ class BallisticSolver {
       final v4z = vz + dt * a3z;
       final (a4x, a4y, a4z) = accel(v4x - wxFps, v4y, v4z - wzFps);
 
+      final xPrev = x, yPrev = y, zPrev = z;
+      final vxPrev = vx, vyPrev = vy, vzPrev = vz;
+      final tPrev = t;
+
       // Update velocity (save original for position update)
       final v1x = vx, v1y = vy, v1z = vz;
       vx += dt / 6.0 * (a1x + 2 * a2x + 2 * a3x + a4x);
@@ -290,6 +296,22 @@ class BallisticSolver {
       z += dt / 6.0 * (v1z + 2 * v2z + 2 * v3z + v4z);
 
       t += dt;
+
+      // Interpolate final integration step to exact target distance
+      if (x >= targetDistFt) {
+        final dx = x - xPrev;
+        if (dx > 0) {
+          final frac = (targetDistFt - xPrev) / dx;
+          x = targetDistFt;
+          y = yPrev + frac * (y - yPrev);
+          z = zPrev + frac * (z - zPrev);
+          vx = vxPrev + frac * (vx - vxPrev);
+          vy = vyPrev + frac * (vy - vyPrev);
+          vz = vzPrev + frac * (vz - vzPrev);
+          t = tPrev + frac * dt;
+        }
+        break;
+      }
     }
 
     final velocity = sqrt(vx * vx + vy * vy + vz * vz);

@@ -24,6 +24,7 @@ class ShotSolution extends Equatable {
   final WeatherSource weatherSource;
   final double headwindMph;
   final double crosswindMph; // positive = from left
+  final double spinDriftInches;
 
   const ShotSolution({
     required this.rangeYards,
@@ -41,6 +42,7 @@ class ShotSolution extends Equatable {
     required this.weatherSource,
     required this.headwindMph,
     required this.crosswindMph,
+    this.spinDriftInches = 0.0,
   });
 
   /// Direction label for elevation
@@ -67,5 +69,8 @@ class ShotSolution extends Equatable {
     timeOfFlightSec,
     densityAltitudeFt,
     weatherSource,
+    headwindMph,
+    crosswindMph,
+    spinDriftInches,
   ];
 }

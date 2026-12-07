@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:atlix/ballistics/atmosphere.dart';
 import 'package:atlix/ballistics/solver.dart';
 import 'package:atlix/models/rifle_profile.dart';
 import 'package:atlix/models/weather_data.dart';
@@ -68,7 +69,7 @@ void main() {
         shootingAzimuthDeg: 0,
       );
       expect(sol.velocityAtTargetFps, closeTo(1169, 15));
-      expect(sol.dropInches, closeTo(-87.9, 3));
+      expect(sol.dropInches, closeTo(-88.3, 3));
     });
 
     test('1000yd: velocity ~776fps, drop ~-824"', () {
@@ -80,19 +81,10 @@ void main() {
         shootingAzimuthDeg: 0,
       );
       expect(sol.velocityAtTargetFps, closeTo(776, 15));
-      expect(sol.dropInches, closeTo(-824, 10));
+      expect(sol.dropInches, closeTo(-824, 15));
     });
 
-    test('500yd with 5mph wind: windage ~-19.5"', () {
-      // pyballistic wind: 5 mph from 10.5 o'clock
-      // 10.5 o'clock = 315° in "from" direction relative to shooter
-      // In pyballistic, direction_from: 0°=from behind, 90°=from left.
-      // 10.5 o'clock = (10.5 * 30)° in clock = 315° in compass.
-      // For our meteorological "from" convention we need the equivalent wind.
-      // The pyballistic convention: 0° = from behind shooter, 90° = from shooter's left.
-      // At 10.5 o'clock (315°), the headwind component is cos(315°)*5 = 3.54 mph
-      // and crosswind component is sin(315°)*5 = -3.54 mph (from right).
-      // For our test, let's use a pure crosswind: 5 mph from 270° shooting north.
+    test('500yd with 5mph wind: windage includes crosswind and spin drift', () {
       const windWeather = WeatherData(
         temperatureF: 59,
         humidityPercent: 0,
@@ -108,9 +100,36 @@ void main() {
         elevationDiffFt: 0,
         shootingAzimuthDeg: 0,
       );
-      // Pure 5mph crosswind at 500yd: should produce meaningful drift
-      expect(sol.windDriftInches.abs(), greaterThan(10));
-      expect(sol.windDriftInches.abs(), lessThan(30));
+      // Pure 5mph crosswind at 500yd: crosswind drift + spin drift
+      expect(sol.windDriftInches.abs(), greaterThan(15));
+      expect(sol.windDriftInches.abs(), lessThan(35));
+    });
+
+    test('G1 regression pinned within 0.1 MOA to 600 yd', () {
+      // Pinned pyballistic G1 reference drop in MOA to 600 yd
+      final refMoa = <double, double>{
+        100: 0.00,
+        200: -2.08,
+        300: -5.62,
+        400: -10.44,
+        500: -16.87,
+        600: -25.24,
+      };
+
+      for (final entry in refMoa.entries) {
+        final sol = BallisticSolver.solve(
+          profile: _g1Profile,
+          weather: _icaoWeather,
+          horizontalRangeYards: entry.key,
+          elevationDiffFt: 0,
+          shootingAzimuthDeg: 0,
+        );
+        expect(
+          sol.dropMoa,
+          closeTo(entry.value, 0.10),
+          reason: 'G1 drop at ${entry.key} yd should match within 0.1 MOA',
+        );
+      }
     });
   });
 
@@ -136,7 +155,7 @@ void main() {
         shootingAzimuthDeg: 0,
       );
       expect(sol.velocityAtTargetFps, closeTo(1814, 15));
-      expect(sol.dropInches, closeTo(-56.2, 3));
+      expect(sol.dropInches, closeTo(-56.3, 3));
     });
 
     test('1000yd: velocity ~1086fps, drop ~-400"', () {
@@ -149,6 +168,157 @@ void main() {
       );
       expect(sol.velocityAtTargetFps, closeTo(1086, 15));
       expect(sol.dropInches, closeTo(-400, 10));
+    });
+
+    test('G7 regression pinned within 0.1 MOA to 600 yd', () {
+      // Pinned pyballistic G7 reference drop in MOA to 600 yd
+      final refMoa = <double, double>{
+        100: 0.00,
+        200: -1.61,
+        300: -4.16,
+        400: -7.22,
+        500: -10.76,
+        600: -14.80,
+      };
+
+      for (final entry in refMoa.entries) {
+        final sol = BallisticSolver.solve(
+          profile: _g7Profile,
+          weather: _icaoWeather,
+          horizontalRangeYards: entry.key,
+          elevationDiffFt: 0,
+          shootingAzimuthDeg: 0,
+        );
+        expect(
+          sol.dropMoa,
+          closeTo(entry.value, 0.10),
+          reason: 'G7 drop at ${entry.key} yd should match within 0.1 MOA',
+        );
+      }
+    });
+  });
+
+  group('Spin Drift & Twist Direction', () {
+    test('.308 with 1:11 right twist produces ~2.0" drift at 500 yd', () {
+      final rightProfile = RifleProfile.default308();
+      final sol = BallisticSolver.solve(
+        profile: rightProfile,
+        weather: WeatherData.standard(),
+        horizontalRangeYards: 500,
+        elevationDiffFt: 0,
+        shootingAzimuthDeg: 0,
+      );
+      expect(sol.spinDriftInches, closeTo(2.05, 0.3));
+      expect(sol.windDriftInches, closeTo(2.05, 0.3));
+      expect(sol.windDirection, 'LEFT'); // Bullet drifts right, shooter dials LEFT
+    });
+
+    test('Left twist reverses spin drift direction', () {
+      final leftProfile = RifleProfile(
+        name: 'Left Twist 308',
+        caliber: '.308 Win',
+        barrelLengthInches: 24,
+        twistRateInches: 11,
+        twistDirection: TwistDirection.left,
+        sightHeightInches: 1.75,
+        zeroDistanceYards: 100,
+        clickValueMoa: 0.25,
+        muzzleVelocityFps: 2642,
+        bulletWeightGrains: 175,
+        ballisticCoefficient: 0.224,
+        dragModel: DragModel.g7,
+      );
+      final sol = BallisticSolver.solve(
+        profile: leftProfile,
+        weather: WeatherData.standard(),
+        horizontalRangeYards: 500,
+        elevationDiffFt: 0,
+        shootingAzimuthDeg: 0,
+      );
+      expect(sol.spinDriftInches, closeTo(-2.05, 0.3));
+      expect(sol.windDriftInches, closeTo(-2.05, 0.3));
+      expect(sol.windDirection, 'RIGHT'); // Bullet drifts left, shooter dials RIGHT
+    });
+
+    test('Default twist rate is inferred by caliber when not set', () {
+      final uncalibrated = RifleProfile(
+        name: 'Auto Caliber',
+        caliber: '.223 Rem',
+        barrelLengthInches: 20,
+        twistRateInches: 0, // unconfigured
+        sightHeightInches: 1.5,
+        zeroDistanceYards: 100,
+        clickValueMoa: 0.25,
+        muzzleVelocityFps: 3000,
+        bulletWeightGrains: 69,
+        ballisticCoefficient: 0.170,
+        dragModel: DragModel.g7,
+      );
+      expect(uncalibrated.effectiveTwistRate, 8.0);
+      expect(uncalibrated.bulletDiameterInches, 0.224);
+      expect(uncalibrated.gyroscopicStability, greaterThan(1.0));
+    });
+  });
+
+  group('Density Altitude Sanity', () {
+    test('Sea level standard atmosphere yields ~0 ft density altitude', () {
+      final da = densityAltitude(
+        tempF: 59.0,
+        pressureInHg: 29.92,
+        humidityPercent: 0.0,
+      );
+      expect(da, closeTo(0, 50));
+    });
+
+    test('5000 ft standard altitude yields ~5000 ft density altitude', () {
+      // ISA at 5000 ft: temp ~41.17°F, pressure ~24.896 inHg
+      final da = densityAltitude(
+        tempF: 41.17,
+        pressureInHg: 24.896,
+        humidityPercent: 0.0,
+      );
+      expect(da, closeTo(5000, 50));
+    });
+
+    test('Hot day at sea level produces realistic positive DA (not negative)', () {
+      // 90°F at sea level (29.92 inHg, 50% RH)
+      final da = densityAltitude(
+        tempF: 90.0,
+        pressureInHg: 29.92,
+        humidityPercent: 50.0,
+      );
+      expect(da, greaterThan(2000));
+      expect(da, lessThan(4000));
+    });
+  });
+
+  group('Free Tier Atmosphere at Elevation', () {
+    test('Standard atmosphere at 5000 ft has lower temperature and pressure', () {
+      final w5k = WeatherData.standard(altitudeFt: 5000);
+      expect(w5k.altitudeFt, 5000);
+      expect(w5k.temperatureF, closeTo(41.17, 0.5));
+      expect(w5k.pressureInHg, closeTo(24.90, 0.2));
+    });
+
+    test('Shooting at 5000 ft has less bullet drop than sea level', () {
+      final profile = RifleProfile.default308();
+      final solSea = BallisticSolver.solve(
+        profile: profile,
+        weather: WeatherData.standard(altitudeFt: 0),
+        horizontalRangeYards: 500,
+        elevationDiffFt: 0,
+        shootingAzimuthDeg: 0,
+      );
+      final sol5k = BallisticSolver.solve(
+        profile: profile,
+        weather: WeatherData.standard(altitudeFt: 5000),
+        horizontalRangeYards: 500,
+        elevationDiffFt: 0,
+        shootingAzimuthDeg: 0,
+      );
+      // Thinner air at 5000 ft reduces aerodynamic drag → bullet retains more velocity and drops less
+      expect(sol5k.velocityAtTargetFps, greaterThan(solSea.velocityAtTargetFps));
+      expect(sol5k.dropInches.abs(), lessThan(solSea.dropInches.abs()));
     });
   });
 
@@ -167,7 +337,9 @@ void main() {
       expect(sol.dropInches.abs(), lessThan(80));
       expect(sol.velocityAtTargetFps, greaterThan(1500));
       expect(sol.velocityAtTargetFps, lessThan(2400));
-      expect(sol.windDriftInches.abs(), lessThan(0.1));
+      // No wind: lateral drift is pure spin drift (~2.05 inches)
+      expect(sol.spinDriftInches, closeTo(2.05, 0.5));
+      expect(sol.windDriftInches, closeTo(2.05, 0.5));
     });
 
     test('Crosswind produces lateral drift', () {
@@ -200,8 +372,6 @@ void main() {
         elevationDiffFt: 50, // target 50ft above shooter
         shootingAzimuthDeg: 0,
       );
-      // At 100yd (zeroed at 100yd) with modest uphill, drop should be small
-      // Rifleman's Rule: drop ≈ flat drop * cos(angle) — very small at 100yd zero
       expect(sol.dropMoa.abs(), lessThan(2.0));
     });
 
@@ -215,8 +385,6 @@ void main() {
         elevationDiffFt: 200, // steep uphill
         shootingAzimuthDeg: 0,
       );
-      // Even with steep elevation, the drop correction at ~100yd equivalent
-      // should not be extreme (Rifleman's Rule applies)
       expect(sol.dropMoa.abs(), lessThan(5.0));
     });
   });

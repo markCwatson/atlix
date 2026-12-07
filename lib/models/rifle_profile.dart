@@ -1,11 +1,16 @@
+import 'dart:math';
+
 import 'weapon_profile.dart';
 
 enum DragModel { g1, g7 }
+
+enum TwistDirection { right, left }
 
 class RifleProfile extends WeaponProfile {
   final String caliber;
   final double barrelLengthInches;
   final double twistRateInches; // 1:X twist
+  final TwistDirection twistDirection;
   final double sightHeightInches;
   final double zeroDistanceYards;
   final double clickValueMoa; // MOA per click
@@ -20,6 +25,7 @@ class RifleProfile extends WeaponProfile {
     required this.caliber,
     required this.barrelLengthInches,
     required this.twistRateInches,
+    this.twistDirection = TwistDirection.right,
     required this.sightHeightInches,
     required this.zeroDistanceYards,
     required this.clickValueMoa,
@@ -35,6 +41,7 @@ class RifleProfile extends WeaponProfile {
     caliber: '.308 Win',
     barrelLengthInches: 24,
     twistRateInches: 11,
+    twistDirection: TwistDirection.right,
     sightHeightInches: 1.75,
     zeroDistanceYards: 100,
     clickValueMoa: 0.25,
@@ -47,6 +54,72 @@ class RifleProfile extends WeaponProfile {
   @override
   WeaponType get weaponType => WeaponType.rifle;
 
+  /// Default twist rate (1:X inches) by rifle caliber if not explicitly configured.
+  static double defaultTwistRateForCaliber(String caliber) {
+    final c = caliber.toLowerCase();
+    if (c.contains('223') || c.contains('5.56') || c.contains('.22')) return 8.0;
+    if (c.contains('243') || c.contains('6mm') || c.contains('.24')) return 9.25;
+    if (c.contains('6.5') || c.contains('260') || c.contains('.26')) return 8.0;
+    if (c.contains('270') || c.contains('.27')) return 10.0;
+    if (c.contains('7mm') || c.contains('284') || c.contains('.28')) return 9.0;
+    if (c.contains('308') || c.contains('30-06') || c.contains('300') || c.contains('7.62') || c.contains('.30')) return 11.0;
+    if (c.contains('338') || c.contains('.33')) return 9.3;
+    return 10.0;
+  }
+
+  /// Bullet diameter in inches derived from caliber.
+  static double bulletDiameterForCaliber(String caliber) {
+    final c = caliber.toLowerCase();
+    if (c.contains('223') || c.contains('5.56') || c.contains('.22')) return 0.224;
+    if (c.contains('243') || c.contains('6mm') || c.contains('.24')) return 0.243;
+    if (c.contains('6.5') || c.contains('260') || c.contains('.26')) return 0.264;
+    if (c.contains('270') || c.contains('.27')) return 0.277;
+    if (c.contains('7mm') || c.contains('284') || c.contains('.28')) return 0.284;
+    if (c.contains('308') || c.contains('30-06') || c.contains('300') || c.contains('7.62') || c.contains('.30')) return 0.308;
+    if (c.contains('338') || c.contains('.33')) return 0.338;
+    return 0.308;
+  }
+
+  /// Effective twist rate: stored twist rate if positive, or default for caliber.
+  double get effectiveTwistRate =>
+      twistRateInches > 0 ? twistRateInches : defaultTwistRateForCaliber(caliber);
+
+  /// Bullet diameter in inches.
+  double get bulletDiameterInches => bulletDiameterForCaliber(caliber);
+
+  /// Miller gyroscopic stability factor (SG).
+  ///
+  /// SG = [30 * m / (T^2 * d * l * (1 + l^2))] * (v0 / 2800)^(1/3)
+  /// where m is bullet weight in grains, T is twist rate in inches,
+  /// d is diameter in inches, and l is bullet length in calibers (L / d).
+  double get gyroscopicStability {
+    final m = bulletWeightGrains;
+    final d = bulletDiameterInches;
+    final T = effectiveTwistRate;
+    // Estimate bullet length from mass and copper/lead density (2758 gr/in³):
+    // Boat-tail spitzer volume is ~68% of bounding cylinder.
+    final volIn3 = m / 2758.0;
+    final cylArea = pi / 4.0 * d * d;
+    final lengthInches = volIn3 / (0.68 * cylArea);
+    final l = lengthInches / d;
+    final vRatio = pow(muzzleVelocityFps / 2800.0, 1.0 / 3.0);
+    final denom = T * T * d * l * (1.0 + l * l);
+    if (denom <= 0) return 1.5;
+    final sg = (30.0 * m / denom) * vRatio;
+    return sg.clamp(0.5, 5.0).toDouble();
+  }
+
+  /// Litz spin drift approximation in inches for time-of-flight [tofSec].
+  ///
+  /// SD = 1.25 * (SG + 1.2) * t^1.83 (inches)
+  /// Positive value = drift to the right for right-hand twist.
+  double spinDriftInches(double tofSec) {
+    if (tofSec <= 0) return 0.0;
+    final sg = gyroscopicStability;
+    final mag = 1.25 * (sg + 1.2) * pow(tofSec, 1.83);
+    return twistDirection == TwistDirection.left ? -mag : mag;
+  }
+
   // Hive stores raw JSON, so model must convert to/from Map<String, dynamic>
   @override
   Map<String, dynamic> toJson() => {
@@ -56,6 +129,7 @@ class RifleProfile extends WeaponProfile {
     'caliber': caliber,
     'barrelLengthInches': barrelLengthInches,
     'twistRateInches': twistRateInches,
+    'twistDirection': twistDirection.name,
     'sightHeightInches': sightHeightInches,
     'zeroDistanceYards': zeroDistanceYards,
     'clickValueMoa': clickValueMoa,
@@ -71,6 +145,9 @@ class RifleProfile extends WeaponProfile {
     caliber: json['caliber'] as String,
     barrelLengthInches: (json['barrelLengthInches'] as num).toDouble(),
     twistRateInches: (json['twistRateInches'] as num).toDouble(),
+    twistDirection: json['twistDirection'] != null
+        ? TwistDirection.values.byName(json['twistDirection'] as String)
+        : TwistDirection.right,
     sightHeightInches: (json['sightHeightInches'] as num).toDouble(),
     zeroDistanceYards: (json['zeroDistanceYards'] as num).toDouble(),
     clickValueMoa: (json['clickValueMoa'] as num).toDouble(),
@@ -89,6 +166,7 @@ class RifleProfile extends WeaponProfile {
     caliber,
     barrelLengthInches,
     twistRateInches,
+    twistDirection,
     sightHeightInches,
     zeroDistanceYards,
     clickValueMoa,

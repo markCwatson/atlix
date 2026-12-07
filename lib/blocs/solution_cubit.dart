@@ -91,9 +91,10 @@ class SolutionCubit extends Cubit<SolutionState> {
         weather = manualWeather;
         elevPair = await elevFuture;
       } else if (skipWeatherApi) {
-        // Free tier: use standard atmosphere, no weather API call
-        weather = WeatherData.standard();
+        // Free tier: use standard atmosphere at shooter's elevation, no weather API call
         elevPair = await elevFuture;
+        final (shooterElevFt, _) = elevPair;
+        weather = WeatherData.standard(altitudeFt: shooterElevFt);
       } else {
         // Pro tier: fetch live weather in parallel with elevation
         final results = await Future.wait([

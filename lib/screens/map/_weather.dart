@@ -323,7 +323,9 @@ extension _MapScreenWeather on _MapScreenState {
                       ),
                       style: const TextStyle(color: Colors.white),
                       decoration: const InputDecoration(
-                        labelText: 'Pressure (inHg)',
+                        labelText: 'Station Pressure (inHg)',
+                        helperText: 'Absolute station pressure',
+                        helperStyle: TextStyle(color: Colors.white38, fontSize: 11),
                         hintText: '29.92',
                         hintStyle: TextStyle(color: Colors.white24),
                         labelStyle: TextStyle(color: Colors.white54),

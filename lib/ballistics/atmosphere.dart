@@ -105,9 +105,8 @@ double densityAltitude({
   final tempC = (tempF - 32.0) * 5.0 / 9.0;
   final pHpa = pressureInHg * 33.8639;
   final rhoMetric = _calculateAirDensityMetric(tempC, pHpa, humidityPercent);
-  final rhoImperial = rhoMetric / 16.0185; // slugs/ft³ equivalent
-  const icaoDensity = 0.0023769; // slugs/ft³
-  return 145442.156 * (1.0 - pow(rhoImperial / icaoDensity, 0.234969));
+  final rhoRatio = rhoMetric / cStandardDensityMetric;
+  return 145442.156 * (1.0 - pow(rhoRatio, 0.234969));
 }
 
 // ──────────────────────────────────────────────────────────────────────

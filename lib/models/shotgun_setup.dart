@@ -31,7 +31,7 @@ enum ShotCategory {
   steel('Steel', 7.86),
   bismuth('Bismuth', 9.60),
   tungsten('Tungsten', 18.00),
-  tss('TSS', 18.10);
+  tss('TSS', 18.00);
 
   final String label;
   final double densityGcc; // g/cm³
@@ -87,16 +87,29 @@ enum AmmoSpreadClass {
 
 /// The animal being hunted. Controls effective-range calculation via per-pellet
 /// energy threshold and total energy that must reach the vital zone.
+///
+/// Lethality thresholds are based on Tom Roster's 2014 CONSEP Non-Toxic Shot Lethality Table,
+/// Ed Lowry's Shotshell Ballistics, and published minimum penetration standards
+/// (typically requiring 3-4 vital pellet hits with adequate single-pellet energy):
+/// - Dove / Quail: 0.85 ft-lbs min pellet energy (2.5" vital zone, ~3 hits = 2.5 ft-lbs total)
+/// - Duck / Teal: 3.0 ft-lbs min pellet energy (4.0" vital zone, ~3 hits = 9.0 ft-lbs total)
+/// - Pheasant: 3.5 ft-lbs min pellet energy (4.0" vital zone, ~3 hits = 10.5 ft-lbs total)
+/// - Goose: 6.0 ft-lbs min pellet energy (5.0" vital zone, ~3 hits = 18.0 ft-lbs total)
+/// - Turkey: 1.5 ft-lbs min pellet energy (3.0" vital zone, ~6 hits to skull/vertebrae = 9.0 ft-lbs total)
+/// - Rabbit / Squirrel: 1.2 ft-lbs min pellet energy (3.0" vital zone, ~3 hits = 3.6 ft-lbs total)
+/// - Coyote: 35.0 ft-lbs min pellet energy (7.0" vital zone, ~2 hits = 70.0 ft-lbs total)
+/// - Deer: 45.0 ft-lbs min pellet energy (10.0" vital zone, ~3-4 hits = 150.0 ft-lbs total)
+/// - Hog: 55.0 ft-lbs min pellet energy (8.0" vital zone, ~3-4 hits = 180.0 ft-lbs total)
 enum GameTarget {
-  dove('Dove / Quail', 3.5, 2.5, 3.0),
-  duck('Duck / Teal', 3.0, 4.0, 5.0),
-  pheasant('Pheasant', 3.0, 4.0, 5.0),
-  goose('Goose', 3.0, 5.0, 8.0),
-  turkey('Turkey', 1.0, 3.0, 15.0),
-  rabbit('Rabbit / Squirrel', 3.5, 3.0, 3.0),
-  coyote('Coyote', 35.0, 7.0, 60.0),
-  deer('Deer', 35.0, 10.0, 300.0),
-  hog('Hog', 40.0, 8.0, 350.0);
+  dove('Dove / Quail', 0.85, 2.5, 2.5),
+  duck('Duck / Teal', 3.0, 4.0, 9.0),
+  pheasant('Pheasant', 3.5, 4.0, 10.5),
+  goose('Goose', 6.0, 5.0, 18.0),
+  turkey('Turkey', 1.5, 3.0, 9.0),
+  rabbit('Rabbit / Squirrel', 1.2, 3.0, 3.6),
+  coyote('Coyote', 35.0, 7.0, 70.0),
+  deer('Deer', 45.0, 10.0, 150.0),
+  hog('Hog', 55.0, 8.0, 180.0);
 
   final String label;
 
