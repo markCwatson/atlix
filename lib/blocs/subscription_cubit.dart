@@ -24,10 +24,18 @@ class SubscriptionLoading extends SubscriptionState {
 
 /// Free tier — ads shown, single profile only.
 class SubscriptionFree extends SubscriptionState {
-  final ProductDetails? product; // null if store unavailable
-  const SubscriptionFree({this.product});
+  final ProductDetails? product; // primary/fallback product
+  final ProductDetails? monthlyProduct;
+  final ProductDetails? yearlyProduct;
+
+  const SubscriptionFree({
+    this.product,
+    this.monthlyProduct,
+    this.yearlyProduct,
+  });
+
   @override
-  List<Object?> get props => [product];
+  List<Object?> get props => [product, monthlyProduct, yearlyProduct];
 }
 
 class SubscriptionPurchasing extends SubscriptionState {
@@ -42,9 +50,18 @@ class SubscriptionPro extends SubscriptionState {
 class SubscriptionError extends SubscriptionState {
   final String message;
   final ProductDetails? product;
-  const SubscriptionError(this.message, {this.product});
+  final ProductDetails? monthlyProduct;
+  final ProductDetails? yearlyProduct;
+
+  const SubscriptionError(
+    this.message, {
+    this.product,
+    this.monthlyProduct,
+    this.yearlyProduct,
+  });
+
   @override
-  List<Object?> get props => [message, product];
+  List<Object?> get props => [message, product, monthlyProduct, yearlyProduct];
 }
 
 // ── Cubit ───────────────────────────────────────────────────────────────
@@ -67,7 +84,13 @@ class SubscriptionCubit extends Cubit<SubscriptionState> {
     if (_service.isPro) {
       emit(const SubscriptionPro());
     } else {
-      emit(SubscriptionFree(product: _service.proProduct));
+      emit(
+        SubscriptionFree(
+          product: _service.proProduct,
+          monthlyProduct: _service.proMonthlyProduct,
+          yearlyProduct: _service.proYearlyProduct,
+        ),
+      );
     }
   }
 
@@ -79,24 +102,50 @@ class SubscriptionCubit extends Cubit<SubscriptionState> {
       if (_service.isPro) {
         emit(const SubscriptionPro());
       } else {
-        emit(SubscriptionFree(product: _service.proProduct));
+        emit(
+          SubscriptionFree(
+            product: _service.proProduct,
+            monthlyProduct: _service.proMonthlyProduct,
+            yearlyProduct: _service.proYearlyProduct,
+          ),
+        );
       }
     } catch (e) {
-      emit(SubscriptionError(e.toString(), product: _service.proProduct));
+      emit(
+        SubscriptionError(
+          e.toString(),
+          product: _service.proProduct,
+          monthlyProduct: _service.proMonthlyProduct,
+          yearlyProduct: _service.proYearlyProduct,
+        ),
+      );
     }
   }
 
-  /// Kick off the purchase flow.
-  Future<void> purchase() async {
+  /// Kick off the purchase flow for the selected [productId].
+  Future<void> purchase({String? productId}) async {
     final currentProduct = _service.proProduct;
     try {
       emit(const SubscriptionPurchasing());
-      final ok = await _service.buy();
+      final ok = await _service.buy(productId: productId);
       if (!ok && !_service.isPro) {
-        emit(SubscriptionFree(product: currentProduct));
+        emit(
+          SubscriptionFree(
+            product: currentProduct,
+            monthlyProduct: _service.proMonthlyProduct,
+            yearlyProduct: _service.proYearlyProduct,
+          ),
+        );
       }
     } catch (e) {
-      emit(SubscriptionError(e.toString(), product: currentProduct));
+      emit(
+        SubscriptionError(
+          e.toString(),
+          product: currentProduct,
+          monthlyProduct: _service.proMonthlyProduct,
+          yearlyProduct: _service.proYearlyProduct,
+        ),
+      );
     }
   }
 
@@ -109,10 +158,23 @@ class SubscriptionCubit extends Cubit<SubscriptionState> {
       // Brief wait for purchaseStream events before checking restored status
       await Future.delayed(const Duration(milliseconds: 1500));
       if (!_service.isPro) {
-        emit(SubscriptionFree(product: currentProduct));
+        emit(
+          SubscriptionFree(
+            product: currentProduct,
+            monthlyProduct: _service.proMonthlyProduct,
+            yearlyProduct: _service.proYearlyProduct,
+          ),
+        );
       }
     } catch (e) {
-      emit(SubscriptionError(e.toString(), product: currentProduct));
+      emit(
+        SubscriptionError(
+          e.toString(),
+          product: currentProduct,
+          monthlyProduct: _service.proMonthlyProduct,
+          yearlyProduct: _service.proYearlyProduct,
+        ),
+      );
     }
   }
 

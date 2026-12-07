@@ -4,12 +4,13 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 // ignore: depend_on_referenced_packages
 import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart';
 // ignore: depend_on_referenced_packages
-import 'package:in_app_purchase_storekit/store_kit_wrappers.dart';
-// ignore: depend_on_referenced_packages
 import 'package:in_app_purchase_storekit/store_kit_2_wrappers.dart';
+// ignore: depend_on_referenced_packages
+import 'package:in_app_purchase_storekit/store_kit_wrappers.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../blocs/subscription_cubit.dart';
+import '../services/subscription_service.dart';
 
 /// Free trial / introductory offer details parsed from StoreKit product details.
 class FreeTrialOfferInfo {
@@ -56,12 +57,14 @@ class FreeTrialOfferInfo {
             unitStr = count == 1 ? 'year' : 'years';
             break;
         }
+
         String trialLabel;
         if (unit == SKSubscriptionPeriodUnit.day && count == 7) {
           trialLabel = '1-week';
         } else {
           trialLabel = count == 1 ? '1-$unitStr' : '$count-$unitStr';
         }
+
         return FreeTrialOfferInfo(
           hasFreeTrial: true,
           trialDuration: trialLabel,
@@ -93,12 +96,14 @@ class FreeTrialOfferInfo {
               unitStr = count == 1 ? 'year' : 'years';
               break;
           }
+
           String trialLabel;
           if (unit == SK2SubscriptionPeriodUnit.day && count == 7) {
             trialLabel = '1-week';
           } else {
             trialLabel = count == 1 ? '1-$unitStr' : '$count-$unitStr';
           }
+
           return FreeTrialOfferInfo(
             hasFreeTrial: true,
             trialDuration: trialLabel,
@@ -117,12 +122,6 @@ class FreeTrialOfferInfo {
 }
 
 /// Shows the App Store compliant upgrade paywall bottom sheet.
-///
-/// Complies with App Store Review Guidelines 2.1(b) and 3.1.2:
-/// - Clear loading & error states (no silent failures or dead buttons)
-/// - Full subscription disclosures (title, price, free trial & 1-month auto-renew terms)
-/// - Functional links to Terms of Use (EULA) and Privacy Policy
-/// - Restore purchases action with feedback
 Future<void> showUpgradeBottomSheet(BuildContext context) {
   final subCubit = context.read<SubscriptionCubit>();
   if (subCubit.state is SubscriptionFree) {
@@ -148,8 +147,16 @@ Future<void> showUpgradeBottomSheet(BuildContext context) {
   );
 }
 
-class _UpgradeSheetContent extends StatelessWidget {
+class _UpgradeSheetContent extends StatefulWidget {
   const _UpgradeSheetContent();
+
+  @override
+  State<_UpgradeSheetContent> createState() => _UpgradeSheetContentState();
+}
+
+class _UpgradeSheetContentState extends State<_UpgradeSheetContent> {
+  // Yearly plan selected by default per user request
+  String _selectedProductId = kProYearlySubscriptionId;
 
   static const String _termsUrl =
       'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
@@ -216,11 +223,36 @@ class _UpgradeSheetContent extends StatelessWidget {
         final isPurchasing = state is SubscriptionPurchasing;
         final isLoading = state is SubscriptionLoading;
 
-        final product = state is SubscriptionFree
-            ? state.product
-            : (state is SubscriptionError ? state.product : null);
-        final price = product?.price ?? '';
-        final trialInfo = FreeTrialOfferInfo.fromProduct(product);
+        // Retrieve products from state
+        ProductDetails? yearlyProduct;
+        ProductDetails? monthlyProduct;
+        ProductDetails? fallbackProduct;
+
+        if (state is SubscriptionFree) {
+          yearlyProduct = state.yearlyProduct;
+          monthlyProduct = state.monthlyProduct;
+          fallbackProduct = state.product;
+        } else if (state is SubscriptionError) {
+          yearlyProduct = state.yearlyProduct;
+          monthlyProduct = state.monthlyProduct;
+          fallbackProduct = state.product;
+        }
+
+        // Determine currently active selected product
+        final isYearlySelected =
+            _selectedProductId == kProYearlySubscriptionId;
+        final selectedProduct =
+            (isYearlySelected ? yearlyProduct : monthlyProduct) ??
+            fallbackProduct;
+
+        final hasAnyProduct =
+            yearlyProduct != null ||
+            monthlyProduct != null ||
+            fallbackProduct != null;
+
+        final trialInfo = FreeTrialOfferInfo.fromProduct(selectedProduct);
+        final yearlyPrice = yearlyProduct?.price ?? '\$19.99';
+        final monthlyPrice = monthlyProduct?.price ?? '\$2.99';
 
         return SafeArea(
           child: SingleChildScrollView(
@@ -253,7 +285,7 @@ class _UpgradeSheetContent extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Unlock track identification, plant identification, unlimited weapon profiles, and remove all ads.',
+                  'Unlock track identification, plant identification, unlimited weapon profiles, offline maps, and remove all ads.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.white70, fontSize: 14),
                 ),
@@ -280,6 +312,11 @@ class _UpgradeSheetContent extends StatelessWidget {
                       ),
                       SizedBox(height: 8),
                       _FeatureRow(
+                        icon: Icons.map,
+                        text: 'High-Resolution Offline Map Downloads',
+                      ),
+                      SizedBox(height: 8),
+                      _FeatureRow(
                         icon: Icons.tune,
                         text: 'Unlimited Rifle & Shotgun Profiles',
                       ),
@@ -293,6 +330,40 @@ class _UpgradeSheetContent extends StatelessWidget {
                 ),
                 const SizedBox(height: 20),
 
+                // Subscription Plan Selector (Yearly vs Monthly)
+                if (hasAnyProduct) ...[
+                  // 1. Annual Plan (Selected by default, Save 44% badge)
+                  _PlanCard(
+                    title: 'Annual Plan',
+                    priceText: '$yearlyPrice / year',
+                    subText: '1-week free trial included  •  \$1.67/mo',
+                    badge: 'SAVE 44%',
+                    badgeColor: Colors.teal,
+                    isSelected: isYearlySelected,
+                    onTap: isPurchasing
+                        ? null
+                        : () => setState(() {
+                            _selectedProductId = kProYearlySubscriptionId;
+                          }),
+                  ),
+                  const SizedBox(height: 10),
+
+                  // 2. Monthly Plan
+                  _PlanCard(
+                    title: 'Monthly Plan',
+                    priceText: '$monthlyPrice / month',
+                    subText: '1-week free trial included  •  Billed monthly',
+                    badge: null,
+                    isSelected: !isYearlySelected,
+                    onTap: isPurchasing
+                        ? null
+                        : () => setState(() {
+                            _selectedProductId = kProMonthlySubscriptionId;
+                          }),
+                  ),
+                  const SizedBox(height: 18),
+                ],
+
                 // Primary Purchase Button or Unavailable Warning
                 if (isLoading)
                   const Padding(
@@ -301,7 +372,7 @@ class _UpgradeSheetContent extends StatelessWidget {
                       color: Colors.orangeAccent,
                     ),
                   )
-                else if (product != null) ...[
+                else if (hasAnyProduct) ...[
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.orangeAccent,
@@ -314,7 +385,7 @@ class _UpgradeSheetContent extends StatelessWidget {
                     onPressed: isPurchasing
                         ? null
                         : () {
-                            cubit.purchase();
+                            cubit.purchase(productId: _selectedProductId);
                           },
                     child: isPurchasing
                         ? const SizedBox(
@@ -328,27 +399,29 @@ class _UpgradeSheetContent extends StatelessWidget {
                         : Text(
                             trialInfo.hasFreeTrial
                                 ? 'Start ${trialInfo.trialDuration} Free Trial'
-                                : (price.isNotEmpty
-                                    ? 'Subscribe — $price / month'
-                                    : 'Subscribe to Pro'),
+                                : (isYearlySelected
+                                    ? 'Subscribe — $yearlyPrice / year'
+                                    : 'Subscribe — $monthlyPrice / month'),
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                   ),
-                  if (trialInfo.hasFreeTrial) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      '${trialInfo.trialDuration.replaceAll('-', ' ')} free, then ${trialInfo.localizedPrice} / month',
-                      style: const TextStyle(
-                        color: Colors.orangeAccent,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      textAlign: TextAlign.center,
+                  const SizedBox(height: 6),
+                  Text(
+                    trialInfo.hasFreeTrial
+                        ? '${trialInfo.trialDuration.replaceAll('-', ' ')} free, then ${isYearlySelected ? "$yearlyPrice / year" : "$monthlyPrice / month"}'
+                        : (isYearlySelected
+                            ? '$yearlyPrice per year (Save 44%)'
+                            : '$monthlyPrice per month'),
+                    style: const TextStyle(
+                      color: Colors.orangeAccent,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
                     ),
-                  ],
+                    textAlign: TextAlign.center,
+                  ),
                 ] else
                   Container(
                     width: double.infinity,
@@ -405,13 +478,13 @@ class _UpgradeSheetContent extends StatelessWidget {
                 const Divider(color: Colors.white12),
                 const SizedBox(height: 8),
 
-                // Guideline 3.1.2 disclosures
+                // Guideline 3.1.2 disclosures dynamically adapted to selection
                 Text(
-                  trialInfo.hasFreeTrial
-                      ? 'Atlix Pro Monthly • Auto-Renewable Subscription with Free Trial\n'
-                          'Start with a ${trialInfo.trialDuration.replaceAll('-', ' ')} free trial. The subscription automatically renews at ${trialInfo.localizedPrice} / month unless canceled at least 24 hours before the end of the trial period. Payment will be charged to your Apple ID account upon conclusion of the free trial. Your account will be charged for renewal within 24 hours prior to the end of each billing period. You can manage or cancel your subscriptions anytime in your App Store Account Settings.'
-                      : 'Atlix Pro Monthly • Auto-Renewable Subscription\n'
-                          'Payment will be charged to your Apple ID account at confirmation of purchase. Subscription automatically renews monthly unless auto-renew is turned off at least 24 hours before the end of the current period. Your account will be charged for renewal within 24 hours prior to the end of the current period. You can manage or cancel your subscriptions in your App Store account settings at any time.',
+                  isYearlySelected
+                      ? 'Atlix Pro Yearly • Auto-Renewable Subscription with Free Trial\n'
+                          'Start with a 1-week free trial. The subscription automatically renews at $yearlyPrice / year unless canceled at least 24 hours before the end of the trial period. Payment will be charged to your Apple ID account upon conclusion of the free trial. Your account will be charged for renewal within 24 hours prior to the end of each billing period. You can manage or cancel your subscriptions anytime in your App Store Account Settings.'
+                      : 'Atlix Pro Monthly • Auto-Renewable Subscription with Free Trial\n'
+                          'Start with a 1-week free trial. The subscription automatically renews at $monthlyPrice / month unless canceled at least 24 hours before the end of the trial period. Payment will be charged to your Apple ID account upon conclusion of the free trial. Your account will be charged for renewal within 24 hours prior to the end of each billing period. You can manage or cancel your subscriptions anytime in your App Store Account Settings.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: Colors.white38,
@@ -461,6 +534,105 @@ class _UpgradeSheetContent extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _PlanCard extends StatelessWidget {
+  final String title;
+  final String priceText;
+  final String subText;
+  final String? badge;
+  final Color? badgeColor;
+  final bool isSelected;
+  final VoidCallback? onTap;
+
+  const _PlanCard({
+    required this.title,
+    required this.priceText,
+    required this.subText,
+    this.badge,
+    this.badgeColor,
+    required this.isSelected,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: isSelected ? Colors.orange.withValues(alpha: 0.15) : Colors.grey[850],
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? Colors.orangeAccent : Colors.white12,
+            width: isSelected ? 2 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              isSelected ? Icons.radio_button_checked : Icons.radio_button_off,
+              color: isSelected ? Colors.orangeAccent : Colors.white38,
+              size: 22,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                        ),
+                      ),
+                      if (badge != null) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: badgeColor ?? Colors.teal,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            badge!,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subText,
+                    style: const TextStyle(color: Colors.white54, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+            Text(
+              priceText,
+              style: TextStyle(
+                color: isSelected ? Colors.orangeAccent : Colors.white,
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
