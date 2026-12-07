@@ -38,6 +38,7 @@ import '../../ballistics/conversions.dart';
 import '../../models/weather_profile.dart';
 import '../../models/wind_data.dart';
 import '../../services/ad_service.dart';
+import '../../widgets/upgrade_sheet.dart';
 import '../../services/line_service.dart';
 import '../../services/poi_service.dart';
 import '../../services/profile_service.dart';
@@ -168,30 +169,6 @@ class _MapScreenState extends State<MapScreen> {
         }
       }
     });
-    // GPS bearing stream for compass while moving
-    _positionSub =
-        geo.Geolocator.getPositionStream(
-          locationSettings: const geo.LocationSettings(
-            accuracy: geo.LocationAccuracy.high,
-            distanceFilter: 5,
-          ),
-        ).listen((pos) {
-          if (!mounted) return;
-          _speed = pos.speed;
-          _userLat = pos.latitude;
-          _userLon = pos.longitude;
-          // First position from stream → mark ready & fly
-          if (!_locationReady) {
-            setState(() => _locationReady = true);
-            _flyToUser();
-          }
-          // Use GPS bearing when moving (speed >= 2 m/s) and bearing is valid
-          if (_speed >= 2 && pos.heading >= 0) {
-            _gpsHeading = pos.heading;
-            setState(() => _heading = _gpsHeading);
-            _updateMapBearing();
-          }
-        });
     // Only load ads for free-tier users
     final subCubit = context.read<SubscriptionCubit>();
     if (subCubit.state is! SubscriptionPro) {
@@ -284,7 +261,7 @@ class _MapScreenState extends State<MapScreen> {
     _bannerAd = BannerAd(
       adUnitId: AdService.bannerAdUnitId,
       size: adSize,
-      request: const AdRequest(),
+      request: const AdRequest(nonPersonalizedAds: true),
       listener: BannerAdListener(
         onAdLoaded: (ad) {
           if (mounted) setState(() {});
@@ -297,6 +274,37 @@ class _MapScreenState extends State<MapScreen> {
     )..load();
   }
 
+  void _startPositionStream() {
+    _positionSub?.cancel();
+    _positionSub = geo.Geolocator.getPositionStream(
+      locationSettings: const geo.LocationSettings(
+        accuracy: geo.LocationAccuracy.high,
+        distanceFilter: 5,
+      ),
+    ).listen(
+      (pos) {
+        if (!mounted) return;
+        _speed = pos.speed;
+        _userLat = pos.latitude;
+        _userLon = pos.longitude;
+        // First position from stream → mark ready & fly
+        if (!_locationReady) {
+          setState(() => _locationReady = true);
+          _flyToUser();
+        }
+        // Use GPS bearing when moving (speed >= 2 m/s) and bearing is valid
+        if (_speed >= 2 && pos.heading >= 0) {
+          _gpsHeading = pos.heading;
+          setState(() => _heading = _gpsHeading);
+          _updateMapBearing();
+        }
+      },
+      onError: (error) {
+        debugPrint('[MapScreen] location stream error: $error');
+      },
+    );
+  }
+
   Future<void> _initLocation() async {
     bool serviceEnabled = await geo.Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) return;
@@ -307,6 +315,9 @@ class _MapScreenState extends State<MapScreen> {
       if (permission == geo.LocationPermission.denied) return;
     }
     if (permission == geo.LocationPermission.deniedForever) return;
+
+    // Start position stream only after location permission is granted
+    _startPositionStream();
 
     // getCurrentPosition can be slow (10+ s on iOS waiting for GPS lock).
     // The position stream already triggers the initial fly on the first
@@ -1129,76 +1140,7 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   void _showUpgradeSheet(BuildContext context) {
-    final subCubit = context.read<SubscriptionCubit>();
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.grey[900],
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.star, color: Colors.orangeAccent, size: 48),
-              const SizedBox(height: 12),
-              const Text(
-                'Upgrade to Atlix Pro',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Unlock track identification, unlimited profiles, and remove all ads.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white70),
-              ),
-              const SizedBox(height: 20),
-              BlocBuilder<SubscriptionCubit, SubscriptionState>(
-                bloc: subCubit,
-                builder: (context, state) {
-                  final price = state is SubscriptionFree
-                      ? state.product?.price ?? ''
-                      : '';
-                  return ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.orangeAccent,
-                      foregroundColor: Colors.black,
-                      minimumSize: const Size(double.infinity, 48),
-                    ),
-                    onPressed: () {
-                      subCubit.purchase();
-                      Navigator.pop(context);
-                    },
-                    child: Text(
-                      price.isNotEmpty
-                          ? 'Subscribe — $price / month'
-                          : 'Subscribe to Pro',
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () {
-                  subCubit.restore();
-                  Navigator.pop(context);
-                },
-                child: const Text(
-                  'Restore Purchase',
-                  style: TextStyle(color: Colors.white54),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    showUpgradeBottomSheet(context);
   }
 
   void _showHistoryPicker(BuildContext context) {

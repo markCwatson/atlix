@@ -54,15 +54,31 @@ class SubscriptionService {
     }
   }
 
+  /// Reload product details if initial load was empty or store was unavailable.
+  Future<void> reload() async {
+    storeAvailable = await _iap.isAvailable();
+    if (!storeAvailable) return;
+    final response = await _iap.queryProductDetails({kProSubscriptionId});
+    if (response.productDetails.isNotEmpty) {
+      proProduct = response.productDetails.first;
+      debugPrint(
+        '[IAP] Product reloaded: ${proProduct!.id} — ${proProduct!.price}',
+      );
+    }
+  }
+
   /// Initiate a purchase flow.
   Future<bool> buy() async {
-    if (proProduct == null) {
-      debugPrint(
-        '[IAP] buy() called but proProduct is null — store may be unavailable',
+    if (!storeAvailable) {
+      throw StateError(
+        'App Store is currently unavailable. Please check your network connection.',
       );
-      return false;
     }
-    //debugPrint('[IAP] Starting purchase for ${proProduct!.id}');
+    if (proProduct == null) {
+      throw StateError(
+        'Subscription product could not be loaded from the App Store. Please try again.',
+      );
+    }
     final param = PurchaseParam(productDetails: proProduct!);
     return _iap.buyNonConsumable(purchaseParam: param);
   }

@@ -31,11 +31,12 @@ extension _MapScreenWeather on _MapScreenState {
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
               const Padding(
                 padding: EdgeInsets.only(bottom: 12),
                 child: Text(
@@ -119,8 +120,9 @@ extension _MapScreenWeather on _MapScreenState {
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 
   /// A ListTile that is either active (Pro) or shows a lock (free).
   Widget _proListTile({

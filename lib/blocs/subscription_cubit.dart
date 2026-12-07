@@ -18,12 +18,20 @@ class SubscriptionInitial extends SubscriptionState {
   const SubscriptionInitial();
 }
 
+class SubscriptionLoading extends SubscriptionState {
+  const SubscriptionLoading();
+}
+
 /// Free tier — ads shown, single profile only.
 class SubscriptionFree extends SubscriptionState {
   final ProductDetails? product; // null if store unavailable
   const SubscriptionFree({this.product});
   @override
   List<Object?> get props => [product];
+}
+
+class SubscriptionPurchasing extends SubscriptionState {
+  const SubscriptionPurchasing();
 }
 
 /// Pro tier — no ads, unlimited profiles.
@@ -33,9 +41,10 @@ class SubscriptionPro extends SubscriptionState {
 
 class SubscriptionError extends SubscriptionState {
   final String message;
-  const SubscriptionError(this.message);
+  final ProductDetails? product;
+  const SubscriptionError(this.message, {this.product});
   @override
-  List<Object?> get props => [message];
+  List<Object?> get props => [message, product];
 }
 
 // ── Cubit ───────────────────────────────────────────────────────────────
@@ -48,46 +57,66 @@ class SubscriptionCubit extends Cubit<SubscriptionState> {
 
   /// Call after SubscriptionService.init() completes.
   Future<void> load() async {
-    // todo: uncomment this for a DEMO BUILD: forces Pro for all users
-    emit(const SubscriptionPro());
-    return;
+    _sub?.cancel();
+    _sub = _service.statusStream.listen((isPro) {
+      if (isPro) {
+        emit(const SubscriptionPro());
+      }
+    });
 
-    // todo: use this for normal build
-    // _sub = _service.statusStream.listen((isPro) {
-    //   if (isPro) {
-    //     emit(const SubscriptionPro());
-    //   }
-    // });
+    if (_service.isPro) {
+      emit(const SubscriptionPro());
+    } else {
+      emit(SubscriptionFree(product: _service.proProduct));
+    }
+  }
 
-    // if (_service.isPro) {
-    //   emit(const SubscriptionPro());
-    // } else {
-    //   emit(SubscriptionFree(product: _service.proProduct));
-    // }
+  /// Reload products from store.
+  Future<void> reload() async {
+    emit(const SubscriptionLoading());
+    try {
+      await _service.reload();
+      if (_service.isPro) {
+        emit(const SubscriptionPro());
+      } else {
+        emit(SubscriptionFree(product: _service.proProduct));
+      }
+    } catch (e) {
+      emit(SubscriptionError(e.toString(), product: _service.proProduct));
+    }
   }
 
   /// Kick off the purchase flow.
   Future<void> purchase() async {
+    final currentProduct = _service.proProduct;
     try {
-      await _service.buy();
+      emit(const SubscriptionPurchasing());
+      final ok = await _service.buy();
+      if (!ok && !_service.isPro) {
+        emit(SubscriptionFree(product: currentProduct));
+      }
     } catch (e) {
-      emit(SubscriptionError(e.toString()));
+      emit(SubscriptionError(e.toString(), product: currentProduct));
     }
   }
 
   /// Restore previous purchases.
   Future<void> restore() async {
+    final currentProduct = _service.proProduct;
     try {
+      emit(const SubscriptionPurchasing());
       await _service.restore();
+      // Brief wait for purchaseStream events before checking restored status
+      await Future.delayed(const Duration(milliseconds: 1500));
+      if (!_service.isPro) {
+        emit(SubscriptionFree(product: currentProduct));
+      }
     } catch (e) {
-      emit(SubscriptionError(e.toString()));
+      emit(SubscriptionError(e.toString(), product: currentProduct));
     }
   }
 
-  // todo: to disable pro rerquirement for testing, uncomment this:
-  bool get isPro => true;
-  // for the real app
-  // bool get isPro => state is SubscriptionPro;
+  bool get isPro => state is SubscriptionPro;
 
   @override
   Future<void> close() {

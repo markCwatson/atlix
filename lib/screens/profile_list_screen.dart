@@ -7,6 +7,7 @@ import '../blocs/subscription_cubit.dart';
 import '../models/rifle_profile.dart';
 import '../models/shotgun_setup.dart';
 import '../models/weapon_profile.dart';
+import '../widgets/upgrade_sheet.dart';
 import 'profile_screen.dart';
 
 /// Shows saved profiles with the ability to switch, add, and delete.
@@ -192,76 +193,7 @@ class ProfileListScreen extends StatelessWidget {
   }
 
   void _showUpgradeSheet(BuildContext context) {
-    final subCubit = context.read<SubscriptionCubit>();
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.grey[900],
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.star, color: Colors.orangeAccent, size: 48),
-              const SizedBox(height: 12),
-              const Text(
-                'Upgrade to Atlix Pro',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Save unlimited rifle & ammo profiles, remove all ads, and unlock other premium features!',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white70),
-              ),
-              const SizedBox(height: 20),
-              BlocBuilder<SubscriptionCubit, SubscriptionState>(
-                bloc: subCubit,
-                builder: (context, state) {
-                  final price = state is SubscriptionFree
-                      ? state.product?.price ?? ''
-                      : '';
-                  return ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.orangeAccent,
-                      foregroundColor: Colors.black,
-                      minimumSize: const Size(double.infinity, 48),
-                    ),
-                    onPressed: () {
-                      subCubit.purchase();
-                      Navigator.pop(context);
-                    },
-                    child: Text(
-                      price.isNotEmpty
-                          ? 'Subscribe — $price / month'
-                          : 'Subscribe to Pro',
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () {
-                  subCubit.restore();
-                  Navigator.pop(context);
-                },
-                child: const Text(
-                  'Restore Purchase',
-                  style: TextStyle(color: Colors.white54),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    showUpgradeBottomSheet(context);
   }
 
   String _profileSubtitle(WeaponProfile p) {

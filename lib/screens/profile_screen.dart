@@ -488,16 +488,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ChoiceChip(
                     label: const Text('Rifle'),
                     selected: _weaponType == WeaponType.rifle,
-                    onSelected: (_) =>
-                        setState(() => _weaponType = WeaponType.rifle),
+                    onSelected: (_) {
+                      if (_weaponType != WeaponType.rifle) {
+                        setState(() {
+                          _weaponType = WeaponType.rifle;
+                          if (_name.text.isEmpty ||
+                              _name.text == '12 ga Modified — #6 Lead') {
+                            _name.text = _defaultRifleFromState().name;
+                          }
+                        });
+                      }
+                    },
                     selectedColor: Colors.orangeAccent,
                   ),
                   const SizedBox(width: 8),
                   ChoiceChip(
                     label: const Text('Shotgun'),
                     selected: _weaponType == WeaponType.shotgun,
-                    onSelected: (_) =>
-                        setState(() => _weaponType = WeaponType.shotgun),
+                    onSelected: (_) {
+                      if (_weaponType != WeaponType.shotgun) {
+                        setState(() {
+                          _weaponType = WeaponType.shotgun;
+                          if (_name.text.isEmpty ||
+                              _name.text == _defaultRifleFromState().name ||
+                              _name.text ==
+                                  'Tikka T3X Varmint - Federal 175 Matchking') {
+                            _name.text = '12 ga Modified — #6 Lead';
+                          }
+                        });
+                      }
+                    },
                     selectedColor: Colors.orangeAccent,
                   ),
                 ],
