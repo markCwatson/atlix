@@ -136,6 +136,14 @@ class PlantPrediction extends Equatable {
   ];
 }
 
+/// Display-score threshold below which the result screen shows the
+/// low-confidence warning and the top-3 candidate picker.
+///
+/// Chosen on a 282-photo held-out iNaturalist sample (new preprocessing +
+/// region/season reranker): 0.4 flags ~25% of results, and flagged results are
+/// right ~32% of the time vs ~75% when not flagged (0.5 flagged ~35%).
+const double kPlantLowConfidenceThreshold = 0.4;
+
 /// A saved plant identification result.
 class PlantResult extends Equatable {
   final String id;

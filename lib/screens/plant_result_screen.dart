@@ -238,7 +238,7 @@ class _PredictionsListState extends State<_PredictionsList> {
     return Column(
       children: [
         // Low confidence disclaimer
-        if (topScore < 0.5)
+        if (topScore < kPlantLowConfidenceThreshold)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -255,6 +255,19 @@ class _PredictionsListState extends State<_PredictionsList> {
                 ),
               ],
             ),
+          ),
+
+        // Low confidence: offer the top 3 candidates to pick from
+        if (topScore < kPlantLowConfidenceThreshold &&
+            widget.result.predictions.length > 1)
+          _TopCandidatesPicker(
+            predictions: widget.result.predictions.take(3).toList(),
+            selectedIndex: selectedIdx,
+            onSelected: (index) {
+              if (_selectedIndex != index) {
+                setState(() => _selectedIndex = index);
+              }
+            },
           ),
 
         // Featured Wildlife Forage Section for the identified / selected plant
@@ -426,6 +439,102 @@ class _PredictionsListState extends State<_PredictionsList> {
     if (conf >= 0.7) return Colors.green;
     if (conf >= 0.4) return Colors.amber;
     return Colors.red;
+  }
+}
+
+/// Compact top-3 candidate picker shown when the top result is low confidence.
+/// Tapping a candidate selects it, so its details and forage card are shown
+/// exactly as for the top result.
+class _TopCandidatesPicker extends StatelessWidget {
+  final List<PlantPrediction> predictions;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  const _TopCandidatesPicker({
+    required this.predictions,
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Not sure? Pick the best match:',
+            style: TextStyle(color: Colors.white60, fontSize: 12),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              for (int i = 0; i < predictions.length; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(child: _buildCandidate(i)),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCandidate(int index) {
+    final pred = predictions[index];
+    final displayName = pred.commonName != null
+        ? pred.commonName!
+        : PlantResult.formatSpeciesName(pred.className);
+    final pct = (pred.displayScore * 100).toStringAsFixed(1);
+    final isSelected = index == selectedIndex;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => onSelected(index),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? Colors.green.withValues(alpha: 0.12)
+              : Colors.white.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isSelected
+                ? Colors.green.withValues(alpha: 0.5)
+                : Colors.white12,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '#${index + 1}',
+              style: TextStyle(
+                color: isSelected ? Colors.greenAccent : Colors.white38,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            Text(
+              displayName,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.9),
+                fontSize: 13,
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '$pct%',
+              style: const TextStyle(color: Colors.white60, fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

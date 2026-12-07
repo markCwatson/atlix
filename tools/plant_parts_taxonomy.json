@@ -1,0 +1,1497 @@
+{
+ "abies_balsamea": {
+  "family": "Pinaceae",
+  "class": "Pinopsida",
+  "order": "Pinales"
+ },
+ "acer_macrophyllum": {
+  "family": "Sapindaceae",
+  "class": "Magnoliopsida",
+  "order": "Sapindales"
+ },
+ "acer_negundo": {
+  "family": "Sapindaceae",
+  "class": "Magnoliopsida",
+  "order": "Sapindales"
+ },
+ "acer_pensylvanicum": {
+  "family": "Sapindaceae",
+  "class": "Magnoliopsida",
+  "order": "Sapindales"
+ },
+ "acer_platanoides": {
+  "family": "Sapindaceae",
+  "class": "Magnoliopsida",
+  "order": "Sapindales"
+ },
+ "acer_rubrum": {
+  "family": "Sapindaceae",
+  "class": "Magnoliopsida",
+  "order": "Sapindales"
+ },
+ "acer_saccharum": {
+  "family": "Sapindaceae",
+  "class": "Magnoliopsida",
+  "order": "Sapindales"
+ },
+ "achillea_millefolium": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "actaea_pachypoda": {
+  "family": "Ranunculaceae",
+  "class": "Magnoliopsida",
+  "order": "Ranunculales"
+ },
+ "actaea_rubra": {
+  "family": "Ranunculaceae",
+  "class": "Magnoliopsida",
+  "order": "Ranunculales"
+ },
+ "ageratina_altissima": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "ailanthus_altissima": {
+  "family": "Simaroubaceae",
+  "class": "Magnoliopsida",
+  "order": "Sapindales"
+ },
+ "alliaria_petiolata": {
+  "family": "Brassicaceae",
+  "class": "Magnoliopsida",
+  "order": "Brassicales"
+ },
+ "alnus_incana": {
+  "family": "Betulaceae",
+  "class": "Magnoliopsida",
+  "order": "Fagales"
+ },
+ "ambrosia_artemisiifolia": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "ambrosia_trifida": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "ampelopsis_glandulosa": {
+  "family": "Vitaceae",
+  "class": "Magnoliopsida",
+  "order": "Vitales"
+ },
+ "anaphalis_margaritacea": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "anemonoides_quinquefolia": {
+  "family": "Ranunculaceae",
+  "class": "Magnoliopsida",
+  "order": "Ranunculales"
+ },
+ "apocynum_androsaemifolium": {
+  "family": "Apocynaceae",
+  "class": "Magnoliopsida",
+  "order": "Gentianales"
+ },
+ "apocynum_cannabinum": {
+  "family": "Apocynaceae",
+  "class": "Magnoliopsida",
+  "order": "Gentianales"
+ },
+ "aquilegia_canadensis": {
+  "family": "Ranunculaceae",
+  "class": "Magnoliopsida",
+  "order": "Ranunculales"
+ },
+ "aquilegia_formosa": {
+  "family": "Ranunculaceae",
+  "class": "Magnoliopsida",
+  "order": "Ranunculales"
+ },
+ "aralia_nudicaulis": {
+  "family": "Araliaceae",
+  "class": "Magnoliopsida",
+  "order": "Apiales"
+ },
+ "arbutus_menziesii": {
+  "family": "Ericaceae",
+  "class": "Magnoliopsida",
+  "order": "Ericales"
+ },
+ "arctostaphylos_uva-ursi": {
+  "family": "Ericaceae",
+  "class": "Magnoliopsida",
+  "order": "Ericales"
+ },
+ "arisaema_triphyllum": {
+  "family": "Araceae",
+  "class": "Liliopsida",
+  "order": "Alismatales"
+ },
+ "artemisia_californica": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "artemisia_vulgaris": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "asarum_canadense": {
+  "family": "Aristolochiaceae",
+  "class": "Magnoliopsida",
+  "order": "Piperales"
+ },
+ "asclepias_incarnata": {
+  "family": "Apocynaceae",
+  "class": "Magnoliopsida",
+  "order": "Gentianales"
+ },
+ "asclepias_syriaca": {
+  "family": "Apocynaceae",
+  "class": "Magnoliopsida",
+  "order": "Gentianales"
+ },
+ "asclepias_tuberosa": {
+  "family": "Apocynaceae",
+  "class": "Magnoliopsida",
+  "order": "Gentianales"
+ },
+ "asimina_triloba": {
+  "family": "Annonaceae",
+  "class": "Magnoliopsida",
+  "order": "Magnoliales"
+ },
+ "asplenium_platyneuron": {
+  "family": "Aspleniaceae",
+  "class": "Polypodiopsida",
+  "order": "Polypodiales"
+ },
+ "baccharis_pilularis": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "bellis_perennis": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "berberis_aquifolium": {
+  "family": "Berberidaceae",
+  "class": "Magnoliopsida",
+  "order": "Ranunculales"
+ },
+ "berberis_nervosa": {
+  "family": "Berberidaceae",
+  "class": "Magnoliopsida",
+  "order": "Ranunculales"
+ },
+ "berberis_thunbergii": {
+  "family": "Berberidaceae",
+  "class": "Magnoliopsida",
+  "order": "Ranunculales"
+ },
+ "betula_alleghaniensis": {
+  "family": "Betulaceae",
+  "class": "Magnoliopsida",
+  "order": "Fagales"
+ },
+ "betula_papyrifera": {
+  "family": "Betulaceae",
+  "class": "Magnoliopsida",
+  "order": "Fagales"
+ },
+ "bidens_alba": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "callicarpa_americana": {
+  "family": "Lamiaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "caltha_palustris": {
+  "family": "Ranunculaceae",
+  "class": "Magnoliopsida",
+  "order": "Ranunculales"
+ },
+ "calyptocarpus_vialis": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "campsis_radicans": {
+  "family": "Bignoniaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "cardamine_concatenata": {
+  "family": "Brassicaceae",
+  "class": "Magnoliopsida",
+  "order": "Brassicales"
+ },
+ "carnegiea_gigantea": {
+  "family": "Cactaceae",
+  "class": "Magnoliopsida",
+  "order": "Caryophyllales"
+ },
+ "carya_ovata": {
+  "family": "Juglandaceae",
+  "class": "Magnoliopsida",
+  "order": "Fagales"
+ },
+ "celastrus_orbiculatus": {
+  "family": "Celastraceae",
+  "class": "Magnoliopsida",
+  "order": "Celastrales"
+ },
+ "cephalanthus_occidentalis": {
+  "family": "Rubiaceae",
+  "class": "Magnoliopsida",
+  "order": "Gentianales"
+ },
+ "cercis_canadensis": {
+  "family": "Fabaceae",
+  "class": "Magnoliopsida",
+  "order": "Fabales"
+ },
+ "chamaecrista_fasciculata": {
+  "family": "Fabaceae",
+  "class": "Magnoliopsida",
+  "order": "Fabales"
+ },
+ "chamaenerion_angustifolium": {
+  "family": "Onagraceae",
+  "class": "Magnoliopsida",
+  "order": "Myrtales"
+ },
+ "chasmanthium_latifolium": {
+  "family": "Poaceae",
+  "class": "Liliopsida",
+  "order": "Poales"
+ },
+ "chelidonium_majus": {
+  "family": "Papaveraceae",
+  "class": "Magnoliopsida",
+  "order": "Ranunculales"
+ },
+ "chimaphila_maculata": {
+  "family": "Ericaceae",
+  "class": "Magnoliopsida",
+  "order": "Ericales"
+ },
+ "cichorium_intybus": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "cicuta_maculata": {
+  "family": "Apiaceae",
+  "class": "Magnoliopsida",
+  "order": "Apiales"
+ },
+ "cirsium_arvense": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "cirsium_vulgare": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "claytonia_perfoliata": {
+  "family": "Montiaceae",
+  "class": "Magnoliopsida",
+  "order": "Caryophyllales"
+ },
+ "claytonia_virginica": {
+  "family": "Montiaceae",
+  "class": "Magnoliopsida",
+  "order": "Caryophyllales"
+ },
+ "clintonia_borealis": {
+  "family": "Liliaceae",
+  "class": "Liliopsida",
+  "order": "Liliales"
+ },
+ "commelina_communis": {
+  "family": "Commelinaceae",
+  "class": "Liliopsida",
+  "order": "Commelinales"
+ },
+ "conium_maculatum": {
+  "family": "Apiaceae",
+  "class": "Magnoliopsida",
+  "order": "Apiales"
+ },
+ "conoclinium_coelestinum": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "conopholis_americana": {
+  "family": "Orobanchaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "convolvulus_arvensis": {
+  "family": "Convolvulaceae",
+  "class": "Magnoliopsida",
+  "order": "Solanales"
+ },
+ "cornus_canadensis": {
+  "family": "Cornaceae",
+  "class": "Magnoliopsida",
+  "order": "Cornales"
+ },
+ "cornus_florida": {
+  "family": "Cornaceae",
+  "class": "Magnoliopsida",
+  "order": "Cornales"
+ },
+ "cornus_sericea": {
+  "family": "Cornaceae",
+  "class": "Magnoliopsida",
+  "order": "Cornales"
+ },
+ "cypripedium_acaule": {
+  "family": "Orchidaceae",
+  "class": "Liliopsida",
+  "order": "Asparagales"
+ },
+ "datura_stramonium": {
+  "family": "Solanaceae",
+  "class": "Magnoliopsida",
+  "order": "Solanales"
+ },
+ "datura_wrightii": {
+  "family": "Solanaceae",
+  "class": "Magnoliopsida",
+  "order": "Solanales"
+ },
+ "daucus_carota": {
+  "family": "Apiaceae",
+  "class": "Magnoliopsida",
+  "order": "Apiales"
+ },
+ "dicentra_cucullaria": {
+  "family": "Papaveraceae",
+  "class": "Magnoliopsida",
+  "order": "Ranunculales"
+ },
+ "digitalis_purpurea": {
+  "family": "Plantaginaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "diospyros_virginiana": {
+  "family": "Ebenaceae",
+  "class": "Magnoliopsida",
+  "order": "Ericales"
+ },
+ "diphasiastrum_digitatum": {
+  "family": "Lycopodiaceae",
+  "class": "Lycopodiopsida",
+  "order": "Lycopodiales"
+ },
+ "diplacus_aurantiacus": {
+  "family": "Phrymaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "dipsacus_fullonum": {
+  "family": "Caprifoliaceae",
+  "class": "Magnoliopsida",
+  "order": "Dipsacales"
+ },
+ "dipterostemon_capitatus": {
+  "family": "Asparagaceae",
+  "class": "Liliopsida",
+  "order": "Asparagales"
+ },
+ "dryopteris_intermedia": {
+  "family": "Dryopteridaceae",
+  "class": "Polypodiopsida",
+  "order": "Polypodiales"
+ },
+ "dryopteris_marginalis": {
+  "family": "Dryopteridaceae",
+  "class": "Polypodiopsida",
+  "order": "Polypodiales"
+ },
+ "echinocereus_engelmannii": {
+  "family": "Cactaceae",
+  "class": "Magnoliopsida",
+  "order": "Caryophyllales"
+ },
+ "elaeagnus_umbellata": {
+  "family": "Elaeagnaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "encelia_farinosa": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "epipactis_helleborine": {
+  "family": "Orchidaceae",
+  "class": "Liliopsida",
+  "order": "Asparagales"
+ },
+ "equisetum_arvense": {
+  "family": "Equisetaceae",
+  "class": "Polypodiopsida",
+  "order": "Equisetales"
+ },
+ "erechtites_hieraciifolius": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "ericameria_nauseosa": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "erigeron_canadensis": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "erigeron_philadelphicus": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "eriogonum_fasciculatum": {
+  "family": "Polygonaceae",
+  "class": "Magnoliopsida",
+  "order": "Caryophyllales"
+ },
+ "erodium_cicutarium": {
+  "family": "Geraniaceae",
+  "class": "Magnoliopsida",
+  "order": "Geraniales"
+ },
+ "erythronium_americanum": {
+  "family": "Liliaceae",
+  "class": "Liliopsida",
+  "order": "Liliales"
+ },
+ "eschscholzia_californica": {
+  "family": "Papaveraceae",
+  "class": "Magnoliopsida",
+  "order": "Ranunculales"
+ },
+ "euonymus_alatus": {
+  "family": "Celastraceae",
+  "class": "Magnoliopsida",
+  "order": "Celastrales"
+ },
+ "eupatorium_perfoliatum": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "eupatorium_serotinum": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "fagus_grandifolia": {
+  "family": "Fagaceae",
+  "class": "Magnoliopsida",
+  "order": "Fagales"
+ },
+ "ferocactus_cylindraceus": {
+  "family": "Cactaceae",
+  "class": "Magnoliopsida",
+  "order": "Caryophyllales"
+ },
+ "ficaria_verna": {
+  "family": "Ranunculaceae",
+  "class": "Magnoliopsida",
+  "order": "Ranunculales"
+ },
+ "fouquieria_splendens": {
+  "family": "Fouquieriaceae",
+  "class": "Magnoliopsida",
+  "order": "Ericales"
+ },
+ "fragaria_virginiana": {
+  "family": "Rosaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "frangula_alnus": {
+  "family": "Rhamnaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "fraxinus_americana": {
+  "family": "Oleaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "gaillardia_pulchella": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "galium_aparine": {
+  "family": "Rubiaceae",
+  "class": "Magnoliopsida",
+  "order": "Gentianales"
+ },
+ "gaultheria_procumbens": {
+  "family": "Ericaceae",
+  "class": "Magnoliopsida",
+  "order": "Ericales"
+ },
+ "gaultheria_shallon": {
+  "family": "Ericaceae",
+  "class": "Magnoliopsida",
+  "order": "Ericales"
+ },
+ "geranium_maculatum": {
+  "family": "Geraniaceae",
+  "class": "Magnoliopsida",
+  "order": "Geraniales"
+ },
+ "geranium_robertianum": {
+  "family": "Geraniaceae",
+  "class": "Magnoliopsida",
+  "order": "Geraniales"
+ },
+ "glechoma_hederacea": {
+  "family": "Lamiaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "gleditsia_triacanthos": {
+  "family": "Fabaceae",
+  "class": "Magnoliopsida",
+  "order": "Fabales"
+ },
+ "goodyera_oblongifolia": {
+  "family": "Orchidaceae",
+  "class": "Liliopsida",
+  "order": "Asparagales"
+ },
+ "goodyera_pubescens": {
+  "family": "Orchidaceae",
+  "class": "Liliopsida",
+  "order": "Asparagales"
+ },
+ "hamamelis_virginiana": {
+  "family": "Hamamelidaceae",
+  "class": "Magnoliopsida",
+  "order": "Saxifragales"
+ },
+ "hedera_helix": {
+  "family": "Araliaceae",
+  "class": "Magnoliopsida",
+  "order": "Apiales"
+ },
+ "helianthus_annuus": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "hepatica_acutiloba": {
+  "family": "Ranunculaceae",
+  "class": "Magnoliopsida",
+  "order": "Ranunculales"
+ },
+ "heracleum_maximum": {
+  "family": "Apiaceae",
+  "class": "Magnoliopsida",
+  "order": "Apiales"
+ },
+ "hesperis_matronalis": {
+  "family": "Brassicaceae",
+  "class": "Magnoliopsida",
+  "order": "Brassicales"
+ },
+ "heteromeles_arbutifolia": {
+  "family": "Rosaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "holodiscus_discolor": {
+  "family": "Rosaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "houstonia_caerulea": {
+  "family": "Rubiaceae",
+  "class": "Magnoliopsida",
+  "order": "Gentianales"
+ },
+ "hypericum_perforatum": {
+  "family": "Hypericaceae",
+  "class": "Magnoliopsida",
+  "order": "Malpighiales"
+ },
+ "ilex_opaca": {
+  "family": "Aquifoliaceae",
+  "class": "Magnoliopsida",
+  "order": "Aquifoliales"
+ },
+ "ilex_verticillata": {
+  "family": "Aquifoliaceae",
+  "class": "Magnoliopsida",
+  "order": "Aquifoliales"
+ },
+ "ilex_vomitoria": {
+  "family": "Aquifoliaceae",
+  "class": "Magnoliopsida",
+  "order": "Aquifoliales"
+ },
+ "impatiens_capensis": {
+  "family": "Balsaminaceae",
+  "class": "Magnoliopsida",
+  "order": "Ericales"
+ },
+ "juglans_nigra": {
+  "family": "Juglandaceae",
+  "class": "Magnoliopsida",
+  "order": "Fagales"
+ },
+ "juniperus_communis": {
+  "family": "Cupressaceae",
+  "class": "Pinopsida",
+  "order": "Pinales"
+ },
+ "juniperus_virginiana": {
+  "family": "Cupressaceae",
+  "class": "Pinopsida",
+  "order": "Pinales"
+ },
+ "kalmia_latifolia": {
+  "family": "Ericaceae",
+  "class": "Magnoliopsida",
+  "order": "Ericales"
+ },
+ "lactuca_serriola": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "lamium_amplexicaule": {
+  "family": "Lamiaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "lamium_purpureum": {
+  "family": "Lamiaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "larix_laricina": {
+  "family": "Pinaceae",
+  "class": "Pinopsida",
+  "order": "Pinales"
+ },
+ "larrea_tridentata": {
+  "family": "Zygophyllaceae",
+  "class": "Magnoliopsida",
+  "order": "Zygophyllales"
+ },
+ "lathyrus_latifolius": {
+  "family": "Fabaceae",
+  "class": "Magnoliopsida",
+  "order": "Fabales"
+ },
+ "leonurus_cardiaca": {
+  "family": "Lamiaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "leucanthemum_vulgare": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "ligustrum_sinense": {
+  "family": "Oleaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "linaria_vulgaris": {
+  "family": "Plantaginaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "lindera_benzoin": {
+  "family": "Lauraceae",
+  "class": "Magnoliopsida",
+  "order": "Laurales"
+ },
+ "linnaea_borealis": {
+  "family": "Caprifoliaceae",
+  "class": "Magnoliopsida",
+  "order": "Dipsacales"
+ },
+ "liquidambar_styraciflua": {
+  "family": "Altingiaceae",
+  "class": "Magnoliopsida",
+  "order": "Saxifragales"
+ },
+ "liriodendron_tulipifera": {
+  "family": "Magnoliaceae",
+  "class": "Magnoliopsida",
+  "order": "Magnoliales"
+ },
+ "lobelia_cardinalis": {
+  "family": "Campanulaceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "lobelia_siphilitica": {
+  "family": "Campanulaceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "lonicera_involucrata": {
+  "family": "Caprifoliaceae",
+  "class": "Magnoliopsida",
+  "order": "Dipsacales"
+ },
+ "lonicera_japonica": {
+  "family": "Caprifoliaceae",
+  "class": "Magnoliopsida",
+  "order": "Dipsacales"
+ },
+ "lonicera_maackii": {
+  "family": "Caprifoliaceae",
+  "class": "Magnoliopsida",
+  "order": "Dipsacales"
+ },
+ "lotus_corniculatus": {
+  "family": "Fabaceae",
+  "class": "Magnoliopsida",
+  "order": "Fabales"
+ },
+ "lysichiton_americanus": {
+  "family": "Araceae",
+  "class": "Liliopsida",
+  "order": "Alismatales"
+ },
+ "lysimachia_arvensis": {
+  "family": "Primulaceae",
+  "class": "Magnoliopsida",
+  "order": "Ericales"
+ },
+ "lysimachia_borealis": {
+  "family": "Primulaceae",
+  "class": "Magnoliopsida",
+  "order": "Ericales"
+ },
+ "lythrum_salicaria": {
+  "family": "Lythraceae",
+  "class": "Magnoliopsida",
+  "order": "Myrtales"
+ },
+ "maclura_pomifera": {
+  "family": "Moraceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "maianthemum_canadense": {
+  "family": "Asparagaceae",
+  "class": "Liliopsida",
+  "order": "Asparagales"
+ },
+ "maianthemum_racemosum": {
+  "family": "Asparagaceae",
+  "class": "Liliopsida",
+  "order": "Asparagales"
+ },
+ "maianthemum_stellatum": {
+  "family": "Asparagaceae",
+  "class": "Liliopsida",
+  "order": "Asparagales"
+ },
+ "medeola_virginiana": {
+  "family": "Liliaceae",
+  "class": "Liliopsida",
+  "order": "Liliales"
+ },
+ "medicago_lupulina": {
+  "family": "Fabaceae",
+  "class": "Magnoliopsida",
+  "order": "Fabales"
+ },
+ "melilotus_albus": {
+  "family": "Fabaceae",
+  "class": "Magnoliopsida",
+  "order": "Fabales"
+ },
+ "melilotus_officinalis": {
+  "family": "Fabaceae",
+  "class": "Magnoliopsida",
+  "order": "Fabales"
+ },
+ "mertensia_virginica": {
+  "family": "Boraginaceae",
+  "class": "Magnoliopsida",
+  "order": "Boraginales"
+ },
+ "mitchella_repens": {
+  "family": "Rubiaceae",
+  "class": "Magnoliopsida",
+  "order": "Gentianales"
+ },
+ "monarda_fistulosa": {
+  "family": "Lamiaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "monotropa_uniflora": {
+  "family": "Ericaceae",
+  "class": "Magnoliopsida",
+  "order": "Ericales"
+ },
+ "neltuma_glandulosa": {
+  "family": "Fabaceae",
+  "class": "Magnoliopsida",
+  "order": "Fabales"
+ },
+ "nymphaea_odorata": {
+  "family": "Nymphaeaceae",
+  "class": "Magnoliopsida",
+  "order": "Nymphaeales"
+ },
+ "oenothera_speciosa": {
+  "family": "Onagraceae",
+  "class": "Magnoliopsida",
+  "order": "Myrtales"
+ },
+ "onoclea_sensibilis": {
+  "family": "Onocleaceae",
+  "class": "Polypodiopsida",
+  "order": "Polypodiales"
+ },
+ "opuntia_basilaris": {
+  "family": "Cactaceae",
+  "class": "Magnoliopsida",
+  "order": "Caryophyllales"
+ },
+ "opuntia_polyacantha": {
+  "family": "Cactaceae",
+  "class": "Magnoliopsida",
+  "order": "Caryophyllales"
+ },
+ "ornithogalum_umbellatum": {
+  "family": "Asparagaceae",
+  "class": "Liliopsida",
+  "order": "Asparagales"
+ },
+ "osmunda_cinnamomea": {
+  "family": "Osmundaceae",
+  "class": "Polypodiopsida",
+  "order": "Osmundales"
+ },
+ "osmunda_spectabilis": {
+  "family": "Osmundaceae",
+  "class": "Polypodiopsida",
+  "order": "Osmundales"
+ },
+ "osmundastrum_cinnamomeum": {
+  "family": "Osmundaceae",
+  "class": "Polypodiopsida",
+  "order": "Osmundales"
+ },
+ "oxalis_pes-caprae": {
+  "family": "Oxalidaceae",
+  "class": "Magnoliopsida",
+  "order": "Oxalidales"
+ },
+ "parthenocissus_quinquefolia": {
+  "family": "Vitaceae",
+  "class": "Magnoliopsida",
+  "order": "Vitales"
+ },
+ "passiflora_incarnata": {
+  "family": "Passifloraceae",
+  "class": "Magnoliopsida",
+  "order": "Malpighiales"
+ },
+ "persicaria_longiseta": {
+  "family": "Polygonaceae",
+  "class": "Magnoliopsida",
+  "order": "Caryophyllales"
+ },
+ "persicaria_virginiana": {
+  "family": "Polygonaceae",
+  "class": "Magnoliopsida",
+  "order": "Caryophyllales"
+ },
+ "phlox_divaricata": {
+  "family": "Polemoniaceae",
+  "class": "Magnoliopsida",
+  "order": "Ericales"
+ },
+ "phragmites_australis": {
+  "family": "Poaceae",
+  "class": "Liliopsida",
+  "order": "Poales"
+ },
+ "phyla_nodiflora": {
+  "family": "Verbenaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "phytolacca_americana": {
+  "family": "Phytolaccaceae",
+  "class": "Magnoliopsida",
+  "order": "Caryophyllales"
+ },
+ "picea_glauca": {
+  "family": "Pinaceae",
+  "class": "Pinopsida",
+  "order": "Pinales"
+ },
+ "picea_mariana": {
+  "family": "Pinaceae",
+  "class": "Pinopsida",
+  "order": "Pinales"
+ },
+ "pilosella_aurantiaca": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "pinus_contorta": {
+  "family": "Pinaceae",
+  "class": "Pinopsida",
+  "order": "Pinales"
+ },
+ "pinus_ponderosa": {
+  "family": "Pinaceae",
+  "class": "Pinopsida",
+  "order": "Pinales"
+ },
+ "pinus_strobus": {
+  "family": "Pinaceae",
+  "class": "Pinopsida",
+  "order": "Pinales"
+ },
+ "plantago_lanceolata": {
+  "family": "Plantaginaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "plantago_major": {
+  "family": "Plantaginaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "platanus_occidentalis": {
+  "family": "Platanaceae",
+  "class": "Magnoliopsida",
+  "order": "Proteales"
+ },
+ "pleopeltis_michauxiana": {
+  "family": "Polypodiaceae",
+  "class": "Polypodiopsida",
+  "order": "Polypodiales"
+ },
+ "podophyllum_peltatum": {
+  "family": "Berberidaceae",
+  "class": "Magnoliopsida",
+  "order": "Ranunculales"
+ },
+ "polystichum_acrostichoides": {
+  "family": "Dryopteridaceae",
+  "class": "Polypodiopsida",
+  "order": "Polypodiales"
+ },
+ "polystichum_munitum": {
+  "family": "Dryopteridaceae",
+  "class": "Polypodiopsida",
+  "order": "Polypodiales"
+ },
+ "pontederia_cordata": {
+  "family": "Pontederiaceae",
+  "class": "Liliopsida",
+  "order": "Commelinales"
+ },
+ "populus_deltoides": {
+  "family": "Salicaceae",
+  "class": "Magnoliopsida",
+  "order": "Malpighiales"
+ },
+ "populus_tremuloides": {
+  "family": "Salicaceae",
+  "class": "Magnoliopsida",
+  "order": "Malpighiales"
+ },
+ "portulaca_oleracea": {
+  "family": "Portulacaceae",
+  "class": "Magnoliopsida",
+  "order": "Caryophyllales"
+ },
+ "potentilla_indica": {
+  "family": "Rosaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "potentilla_recta": {
+  "family": "Rosaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "prunella_vulgaris": {
+  "family": "Lamiaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "prunus_serotina": {
+  "family": "Rosaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "prunus_virginiana": {
+  "family": "Rosaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "pseudotsuga_menziesii": {
+  "family": "Pinaceae",
+  "class": "Pinopsida",
+  "order": "Pinales"
+ },
+ "pteridium_aquilinum": {
+  "family": "Dennstaedtiaceae",
+  "class": "Polypodiopsida",
+  "order": "Polypodiales"
+ },
+ "quercus_agrifolia": {
+  "family": "Fagaceae",
+  "class": "Magnoliopsida",
+  "order": "Fagales"
+ },
+ "quercus_alba": {
+  "family": "Fagaceae",
+  "class": "Magnoliopsida",
+  "order": "Fagales"
+ },
+ "quercus_macrocarpa": {
+  "family": "Fagaceae",
+  "class": "Magnoliopsida",
+  "order": "Fagales"
+ },
+ "quercus_rubra": {
+  "family": "Fagaceae",
+  "class": "Magnoliopsida",
+  "order": "Fagales"
+ },
+ "ratibida_columnifera": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "reynoutria_japonica": {
+  "family": "Polygonaceae",
+  "class": "Magnoliopsida",
+  "order": "Caryophyllales"
+ },
+ "rhamnus_cathartica": {
+  "family": "Rhamnaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "rhododendron_maximum": {
+  "family": "Ericaceae",
+  "class": "Magnoliopsida",
+  "order": "Ericales"
+ },
+ "rhus_copallinum": {
+  "family": "Anacardiaceae",
+  "class": "Magnoliopsida",
+  "order": "Sapindales"
+ },
+ "rhus_glabra": {
+  "family": "Anacardiaceae",
+  "class": "Magnoliopsida",
+  "order": "Sapindales"
+ },
+ "rhus_typhina": {
+  "family": "Anacardiaceae",
+  "class": "Magnoliopsida",
+  "order": "Sapindales"
+ },
+ "ricinus_communis": {
+  "family": "Euphorbiaceae",
+  "class": "Magnoliopsida",
+  "order": "Malpighiales"
+ },
+ "robinia_pseudoacacia": {
+  "family": "Fabaceae",
+  "class": "Magnoliopsida",
+  "order": "Fabales"
+ },
+ "rosa_multiflora": {
+  "family": "Rosaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "rubus_allegheniensis": {
+  "family": "Rosaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "rubus_idaeus": {
+  "family": "Rosaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "rubus_occidentalis": {
+  "family": "Rosaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "rubus_parviflorus": {
+  "family": "Rosaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "rubus_phoenicolasius": {
+  "family": "Rosaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "rubus_spectabilis": {
+  "family": "Rosaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "rubus_ursinus": {
+  "family": "Rosaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "rudbeckia_hirta": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "rudbeckia_laciniata": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "salix_discolor": {
+  "family": "Salicaceae",
+  "class": "Magnoliopsida",
+  "order": "Malpighiales"
+ },
+ "salvia_lyrata": {
+  "family": "Lamiaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "sambucus_canadensis": {
+  "family": "Viburnaceae",
+  "class": "Magnoliopsida",
+  "order": "Dipsacales"
+ },
+ "sambucus_cerulea": {
+  "family": "Viburnaceae",
+  "class": "Magnoliopsida",
+  "order": "Dipsacales"
+ },
+ "sambucus_nigra": {
+  "family": "Viburnaceae",
+  "class": "Magnoliopsida",
+  "order": "Dipsacales"
+ },
+ "sambucus_racemosa": {
+  "family": "Viburnaceae",
+  "class": "Magnoliopsida",
+  "order": "Dipsacales"
+ },
+ "sanguinaria_canadensis": {
+  "family": "Papaveraceae",
+  "class": "Magnoliopsida",
+  "order": "Ranunculales"
+ },
+ "saponaria_officinalis": {
+  "family": "Caryophyllaceae",
+  "class": "Magnoliopsida",
+  "order": "Caryophyllales"
+ },
+ "sarracenia_purpurea": {
+  "family": "Sarraceniaceae",
+  "class": "Magnoliopsida",
+  "order": "Ericales"
+ },
+ "sassafras_albidum": {
+  "family": "Lauraceae",
+  "class": "Magnoliopsida",
+  "order": "Laurales"
+ },
+ "securigera_varia": {
+  "family": "Fabaceae",
+  "class": "Magnoliopsida",
+  "order": "Fabales"
+ },
+ "sequoia_sempervirens": {
+  "family": "Cupressaceae",
+  "class": "Pinopsida",
+  "order": "Pinales"
+ },
+ "sherardia_arvensis": {
+  "family": "Rubiaceae",
+  "class": "Magnoliopsida",
+  "order": "Gentianales"
+ },
+ "silene_latifolia": {
+  "family": "Caryophyllaceae",
+  "class": "Magnoliopsida",
+  "order": "Caryophyllales"
+ },
+ "sisyrinchium_bellum": {
+  "family": "Iridaceae",
+  "class": "Liliopsida",
+  "order": "Asparagales"
+ },
+ "smilax_bona-nox": {
+  "family": "Smilacaceae",
+  "class": "Liliopsida",
+  "order": "Liliales"
+ },
+ "solanum_carolinense": {
+  "family": "Solanaceae",
+  "class": "Magnoliopsida",
+  "order": "Solanales"
+ },
+ "solanum_dulcamara": {
+  "family": "Solanaceae",
+  "class": "Magnoliopsida",
+  "order": "Solanales"
+ },
+ "solanum_elaeagnifolium": {
+  "family": "Solanaceae",
+  "class": "Magnoliopsida",
+  "order": "Solanales"
+ },
+ "solidago_canadensis": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "spiraea_alba": {
+  "family": "Rosaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "symphoricarpos_albus": {
+  "family": "Caprifoliaceae",
+  "class": "Magnoliopsida",
+  "order": "Dipsacales"
+ },
+ "symphyotrichum_novae-angliae": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "symplocarpus_foetidus": {
+  "family": "Araceae",
+  "class": "Liliopsida",
+  "order": "Alismatales"
+ },
+ "tanacetum_vulgare": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "taraxacum_officinale": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "teucrium_canadense": {
+  "family": "Lamiaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "thalictrum_thalictroides": {
+  "family": "Ranunculaceae",
+  "class": "Magnoliopsida",
+  "order": "Ranunculales"
+ },
+ "thuja_occidentalis": {
+  "family": "Cupressaceae",
+  "class": "Pinopsida",
+  "order": "Pinales"
+ },
+ "thuja_plicata": {
+  "family": "Cupressaceae",
+  "class": "Pinopsida",
+  "order": "Pinales"
+ },
+ "tilia_americana": {
+  "family": "Malvaceae",
+  "class": "Magnoliopsida",
+  "order": "Malvales"
+ },
+ "tillandsia_recurvata": {
+  "family": "Bromeliaceae",
+  "class": "Liliopsida",
+  "order": "Poales"
+ },
+ "tillandsia_usneoides": {
+  "family": "Bromeliaceae",
+  "class": "Liliopsida",
+  "order": "Poales"
+ },
+ "tipularia_discolor": {
+  "family": "Orchidaceae",
+  "class": "Liliopsida",
+  "order": "Asparagales"
+ },
+ "toxicodendron_diversilobum": {
+  "family": "Anacardiaceae",
+  "class": "Magnoliopsida",
+  "order": "Sapindales"
+ },
+ "toxicodendron_radicans": {
+  "family": "Anacardiaceae",
+  "class": "Magnoliopsida",
+  "order": "Sapindales"
+ },
+ "toxicodendron_vernix": {
+  "family": "Anacardiaceae",
+  "class": "Magnoliopsida",
+  "order": "Sapindales"
+ },
+ "trifolium_pratense": {
+  "family": "Fabaceae",
+  "class": "Magnoliopsida",
+  "order": "Fabales"
+ },
+ "trifolium_repens": {
+  "family": "Fabaceae",
+  "class": "Magnoliopsida",
+  "order": "Fabales"
+ },
+ "trillium_erectum": {
+  "family": "Melanthiaceae",
+  "class": "Liliopsida",
+  "order": "Liliales"
+ },
+ "trillium_grandiflorum": {
+  "family": "Melanthiaceae",
+  "class": "Liliopsida",
+  "order": "Liliales"
+ },
+ "trillium_ovatum": {
+  "family": "Melanthiaceae",
+  "class": "Liliopsida",
+  "order": "Liliales"
+ },
+ "tsuga_canadensis": {
+  "family": "Pinaceae",
+  "class": "Pinopsida",
+  "order": "Pinales"
+ },
+ "tussilago_farfara": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "ulmus_americana": {
+  "family": "Ulmaceae",
+  "class": "Magnoliopsida",
+  "order": "Rosales"
+ },
+ "vaccinium_corymbosum": {
+  "family": "Ericaceae",
+  "class": "Magnoliopsida",
+  "order": "Ericales"
+ },
+ "vaccinium_myrtilloides": {
+  "family": "Ericaceae",
+  "class": "Magnoliopsida",
+  "order": "Ericales"
+ },
+ "verbascum_thapsus": {
+  "family": "Scrophulariaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "verbena_hastata": {
+  "family": "Verbenaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "verbesina_alternifolia": {
+  "family": "Asteraceae",
+  "class": "Magnoliopsida",
+  "order": "Asterales"
+ },
+ "veronica_persica": {
+  "family": "Plantaginaceae",
+  "class": "Magnoliopsida",
+  "order": "Lamiales"
+ },
+ "viburnum_acerifolium": {
+  "family": "Viburnaceae",
+  "class": "Magnoliopsida",
+  "order": "Dipsacales"
+ },
+ "viburnum_opulus": {
+  "family": "Viburnaceae",
+  "class": "Magnoliopsida",
+  "order": "Dipsacales"
+ },
+ "vicia_cracca": {
+  "family": "Fabaceae",
+  "class": "Magnoliopsida",
+  "order": "Fabales"
+ },
+ "vicia_sativa": {
+  "family": "Fabaceae",
+  "class": "Magnoliopsida",
+  "order": "Fabales"
+ },
+ "vicia_villosa": {
+  "family": "Fabaceae",
+  "class": "Magnoliopsida",
+  "order": "Fabales"
+ },
+ "vinca_major": {
+  "family": "Apocynaceae",
+  "class": "Magnoliopsida",
+  "order": "Gentianales"
+ },
+ "vinca_minor": {
+  "family": "Apocynaceae",
+  "class": "Magnoliopsida",
+  "order": "Gentianales"
+ },
+ "viola_sororia": {
+  "family": "Violaceae",
+  "class": "Magnoliopsida",
+  "order": "Malpighiales"
+ },
+ "vitis_rotundifolia": {
+  "family": "Vitaceae",
+  "class": "Magnoliopsida",
+  "order": "Vitales"
+ }
+}

@@ -13,6 +13,7 @@ of the species' US+Canada observations (states only; they sum to the total).
 Usage:
   python tools/build_plant_metadata.py                # rebuild everything
   python tools/build_plant_metadata.py --regions-only # only refresh regions
+  python tools/build_plant_metadata.py --parts-only   # only refresh common_parts
 
 Output:
   assets/models/plant_metadata.json
@@ -218,6 +219,69 @@ def compute_regions(class_map):
     return regions_by_class
 
 
+# ── Plant-part metadata (offline, rule-based) ─────────────────────────────
+#
+# common_parts lists the plant parts that are useful for identifying a species.
+# The reranker boosts a prediction (x1.2) when the user-selected part is in
+# this list and lowers it (x0.8) otherwise. Rules use the GBIF backbone family
+# of each species (tools/plant_parts_taxonomy.json, generated once from
+# api.gbif.org/v1/species/match):
+#   bark   - woody trees and shrubs (woody families + woody genera), minus a
+#            few herbaceous members of those families
+#   flower - flowering plants with visible flowers; excludes conifers, ferns,
+#            clubmosses, horsetails, grasses and wind-pollinated inconspicuous
+#            flowers (ragweed, sagebrush)
+#   fruit  - kept as previously generated
+#   leaf / wholePlant - always included
+TAXONOMY_FILE = Path(__file__).parent / "plant_parts_taxonomy.json"
+
+BARK_FAMILIES = {
+    "Pinaceae", "Cupressaceae", "Sapindaceae", "Simaroubaceae", "Betulaceae",
+    "Ericaceae", "Juglandaceae", "Celastraceae", "Cornaceae", "Ebenaceae",
+    "Elaeagnaceae", "Oleaceae", "Hamamelidaceae", "Aquifoliaceae", "Lauraceae",
+    "Altingiaceae", "Magnoliaceae", "Moraceae", "Salicaceae", "Platanaceae",
+    "Rhamnaceae", "Anacardiaceae", "Malvaceae", "Ulmaceae", "Viburnaceae",
+    "Fagaceae", "Fouquieriaceae",
+}
+BARK_GENERA = {
+    "asimina", "baccharis", "cercis", "gleditsia", "robinia", "neltuma",
+    "heteromeles", "holodiscus", "prunus", "rosa", "rubus", "spiraea",
+    "callicarpa", "lonicera",
+}
+BARK_EXCLUDE = {
+    "cornus_canadensis", "monotropa_uniflora", "chimaphila_maculata",
+    "gaultheria_procumbens",
+}
+NO_FLOWER_CLASSES = {"Pinopsida", "Polypodiopsida", "Lycopodiopsida"}
+NO_FLOWER_FAMILIES = {"Poaceae", "Equisetaceae"}
+NO_FLOWER_GENERA = {"ambrosia", "artemisia", "plantago"}
+
+
+def compute_parts(species_key, existing_parts, taxonomy):
+    """Return the common_parts list for a species (lowercase_underscore key)."""
+    tax = taxonomy.get(species_key, {})
+    family = tax.get("family")
+    cls = tax.get("class")
+    genus = species_key.split("_")[0]
+
+    parts = ["leaf", "wholePlant"]
+    if "fruit" in existing_parts:
+        parts.append("fruit")
+    if (family in BARK_FAMILIES or genus in BARK_GENERA) and species_key not in BARK_EXCLUDE:
+        parts.append("bark")
+    if cls not in NO_FLOWER_CLASSES and family not in NO_FLOWER_FAMILIES and genus not in NO_FLOWER_GENERA:
+        parts.append("flower")
+    return parts
+
+
+def apply_parts(metadata):
+    with open(TAXONOMY_FILE) as f:
+        taxonomy = json.load(f)
+    for entry in metadata:
+        key = entry["scientific_name"].lower().replace(" ", "_")
+        entry["common_parts"] = compute_parts(key, entry.get("common_parts", []), taxonomy)
+
+
 def fetch_taxon_info(species_name):
     """Fetch taxon details from iNaturalist API."""
     try:
@@ -322,6 +386,11 @@ def main():
         action="store_true",
         help="Only refresh the regions lists in the existing metadata file",
     )
+    parser.add_argument(
+        "--parts-only",
+        action="store_true",
+        help="Only refresh common_parts in the existing metadata file (offline)",
+    )
     args = parser.parse_args()
 
     assets_dir = Path(__file__).parent.parent / "assets" / "models"
@@ -336,6 +405,15 @@ def main():
         class_map = json.load(f)
 
     print(f"Building metadata for {len(class_map)} species...\n")
+
+    if args.parts_only:
+        with open(meta_file) as f:
+            metadata = json.load(f)
+        apply_parts(metadata)
+        with open(meta_file, "w") as f:
+            json.dump(metadata, f, indent=2)
+        print(f"common_parts updated in: {meta_file}")
+        return
 
     print("Computing regions from iNaturalist observation counts...")
     regions_by_class = compute_regions(class_map)
@@ -407,6 +485,9 @@ def main():
         }
         metadata.append(entry)
         print(f"OK ({common_name})")
+
+    # Plant-part metadata from the offline rule set
+    apply_parts(metadata)
 
     # Write metadata
     with open(meta_file, "w") as f:
