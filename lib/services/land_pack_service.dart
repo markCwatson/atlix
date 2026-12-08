@@ -10,12 +10,21 @@ import '../config.dart';
 import 'pmtiles_reader.dart';
 import 'region_lookup.dart';
 
-/// One downloadable public-land region (e.g. `us-CO`), as listed in the
-/// pack manifest (`index.json`) built by `tools/build_land_tiles.py`.
+/// One downloadable public-land region (e.g. `us-CO`, `ca-NS`, or a band of
+/// a split province such as `ca-ON2`), as listed in the pack manifest
+/// (`index.json`) built by `tools/build_land_tiles.py`.
 class LandPackRegion {
   final String id;
   final String name;
   final String country;
+
+  /// Province/state code this pack belongs to (Canadian manifests; split
+  /// provinces share one code across several packs).
+  final String province;
+
+  /// For split provinces, the [west, south, east, north] box this pack
+  /// serves. Null when the pack covers the whole province.
+  final List<double>? cover;
   final String file;
   final int bytes;
   final String sha256;
@@ -29,6 +38,8 @@ class LandPackRegion {
     required this.id,
     required this.name,
     required this.country,
+    this.province = '',
+    this.cover,
     required this.file,
     required this.bytes,
     this.sha256 = '',
@@ -41,6 +52,8 @@ class LandPackRegion {
     id: j['id'] as String,
     name: j['name'] as String,
     country: (j['country'] as String?) ?? '',
+    province: (j['province'] as String?) ?? '',
+    cover: (j['cover'] as List?)?.map((e) => (e as num).toDouble()).toList(),
     file: j['file'] as String,
     bytes: (j['bytes'] as num?)?.toInt() ?? 0,
     sha256: (j['sha256'] as String?) ?? '',
@@ -94,7 +107,8 @@ class LandPackService {
   DateTime? _regionsFailedAt;
   static const Duration _retryAfter = Duration(minutes: 2);
 
-  /// Canadian province/territory codes from [RegionLookup] (no pack yet).
+  /// Canadian province/territory codes from [RegionLookup]; their packs are
+  /// `ca-XX` (or `ca-XX1`, `ca-XX2`, ... when a province is split).
   static const Set<String> _caCodes = {
     'AB',
     'BC',
@@ -209,12 +223,60 @@ class LandPackService {
   /// Whether the one-per-session offline notice has been shown.
   bool offlineNoticeShown = false;
 
-  /// Pack id (e.g. `us-CO`) covering [lat]/[lon], or null if none exists.
+  /// Pack id (e.g. `us-CO`, `ca-BC`) covering [lat]/[lon], or null if the
+  /// point is outside the US and Canada.
   Future<String?> packIdFor(double lat, double lon) async {
     await RegionLookup.init();
     final code = RegionLookup.lookup(lat, lon);
-    if (code == null || _caCodes.contains(code)) return null;
-    return 'us-$code';
+    if (code == null) return null;
+    if (!_caCodes.contains(code)) return 'us-$code';
+    // Split provinces need the manifest to pick the band; fall back to
+    // installed packs, then to the plain id, when it is unavailable.
+    var regions = await _regionList();
+    if (regions.isEmpty) {
+      regions = [
+        for (final p in _installed.values)
+          LandPackRegion(
+            id: p.id,
+            name: p.name,
+            country: 'CA',
+            province: p.id.length > 5 ? p.id.substring(3, 5) : '',
+            cover: p.archive.header.bounds,
+            file: '${p.id}.pmtiles',
+            bytes: p.bytes,
+            minZoom: p.archive.header.minZoom,
+            maxZoom: p.archive.header.maxZoom,
+            bounds: p.archive.header.bounds,
+          ),
+      ];
+    }
+    return resolveCaPackId(code, lon, regions);
+  }
+
+  /// Picks the Canadian pack for province [code] at longitude [lon]. Split
+  /// provinces are west-to-east bands, each with a `cover` box.
+  @visibleForTesting
+  static String resolveCaPackId(
+    String code,
+    double lon,
+    List<LandPackRegion> regions,
+  ) {
+    final plain = 'ca-$code';
+    final parts = regions
+        .where(
+          (r) =>
+              r.id == plain ||
+              (r.id.startsWith(plain) &&
+                  (r.province == code || r.province.isEmpty)),
+        )
+        .toList();
+    if (parts.isEmpty) return plain;
+    if (parts.length == 1) return parts.first.id;
+    for (final r in parts) {
+      final c = r.cover;
+      if (c != null && c.length == 4 && lon >= c[0] && lon < c[2]) return r.id;
+    }
+    return parts.first.id;
   }
 
   bool isInstalled(String id) => _installed.containsKey(id);

@@ -11,6 +11,9 @@ class PoiService {
   static const _boxName = 'poi_pins';
   static const _listKey = 'pins';
 
+  /// Copy of the raw pin list taken once, before the waypoint-type migration.
+  static const _legacyBackupKey = 'pins_pre_waypoint_types';
+
   Future<Box<String>> _openBox() => Hive.openBox<String>(_boxName);
 
   /// App-local directory for POI photos.
@@ -45,7 +48,16 @@ class PoiService {
     final raw = box.get(_listKey);
     if (raw == null) return [];
     final list = (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
-    return list.map(Poi.fromJson).toList();
+    final pois = list.map(Poi.fromJson).toList();
+    // One-time migration: pins saved before waypoint types get a typeId.
+    // The untouched original list is kept under a backup key first.
+    if (list.any(Poi.isLegacyJson)) {
+      if (box.get(_legacyBackupKey) == null) {
+        await box.put(_legacyBackupKey, raw);
+      }
+      await _saveAll(pois);
+    }
+    return pois;
   }
 
   /// Save a new POI.

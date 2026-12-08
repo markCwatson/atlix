@@ -4,13 +4,14 @@ part of 'map_screen.dart';
 
 /// Public / Crown land overlay methods for [_MapScreenState].
 ///
-/// Adds a semi-transparent fill + boundary line layer from two kinds of
-/// source, both using the `public_land` layer and `manager` categories:
-///  * Nova Scotia: a custom Mapbox tileset (`LAND_TILESET_ID`) built by
-///    `tools/build_land_tileset.py` from CPCAD + NS Crown Land.
-///  * US states from USGS PAD-US (`tools/build_land_tiles.py`), downloaded
-///    silently for the area in view and served on-device by
-///    [LandPackService]. No download UI by design.
+/// Adds a semi-transparent fill + boundary line layer per downloaded region
+/// pack (layer `public_land`, `manager` categories), built by
+/// `tools/build_land_tiles.py`:
+///  * US states from USGS PAD-US.
+///  * Canadian provinces/territories from CPCAD plus provincial Crown land
+///    (Nova Scotia included; it no longer uses a Mapbox-hosted tileset).
+/// Packs are downloaded silently for the area in view and served on-device
+/// by [LandPackService]. No download UI by design.
 ///
 /// Colour scheme:
 ///   federal_park   → brown
@@ -22,9 +23,6 @@ part of 'map_screen.dart';
 ///   other          → blue
 extension _MapScreenLandOverlay on _MapScreenState {
   // ── Source / layer IDs ──────────────────────────────────────────────
-  static const _sourceId = 'land-overlay-source';
-  static const _fillLayerId = 'land-overlay-fill';
-  static const _lineLayerId = 'land-overlay-line';
   static const _sourceLayerName = 'public_land'; // matches tippecanoe -l
 
   // ── Colour palette (ARGB integers) ────────────────────────────────
@@ -85,8 +83,6 @@ extension _MapScreenLandOverlay on _MapScreenState {
 
   /// All fill/line layer IDs currently owned by the land overlay.
   List<String> get _landLayerIds => [
-    _fillLayerId,
-    _lineLayerId,
     for (final id in _landPackIds) ...[_packFillId(id), _packLineId(id)],
   ];
 
@@ -98,29 +94,7 @@ extension _MapScreenLandOverlay on _MapScreenState {
   // ── Add overlay layers to the map ─────────────────────────────────
   Future<void> _addLandOverlayLayers() async {
     if (_mapboxMap == null) return;
-    final matchExpr = _landColorExpr();
-    final tilesetId = AppConfig.landTilesetId;
-    debugPrint('[LandOverlay] tilesetId="$tilesetId"');
-    if (tilesetId.isEmpty) {
-      debugPrint('[LandOverlay] NS tileset ID is empty — skipping NS');
-    } else {
-      try {
-        // Vector source pointing to the custom Mapbox tileset (Nova Scotia)
-        await _mapboxMap!.style.addSource(
-          VectorSource(id: _sourceId, url: 'mapbox://$tilesetId'),
-        );
-        await _addLandLayerPair(
-          _sourceId,
-          _fillLayerId,
-          _lineLayerId,
-          matchExpr,
-        );
-        debugPrint('[LandOverlay] NS layers added');
-      } catch (e) {
-        debugPrint('[LandOverlay] ERROR adding NS layers: $e');
-      }
-    }
-    await _addLandPackLayers(matchExpr);
+    await _addLandPackLayers(_landColorExpr());
   }
 
   /// Semi-transparent fill + boundary line for one source.
@@ -295,15 +269,6 @@ extension _MapScreenLandOverlay on _MapScreenState {
   // ── Remove overlay layers ─────────────────────────────────────────
   Future<void> _removeLandOverlayLayers() async {
     if (_mapboxMap == null) return;
-    try {
-      await _mapboxMap!.style.removeStyleLayer(_fillLayerId);
-    } catch (_) {}
-    try {
-      await _mapboxMap!.style.removeStyleLayer(_lineLayerId);
-    } catch (_) {}
-    try {
-      await _mapboxMap!.style.removeStyleSource(_sourceId);
-    } catch (_) {}
     for (final id in _landPackIds.toList()) {
       for (final layer in [_packFillId(id), _packLineId(id)]) {
         try {
@@ -332,7 +297,7 @@ extension _MapScreenLandOverlay on _MapScreenState {
       try {
         await _mapboxMap!.style.setStyleLayerProperty(layer, 'filter', filter);
       } catch (_) {
-        // Layer not present (e.g. NS tileset not configured).
+        // Layer not present (pack removed or style reloaded).
       }
     }
   }

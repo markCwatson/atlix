@@ -73,7 +73,7 @@ The script downloads the weights from HuggingFace (requires internet), converts 
 | `build_plant_metadata.py`    | Plant classifier — generates species metadata for reranking |
 | `train_plant_classifier.py`  | Plant classifier — trains EfficientNet-Lite0                |
 | `export_plant_classifier.py` | Plant classifier — exports PyTorch → TFLite                 |
-| `build_land_tileset.py`      | Land overlay — downloads, normalizes, and tiles public land |
+| `build_land_tiles.py`        | Land overlay — builds per-state/province PMTiles packs      |
 | `requirements.txt`           | Pinned Python dependencies for reproducible builds          |
 | `land_requirements.txt`      | Python dependencies for the land overlay pipeline           |
 | `.venv/`                     | Python 3.13 virtual environment (training, gitignored)      |
@@ -187,187 +187,65 @@ rm -rf data/plants/
 
 # Land Overlay (Public / Crown Land Boundaries)
 
-## Background
+Atlix Hunt shows a toggleable overlay of public and Crown land, colour-coded by
+managing agency (federal parks, provincial and state parks, Crown land, BLM,
+national forest, wildlife management areas, and so on). Uncoloured areas are
+private or unknown.
 
-Atlix Hunt shows a toggleable overlay of **public/Crown land boundaries** on the map, colour-coded by managing agency (federal parks, provincial parks, Crown land, wildlife management areas, etc.). This tells hunters at a glance where they can and cannot hunt — uncoloured areas are private land.
-
-Unlike ML models (which are bundled in the app), the land overlay uses **Mapbox's vector tile infrastructure**. Government geospatial data is converted into a Mapbox vector tileset, uploaded to Mapbox Studio, and served from the Mapbox CDN alongside the satellite/streets base map. This means:
-
-- **No large files bundled in the app binary**
-- **Offline support** via Mapbox TileStore (same as offline map regions)
-- **Updates** by re-running the pipeline and re-uploading — no app update needed
-
-## How it works
-
-```
-Government REST APIs (ArcGIS REST, Socrata SODA)
-  ↓  Python requests — query by province, download as GeoJSON
-  ↓  Python — normalize attributes to unified schema
-  ↓  Merge all sources into single GeoJSON
-  ↓  tippecanoe — generate optimized vector tiles (MBTiles)
-  ↓  Upload to Mapbox Studio as custom tileset
-  ↓  Mapbox CDN serves tiles to the app on demand
-  ↓  Flutter app adds VectorSource + FillLayer + LineLayer
-```
+The data is not on Mapbox. `tools/build_land_tiles.py` turns government open
+data into one small PMTiles file per state or province, hosted for free in the
+public repo `markCwatson/atlix-land-data`. The app downloads the pack for the
+area in view, keeps it for offline use, and feeds it to Mapbox from an
+on-device loopback tile server.
 
 ## Data sources
 
-### Canada
+| Region | Source | Licence |
+|--------|--------|---------|
+| US (all states + DC) | USGS PAD-US 4.1, Fee layer | Public domain |
+| Canada (all) | CPCAD protected and conserved areas | OGL-Canada |
+| NS | Crown Land (data.novascotia.ca 3nka-59nz) | OGL-Nova Scotia |
+| NB | Crown Lands (gnb.socrata.com su5g-fr6f) | OGL-New Brunswick |
+| ON | Crown Land: MNR Unpatented Land (LIO_Open08/34) | OGL-Ontario |
+| BC | ParcelMap BC, Crown Provincial / Untitled Provincial parcels | OGL-BC |
+| SK | Wildlife Habitat Protection Act lands | GOS Unrestricted Use v2.0 |
 
-| Source | Coverage | URL | Format |
-|--------|----------|-----|--------|
-| **CPCAD** (Canadian Protected & Conserved Areas Database) | All provinces — national/provincial parks, WMAs, conservation areas, ecological reserves | [ArcGIS REST API](https://maps-cartes.ec.gc.ca/arcgis/rest/services/CWS_SCF/CPCAD/MapServer/0) / [Open Canada](https://open.canada.ca/data/en/dataset/6c343726-1e92-451a-876a-76e17d398a1c) | ArcGIS REST → GeoJSON |
-| **NS Crown Land** | Nova Scotia — unprotected Crown land parcels | [Nova Scotia Open Data](https://data.novascotia.ca/Lands-Forests-and-Wildlife/Crown-Land/3nka-59nz) | GeoJSON |
+AB, MB, NL, NT, NU, PE, QC and YT are CPCAD only for now. Attribution text for
+the Canadian sources is in `atlix-land-data/ca/NOTICE`.
 
-### US (Phase 5 — not yet implemented)
-
-| Source | Coverage | URL | Format |
-|--------|----------|-----|--------|
-| **PAD-US** (Protected Areas Database of the US) | All states — federal, state, local public lands | [USGS Science Data Catalog](https://www.sciencebase.gov/catalog/item/652ef534d34ea70453562141) | GeoPackage |
-
-## Unified schema
-
-Every polygon in the merged GeoJSON has these properties:
-
-| Property | Type | Description | Examples |
-|----------|------|-------------|----------|
-| `country` | string | ISO 2-letter country code | `CA`, `US` |
-| `manager` | string | Normalized manager category (drives colour) | `federal_park`, `crown_land`, `wildlife_mgmt` |
-| `manager_name` | string | Specific agency name | `Parks Canada`, `Nova Scotia DNR`, `BLM` |
-| `name` | string | Area name | `Kejimkujik`, `Cape Breton Highlands` |
-| `province_state` | string | Province/state code | `NS`, `ON`, `MT` |
-| `source` | string | Dataset origin | `cpcad`, `ns_open_data`, `pad_us` |
-
-### Manager categories (colour coding)
-
-| Category | Colour | Typical source |
-|----------|--------|----------------|
-| `federal_park` | Brown #B5651D | Parks Canada, NPS |
-| `provincial_park` | Dark green #2E7D32 | Provincial parks |
-| `crown_land` | Yellow #FBC02D | Provincial Crown land, BLM |
-| `wildlife_mgmt` | Olive #827717 | WMAs, NWAs, migratory bird sanctuaries |
-| `conservation` | Teal #00897B | Ecological reserves, nature reserves |
-| `military` | Red #C62828 | DND, military reserves |
-| `blm` | Yellow #FBC02D | US Bureau of Land Management |
-| `usfs` | Green #388E3C | US Forest Service |
-| `nps` | Brown #B5651D | US National Parks |
-| `state_park` | Dark green #2E7D32 | US state parks/forests |
-
-## Prerequisites
+## Build
 
 ```bash
-# System tools (macOS)
 brew install tippecanoe
-
-# Python dependencies (reuse existing tools venv)
-source tools/.venv/bin/activate
-pip install -r tools/land_requirements.txt
+pip install -r tools/land_requirements.txt   # pyarrow, shapely, requests
+python tools/build_land_tiles.py                     # US states
+python tools/build_land_tiles.py --country ca        # Canadian provinces
+python tools/build_land_tiles.py --merge-root ~/repos/atlix-land-data   # top index.json
 ```
 
-## Run the pipeline
+US output goes to `tools/land_data/packs/`, Canada to `tools/land_data/packs/ca/`
+(both gitignored). Copy them into `us/` and `ca/` in atlix-land-data, run
+`--merge-root`, then commit and push that repo. Packs over 30 MB (BC and ON
+today) are split west to east into `ca-XX1`, `ca-XX2`, ... with a `cover` box
+in the manifest. Keep every file under 50 MB.
 
-### Proof of concept (Nova Scotia only)
+Each feature in layer `public_land` has `manager` (colour category),
+`agency`, `designation`, `name`, `access` and `country`.
 
-```bash
-# 1. Query CPCAD REST API + download NS Crown Land (~160 MB)
-python tools/build_land_tileset.py download
+Set `LAND_PACKS_BASE_URL=https://raw.githubusercontent.com/markCwatson/atlix-land-data/main/`
+in `.env`. For local testing, serve a folder laid out like the repo with
+`python3 -m http.server 8765` and pass
+`--dart-define=LAND_PACKS_BASE_URL=http://127.0.0.1:8765`.
 
-# 2. Normalize attributes and merge into unified GeoJSON
-python tools/build_land_tileset.py process
+## App side
 
-# 3. Generate vector tiles (MBTiles)
-python tools/build_land_tileset.py tiles
-
-# Or run all three steps:
-python tools/build_land_tileset.py all
-```
-
-### Output
-
-```
-tools/land_data/output/land_overlay.mbtiles   — vector tileset, upload to Mapbox
-```
-
-### Upload to Mapbox Studio
-
-1. Go to https://studio.mapbox.com/tilesets/
-2. Click **New tileset** → upload `tools/land_data/output/land_overlay.mbtiles`
-3. Wait for processing to complete
-4. Copy the **tileset ID** (shown on the tileset page, e.g. `yourusername.land_overlay`)
-5. Add it to your `.env` file:
-   ```
-   LAND_TILESET_ID=yourusername.land_overlay
-   ```
-6. Run the app with `flutter run --dart-define-from-file=.env`
-
-## Adding more provinces
-
-To expand coverage, add new data sources to `build_land_tileset.py`:
-
-1. **Find the provincial Crown Land dataset** (search `<province> Crown Land open data`)
-2. Add the download URL and a processing function following the NS pattern
-3. The CPCAD REST API already covers protected areas for all provinces — just add the province code to the query:
-   ```python
-   # Province codes in CPCAD_LOC_CODES dict:
-   # AB=1, BC=2, MB=3, NB=4, NL=5, NT=6, NS=7, NU=8, ON=9, PE=10, QC=11, SK=12, YT=13
-   data = _query_cpcad_geojson(requests, "NB")  # query New Brunswick
-   ```
-4. Re-run the pipeline and re-upload the tileset
-
-## US region packs (USGS PAD-US) — free, no Mapbox upload
-
-`tools/build_land_tiles.py` builds one small PMTiles file per US state from
-USGS PAD-US 4.1 (public domain) plus an `index.json` manifest. The app
-downloads only the states the user picks and serves them to Mapbox from an
-on-device loopback tile server, so there is no Mapbox tileset upload and no
-per-tile billing beyond the normal map MAUs.
-
-```bash
-pip install -r tools/land_requirements.txt   # needs pyarrow + shapely
-python tools/build_land_tiles.py             # all 50 states + DC (~1 GB input download, a few minutes)
-python tools/build_land_tiles.py --states CO MT
-# Official USGS source instead of the Source Cooperative mirror (needs GDAL):
-python tools/build_land_tiles.py --gdb ~/Downloads/PADUS4_1Geodatabase.zip
-```
-
-Output: `tools/land_data/packs/` (`index.json`, `us-XX.pmtiles`, gitignored).
-Attributes per feature: `manager` (blm, usfs, nps, wildlife_mgmt, state_land,
-state_park, other_federal, local, military, conservation), `agency` (PAD-US
-Mang_Name), `designation` (Des_Tp), `name`, `access` (OA/RA/XA/UK).
-Private, tribal and unknown-manager land is dropped, as is closed (XA)
-local/NGO land.
-
-Hosting (free): the packs live as plain git files in the public repo
-`markCwatson/atlix-land-data` under `us/` (flat: `us/index.json`,
-`us/us-XX.pmtiles`; a `ca/` folder can follow). Keep each file under 50 MB.
-Set `LAND_PACKS_BASE_URL=https://raw.githubusercontent.com/markCwatson/atlix-land-data/main/us/`.
-For local testing: `cd tools/land_data/packs && python3 -m http.server 8765`
-and run with `--dart-define=LAND_PACKS_BASE_URL=http://127.0.0.1:8765`.
-
-App side: `lib/services/land_pack_service.dart` silently downloads the pack
-for the state under the map centre (falling back to GPS; state found with
-`RegionLookup`) when the Land overlay is turned on, and for neighbouring
-states as the user pans (debounced on map idle). There is no download UI;
-failures are logged in debug and retried after 2 minutes. Packs are stored
-under Application Support/land_packs and served to Mapbox by a loopback tile
-server; `lib/services/pmtiles_reader.dart` reads them.
-
-## Flutter integration
-
-The overlay is implemented in `lib/screens/map/_land_overlay.dart` as an extension on `_MapScreenState` (same pattern as `_hiking.dart`, `_weather.dart`, etc.):
-
-- **VectorSource** → points to the Mapbox tileset (configured via `LAND_TILESET_ID` env var)
-- **FillLayer** → semi-transparent fill, colour-coded by `manager` property
-- **LineLayer** → boundary outlines
-- **Toggle button** → left sidebar, Pro-gated (free users see lock icon)
-- **Filter sheet** → long-press or second tap to show/hide specific agency categories
-
-### Key files
+How the app downloads and serves the packs is described in [docs/land-overlay.md](../docs/land-overlay.md).
 
 | File | Purpose |
 |------|---------|
-| `lib/screens/map/_land_overlay.dart` | Map overlay mixin (source, layers, UI) |
-| `lib/config.dart` | `AppConfig.landTilesetId` — tileset ID from env |
-| `tools/build_land_tileset.py` | Data pipeline (download → normalize → tiles) |
-| `tools/land_requirements.txt` | Python dependencies for the pipeline |
-| `tools/land_data/` | Working directory for raw/processed data (gitignored) |
+| `lib/services/land_pack_service.dart` | Silent download, offline storage, weekly update check, loopback tile server |
+| `lib/services/pmtiles_reader.dart` | Reads PMTiles v3 archives |
+| `lib/services/region_lookup.dart` | GPS / map centre to state or province code |
+| `lib/screens/map/_land_overlay.dart` | Fill + line layers, colours, filter sheet, Pro-gated toggle |
+| `tools/build_land_tiles.py` | Data pipeline |
+| `tools/land_data/` | Working directory (gitignored) |

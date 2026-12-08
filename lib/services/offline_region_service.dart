@@ -62,8 +62,8 @@ class OfflineRegionService {
   /// [minZoom] / [maxZoom] — zoom range to download.
   /// [onProgress] — called as tiles are fetched.
   ///
-  /// Downloads both the satellite-streets style tiles AND the custom land
-  /// overlay tileset (if configured).
+  /// Downloads the satellite-streets style tiles (plus the setback tileset if
+  /// configured); land overlay packs for the area are fetched alongside.
   Future<TileRegion> downloadRegion({
     required String id,
     required List<double> bounds, // [south, west, north, east]
@@ -126,19 +126,6 @@ class OfflineRegionService {
         tilesets: const ['mapbox://mapbox.mapbox-terrain-dem-v1'],
       ),
     ];
-
-    // If a custom land overlay tileset is configured, include it
-    final landTileset = AppConfig.landTilesetId;
-    if (landTileset.isNotEmpty) {
-      descriptors.add(
-        TilesetDescriptorOptions(
-          styleURI: MapboxStyles.SATELLITE_STREETS,
-          minZoom: minZoom,
-          maxZoom: maxZoom,
-          tilesets: ['mapbox://$landTileset'],
-        ),
-      );
-    }
 
     // If a setback (no-hunt zone) tileset is configured, include it
     final setbackTileset = AppConfig.setbackTilesetId;

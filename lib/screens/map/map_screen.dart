@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' show pi;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -13,7 +12,6 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart'
     hide Size, ImageSource;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../config.dart';
 import '../../blocs/hike_track_cubit.dart';
@@ -27,6 +25,7 @@ import '../../models/hike_track.dart';
 import '../../models/pattern_result.dart';
 import '../../models/plant_result.dart';
 import '../../models/poi.dart';
+import '../../models/waypoint_types.dart';
 import '../../models/rifle_profile.dart';
 import '../../models/shotgun_setup.dart';
 import '../../models/weapon_profile.dart';
@@ -41,6 +40,9 @@ import '../../services/ad_service.dart';
 import '../../widgets/upgrade_sheet.dart';
 import '../../services/line_service.dart';
 import '../../services/poi_service.dart';
+import '../../services/waypoint_recents_service.dart';
+import 'waypoint_editor_sheet.dart';
+import 'waypoint_pin_renderer.dart';
 import '../../services/profile_service.dart';
 import '../../services/weather_profile_service.dart';
 import '../../services/weather_service.dart';
@@ -62,6 +64,7 @@ import '../saved_plants_screen.dart';
 import '../saved_tracks_screen.dart';
 import '../offline_regions_screen.dart';
 import '../../services/land_pack_service.dart';
+import '../../services/navigation_launcher.dart';
 import '../saved_weather_screen.dart';
 import '../track_result_screen.dart';
 

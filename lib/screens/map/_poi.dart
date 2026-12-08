@@ -4,13 +4,19 @@ part of 'map_screen.dart';
 
 /// POI pin methods for [_MapScreenState].
 extension _MapScreenPoi on _MapScreenState {
+  /// Pin icon size on the map (the bitmap is 48x62 pt at 3x).
+  static const double _waypointIconSize = 0.9;
+
+  /// Adds one accent teardrop pin image per waypoint type to the map style.
   Future<void> _registerPoiIcons() async {
-    for (final type in PoiType.values) {
-      final bytes = await _renderPoiPin(type);
-      await _mapboxMap!.style.addStyleImage(
-        'poi-${type.name}',
-        2.0,
-        MbxImage(width: 128, height: 160, data: bytes),
+    final map = _mapboxMap;
+    if (map == null) return;
+    for (final type in WaypointTypes.all) {
+      final img = await WaypointPinRenderer.render(type);
+      await map.style.addStyleImage(
+        'wp-${type.id}',
+        img.pixelRatio,
+        MbxImage(width: img.width, height: img.height, data: img.png),
         false,
         [],
         [],
@@ -19,319 +25,101 @@ extension _MapScreenPoi on _MapScreenState {
     }
   }
 
-  Future<Uint8List> _renderPoiPin(PoiType type) async {
-    const int w = 128, h = 160;
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(
-      recorder,
-      Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
-    );
-    final color = _poiColor(type);
+  /// Opens the Add Waypoint sheet for a tapped map point. A preview pin is
+  /// shown on the map (and follows the chosen type) while the sheet is open.
+  Future<void> _showPoiTypePicker(double lat, double lon) async {
+    final map = _mapboxMap;
+    final recents = WaypointRecentsService();
+    final recentIds = await recents.load();
+    if (!mounted) return;
 
-    // Combined pin shape: rounded rect body merged with triangle pointer
-    final pinPaint = Paint()..color = color;
-    const double bodyTop = 4;
-    const double bodyBottom = 104;
-    const double bodyLeft = 8;
-    const double bodyRight = 120;
-    const double r = 24; // corner radius
-    const double tipY = 148;
-    const double tipX = 64;
-
-    final pin = Path()
-      // Start at top-left after corner
-      ..moveTo(bodyLeft + r, bodyTop)
-      // Top edge
-      ..lineTo(bodyRight - r, bodyTop)
-      // Top-right corner
-      ..arcToPoint(
-        const Offset(bodyRight, bodyTop + r),
-        radius: const Radius.circular(r),
-      )
-      // Right edge
-      ..lineTo(bodyRight, bodyBottom - r)
-      // Bottom-right corner
-      ..arcToPoint(
-        const Offset(bodyRight - r, bodyBottom),
-        radius: const Radius.circular(r),
-      )
-      // Bottom edge to right side of pointer
-      ..lineTo(tipX + 20, bodyBottom)
-      // Pointer tip
-      ..lineTo(tipX, tipY)
-      ..lineTo(tipX - 20, bodyBottom)
-      // Bottom edge to left side
-      ..lineTo(bodyLeft + r, bodyBottom)
-      // Bottom-left corner
-      ..arcToPoint(
-        Offset(bodyLeft, bodyBottom - r),
-        radius: const Radius.circular(r),
-      )
-      // Left edge
-      ..lineTo(bodyLeft, bodyTop + r)
-      // Top-left corner
-      ..arcToPoint(
-        Offset(bodyLeft + r, bodyTop),
-        radius: const Radius.circular(r),
-      )
-      ..close();
-
-    canvas.drawPath(pin, pinPaint);
-
-    // Dark outline
-    final outlinePaint = Paint()
-      ..color = Colors.black54
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3;
-    canvas.drawPath(pin, outlinePaint);
-
-    // Icon inside pin
-    final icon = _poiIcon(type);
-    final tp = TextPainter(
-      text: TextSpan(
-        text: String.fromCharCode(icon.codePoint),
-        style: TextStyle(
-          fontSize: 56,
-          fontFamily: icon.fontFamily,
-          package: icon.fontPackage,
-          color: Colors.white,
+    final geometry = Point(coordinates: Position(lon, lat));
+    PointAnnotation? preview;
+    CameraState? previousCamera;
+    if (map != null) {
+      previousCamera = await map.getCameraState();
+      preview = await _poiManager?.create(
+        PointAnnotationOptions(
+          geometry: geometry,
+          iconImage: 'wp-${WaypointTypes.defaultId}',
+          iconSize: _waypointIconSize,
+          iconAnchor: IconAnchor.BOTTOM,
         ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(canvas, Offset((w - tp.width) / 2, (108 - tp.height) / 2));
-
-    final picture = recorder.endRecording();
-    final img = await picture.toImage(w, h);
-    final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
-    return byteData!.buffer.asUint8List();
-  }
-
-  void _showPoiTypePicker(double lat, double lon) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.grey[900],
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Drop Pin',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ...PoiType.values.map(
-                  (type) => _poiTypeOption(ctx, type, lat, lon),
-                ),
-              ],
-            ),
+      );
+      if (!mounted) return;
+      // Centre the pin in the map area left visible above the sheet.
+      map.flyTo(
+        CameraOptions(
+          center: geometry,
+          padding: MbxEdgeInsets(
+            top: WaypointEditorSheet.topInset(context),
+            left: 0,
+            bottom: WaypointEditorSheet.collapsedHeight(context),
+            right: 0,
           ),
         ),
-      ),
+        MapAnimationOptions(duration: 350),
+      );
+    }
+
+    final result = await WaypointEditorSheet.show(
+      context,
+      initialName: WaypointTypes.defaultName(DateTime.now()),
+      initialTypeId: WaypointTypes.defaultId,
+      recentTypeIds: recentIds,
+      latitude: lat,
+      longitude: lon,
+      userLatitude: _effectiveLat,
+      userLongitude: _effectiveLon,
+      onTypeChanged: (type) {
+        final pin = preview;
+        if (pin == null) return;
+        pin.iconImage = 'wp-${type.id}';
+        _poiManager?.update(pin);
+      },
     );
+
+    if (preview != null) await _poiManager?.delete(preview);
+    if (map != null && previousCamera != null) {
+      map.flyTo(
+        CameraOptions(
+          center: previousCamera.center,
+          zoom: previousCamera.zoom,
+          bearing: previousCamera.bearing,
+          pitch: previousCamera.pitch,
+          padding: previousCamera.padding,
+        ),
+        MapAnimationOptions(duration: 300),
+      );
+    }
+    if (result == null) return;
+
+    await recents.markUsed(result.typeId);
+    await _dropPoiPin(result.typeId, lat, lon, name: result.name);
   }
 
-  Widget _poiTypeOption(
-    BuildContext ctx,
-    PoiType type,
-    double lat,
-    double lon,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: ListTile(
-        leading: Icon(_poiIcon(type), color: _poiColor(type)),
-        title: Text(type.label, style: const TextStyle(color: Colors.white)),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        tileColor: Colors.grey[800],
-        onTap: () {
-          Navigator.pop(ctx);
-          _showPoiMetadataForm(type, lat, lon);
-        },
-      ),
+  /// Edit a saved waypoint's name and type with the same sheet.
+  Future<void> _editWaypoint(Poi poi) async {
+    final recents = WaypointRecentsService();
+    final recentIds = await recents.load();
+    if (!mounted) return;
+    final result = await WaypointEditorSheet.show(
+      context,
+      title: 'Edit Waypoint',
+      initialName: poi.displayName,
+      initialTypeId: poi.typeId,
+      recentTypeIds: recentIds,
+      latitude: poi.latitude,
+      longitude: poi.longitude,
+      userLatitude: _effectiveLat,
+      userLongitude: _effectiveLon,
     );
-  }
-
-  /// Shows a form to enter notes and optionally attach a photo before
-  /// dropping the pin.
-  void _showPoiMetadataForm(PoiType type, double lat, double lon) {
-    final noteCtrl = TextEditingController();
-    String? pickedPhotoPath;
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.grey[900],
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 24,
-              right: 24,
-              top: 24,
-              bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Icon(_poiIcon(type), color: _poiColor(type), size: 28),
-                      const SizedBox(width: 12),
-                      Text(
-                        type.label,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: noteCtrl,
-                    maxLines: 3,
-                    style: const TextStyle(color: Colors.white),
-                    decoration: InputDecoration(
-                      hintText: 'Add notes (optional)',
-                      hintStyle: const TextStyle(color: Colors.white38),
-                      filled: true,
-                      fillColor: Colors.grey[800],
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  // Photo preview or add button
-                  if (pickedPhotoPath != null)
-                    Stack(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: Image.file(
-                            File(pickedPhotoPath!),
-                            height: 180,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                        Positioned(
-                          top: 4,
-                          right: 4,
-                          child: GestureDetector(
-                            onTap: () =>
-                                setSheetState(() => pickedPhotoPath = null),
-                            child: Container(
-                              decoration: const BoxDecoration(
-                                color: Colors.black54,
-                                shape: BoxShape.circle,
-                              ),
-                              padding: const EdgeInsets.all(4),
-                              child: const Icon(
-                                Icons.close,
-                                color: Colors.white,
-                                size: 20,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    )
-                  else
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white70,
-                        side: BorderSide(color: Colors.grey[600]!),
-                        minimumSize: const Size(double.infinity, 48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      icon: const Icon(Icons.camera_alt),
-                      label: const Text('Add Photo'),
-                      onPressed: () async {
-                        final source = await _pickImageSource(ctx);
-                        if (source == null) return;
-                        final xFile = await ImagePicker().pickImage(
-                          source: source,
-                          maxWidth: 1920,
-                          imageQuality: 85,
-                        );
-                        if (xFile != null) {
-                          setSheetState(() => pickedPhotoPath = xFile.path);
-                        }
-                      },
-                    ),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white54,
-                            side: BorderSide(color: Colors.grey[700]!),
-                            minimumSize: const Size(0, 48),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: () => Navigator.pop(ctx),
-                          child: const Text('Cancel'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.orangeAccent,
-                            foregroundColor: Colors.black,
-                            minimumSize: const Size(0, 48),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            _dropPoiPin(
-                              type,
-                              lat,
-                              lon,
-                              note: noteCtrl.text.trim().isNotEmpty
-                                  ? noteCtrl.text.trim()
-                                  : null,
-                              tempPhotoPath: pickedPhotoPath,
-                            );
-                          },
-                          child: const Text('Drop Pin'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+    if (result == null) return;
+    await recents.markUsed(result.typeId);
+    await _poiService.update(
+      poi.copyWith(name: result.name, typeId: result.typeId),
     );
+    _refreshPoiAnnotations();
   }
 
   /// Let the user choose camera or gallery.
@@ -369,9 +157,10 @@ extension _MapScreenPoi on _MapScreenState {
   }
 
   Future<void> _dropPoiPin(
-    PoiType type,
+    String typeId,
     double lat,
     double lon, {
+    String? name,
     String? note,
     String? tempPhotoPath,
   }) async {
@@ -385,7 +174,8 @@ extension _MapScreenPoi on _MapScreenState {
 
     final poi = Poi(
       id: id,
-      type: type,
+      typeId: typeId,
+      name: name,
       latitude: lat,
       longitude: lon,
       timestamp: DateTime.now(),
@@ -398,12 +188,12 @@ extension _MapScreenPoi on _MapScreenState {
   }
 
   Future<void> _addPoiAnnotation(Poi poi) async {
-    final label = poi.note ?? poi.type.label;
+    final label = poi.displayName;
     final annotation = await _poiManager?.create(
       PointAnnotationOptions(
         geometry: Point(coordinates: Position(poi.longitude, poi.latitude)),
-        iconImage: 'poi-${poi.type.name}',
-        iconSize: 0.8,
+        iconImage: 'wp-${poi.typeId}',
+        iconSize: _waypointIconSize,
         iconAnchor: IconAnchor.BOTTOM,
         textField: label,
         textSize: 11,
@@ -444,10 +234,15 @@ extension _MapScreenPoi on _MapScreenState {
                 // Header
                 Row(
                   children: [
-                    Icon(
-                      _poiIcon(poi.type),
-                      color: _poiColor(poi.type),
-                      size: 32,
+                    Container(
+                      width: 44,
+                      height: 44,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: kWaypointAccent,
+                      ),
+                      child: WaypointGlyph(type: poi.waypointType, size: 26),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -455,16 +250,16 @@ extension _MapScreenPoi on _MapScreenState {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            poi.note ?? poi.type.label,
+                            poi.displayName,
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 20,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          if (poi.note != null)
+                          if (poi.displayName != poi.waypointType.label)
                             Text(
-                              poi.type.label,
+                              poi.waypointType.label,
                               style: const TextStyle(
                                 color: Colors.white54,
                                 fontSize: 14,
@@ -529,6 +324,16 @@ extension _MapScreenPoi on _MapScreenState {
                 const SizedBox(height: 20),
 
                 // Action buttons
+                _poiActionButton(
+                  icon: Icons.edit_location_alt,
+                  label: 'Edit Waypoint',
+                  color: kWaypointAccent,
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _editWaypoint(poi);
+                  },
+                ),
+                const SizedBox(height: 8),
                 _poiActionButton(
                   icon: Icons.edit,
                   label: poi.note != null ? 'Edit Notes' : 'Add Notes',
@@ -682,17 +487,8 @@ extension _MapScreenPoi on _MapScreenState {
   }
 
   void _openDirections(double lat, double lon) {
-    // Try Apple Maps on iOS, falls back to Google Maps
-    final appleMapsUrl = Uri.parse(
-      'https://maps.apple.com/?daddr=$lat,$lon&dirflg=d',
-    );
-    final googleMapsUrl = Uri.parse(
-      'https://www.google.com/maps/dir/?api=1&destination=$lat,$lon&travelmode=driving',
-    );
-
-    launchUrl(appleMapsUrl, mode: LaunchMode.externalApplication).catchError(
-      (_) => launchUrl(googleMapsUrl, mode: LaunchMode.externalApplication),
-    );
+    // Shared Apple Maps / Google Maps chooser (remembers the user's choice).
+    MapsDirections.navigateTo(context, lat, lon);
   }
 
   void _showFullPhoto(String photoPath) {
@@ -722,24 +518,4 @@ extension _MapScreenPoi on _MapScreenState {
     }
     return '${dt.month}/${dt.day}/${dt.year}';
   }
-
-  IconData _poiIcon(PoiType type) => switch (type) {
-    PoiType.campsite => Icons.cabin,
-    PoiType.treeStand => Icons.nature,
-    PoiType.trailCam => Icons.videocam,
-    PoiType.waterSource => Icons.water_drop,
-    PoiType.foodPlot => Icons.grass,
-    PoiType.parking => Icons.local_parking,
-    PoiType.custom => Icons.place,
-  };
-
-  Color _poiColor(PoiType type) => switch (type) {
-    PoiType.campsite => Colors.orangeAccent,
-    PoiType.treeStand => Colors.green,
-    PoiType.trailCam => Colors.lightBlue,
-    PoiType.waterSource => Colors.blue,
-    PoiType.foodPlot => Colors.lime,
-    PoiType.parking => Colors.grey,
-    PoiType.custom => Colors.white,
-  };
 }

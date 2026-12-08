@@ -1,0 +1,41 @@
+Third-party notices
+====================
+
+Waypoint type icons (assets/icons/waypoints/*.svg) are unmodified path data
+from the following open icon sets. The set used for each icon is listed in
+tools/waypoint_icons/mapping.json.
+
+1. game-icons.net  -  Creative Commons Attribution 3.0 (CC BY 3.0)
+   https://game-icons.net  |  https://creativecommons.org/licenses/by/3.0/
+   Icons by caro-asercion, delapouite, lorc, sbed, skoll.
+   Icons used: 41. Colours were changed to white/black for rendering.
+
+2. Phosphor Icons  -  MIT License
+   Copyright (c) 2020-present Phosphor Icons
+   https://github.com/phosphor-icons/core
+   Icons used: x-bold, door-open-fill, motorcycle-fill, carrot-fill, bed-fill, bicycle-fill, fish-simple-fill, warning-fill, camera-fill, person-simple-hike-fill.
+
+3. Tabler Icons  -  MIT License
+   Copyright (c) 2020-present Paweł Kuna
+   https://github.com/tabler/tabler-icons
+   Icons used: deer.
+
+MIT License (applies to Phosphor Icons and Tabler Icons)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -1,4 +1,4 @@
-# Python dependencies for the land overlay tileset pipeline.
+# Python dependencies for the land overlay pack pipeline (build_land_tiles.py).
 #
 # Usage:
 #   source tools/.venv/bin/activate
