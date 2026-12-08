@@ -92,15 +92,19 @@ Each `GameTarget` defines three thresholds:
 
 | Target            | Min pellet energy (ft-lbs) | Vital zone ∅ (in) | Min vital energy (ft-lbs) |
 | ----------------- | -------------------------: | ----------------: | ------------------------: |
-| Dove / Quail      |                        3.5 |               2.5 |                       3.0 |
-| Duck / Teal       |                        3.0 |               4.0 |                       5.0 |
-| Pheasant          |                        3.0 |               4.0 |                       5.0 |
-| Goose             |                        3.0 |               5.0 |                       8.0 |
-| Turkey            |                        1.0 |               3.0 |                      15.0 |
-| Rabbit / Squirrel |                        3.5 |               3.0 |                       3.0 |
-| Coyote            |                       35.0 |               7.0 |                      60.0 |
-| Deer              |                       35.0 |              10.0 |                     300.0 |
-| Hog               |                       40.0 |               8.0 |                     350.0 |
+| Dove / Quail      |                       0.85 |               2.5 |                       2.5 |
+| Duck / Teal       |                        3.0 |               4.0 |                       9.0 |
+| Pheasant          |                        3.5 |               4.0 |                      10.5 |
+| Goose             |                        6.0 |               5.0 |                      18.0 |
+| Turkey            |                        1.5 |               3.0 |                       9.0 |
+| Rabbit / Squirrel |                        1.2 |               3.0 |                       3.6 |
+| Coyote            |                       35.0 |               7.0 |                      70.0 |
+| Deer              |                       45.0 |              10.0 |                     150.0 |
+| Hog               |                       55.0 |               8.0 |                     180.0 |
+
+These follow Tom Roster's 2014 CONSEP non-toxic shot lethality table, Ed
+Lowry's Shotshell Ballistics and published penetration minimums, which
+generally call for 3 to 4 pellet hits in the vitals.
 
 - **Min pellet energy** — per-pellet kinetic energy floor for adequate penetration. High for buckshot targets (deer, hog, coyote) because the pellet must reach vitals through hide and muscle. Low for birdshot targets where small pellets suffice.
 - **Vital zone diameter** — approximate cross-section of the animal's lethal target area.
@@ -110,7 +114,7 @@ Each `GameTarget` defines three thresholds:
 
 The effective range is the **minimum** of two independently computed limits:
 
-1. **Energy-limited range** — binary search for the farthest distance where a single pellet still carries ≥ `minPelletEnergyFtLbs`. Pellet velocity decays via an exponential drag model: `v(x) = v₀ × exp(−x / (BC × 6000))`, where BC is approximated as `mass_lbs / (d² × 1.5)` for a spherical projectile.
+1. **Energy-limited range** — binary search for the farthest distance where a single pellet still carries ≥ `minPelletEnergyFtLbs`. Pellet velocity comes from a point-mass RK4 solver (2 ms steps) using the standard sphere drag table (pyballistic TableGS scaled by 0.83 to match published shotshell velocities), with `BC = mass_lbs / d²`, in the local atmosphere (or ICAO standard if none). The same solver gives pellet drop and time of flight.
 
 2. **Confidence-limited range** — binary search for the farthest distance where, with **≥ 80 % probability**, enough pellets strike the vital zone to deliver `minVitalEnergyFtLbs` total. This uses a binomial survival function: `P(X ≥ k) where X ~ Binomial(n, p)`, with:
    - `n` = pellet count
@@ -141,7 +145,7 @@ Both binary searches converge to within 0.5 yards over a 0–300 yard domain.
 | Session data       | `lib/models/calibration_session.dart`          | Single photo analysis output (metrics + pellet coordinates)                               |
 | Result data        | `lib/models/pattern_result.dart`               | Prediction output (spread, R50, R75, pellet counts, POI)                                  |
 | Engine             | `lib/ballistics/pattern_engine.dart`           | PE-anchored Rayleigh distribution prediction                                              |
-| Shotgun ballistics | `lib/ballistics/shotgun_ballistics.dart`       | Per-pellet velocity decay, energy, hit probability, effective range                       |
+| Shotgun ballistics | `lib/ballistics/shotgun_ballistics.dart`       | Per-pellet RK4 trajectory, energy, drop, hit probability, effective range                 |
 | CV pipeline        | `lib/services/pattern_calibrator.dart`         | opencv_dart page detection + pellet detection                                             |
 | Persistence        | `lib/services/shotgun_service.dart`            | Hive-based save/load for calibration records + session history                            |
 | State              | `lib/blocs/shotgun_pattern_cubit.dart`         | Predict, analyse photo, accept/discard calibration                                        |

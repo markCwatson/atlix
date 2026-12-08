@@ -11,8 +11,16 @@
 Each upload requires a unique build number. Increment the `+N` portion in `pubspec.yaml`:
 
 ```yaml
-version: 1.0.0+3 # +N must be higher than the last uploaded build
+version: 1.0.11+8 # +N must be higher than the last uploaded build
 ```
+
+Conventions:
+
+- Keep the marketing version (`1.0.11`) while a release is in TestFlight and
+  bump only `+N` for each upload.
+- Bump `+N` in the same commit as the change being shipped, and say so in the
+  message, e.g. `...; bump build to 1.0.11+8`.
+- Add an entry to [CHANGELOG.md](../CHANGELOG.md) for each build.
 
 ## 2. Build the release archive
 
@@ -24,7 +32,42 @@ flutter build ipa --release --dart-define-from-file=.env
 
 This produces an `.xcarchive` in `build/ios/archive/` and an `.ipa` in `build/ios/ipa/`.
 
-## 3. Upload via Xcode
+## 3. Upload
+
+### From the command line
+
+This is how TestFlight builds are uploaded day to day. Create an export
+options plist once (it can live outside the repo, e.g. `/tmp/ExportOptions_upload.plist`):
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>destination</key><string>upload</string>
+  <key>method</key><string>app-store-connect</string>
+  <key>signingStyle</key><string>automatic</string>
+  <key>teamID</key><string>N2YD8MQU26</string>
+</dict>
+</plist>
+```
+
+Then, after `flutter build ipa` in step 2:
+
+```bash
+xcodebuild -exportArchive \
+  -archivePath build/ios/archive/Runner.xcarchive \
+  -exportOptionsPlist /tmp/ExportOptions_upload.plist \
+  -exportPath /tmp/atlix-upload \
+  -allowProvisioningUpdates
+```
+
+With `destination` set to `upload`, this signs the archive and sends it
+straight to App Store Connect. The whole build and upload takes about 4 to 5
+minutes. Warnings about missing Mapbox dSYMs and the upcoming iOS SDK
+requirement are expected and don't block the upload.
+
+### Via Xcode
 
 ```bash
 open build/ios/archive/Runner.xcarchive

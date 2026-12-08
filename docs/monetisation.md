@@ -1,6 +1,6 @@
 # Monetisation
 
-The app is free with ads (AdMob). A "Atlix Pro" monthly subscription removes ads and unlocks additional features.
+The app is free with ads (AdMob). An "Atlix Pro" subscription, monthly or yearly, removes ads and unlocks additional features.
 
 ## Ads (Google AdMob)
 
@@ -22,16 +22,20 @@ Banner ads are shown at the bottom of the map screen for free-tier users.
 
 ## Subscription (In-App Purchase)
 
-| Item           | Value                                                  |
-| -------------- | ------------------------------------------------------ |
-| **Product ID** | `atlix_pro_monthly`                                    |
-| **Type**       | Auto-renewable subscription, 1 month                   |
-| **Price**      | $4.99/mo (configure in App Store Connect)              |
-| **Benefits**   | No ads, unlimited rifle/ammo profiles, animal track ID |
+| Item            | Monthly                       | Yearly                         |
+| --------------- | ----------------------------- | ------------------------------ |
+| **Product ID**  | `atlix_pro_monthly`           | `atlix_pro_yearly`             |
+| **Type**        | Auto-renewable, 1 month       | Auto-renewable, 1 year         |
+| **Price**       | $2.99/mo                      | $19.99/yr (shown as "Save 44%") |
+| **Free trial**  | 1 week                        | 1 week                         |
 
-The subscription is managed by `SubscriptionService` → `SubscriptionCubit`. Free users see a single profile, a banner ad, and no track ID access. Pro users see a profile list, no ads, and full access to animal track identification.
+Both products are in the same subscription group and unlock the same Pro tier: no ads, unlimited rifle and shotgun profiles, live wind, track/scat ID, plant ID, hike tracking, the land overlay and offline maps (see the feature table in the README).
 
-**For production**, the subscription is configured in **App Store Connect** — you create the product there with the same product ID (`atlix_pro_monthly`), set the price, and submit for review. The app code talks to the real App Store automatically; no code changes are needed.
+The subscription is managed by `SubscriptionService` → `SubscriptionCubit`. Buying or restoring either product makes the user Pro. The product IDs are in `lib/services/subscription_service.dart`.
+
+The paywall (`lib/widgets/upgrade_sheet.dart`) shows the yearly plan selected by default, with the monthly plan below it. Prices and the trial length are read from StoreKit, with the values above as fallbacks. It carries the App Store Guideline 3.1.2 auto-renew disclosures, a Restore Purchases button, and links to Apple's standard EULA and the privacy policy. If the store can't be reached it shows a warning and a retry button.
+
+**For production**, both products are configured in **App Store Connect** with the same product IDs, prices and a 1-week free trial introductory offer. The app code talks to the real App Store automatically; no code changes are needed.
 
 ## Testing Subscriptions Locally (Xcode StoreKit)
 
@@ -39,7 +43,7 @@ Xcode's StoreKit Configuration lets you simulate purchases **locally in the simu
 
 ### One-time setup
 
-The StoreKit config file must be created inside Xcode (hand-authored JSON won't work reliably):
+`ios/AtlixProducts.storekit` is already in the repo with both products and their 1-week trials. If you ever need to recreate it, do it inside Xcode (hand-authored JSON won't work reliably):
 
 1. Open the Xcode workspace:
    ```bash
@@ -54,6 +58,8 @@ The StoreKit config file must be created inside Xcode (hand-authored JSON won't 
    - **Price**: `2.99`
    - **Duration**: `1 Month`
    - Add a display name/description in the Localization section.
+   - Add a 1-week free trial introductory offer.
+   - Repeat for `atlix_pro_yearly` (Reference Name `Atlix Pro Yearly`, price `19.99`, duration `1 Year`) in the same group.
 5. Set the scheme to use it: **Product → Scheme → Edit Scheme** (⌘⇧<) → **Run → Options** → **StoreKit Configuration** → select `AtlixProducts.storekit`.
 
 ### Running with StoreKit
@@ -66,7 +72,7 @@ The StoreKit config file must be created inside Xcode (hand-authored JSON won't 
    ```
    Then stop the app (`q`).
 2. In Xcode, press **⌘R** to build and run. Xcode applies the StoreKit config at launch.
-3. In the app, tap the FAB (profile button) → tap the **★ Upgrade to Pro** banner → tap **Subscribe**.
+3. In the app, open the upgrade sheet → pick a plan → tap **Start 1-Week Free Trial**.
 4. Xcode's StoreKit test environment handles the purchase immediately — no Apple ID needed.
 5. The app should hide the banner ad and unlock unlimited profiles.
 

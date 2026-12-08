@@ -26,6 +26,28 @@ The solver is a pure-Dart port of [pyballistic](https://github.com/dbookstaber/p
 5. **Measure drop** — the line-of-sight from scope (at sight height) to target (at elevation offset) is computed at the bullet's final x position. Drop = bullet y − LOS y. Windage = bullet z.
 6. **Convert** — drop/drift in inches → MOA → clicks, plus velocity, energy, and time of flight.
 
+The last integration step is interpolated so the trajectory ends exactly at
+the target distance rather than one step past it.
+
+### Spin drift
+
+Windage includes spin drift. `RifleProfile.spinDriftInches` uses the Miller
+stability formula, `SG = 30m / (T² d l (1 + l²)) × (v0 / 2800)^(1/3)`, with
+bullet length estimated from weight and calibre, then Litz's approximation
+`SD = 1.25 × (SG + 1.2) × t^1.83` inches. Drift is to the right for a
+right-hand twist. If a profile has no twist rate, a default for its calibre is
+used. The solution reports spin drift separately as `spinDriftInches`.
+
+### Free tier atmosphere
+
+Free users don't get live weather. The solver uses a standard atmosphere at
+the shooter's DEM elevation (lapse rate and barometric formula in
+`WeatherData.standard(altitudeFt:)`), not sea level, so drop at altitude is
+still realistic.
+
+Density altitude is computed from the ratio of local to standard air density
+(1.225 kg/m³). An earlier version mixed units here and has been fixed.
+
 ## Test data
 
 The solver is validated against pyballistic's reference trajectories:

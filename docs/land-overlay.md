@@ -1,161 +1,75 @@
-# Public / Crown Land Overlay
+# Land Overlay
 
-Colour-coded map overlay showing public lands, Crown lands, parks, and wildlife management areas. POC scope is Nova Scotia only; the architecture supports expansion to all Canadian provinces and US states.
+The land overlay shows public and Crown land in the US and Canada, colour-coded
+by managing agency. Free users see a lock on the toggle; Pro users can turn it on.
 
-## How it works
+Data sources, licences and the pack build steps are in the "Land Overlay"
+section of [tools/README.md](../tools/README.md). This page covers how the app
+uses the packs.
 
-1. Tap the **layers button** on the map sidebar (Pro only).
-2. Semi-transparent polygons appear on the map, colour-coded by land type.
-3. Long-press (or tap when already on) to open the **filter sheet** — toggle categories on/off with per-agency checkboxes.
-4. Tap "Turn Off Overlay" to remove all layers.
+## Where the data comes from
 
-## Colour scheme
+- **US:** USGS PAD-US 4.1, one pack per state plus DC.
+- **Canada:** CPCAD protected areas for every province and territory, plus
+  provincial Crown land for NS, NB, ON and BC, and Wildlife Habitat Protection
+  Act lands for SK. BC and ON are big, so each is split west to east into three
+  packs.
+- Built by `tools/build_land_tiles.py` into PMTiles files and hosted in the
+  public GitHub repo [markCwatson/atlix-land-data](https://github.com/markCwatson/atlix-land-data)
+  (`us/`, `ca/`, and an `index.json` listing each pack's size, sha256, bounds
+  and, for split provinces, the area it covers).
+- The app finds the repo through `LAND_PACKS_BASE_URL` in `.env`, set to the
+  raw.githubusercontent.com URL of that repo's `main` branch.
 
-| Category          | Colour     | Examples                                              |
-| ----------------- | ---------- | ----------------------------------------------------- |
-| `federal_park`    | Brown      | National Parks, National Marine Conservation          |
-| `provincial_park` | Dark green | Provincial Parks, Territorial Parks                   |
-| `crown_land`      | Yellow     | Unprotected Crown Land (Nova Scotia DNR)              |
-| `wildlife_mgmt`   | Olive      | Wildlife Management Areas, Migratory Bird Sanctuaries |
-| `conservation`    | Teal       | Ecological Reserves, Nature Reserves, Wilderness      |
-| `military`        | Red        | Military / Restricted areas                           |
+## How the app uses it
 
-Future US categories (`blm`, `usfs`, `nps`, `state_park`) are pre-wired in the colour palette.
+1. Mapbox can't read PMTiles, so `lib/services/pmtiles_reader.dart` reads the
+   downloaded packs and `lib/services/land_pack_service.dart` serves them to
+   the map from a small tile server on `127.0.0.1`. iOS needs
+   `NSAllowsLocalNetworking` in `Info.plist` for that.
+2. When the overlay is switched on, the app works out which state or province
+   is under the map centre (GPS if the map isn't ready) and downloads that
+   pack. As the user pans into a neighbouring state or province, it downloads
+   that one too. There is no picker, progress bar or message about it.
+3. Pro users also get a background prefetch for their GPS position and the map
+   centre on launch, on resume and after moving about 25 km, so the data is
+   there before they lose signal.
+4. Packs larger than 15 MB (Alaska, for example) only download in the
+   background on Wi-Fi. If the user turns the overlay on in that area, it
+   downloads on any connection.
+5. Saving an offline map region also fetches the land packs for that area.
+6. Packs stay on the phone. About once a week, when online, the app compares
+   each installed pack's sha256 with `index.json` and re-downloads any that
+   changed.
+7. A failed download is retried quietly after 2 minutes.
+8. If the overlay is on, the phone is offline and the area was never fetched,
+   one snackbar per session says land boundaries will appear next time the
+   phone is online. That is the only time the app mentions any of this.
 
-## Data pipeline
+## Colours
 
-The tileset is built offline from government open data using `tools/build_land_tileset.py`. Three steps:
+Categories come from the `manager` property: federal parks (brown), provincial
+and state parks (dark green), Crown land and BLM (yellow), wildlife management
+(olive), conservation (teal), military (red), national forest (green), state
+land (blue), other federal (orange) and county/city (purple). The filter sheet
+shows or hides each category. The colours live in `lib/screens/map/_land_overlay.dart`.
 
-```
-download → process → tiles
-```
+## Mapbox
 
-### Prerequisites
+Land data no longer uses Mapbox. The old Nova Scotia tileset, its
+`tools/build_land_tileset.py` script, `AppConfig.landTilesetId` and the
+`LAND_TILESET_ID` setting have been removed, and Nova Scotia now loads from
+packs like everywhere else. The old tileset can be deleted in Mapbox Studio.
+Mapbox is still used for the SDK, the satellite style, terrain DEM tiles and
+the setback tileset.
 
-```bash
-brew install tippecanoe                          # Vector tile generation
-source tools/.venv/bin/activate
-pip install -r tools/land_requirements.txt       # Just `requests`
-```
+## Files
 
-### Usage
-
-```bash
-# Run all three steps in order:
-python tools/build_land_tileset.py all
-
-# Or run individually:
-python tools/build_land_tileset.py download      # Query APIs → raw GeoJSON
-python tools/build_land_tileset.py process       # Normalize → merged GeoJSON
-python tools/build_land_tileset.py tiles         # tippecanoe → MBTiles
-```
-
-### Step 1: Download
-
-Queries two data sources and saves raw GeoJSON to `tools/land_data/raw/`:
-
-| Source                                                    | API              | File                    | Notes                                                             |
-| --------------------------------------------------------- | ---------------- | ----------------------- | ----------------------------------------------------------------- |
-| **CPCAD** (Canadian Protected & Conserved Areas Database) | ArcGIS REST API  | `cpcad_ns_raw.geojson`  | Paginated queries (1000 features/page), filtered by province code |
-| **NS Crown Land** (Nova Scotia Open Data)                 | Socrata SODA API | `ns_crown_land.geojson` | Single bulk download (up to 50,000 features)                      |
-
-CPCAD is a federal dataset covering all protected areas in Canada. The pipeline filters by province using the `LOC` field (NS = code 7). Province codes for all 13 provinces/territories are defined in the script for future expansion.
-
-### Step 2: Process
-
-Normalizes both datasets into a common schema and merges into `tools/land_data/processed/merged_land.geojson`:
-
-```json
-{
-  "country": "CA",
-  "manager": "crown_land",
-  "manager_name": "Nova Scotia DNR",
-  "name": "...",
-  "province_state": "NS",
-  "source": "ns_open_data"
-}
-```
-
-CPCAD designation types (e.g. "National Park", "Ecological Reserve", "Game Sanctuary") are mapped to normalized `manager` categories using a lookup table. The `manager` field drives colour-coding in the app.
-
-### Step 3: Tiles
-
-Runs tippecanoe to generate a vector tileset:
-
-```bash
-tippecanoe -o land_overlay.mbtiles \
-  -Z 4 -z 14 \
-  -l public_land \
-  --drop-densest-as-needed \
-  --extend-zooms-if-still-dropping \
-  --force \
-  merged_land.geojson
-```
-
-- Zoom range 4–14 (country level down to neighbourhood)
-- Layer name `public_land` (referenced in Flutter code)
-- Drops dense features at low zooms to keep tile sizes manageable
-
-Output: `tools/land_data/output/land_overlay.mbtiles`
-
-### After generating tiles
-
-1. Go to [Mapbox Studio Tilesets](https://studio.mapbox.com/tilesets/)
-2. Click **New tileset** → upload `land_overlay.mbtiles`
-3. Copy the tileset ID (e.g., `yourusername.land_overlay`)
-4. Add to `.env`: `LAND_TILESET_ID=yourusername.land_overlay`
-
-## Flutter implementation
-
-The overlay is implemented as a Mapbox `VectorSource` + `FillLayer` + `LineLayer`, driven by the tileset ID from `AppConfig.landTilesetId`.
-
-### Rendering
-
-- **VectorSource** points to `mapbox://{tilesetId}`
-- **FillLayer** with 30% opacity for semi-transparent polygon fills
-- **LineLayer** with 70% opacity, 1.5px width for boundary lines
-- **Data-driven colour** via a Mapbox `match` expression on the `manager` property — the typed Flutter API doesn't support expressions directly, so colours are applied via `setStyleLayerProperty` with a raw match expression array
-
-### Filtering
-
-The filter bottom sheet uses Mapbox GL `filter` expressions:
-
-```
-["in", ["get", "manager"], ["literal", ["crown_land", "federal_park", ...]]]
-```
-
-Applied to both fill and line layers simultaneously via `setStyleLayerProperty`.
-
-### Offline support
-
-When the user downloads an offline region (via the Offline Regions screen), the land overlay tileset is included alongside the base map styles. This means the overlay works fully offline in downloaded areas.
-
-## Free vs Pro
-
-| Capability                       | Free | Pro |
-| -------------------------------- | ---- | --- |
-| Land overlay toggle              | —    | ✅  |
-| Per-category filtering           | —    | ✅  |
-| Offline download with land tiles | —    | ✅  |
-
-## Expanding to other provinces / states
-
-To add a new province:
-
-1. **CPCAD**: Add the province code to the download query (codes are already defined for all 13 provinces/territories in `CPCAD_LOC_CODES`)
-2. **Provincial Crown Land**: Find the province's open data portal and add a download step (similar to the NS Socrata query)
-3. **Normalize**: Map the province's designation types to the standard `manager` categories
-4. **Re-run**: `python tools/build_land_tileset.py all` and re-upload
-
-For US data: BLM, USFS, NPS, and state park datasets are available as shapefiles/GeoJSON from federal and state open data portals. The colour palette already includes `blm`, `usfs`, `nps`, and `state_park` categories.
-
-## Architecture
-
-| Component       | File                                       | Role                                                       |
-| --------------- | ------------------------------------------ | ---------------------------------------------------------- |
-| Config          | `lib/config.dart`                          | `AppConfig.landTilesetId` from `--dart-define` / `.env`    |
-| Map overlay     | `lib/screens/map/_land_overlay.dart`       | VectorSource + FillLayer + LineLayer, filter sheet, toggle |
-| Offline regions | `lib/services/offline_region_service.dart` | Downloads tiles including land overlay for offline use     |
-| Offline UI      | `lib/screens/offline_regions_screen.dart`  | Bounds selection, download progress, region management     |
-| Data pipeline   | `tools/build_land_tileset.py`              | Download → normalize → tippecanoe → MBTiles                |
-| Python deps     | `tools/land_requirements.txt`              | `requests` for HTTP downloads                              |
+| File | Purpose |
+|------|---------|
+| `lib/services/land_pack_service.dart` | Downloads, storage, weekly check, retry, tile server |
+| `lib/services/pmtiles_reader.dart` | Reads PMTiles v3 archives |
+| `lib/services/region_lookup.dart` | GPS or map centre to state or province code |
+| `lib/screens/map/_land_overlay.dart` | Layers, colours, filter sheet, toggle, snackbar |
+| `lib/services/offline_region_service.dart` | Fetches packs when an offline region is saved |
+| `tools/build_land_tiles.py` | Builds the packs |

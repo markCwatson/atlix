@@ -1,12 +1,13 @@
 # Atlix Hunt
 
-Offline-first hunting map + ballistics calculator for iOS and Android. Drop a pin, get scope corrections — using your rifle profile, real weather, and terrain elevation. Everything runs on-device.
+Offline-first hunting map + ballistics calculator for iOS and Android. On iOS the app is iPhone only. Drop a pin, get scope corrections — using your rifle profile, real weather, and terrain elevation. Everything runs on-device.
 
 ## Features
 
-| Feature                               | Free      | Pro ($4.99/mo) |
+| Feature                               | Free      | Pro ($2.99/mo or $19.99/yr) |
 | ------------------------------------- | --------- | -------------- |
 | Mapbox satellite/topo map + GPS       | ✅        | ✅             |
+| Waypoints (52 types) + directions     | ✅        | ✅             |
 | Rifle profiles + ballistic solver     | 1 profile | Unlimited      |
 | Shotgun profiles + pattern estimation | 1 profile | Unlimited      |
 | Manual wind entry for ballistics      | ✅        | ✅             |
@@ -14,7 +15,7 @@ Offline-first hunting map + ballistics calculator for iOS and Android. Drop a pi
 | Animal track/scat ID (YOLOv11)        | —         | ✅             |
 | Plant ID (EfficientNet-Lite0)         | —         | ✅             |
 | GPS hike tracking (background)        | —         | ✅             |
-| Public/Crown land overlay             | —         | ✅             |
+| Public/Crown land overlay (US + Canada) | —       | ✅             |
 | Offline map downloads                 | —         | ✅             |
 | Banner ads                            | Shown     | Hidden         |
 
@@ -33,6 +34,7 @@ Offline-first hunting map + ballistics calculator for iOS and Android. Drop a pi
 | ML inference        | `tflite_flutter` (YOLOv11n + EfficientNet-Lite0)   |
 | Ads                 | Google AdMob (banner, adaptive)                    |
 | IAP                 | `in_app_purchase` (StoreKit / Google Play)         |
+| Land overlay data   | PMTiles packs from `markCwatson/atlix-land-data`, served on-device |
 
 Bundle ID: `dev.markcwatson.atlix`
 
@@ -81,7 +83,10 @@ cp .env.example .env
 
 ```
 MAPBOX_PUBLIC_TOKEN=pk.your_token_here
+LAND_PACKS_BASE_URL=<base URL of the land pack host>
 ```
+
+`LAND_PACKS_BASE_URL` tells the land overlay where to download its packs. See [docs/land-overlay.md](docs/land-overlay.md).
 
 #### Secret token (used at build time to download the SDK)
 
@@ -214,6 +219,8 @@ flutter build ios --dart-define-from-file=.env              # iOS archive
 flutter build apk --dart-define-from-file=.env              # Android APK
 ```
 
+For TestFlight uploads and build numbering, see [docs/deployment.md](docs/deployment.md).
+
 ### Android SDK note
 
 Flutter 3.41+ requires Android SDK 36. If `flutter doctor` complains:
@@ -230,14 +237,16 @@ Detailed documentation for each feature is in the [`docs/`](docs/) folder:
 - **[docs/rifles.md](docs/rifles.md)** — Ballistic engine: 3-DoF RK4 solver, CIPM-2007 atmosphere, G1/G7 drag, test data
 - **[docs/shotguns.md](docs/shotguns.md)** — Pattern estimation: Rayleigh model, PE tables, modifiers, OpenCV calibration pipeline, effective range
 - **[docs/weather.md](docs/weather.md)** — Wind overlay: particle system, Open-Meteo API, manual/live/forecast modes, saved profiles
-- **[docs/land-overlay.md](docs/land-overlay.md)** — Public/Crown land: data pipeline (CPCAD + provincial open data → tippecanoe → Mapbox), colour-coded map layers, filtering
+- **[docs/land-overlay.md](docs/land-overlay.md)** — Public/Crown land: per-state/province PMTiles packs (PAD-US, CPCAD, provincial open data) downloaded silently and served on-device
 - **[docs/setback-overlay.md](docs/setback-overlay.md)** — Hunting setback zones: building footprint buffer pipeline (Microsoft Building Footprints → GeoPandas → tippecanoe → Mapbox), red no-hunt overlay
+- **[docs/waypoints.md](docs/waypoints.md)** — Add Waypoint sheet (52 types, recents, search), teardrop pins, directions to a point (Apple or Google Maps)
 - **[docs/track-id.md](docs/track-id.md)** — Animal track ID: YOLOv11n TFLite models (117 footprint + 101 feces species), inference pipeline
-- **[docs/plant-id.md](docs/plant-id.md)** — Plant ID: EfficientNet-Lite0 classifier, metadata reranking (region/season/part)
+- **[docs/plant-id.md](docs/plant-id.md)** — Plant ID: EfficientNet-Lite0 classifier, preprocessing, metadata reranking (region/season/part), low-confidence picker, wildlife forage
 - **[docs/hike-tracking.md](docs/hike-tracking.md)** — GPS hike tracking: background location, haversine filtering, elevation gain/loss
 - **[docs/monetisation.md](docs/monetisation.md)** — Ads (AdMob) & subscription (IAP): product IDs, StoreKit testing, transaction management
 - **[docs/ios-tflite.md](docs/ios-tflite.md)** — TFLite iOS symbol stripping workaround (KeepTfLiteSymbols.m + build settings)
-- **[docs/deployment.md](docs/deployment.md)** — App Store Connect: build, upload, TestFlight, submission
+- **[docs/deployment.md](docs/deployment.md)** — App Store Connect: build numbers, command-line TestFlight upload, submission
+- **[CHANGELOG.md](CHANGELOG.md)** — What changed in each build
 
 ## What the POC deliberately skips
 

@@ -147,7 +147,7 @@ On first toggle, an AlertDialog warns the user that zones are approximate. The d
 
 ### Offline support
 
-When the user downloads an offline region, the setback tileset is included alongside the base map and land overlay tiles. Configured in `offline_region_service.dart`.
+When the user downloads an offline region, the setback tileset is included alongside the base map tiles. Configured in `offline_region_service.dart`. Land overlay data is fetched for the same area separately, as packs (see [land-overlay.md](land-overlay.md)).
 
 ## Free vs Pro
 

@@ -62,7 +62,7 @@ All existing overlays (wind particles, bullet arc, pellet spray, spread cone, le
 
 ## Offline considerations
 
-The `RasterDemSource` fetches DEM tiles from Mapbox servers. These are **not** included in offline tile region downloads by default. In offline mode with no DEM tiles cached, terrain degrades gracefully to flat — no crash, just no elevation relief. A future enhancement could add DEM tiles to the `TileRegionLoadOptions` for offline regions.
+The `RasterDemSource` fetches DEM tiles from Mapbox servers. Offline region downloads include the `mapbox-terrain-dem-v1` DEM tiles up to zoom 14 (see `lib/services/offline_region_service.dart`). Outside a downloaded region with no DEM tiles cached, terrain degrades gracefully to flat — no crash, just no elevation relief.
 
 ## Architecture
 

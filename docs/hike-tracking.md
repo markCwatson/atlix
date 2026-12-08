@@ -22,6 +22,17 @@ Pro subscribers can record GPS hike tracks — even with the app in the backgrou
 
 GPS stream continues when the app is minimized or the screen is locked. No internet required — GPS altitude is used for elevation.
 
+On iOS only one location stream can own the background settings, so the map
+screen cancels its own foreground stream while a hike is recording. That way
+the hike stream's `allowBackgroundLocationUpdates` and
+`showBackgroundLocationIndicator` take effect. Recording works with either
+"While Using" or "Always" permission. When the app comes back from the
+background or lock screen, the map re-syncs and redraws the path.
+
+The in-progress hike is saved as it records, so it can be recovered if the
+app is killed in the background. It is cleared when the hike is saved or
+discarded.
+
 ## Data filtering
 
 - **Haversine threshold**: New point saved only if ≥2 m from previous point. Filters GPS jitter without losing path detail.

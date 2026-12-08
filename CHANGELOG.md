@@ -1,0 +1,117 @@
+# Changelog
+
+Notable changes to Atlix Hunt. Build numbers are the `+N` part of the
+`pubspec.yaml` version; each one was uploaded to TestFlight.
+
+## 1.0.11 (build 9) - 2026-12-07
+
+### Canada land overlay and Mapbox cleanup
+
+- Canadian land packs in `atlix-land-data/ca/`: CPCAD protected areas for
+  every province and territory, plus Crown land for NS, NB, ON and BC and
+  Wildlife Habitat Protection Act lands for SK. BC and ON are split west to
+  east into three packs each. `LAND_PACKS_BASE_URL` now points at the repo
+  root instead of `us/`.
+- Nova Scotia loads from packs like everywhere else. The old Mapbox land
+  tileset pipeline is gone: `tools/build_land_tileset.py`,
+  `AppConfig.landTilesetId` and `LAND_TILESET_ID`. Mapbox is still used for
+  the SDK, satellite style, terrain DEM and the setback tileset.
+- `NOTICE` and `atlix-land-data/ca/NOTICE` carry the open-licence credits.
+
+### Add Waypoint sheet and directions
+
+- Tapping the map opens an onX-style Add Waypoint sheet: name, Recently Used
+  types, a searchable grid of 52 types, and typed orange teardrop pins with
+  name labels. Pins have an Edit Waypoint option, and existing pins are
+  migrated (originals backed up under `pins_pre_waypoint_types`).
+- The sheet shows distance and bearing to the point and a Directions button
+  that offers Apple Maps or Google Maps, with "Remember my choice" and a
+  browser fallback when the Google app isn't installed. Saved waypoints use
+  the same chooser. The toolbar pick mode was removed.
+- Icons are from game-icons.net (CC BY 3.0), Phosphor and Tabler (MIT),
+  credited in `NOTICE` and in the app. `tools/waypoint_icons/` regenerates them.
+
+### Docs
+
+- New `docs/waypoints.md`, `CHANGELOG.md`, and a rewritten
+  `docs/land-overlay.md`. Updated plant ID, rifle, shotgun, monetisation,
+  deployment, hike tracking, terrain and setback docs for today's work.
+
+## 1.0.11 (builds 4 to 8) - 2026-12-07
+
+### Land overlay (build 8, `5dccf7b`)
+
+- Public land for all 50 US states and DC from USGS PAD-US 4.1 (Fee layer,
+  public domain). Built into one PMTiles file per state by
+  `tools/build_land_tiles.py` and hosted for free in the public GitHub repo
+  `markCwatson/atlix-land-data`. Nothing new is uploaded to Mapbox.
+- No picker and no download UI. Turning the overlay on fetches the state
+  under the map centre (or GPS), and panning fetches neighbouring states.
+  Failed downloads are retried quietly after 2 minutes.
+- Pro users get a background prefetch for their GPS position and the map
+  centre on launch, on resume and after moving about 25 km. Packs over 15 MB
+  wait for Wi-Fi unless the overlay is on in that area.
+- Saving an offline map region also fetches the land packs for that area.
+- Packs are kept on the phone. About once a week, when online, the app
+  re-downloads any pack whose sha256 in `index.json` changed.
+- If the overlay is on, the phone is offline and the area was never fetched,
+  a single snackbar per session says land boundaries will appear next time
+  the phone is online.
+- Mapbox can't read PMTiles, so `lib/services/pmtiles_reader.dart` reads the
+  packs and `lib/services/land_pack_service.dart` serves them on a
+  127.0.0.1 tile server. `NSAllowsLocalNetworking` was added to
+  `Info.plist` for this.
+- New `.env` key `LAND_PACKS_BASE_URL` points at the pack host.
+- New US colour categories: BLM, national forest, NPS, state land, state
+  parks, other federal and county/city.
+
+### Plant ID (builds 5 to 7, `2c54279`, `48314ef`, `2657db7`)
+
+- Preprocessing now matches training: EXIF orientation, box-average resize
+  of the short side to 256, then a 224x224 centre crop. It runs in a
+  background isolate.
+- Reranked scores are clamped to 0..1.
+- New wildlife forage list (`assets/models/plant_forage.json`, 106
+  species), each entry checked against USDA FEIS, USDA PLANTS, USFS Silvics
+  or a state wildlife agency guide, with the source title and URL.
+- Species regions are now derived from iNaturalist research-grade
+  observation counts per state and province.
+- GPS to state/province uses simplified Natural Earth boundaries
+  (`assets/models/region_polygons.bin`, built by
+  `tools/build_region_polygons.py`) instead of overlapping bounding boxes.
+- Plant part weighting is now 1.2 for a matching part and 0.8 otherwise.
+  Flower and bark parts come from `tools/plant_parts_taxonomy.json`.
+- Results below 0.4 show a low-confidence warning and a "Not sure? Pick the
+  best match" row with the top three candidates.
+
+### Ballistics and device support (`0a73cee`)
+
+- Fixed the density altitude calculation.
+- Spin drift (Miller stability plus Litz drift) is added to windage, with
+  default twist rates by calibre.
+- The last RK4 step is interpolated to the exact target distance.
+- The free tier uses a standard atmosphere at the shooter's elevation
+  instead of sea level.
+- Shotgun pellets now use an RK4 point-mass solver with the sphere drag
+  table (TableGS x 0.83) instead of an exponential decay. Game target
+  thresholds were updated, and TSS density is 18.00 g/cm3.
+- The iOS app is iPhone only (no iPad).
+
+### Subscriptions (`db2f910`, `bf3a3bd`, `0dbcf54`)
+
+- Real StoreKit purchase flow restored (App Store rejection fix), with the
+  Guideline 3.1.2 disclosures, EULA and privacy policy links, and a retry
+  when the store is unavailable.
+- Monthly plan `atlix_pro_monthly` at $2.99/month and a new yearly plan
+  `atlix_pro_yearly` at $19.99/year (shown as "Save 44%" and selected by
+  default). Both have a 1-week free trial.
+- Also in the rejection fix: a privacy manifest, non-personalised ads,
+  location error handling and an iOS 15.0 deployment target.
+
+### Offline maps and hike tracking (`bf3a3bd`, build 4 `0a2d240`)
+
+- Offline regions download zoom 10 to 16, the style pack and terrain DEM
+  tiles. Regions are capped at a 0.20 degree span to stay under Mapbox's
+  tile limit. Weather and elevation fail gracefully offline.
+- Hike recording keeps tracking in the background on iOS, and an
+  in-progress hike is saved so it can be recovered.
