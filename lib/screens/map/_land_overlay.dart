@@ -4,9 +4,13 @@ part of 'map_screen.dart';
 
 /// Public / Crown land overlay methods for [_MapScreenState].
 ///
-/// Adds a semi-transparent fill + boundary line layer sourced from a custom
-/// Mapbox vector tileset. The tileset is built offline from government open
-/// data (CPCAD + provincial Crown Land) and uploaded to Mapbox Studio.
+/// Adds a semi-transparent fill + boundary line layer from two kinds of
+/// source, both using the `public_land` layer and `manager` categories:
+///  * Nova Scotia: a custom Mapbox tileset (`LAND_TILESET_ID`) built by
+///    `tools/build_land_tileset.py` from CPCAD + NS Crown Land.
+///  * US states from USGS PAD-US (`tools/build_land_tiles.py`), downloaded
+///    silently for the area in view and served on-device by
+///    [LandPackService]. No download UI by design.
 ///
 /// Colour scheme:
 ///   federal_park   → brown
@@ -36,6 +40,9 @@ extension _MapScreenLandOverlay on _MapScreenState {
     'usfs': const Color(0xFF388E3C).toARGB32(),
     'nps': const Color(0xFFB5651D).toARGB32(),
     'state_park': const Color(0xFF2E7D32).toARGB32(),
+    'state_land': const Color(0xFF42A5F5).toARGB32(),
+    'other_federal': const Color(0xFFFF8F00).toARGB32(),
+    'local': const Color(0xFFAB47BC).toARGB32(),
   };
   static final _defaultColor = const Color(0xFF1565C0).toARGB32();
 
@@ -47,7 +54,41 @@ extension _MapScreenLandOverlay on _MapScreenState {
     'wildlife_mgmt': 'Wildlife Mgmt Areas',
     'conservation': 'Conservation Areas',
     'military': 'Military / Restricted',
+    // US (PAD-US region packs)
+    'blm': 'BLM (US)',
+    'usfs': 'National Forest (US)',
+    'nps': 'National Park Service (US)',
+    'state_land': 'State Land (US)',
+    'state_park': 'State Parks (US)',
+    'other_federal': 'Other Federal (US)',
+    'local': 'County / City (US)',
   };
+
+  static String _packSourceId(String id) => 'land-pack-$id-src';
+  static String _packFillId(String id) => 'land-pack-$id-fill';
+  static String _packLineId(String id) => 'land-pack-$id-line';
+
+  static String _hex(int argb) {
+    final c = Color(argb);
+    String h(double v) =>
+        (v * 255.0).round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
+    return '#${h(c.r)}${h(c.g)}${h(c.b)}';
+  }
+
+  /// ["match", ["get", "manager"], "federal_park", "#rrggbb", …, default]
+  static List<Object> _landColorExpr() => <Object>[
+    'match',
+    ['get', 'manager'],
+    for (final e in _managerColors.entries) ...[e.key, _hex(e.value)],
+    _hex(_defaultColor),
+  ];
+
+  /// All fill/line layer IDs currently owned by the land overlay.
+  List<String> get _landLayerIds => [
+    _fillLayerId,
+    _lineLayerId,
+    for (final id in _landPackIds) ...[_packFillId(id), _packLineId(id)],
+  ];
 
   static Color managerColor(String key) {
     final argb = _managerColors[key] ?? _defaultColor;
@@ -57,82 +98,198 @@ extension _MapScreenLandOverlay on _MapScreenState {
   // ── Add overlay layers to the map ─────────────────────────────────
   Future<void> _addLandOverlayLayers() async {
     if (_mapboxMap == null) return;
+    final matchExpr = _landColorExpr();
     final tilesetId = AppConfig.landTilesetId;
     debugPrint('[LandOverlay] tilesetId="$tilesetId"');
     if (tilesetId.isEmpty) {
-      debugPrint('[LandOverlay] tileset ID is empty — skipping');
+      debugPrint('[LandOverlay] NS tileset ID is empty — skipping NS');
+    } else {
+      try {
+        // Vector source pointing to the custom Mapbox tileset (Nova Scotia)
+        await _mapboxMap!.style.addSource(
+          VectorSource(id: _sourceId, url: 'mapbox://$tilesetId'),
+        );
+        await _addLandLayerPair(
+          _sourceId,
+          _fillLayerId,
+          _lineLayerId,
+          matchExpr,
+        );
+        debugPrint('[LandOverlay] NS layers added');
+      } catch (e) {
+        debugPrint('[LandOverlay] ERROR adding NS layers: $e');
+      }
+    }
+    await _addLandPackLayers(matchExpr);
+  }
+
+  /// Semi-transparent fill + boundary line for one source.
+  Future<void> _addLandLayerPair(
+    String sourceId,
+    String fillId,
+    String lineId,
+    List<Object> matchExpr,
+  ) async {
+    await _mapboxMap!.style.addLayer(
+      FillLayer(
+        id: fillId,
+        sourceId: sourceId,
+        sourceLayer: _sourceLayerName,
+        fillOpacity: 0.3,
+      ),
+    );
+    // Data-driven colour via style property (typed API only accepts int)
+    await _mapboxMap!.style.setStyleLayerProperty(
+      fillId,
+      'fill-color',
+      matchExpr,
+    );
+    await _mapboxMap!.style.addLayer(
+      LineLayer(
+        id: lineId,
+        sourceId: sourceId,
+        sourceLayer: _sourceLayerName,
+        lineWidth: 1.5,
+        lineOpacity: 0.7,
+      ),
+    );
+    await _mapboxMap!.style.setStyleLayerProperty(
+      lineId,
+      'line-color',
+      matchExpr,
+    );
+  }
+
+  /// One vector source + layer pair per downloaded pack, fed by the
+  /// on-device loopback tile server.
+  Future<void> _addLandPackLayers(List<Object> matchExpr) async {
+    final service = LandPackService.instance;
+    await service.loadInstalled();
+    for (final pack in service.installed) {
+      await _addLandPackLayer(pack, matchExpr);
+    }
+  }
+
+  Future<void> _addLandPackLayer(
+    InstalledLandPack pack,
+    List<Object> matchExpr,
+  ) async {
+    if (_mapboxMap == null || _landPackIds.contains(pack.id)) return;
+    final service = LandPackService.instance;
+    if (!await service.ensureServer()) {
+      debugPrint('[LandOverlay] tile server unavailable');
       return;
     }
-
+    final h = pack.archive.header;
     try {
-      // Vector source pointing to the custom Mapbox tileset
       await _mapboxMap!.style.addSource(
-        VectorSource(id: _sourceId, url: 'mapbox://$tilesetId'),
-      );
-      debugPrint('[LandOverlay] source added: mapbox://$tilesetId');
-
-      // Build a Mapbox match expression for fill colour:
-      // ["match", ["get", "manager"], "federal_park", "#rrggbb", …, default]
-      final matchExpr = <Object>[
-        'match',
-        ['get', 'manager'],
-      ];
-      for (final entry in _managerColors.entries) {
-        matchExpr.add(entry.key);
-        // Convert ARGB int to #rrggbb hex string for Mapbox style expressions
-        final c = Color(entry.value);
-        matchExpr.add(
-          '#${(c.r * 255.0).round().clamp(0, 255).toRadixString(16).padLeft(2, '0')}'
-          '${(c.g * 255.0).round().clamp(0, 255).toRadixString(16).padLeft(2, '0')}'
-          '${(c.b * 255.0).round().clamp(0, 255).toRadixString(16).padLeft(2, '0')}',
-        );
-      }
-      final dc = Color(_defaultColor);
-      matchExpr.add(
-        '#${(dc.r * 255.0).round().clamp(0, 255).toRadixString(16).padLeft(2, '0')}'
-        '${(dc.g * 255.0).round().clamp(0, 255).toRadixString(16).padLeft(2, '0')}'
-        '${(dc.b * 255.0).round().clamp(0, 255).toRadixString(16).padLeft(2, '0')}',
-      );
-
-      // Semi-transparent fill layer
-      await _mapboxMap!.style.addLayer(
-        FillLayer(
-          id: _fillLayerId,
-          sourceId: _sourceId,
-          sourceLayer: _sourceLayerName,
-          fillOpacity: 0.3,
+        VectorSource(
+          id: _packSourceId(pack.id),
+          tiles: [service.tileUrlTemplate(pack.id)],
+          bounds: h.bounds,
+          minzoom: h.minZoom.toDouble(),
+          maxzoom: h.maxZoom.toDouble(),
         ),
       );
-      debugPrint('[LandOverlay] fill layer added');
-
-      // Apply data-driven colour via style property (typed API only accepts int)
-      await _mapboxMap!.style.setStyleLayerProperty(
-        _fillLayerId,
-        'fill-color',
+      _landPackIds.add(pack.id);
+      await _addLandLayerPair(
+        _packSourceId(pack.id),
+        _packFillId(pack.id),
+        _packLineId(pack.id),
         matchExpr,
       );
-
-      // Boundary line layer
-      await _mapboxMap!.style.addLayer(
-        LineLayer(
-          id: _lineLayerId,
-          sourceId: _sourceId,
-          sourceLayer: _sourceLayerName,
-          lineWidth: 1.5,
-          lineOpacity: 0.7,
-        ),
-      );
-      debugPrint('[LandOverlay] line layer added');
-
-      await _mapboxMap!.style.setStyleLayerProperty(
-        _lineLayerId,
-        'line-color',
-        matchExpr,
-      );
-      debugPrint('[LandOverlay] all layers added successfully');
+      debugPrint('[LandOverlay] pack ${pack.id} added');
     } catch (e) {
-      debugPrint('[LandOverlay] ERROR adding layers: $e');
+      debugPrint('[LandOverlay] ERROR adding pack ${pack.id}: $e');
     }
+  }
+
+  /// Silently fetches land data for the area in view (camera centre, else
+  /// GPS) and shows it once ready. Called when the overlay is turned on and,
+  /// debounced, whenever the map settles while it is on.
+  Future<void> _ensureLandForView() async {
+    if (!_landOverlayEnabled || _mapboxMap == null) return;
+    double? lat, lon;
+    try {
+      final cam = await _mapboxMap!.getCameraState();
+      lat = cam.center.coordinates.lat.toDouble();
+      lon = cam.center.coordinates.lng.toDouble();
+    } catch (_) {}
+    lat ??= _effectiveLat;
+    lon ??= _effectiveLon;
+    if (lat == null || lon == null) return;
+    final svc = LandPackService.instance;
+    final res = await svc.ensurePackFor(lat, lon);
+    if (!mounted || !_landOverlayEnabled) return;
+    if (res.result == LandEnsureResult.offline && !svc.offlineNoticeShown) {
+      svc.offlineNoticeShown = true;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Land boundaries for this area will appear next time you're online.",
+          ),
+          duration: Duration(seconds: 4),
+        ),
+      );
+    }
+    final pack = res.pack;
+    if (pack == null) return;
+    await _addLandPackLayer(pack, _landColorExpr());
+    if (_landOverlayFilters.length < allManagerCategories.length) {
+      await _updateLandOverlayFilter(_landOverlayFilters);
+    }
+  }
+
+  /// Pro only: quietly prefetch land data for the GPS position and the map
+  /// centre so it is on the device before the user goes offline. Runs on
+  /// launch, on resume and after significant (25 km) location changes.
+  Future<void> _landPrefetch() async {
+    if (!mounted || !context.read<SubscriptionCubit>().isPro) return;
+    final pts = <(double, double)>[];
+    if (_userLat != null && _userLon != null) {
+      pts.add((_userLat!, _userLon!));
+      _landPrefetchAt = (_userLat!, _userLon!);
+    }
+    try {
+      final cam = await _mapboxMap?.getCameraState();
+      if (cam != null) {
+        pts.add((
+          cam.center.coordinates.lat.toDouble(),
+          cam.center.coordinates.lng.toDouble(),
+        ));
+      }
+    } catch (_) {}
+    if (pts.isEmpty) return;
+    await LandPackService.instance.prefetch(pts);
+    // Show anything new right away if the overlay is on.
+    if (mounted && _landOverlayEnabled) {
+      final expr = _landColorExpr();
+      for (final p in LandPackService.instance.installed) {
+        await _addLandPackLayer(p, expr);
+      }
+      if (_landOverlayFilters.length < allManagerCategories.length) {
+        await _updateLandOverlayFilter(_landOverlayFilters);
+      }
+    }
+  }
+
+  void _maybeLandPrefetchOnMove(double lat, double lon) {
+    final last = _landPrefetchAt;
+    if (last != null &&
+        geo.Geolocator.distanceBetween(last.$1, last.$2, lat, lon) < 25000) {
+      return;
+    }
+    _landPrefetchAt = (lat, lon);
+    _landPrefetch();
+  }
+
+  void _onLandMapIdle() {
+    if (!_landOverlayEnabled) return;
+    _landViewTimer?.cancel();
+    _landViewTimer = Timer(
+      const Duration(milliseconds: 1200),
+      _ensureLandForView,
+    );
   }
 
   // ── Remove overlay layers ─────────────────────────────────────────
@@ -147,6 +304,17 @@ extension _MapScreenLandOverlay on _MapScreenState {
     try {
       await _mapboxMap!.style.removeStyleSource(_sourceId);
     } catch (_) {}
+    for (final id in _landPackIds.toList()) {
+      for (final layer in [_packFillId(id), _packLineId(id)]) {
+        try {
+          await _mapboxMap!.style.removeStyleLayer(layer);
+        } catch (_) {}
+      }
+      try {
+        await _mapboxMap!.style.removeStyleSource(_packSourceId(id));
+      } catch (_) {}
+    }
+    _landPackIds.clear();
   }
 
   // ── Update filter (show/hide manager categories) ──────────────────
@@ -160,21 +328,19 @@ extension _MapScreenLandOverlay on _MapScreenState {
       ['literal', enabledManagers.toList()],
     ];
 
-    await _mapboxMap!.style.setStyleLayerProperty(
-      _fillLayerId,
-      'filter',
-      filter,
-    );
-    await _mapboxMap!.style.setStyleLayerProperty(
-      _lineLayerId,
-      'filter',
-      filter,
-    );
+    for (final layer in _landLayerIds) {
+      try {
+        await _mapboxMap!.style.setStyleLayerProperty(layer, 'filter', filter);
+      } catch (_) {
+        // Layer not present (e.g. NS tileset not configured).
+      }
+    }
   }
 
   // ── Toggle overlay on/off ─────────────────────────────────────────
   Future<void> _toggleLandOverlay() async {
     if (_landOverlayEnabled) {
+      _landViewTimer?.cancel();
       await _removeLandOverlayLayers();
       setState(() => _landOverlayEnabled = false);
     } else {
@@ -183,6 +349,8 @@ extension _MapScreenLandOverlay on _MapScreenState {
         await _updateLandOverlayFilter(_landOverlayFilters);
       }
       setState(() => _landOverlayEnabled = true);
+      // Fetch data for the current area in the background (silent).
+      _ensureLandForView();
     }
   }
 
@@ -231,13 +399,14 @@ extension _MapScreenLandOverlay on _MapScreenState {
   void _showLandOverlaySheet() {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.grey[900],
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) => SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,

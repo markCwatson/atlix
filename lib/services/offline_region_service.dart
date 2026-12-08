@@ -5,6 +5,7 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart'
     hide Size, ImageSource;
 
 import '../config.dart';
+import 'land_pack_service.dart';
 
 /// Progress callback for offline tile region downloads.
 typedef OfflineProgressCallback =
@@ -86,6 +87,9 @@ class OfflineRegionService {
     } catch (e) {
       debugPrint('[OfflineRegionService] Warning loading style pack: $e');
     }
+
+    // Also fetch the land overlay data for this area, silently.
+    unawaited(LandPackService.instance.prefetchBounds(bounds));
 
     // Build the bounding-box polygon geometry (GeoJSON-like map)
     final south = bounds[0];

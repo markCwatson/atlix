@@ -61,6 +61,7 @@ import '../saved_hike_tracks_screen.dart';
 import '../saved_plants_screen.dart';
 import '../saved_tracks_screen.dart';
 import '../offline_regions_screen.dart';
+import '../../services/land_pack_service.dart';
 import '../saved_weather_screen.dart';
 import '../track_result_screen.dart';
 
@@ -135,6 +136,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       .allManagerCategories
       .keys
       .toSet();
+  final Set<String> _landPackIds = {}; // land data sources on the map
+  Timer? _landViewTimer; // debounces background land-data fetches
+  (double, double)? _landPrefetchAt; // last point land data was prefetched for
 
   // ── Setback overlay state ─────────────────────────────────────────
   bool _setbackOverlayEnabled = false;
@@ -250,6 +254,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      // iOS may reclaim the loopback socket while suspended.
+      if (_landPackIds.isNotEmpty) LandPackService.instance.ensureServer();
+      _landPrefetch();
       final hikeState = context.read<HikeTrackCubit>().state;
       if (hikeState is HikeTrackRecording && hikeState.points.isNotEmpty) {
         final last = hikeState.points.last;
@@ -264,6 +271,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _landViewTimer?.cancel();
     _compassSub?.cancel();
     _stopPositionStream();
     _subSub?.cancel();
@@ -311,33 +319,35 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final hikeState = context.read<HikeTrackCubit>().state;
     if (hikeState is HikeTrackRecording) return;
     _stopPositionStream();
-    _positionSub = geo.Geolocator.getPositionStream(
-      locationSettings: const geo.LocationSettings(
-        accuracy: geo.LocationAccuracy.high,
-        distanceFilter: 5,
-      ),
-    ).listen(
-      (pos) {
-        if (!mounted) return;
-        _speed = pos.speed;
-        _userLat = pos.latitude;
-        _userLon = pos.longitude;
-        // First position from stream → mark ready & fly
-        if (!_locationReady) {
-          setState(() => _locationReady = true);
-          _flyToUser();
-        }
-        // Use GPS bearing when moving (speed >= 2 m/s) and bearing is valid
-        if (_speed >= 2 && pos.heading >= 0) {
-          _gpsHeading = pos.heading;
-          setState(() => _heading = _gpsHeading);
-          _updateMapBearing();
-        }
-      },
-      onError: (error) {
-        debugPrint('[MapScreen] location stream error: $error');
-      },
-    );
+    _positionSub =
+        geo.Geolocator.getPositionStream(
+          locationSettings: const geo.LocationSettings(
+            accuracy: geo.LocationAccuracy.high,
+            distanceFilter: 5,
+          ),
+        ).listen(
+          (pos) {
+            if (!mounted) return;
+            _speed = pos.speed;
+            _userLat = pos.latitude;
+            _userLon = pos.longitude;
+            _maybeLandPrefetchOnMove(pos.latitude, pos.longitude);
+            // First position from stream → mark ready & fly
+            if (!_locationReady) {
+              setState(() => _locationReady = true);
+              _flyToUser();
+            }
+            // Use GPS bearing when moving (speed >= 2 m/s) and bearing is valid
+            if (_speed >= 2 && pos.heading >= 0) {
+              _gpsHeading = pos.heading;
+              setState(() => _heading = _gpsHeading);
+              _updateMapBearing();
+            }
+          },
+          onError: (error) {
+            debugPrint('[MapScreen] location stream error: $error');
+          },
+        );
   }
 
   Future<void> _initLocation() async {
@@ -476,6 +486,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   void _onMapCreated(MapboxMap map) async {
     _mapboxMap = map;
+    // Quiet land-data prefetch once the map and location have settled.
+    Future.delayed(const Duration(seconds: 6), _landPrefetch);
 
     // Enable user location puck with bearing indicator
     await map.location.updateSettings(
@@ -1299,9 +1311,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   onMapCreated: _onMapCreated,
                   onTapListener: _onMapTap,
                   onLongTapListener: _onMapLongTap,
-                  onCameraChangeListener: (_windEnabled || _is3DEnabled)
-                      ? (_) => _syncCamera()
-                      : null,
+                  onCameraChangeListener: (_) {
+                    if (_windEnabled || _is3DEnabled) _syncCamera();
+                    _onLandMapIdle(); // debounced; no-op when overlay is off
+                  },
+                  onMapIdleListener: (_) => _onLandMapIdle(),
                 ),
 
                 // Profile indicator (top left) — tappable when profiles exist

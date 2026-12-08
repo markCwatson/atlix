@@ -314,6 +314,44 @@ To expand coverage, add new data sources to `build_land_tileset.py`:
    ```
 4. Re-run the pipeline and re-upload the tileset
 
+## US region packs (USGS PAD-US) — free, no Mapbox upload
+
+`tools/build_land_tiles.py` builds one small PMTiles file per US state from
+USGS PAD-US 4.1 (public domain) plus an `index.json` manifest. The app
+downloads only the states the user picks and serves them to Mapbox from an
+on-device loopback tile server, so there is no Mapbox tileset upload and no
+per-tile billing beyond the normal map MAUs.
+
+```bash
+pip install -r tools/land_requirements.txt   # needs pyarrow + shapely
+python tools/build_land_tiles.py             # all 50 states + DC (~1 GB input download, a few minutes)
+python tools/build_land_tiles.py --states CO MT
+# Official USGS source instead of the Source Cooperative mirror (needs GDAL):
+python tools/build_land_tiles.py --gdb ~/Downloads/PADUS4_1Geodatabase.zip
+```
+
+Output: `tools/land_data/packs/` (`index.json`, `us-XX.pmtiles`, gitignored).
+Attributes per feature: `manager` (blm, usfs, nps, wildlife_mgmt, state_land,
+state_park, other_federal, local, military, conservation), `agency` (PAD-US
+Mang_Name), `designation` (Des_Tp), `name`, `access` (OA/RA/XA/UK).
+Private, tribal and unknown-manager land is dropped, as is closed (XA)
+local/NGO land.
+
+Hosting (free): the packs live as plain git files in the public repo
+`markCwatson/atlix-land-data` under `us/` (flat: `us/index.json`,
+`us/us-XX.pmtiles`; a `ca/` folder can follow). Keep each file under 50 MB.
+Set `LAND_PACKS_BASE_URL=https://raw.githubusercontent.com/markCwatson/atlix-land-data/main/us/`.
+For local testing: `cd tools/land_data/packs && python3 -m http.server 8765`
+and run with `--dart-define=LAND_PACKS_BASE_URL=http://127.0.0.1:8765`.
+
+App side: `lib/services/land_pack_service.dart` silently downloads the pack
+for the state under the map centre (falling back to GPS; state found with
+`RegionLookup`) when the Land overlay is turned on, and for neighbouring
+states as the user pans (debounced on map idle). There is no download UI;
+failures are logged in debug and retried after 2 minutes. Packs are stored
+under Application Support/land_packs and served to Mapbox by a loopback tile
+server; `lib/services/pmtiles_reader.dart` reads them.
+
 ## Flutter integration
 
 The overlay is implemented in `lib/screens/map/_land_overlay.dart` as an extension on `_MapScreenState` (same pattern as `_hiking.dart`, `_weather.dart`, etc.):

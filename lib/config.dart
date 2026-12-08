@@ -19,4 +19,13 @@ class AppConfig {
     'SETBACK_TILESET_ID',
     defaultValue: '',
   );
+
+  /// Base URL of the free static host holding the per-region public land
+  /// packs (`index.json` + `us-XX.pmtiles`) built by
+  /// `tools/build_land_tiles.py`, e.g. a public Cloudflare R2 bucket or a
+  /// GitHub Release download URL. Set via --dart-define or .env.
+  static const String landPacksBaseUrl = String.fromEnvironment(
+    'LAND_PACKS_BASE_URL',
+    defaultValue: '',
+  );
 }
