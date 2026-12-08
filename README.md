@@ -4,20 +4,24 @@ Offline-first hunting map + ballistics calculator for iOS and Android. On iOS th
 
 ## Features
 
-| Feature                               | Free      | Pro ($2.99/mo or $19.99/yr) |
-| ------------------------------------- | --------- | -------------- |
-| Mapbox satellite/topo map + GPS       | ✅        | ✅             |
-| Waypoints (52 types) + directions     | ✅        | ✅             |
-| Rifle profiles + ballistic solver     | 1 profile | Unlimited      |
-| Shotgun profiles + pattern estimation | 1 profile | Unlimited      |
-| Manual wind entry for ballistics      | ✅        | ✅             |
-| Live wind + animated particle overlay | —         | ✅             |
-| Animal track/scat ID (YOLOv11)        | —         | ✅             |
-| Plant ID (EfficientNet-Lite0)         | —         | ✅             |
-| GPS hike tracking (background)        | —         | ✅             |
-| Public/Crown land overlay (US + Canada) | —       | ✅             |
-| Offline map downloads                 | —         | ✅             |
-| Banner ads                            | Shown     | Hidden         |
+| Feature                                 | Free      | Pro ($2.99/mo or $19.99/yr) |
+| --------------------------------------- | --------- | --------------------------- |
+| Mapbox satellite/topo map + GPS         | ✅        | ✅                          |
+| 3D terrain                              | ✅        | ✅                          |
+| Waypoints (52 types) + directions       | ✅        | ✅                          |
+| Rifle profiles + ballistic solver       | 1 profile | Unlimited                   |
+| Shotgun profiles + pattern estimation   | 1 profile | Unlimited                   |
+| Manual wind entry for ballistics        | ✅        | ✅                          |
+| Live wind + animated particle overlay   | —         | ✅                          |
+| Animal track/scat ID (YOLOv11)          | —         | ✅                          |
+| Plant ID (EfficientNet-Lite0)           | —         | ✅                          |
+| GPS hike tracking (background)          | —         | ✅                          |
+| Public/Crown land overlay (US + Canada) | —         | ✅                          |
+| Hunting setback zones (Nova Scotia)     | —         | ✅                          |
+| Offline map downloads (zoom 10–16)      | —         | ✅                          |
+| Banner ads                              | Shown     | Hidden                      |
+
+Both Pro plans include a 1-week free trial. The yearly plan is badged Save 44%.
 
 ## Tech Stack
 
@@ -30,7 +34,7 @@ Offline-first hunting map + ballistics calculator for iOS and Android. On iOS th
 | GPS                 | `geolocator` (foreground + background)             |
 | Weather / Elevation | Open-Meteo API (free, no key)                      |
 | Rifle ballistics    | Custom Dart 3-DoF RK4 solver (port of pyballistic) |
-| Shotgun patterns    | Rayleigh distribution model + OpenCV calibration   |
+| Shotgun patterns    | Rayleigh spread model, RK4 pellet drag, OpenCV calibration |
 | ML inference        | `tflite_flutter` (YOLOv11n + EfficientNet-Lite0)   |
 | Ads                 | Google AdMob (banner, adaptive)                    |
 | IAP                 | `in_app_purchase` (StoreKit / Google Play)         |
@@ -84,9 +88,10 @@ cp .env.example .env
 ```
 MAPBOX_PUBLIC_TOKEN=pk.your_token_here
 LAND_PACKS_BASE_URL=<base URL of the land pack host>
+SETBACK_TILESET_ID=<Mapbox tileset id for the Nova Scotia setback overlay>
 ```
 
-`LAND_PACKS_BASE_URL` tells the land overlay where to download its packs. See [docs/land-overlay.md](docs/land-overlay.md).
+`LAND_PACKS_BASE_URL` tells the land overlay where to download its packs. See [docs/land-overlay.md](docs/land-overlay.md). `SETBACK_TILESET_ID` is optional; leave it empty to hide the setback overlay. See [docs/setback-overlay.md](docs/setback-overlay.md).
 
 #### Secret token (used at build time to download the SDK)
 
@@ -138,7 +143,8 @@ flutter analyze
 
 ```bash
 flutter test                                    # All tests
-flutter test test/ballistics_test.dart          # Ballistics solver tests only
+flutter test test/ballistic_test.dart           # Rifle solver tests only
+flutter test test/shotgun_ballistics_test.dart  # Shotgun pellet solver tests only
 flutter test test/pattern_engine_test.dart      # Shotgun pattern engine tests only
 ```
 
@@ -234,11 +240,12 @@ $HOME/Library/Android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android
 
 Detailed documentation for each feature is in the [`docs/`](docs/) folder:
 
-- **[docs/rifles.md](docs/rifles.md)** — Ballistic engine: 3-DoF RK4 solver, CIPM-2007 atmosphere, G1/G7 drag, test data
-- **[docs/shotguns.md](docs/shotguns.md)** — Pattern estimation: Rayleigh model, PE tables, modifiers, OpenCV calibration pipeline, effective range
+- **[docs/rifles.md](docs/rifles.md)** — Ballistic engine: 3-DoF RK4 solver, CIPM-2007 atmosphere, G1/G7 drag, spin drift, test data
+- **[docs/shotguns.md](docs/shotguns.md)** — Pattern estimation: Rayleigh model, PE tables, modifiers, OpenCV calibration, RK4 pellet drag for effective range
 - **[docs/weather.md](docs/weather.md)** — Wind overlay: particle system, Open-Meteo API, manual/live/forecast modes, saved profiles
+- **[docs/3d-terrain.md](docs/3d-terrain.md)** — 2D/3D map toggle, Mapbox terrain DEM, elevation exaggeration (free for all users)
 - **[docs/land-overlay.md](docs/land-overlay.md)** — Public/Crown land: per-state/province PMTiles packs (PAD-US, CPCAD, provincial open data) downloaded silently and served on-device
-- **[docs/setback-overlay.md](docs/setback-overlay.md)** — Hunting setback zones: building footprint buffer pipeline (Microsoft Building Footprints → GeoPandas → tippecanoe → Mapbox), red no-hunt overlay
+- **[docs/setback-overlay.md](docs/setback-overlay.md)** — Nova Scotia hunting setback zones: all weapons within 182 m, rifle/slug within 402 m, from Microsoft Building Footprints via a Mapbox tileset
 - **[docs/waypoints.md](docs/waypoints.md)** — Add Waypoint sheet (52 types, recents, search), teardrop pins, directions to a point (Apple or Google Maps)
 - **[docs/track-id.md](docs/track-id.md)** — Animal track ID: YOLOv11n TFLite models (117 footprint + 101 feces species), inference pipeline
 - **[docs/plant-id.md](docs/plant-id.md)** — Plant ID: EfficientNet-Lite0 classifier, preprocessing, metadata reranking (region/season/part), low-confidence picker, wildlife forage
