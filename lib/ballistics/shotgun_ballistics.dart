@@ -157,8 +157,10 @@ class ShotgunBallistics {
       vx += dt / 6.0 * (a1x + 2 * a2x + 2 * a3x + a4x);
       vy += dt / 6.0 * (a1y + 2 * a2y + 2 * a3y + a4y);
 
-      x += dt / 6.0 * (v1x + 2 * (vx + 0.5 * dt * a1x) + 2 * (vx + 0.5 * dt * a2x) + (vx + dt * a3x));
-      y += dt / 6.0 * (v1y + 2 * (vy + 0.5 * dt * a1y) + 2 * (vy + 0.5 * dt * a2y) + (vy + dt * a3y));
+      // Position update uses the RK4 stage velocities built from the
+      // START-of-step velocity (v1), not the already-advanced vx/vy.
+      x += dt / 6.0 * (v1x + 2 * (v1x + 0.5 * dt * a1x) + 2 * (v1x + 0.5 * dt * a2x) + (v1x + dt * a3x));
+      y += dt / 6.0 * (v1y + 2 * (v1y + 0.5 * dt * a1y) + 2 * (v1y + 0.5 * dt * a2y) + (v1y + dt * a3y));
       t += dt;
 
       if (x >= targetDistFt) {
@@ -266,59 +268,66 @@ class ShotgunBallistics {
     return 1.0 - exp(-r * r / (2 * sigma * sigma));
   }
 
-  /// Compute the effective hunting range in yards for the setup's [GameTarget].
+  /// Effective hunting range in yards for the setup's [GameTarget], or
+  /// **0 when the load is not effective** on that target at any range.
   ///
   /// The range is the **minimum** of two constraints:
   ///  1. Per-pellet energy must exceed the target's penetration threshold.
-  ///  2. With ≥ 80 % confidence (binomial distribution), enough pellets hit
+  ///  2. With >= 80 % confidence (binomial distribution), enough pellets hit
   ///     the vital zone to deliver the required total energy.
   ///
-  /// Uses binary search for accuracy (within 0.5 yards).
+  /// If either constraint can't be met even at [minEffectiveYards], the result
+  /// is 0 (never the energy-limited range alone). Uses binary search (within
+  /// 0.5 yards).
   static double effectiveRangeYards(ShotgunSetup setup, [WeatherData? weather]) {
     final target = setup.gameTarget;
     final energyThreshold = target.minPelletEnergyFtLbs;
     final vitalDiameter = target.vitalDiameterInches;
     final vitalEnergy = target.minVitalEnergyFtLbs;
     const confidence = 0.80;
+    final n = setup.pelletCount;
+    if (n < 1) return 0;
 
     // ── 1. Energy-limited range ──
-    double energyRange = 0;
-    final muzzleEnergy = energyAtDistance(setup, 0, weather);
-    if (muzzleEnergy >= energyThreshold) {
-      double lo = 0, hi = 200;
-      while (hi - lo > 0.5) {
-        final mid = (lo + hi) / 2;
-        if (energyAtDistance(setup, mid, weather) >= energyThreshold) {
-          lo = mid;
-        } else {
-          hi = mid;
-        }
+    if (energyAtDistance(setup, 0, weather) < energyThreshold) return 0;
+    double lo = 0, hi = 200;
+    while (hi - lo > 0.5) {
+      final mid = (lo + hi) / 2;
+      if (energyAtDistance(setup, mid, weather) >= energyThreshold) {
+        lo = mid;
+      } else {
+        hi = mid;
       }
-      energyRange = (lo + hi) / 2;
     }
+    final energyRange = (lo + hi) / 2;
+    if (energyRange < minEffectiveYards) return 0;
 
     // ── 2. Confidence-limited range ──
-    // Find the farthest distance where the probability of delivering
-    // ≥ vitalEnergy ft-lbs to the vital zone is at least `confidence`.
-    double confRange = 0;
-    final n = setup.pelletCount;
-    if (n >= 1) {
-      double lo = 0, hi = energyRange > 0 ? energyRange : 200;
-      while (hi - lo > 0.5) {
-        final mid = (lo + hi) / 2;
-        final ePellet = energyAtDistance(setup, mid, weather);
-        final kMin = (ePellet > 0) ? (vitalEnergy / ePellet).ceil() : n + 1;
-        final p = _pInVital(setup, mid, vitalDiameter);
-        final prob = _binomialSurvival(n, p, kMin);
-        if (prob >= confidence) {
-          lo = mid;
-        } else {
-          hi = mid;
-        }
-      }
-      confRange = (lo + hi) / 2;
+    // Probability of delivering >= vitalEnergy ft-lbs to the vital zone.
+    bool qualifies(double d) {
+      final ePellet = energyAtDistance(setup, d, weather);
+      final kMin = (ePellet > 0) ? (vitalEnergy / ePellet).ceil() : n + 1;
+      final p = _pInVital(setup, d, vitalDiameter);
+      return _binomialSurvival(n, p, kMin) >= confidence;
     }
 
-    return energyRange > 0 && confRange > 0 ? min(energyRange, confRange) : energyRange;
+    // Nothing qualifies even point-blank: not effective.
+    if (!qualifies(minEffectiveYards)) return 0;
+    lo = minEffectiveYards;
+    hi = energyRange;
+    if (qualifies(hi)) return hi;
+    while (hi - lo > 0.5) {
+      final mid = (lo + hi) / 2;
+      if (qualifies(mid)) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return min(energyRange, (lo + hi) / 2);
   }
+
+  /// Shortest distance (yards) treated as a real effective range; anything
+  /// that doesn't qualify here counts as "not effective" (0).
+  static const double minEffectiveYards = 1.0;
 }

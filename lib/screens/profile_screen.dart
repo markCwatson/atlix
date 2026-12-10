@@ -61,7 +61,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late TextEditingController _sgMuzzleVelocity;
   WadType _wadType = WadType.plastic;
   AmmoSpreadClass _ammoSpreadClass = AmmoSpreadClass.standard;
-  GameTarget _gameTarget = GameTarget.coyote;
+  GameTarget _gameTarget = GameTarget.defaultForShot(ShotSize.s6);
+  // Once the user picks a game target, changing shot size no longer resets it.
+  bool _gameTargetChosen = false;
 
   // ── Calibration state ──
   CalibrationRecord? _calibrationRecord;
@@ -581,7 +583,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         GameTarget.values,
         _gameTarget,
         (v) => v.label,
-        (v) => setState(() => _gameTarget = v),
+        (v) => setState(() {
+          _gameTarget = v;
+          _gameTargetChosen = true;
+        }),
       ),
 
       const SizedBox(height: 24),
@@ -629,6 +634,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         (v) => v.label,
         (v) => setState(() {
           _shotSize = v;
+          if (!_gameTargetChosen && widget.editProfile == null) {
+            _gameTarget = GameTarget.defaultForShot(v);
+          }
           _pelletCount.text = ShotgunSetup.estimatePelletCount(
             _gauge,
             v,

@@ -1,4 +1,9 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:atlix/ballistics/atmosphere.dart';
+import 'package:atlix/ballistics/drag_tables.dart';
 
 import 'package:atlix/ballistics/shotgun_ballistics.dart';
 import 'package:atlix/models/shotgun_setup.dart';
@@ -133,6 +138,126 @@ void main() {
       expect(GameTarget.pheasant.minPelletEnergyFtLbs, 3.5);
       expect(GameTarget.turkey.minPelletEnergyFtLbs, 1.5);
       expect(GameTarget.goose.minPelletEnergyFtLbs, 6.0);
+    });
+  });
+
+  group('RK4 position update uses the start-of-step velocity', () {
+    // Independent fine-step (2e-5 s) RK4 of the same point-mass model.
+    double referenceTimeOfFlight(ShotgunSetup s, double yards) {
+      final bc = ShotgunBallistics.pelletBc(s);
+      final spline = PchipSpline.fromTable(sphereDragTable);
+      final atmo = AtmoState.icao();
+      const dt = 0.00002;
+      double x = 0, y = 0, vx = s.muzzleVelocityFps, vy = 0, t = 0;
+      while (x < yards * 3) {
+        final (dr, mach) = atmo.densityAndMachAt(atmo.baseAltitudeFt + y);
+        (double, double) a(double ux, double uy) {
+          final sp = sqrt(ux * ux + uy * uy);
+          final km = dr * spline.eval(sp / mach) * 2.08551e-04 / bc;
+          return (-km * ux * sp, -km * uy * sp - 32.17405);
+        }
+
+        final (a1x, a1y) = a(vx, vy);
+        final (a2x, a2y) = a(vx + .5 * dt * a1x, vy + .5 * dt * a1y);
+        final (a3x, a3y) = a(vx + .5 * dt * a2x, vy + .5 * dt * a2y);
+        final (a4x, a4y) = a(vx + dt * a3x, vy + dt * a3y);
+        final v1x = vx, v1y = vy;
+        vx += dt / 6 * (a1x + 2 * a2x + 2 * a3x + a4x);
+        vy += dt / 6 * (a1y + 2 * a2y + 2 * a3y + a4y);
+        x += dt / 6 * (v1x + 2 * (v1x + .5 * dt * a1x) + 2 * (v1x + .5 * dt * a2x) + (v1x + dt * a3x));
+        y += dt / 6 * (v1y + 2 * (v1y + .5 * dt * a1y) + 2 * (v1y + .5 * dt * a2y) + (v1y + dt * a3y));
+        t += dt;
+      }
+      return t;
+    }
+
+    test('time of flight matches a fine-step reference (old code was ~1% slow)', () {
+      final s = ShotgunSetup.default12gaMod();
+      for (final yd in [20.0, 40.0, 60.0]) {
+        final tof = ShotgunBallistics.trajectoryAtDistance(s, yd).timeOfFlightSec;
+        // Fixed code is within ~2e-5 s; the old advanced-velocity update was off by 1.4e-3 s at 40 yd.
+        expect(tof, closeTo(referenceTimeOfFlight(s, yd), 1e-4), reason: '$yd yd');
+      }
+    });
+
+    test('pinned values for #6 lead 1330 fps (40 yd)', () {
+      final p = ShotgunBallistics.trajectoryAtDistance(ShotgunSetup.default12gaMod(), 40);
+      expect(p.timeOfFlightSec, closeTo(0.12891, 0.0001));
+      expect(p.velocityFps, closeTo(712.16, 0.5));
+      expect(p.dropInches, closeTo(-2.657, 0.02));
+    });
+  });
+
+  group('Default game target', () {
+    test('birdshot sizes default to Duck, buckshot to Deer', () {
+      for (final size in ShotSize.values) {
+        expect(
+          GameTarget.defaultForShot(size),
+          size.diameterInches >= 0.24 ? GameTarget.deer : GameTarget.duck,
+          reason: size.label,
+        );
+      }
+      expect(GameTarget.defaultForShot(ShotSize.s6), GameTarget.duck);
+      expect(GameTarget.defaultForShot(ShotSize.t), GameTarget.duck);
+      expect(GameTarget.defaultForShot(ShotSize.buck4), GameTarget.deer);
+      expect(GameTarget.defaultForShot(ShotSize.buck000), GameTarget.deer);
+    });
+
+    test('built-in profiles and unspecified targets use the load default', () {
+      expect(ShotgunSetup.default12gaMod().gameTarget, GameTarget.duck);
+      expect(ShotgunSetup.default12ga00Buck().gameTarget, GameTarget.deer);
+      final s = ShotgunSetup.default12gaMod().copyWith(shotSize: ShotSize.buck00);
+      expect(s.gameTarget, GameTarget.duck); // copyWith keeps an existing target
+      final fresh = ShotgunSetup(
+        name: 'x', gauge: Gauge.g12, barrelLengthInches: 28, chokeType: ChokeType.modified,
+        loadName: 'x', shotCategory: ShotCategory.lead, shotSize: ShotSize.buck00, pelletCount: 9,
+        muzzleVelocityFps: 1300, wadType: WadType.plastic, ammoSpreadClass: AmmoSpreadClass.standard,
+      );
+      expect(fresh.gameTarget, GameTarget.deer);
+    });
+
+    test('default birdshot profile has a real effective range; default buckshot too', () {
+      expect(ShotgunBallistics.effectiveRangeYards(ShotgunSetup.default12gaMod()), closeTo(28.7, 1.0));
+      expect(ShotgunBallistics.effectiveRangeYards(ShotgunSetup.default12ga00Buck()), closeTo(22.7, 1.0));
+    });
+
+    test('profiles saved before gameTarget existed still load as Duck', () {
+      final json = ShotgunSetup.default12gaMod().toJson()..remove('gameTarget');
+      expect(ShotgunSetup.fromJson(json).gameTarget, GameTarget.duck);
+    });
+  });
+
+  group('Effective range is 0 when the load is not effective', () {
+    final birdshot = ShotgunSetup.default12gaMod();
+
+    test('energy never reaches the per-pellet threshold (#6 birdshot on Coyote / Deer / Hog)', () {
+      for (final t in [GameTarget.coyote, GameTarget.deer, GameTarget.hog]) {
+        expect(ShotgunBallistics.effectiveRangeYards(birdshot.copyWith(gameTarget: t)), 0, reason: t.label);
+      }
+    });
+
+    test('energy is fine but too few pellets can deliver the vital energy: 0, not the energy range', () {
+      // One #4 Buck pellet: 78 ft-lb at the muzzle (>= 45 per-pellet), but Deer needs
+      // 150 ft-lb in the vital zone = 2 pellet hits, and there is only 1 pellet.
+      final one = ShotgunSetup(
+        name: 'one pellet', gauge: Gauge.g12, barrelLengthInches: 28, chokeType: ChokeType.modified,
+        loadName: 'x', shotCategory: ShotCategory.lead, shotSize: ShotSize.buck4, pelletCount: 1,
+        muzzleVelocityFps: 1300, wadType: WadType.plastic, ammoSpreadClass: AmmoSpreadClass.standard,
+        gameTarget: GameTarget.deer,
+      );
+      expect(ShotgunBallistics.energyAtDistance(one, 0), greaterThan(GameTarget.deer.minPelletEnergyFtLbs));
+      expect(ShotgunBallistics.effectiveRangeYards(one), 0);
+    });
+
+    test('no pellets: 0', () {
+      expect(ShotgunBallistics.effectiveRangeYards(birdshot.copyWith(pelletCount: 0)), 0);
+    });
+
+    test('effective loads are unchanged and never exceed the energy-limited range', () {
+      final duck = ShotgunSetup.default12gaMod();
+      final r = ShotgunBallistics.effectiveRangeYards(duck);
+      expect(r, greaterThan(ShotgunBallistics.minEffectiveYards));
+      expect(ShotgunBallistics.energyAtDistance(duck, r), greaterThanOrEqualTo(GameTarget.duck.minPelletEnergyFtLbs - 0.2));
     });
   });
 }

@@ -3,6 +3,23 @@
 Notable changes to Atlix Hunt. Build numbers are the `+N` part of the
 `pubspec.yaml` version; each one was uploaded to TestFlight.
 
+## 1.0.11 (build 12) - 2026-12-10
+
+### Shotgun ballistics fixes (parity check with markcwatson.dev)
+
+- Pellet trajectory: the RK4 position update now uses the start-of-step
+  velocity. Time of flight and drop were slightly off before (40 yd #6 lead
+  at 1330 fps: 0.1304 s -> 0.1289 s, velocity 709 -> 712 fps). The rifle
+  solver already did this correctly.
+- New shotgun profiles and the built-in 12 ga #6 default target Duck instead
+  of Coyote (which gave a 0 yd range for birdshot). Buckshot defaults to
+  Deer (built-in 00 Buck: 22.7 yd). Choosing a shot size on a new profile
+  updates the target until you pick one yourself.
+- Effective range is 0 when the load can't be effective on the chosen game
+  (per-pellet energy too low, or too few pellets to deliver the vital
+  energy), instead of falling back to the energy-limited range. The map
+  shows "Not effective on <game>" instead of a circle.
+
 ## 1.0.11 (build 11) - 2026-12-10
 
 - ML runtime moved from `tflite_flutter` 0.11 (TensorFlowLiteC 2.12) to

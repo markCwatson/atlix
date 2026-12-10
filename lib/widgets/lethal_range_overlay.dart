@@ -120,7 +120,26 @@ class _LethalRangePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (centerScreen == null || radiusPx == null || radiusPx! < 2) return;
+    if (centerScreen == null) return;
+
+    // Not effective at any range for this game: no circle, just a note.
+    if (rangeYards <= 0) {
+      final tp = TextPainter(
+        text: TextSpan(
+          text: 'Not effective on $gameLabel — pick a bigger load or another game',
+          style: TextStyle(
+            color: Colors.red.withValues(alpha: 0.85),
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            shadows: const [Shadow(color: Colors.black, blurRadius: 3)],
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: size.width - 32);
+      tp.paint(canvas, Offset(centerScreen!.dx - tp.width / 2, centerScreen!.dy - tp.height - 18));
+      return;
+    }
+    if (radiusPx == null || radiusPx! < 2) return;
 
     final c = centerScreen!;
     final r = radiusPx!;

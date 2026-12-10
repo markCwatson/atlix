@@ -64,6 +64,9 @@ enum ShotSize {
   final String label;
   final double diameterInches;
   const ShotSize(this.label, this.diameterInches);
+
+  /// Buckshot sizes (#4 Buck and larger, 0.24" and up).
+  bool get isBuckshot => diameterInches >= 0.24;
 }
 
 enum WadType {
@@ -121,6 +124,12 @@ enum GameTarget {
 
   /// Minimum total kinetic energy (ft-lbs) that must reach the vital zone.
   final double minVitalEnergyFtLbs;
+
+  /// Sensible default game for a load: birdshot -> Duck (as old profiles
+  /// default), buckshot -> Deer. (There is no slug shot size; a slug would
+  /// also be a Deer load.)
+  static GameTarget defaultForShot(ShotSize size) =>
+      size.isBuckshot ? GameTarget.deer : GameTarget.duck;
 
   const GameTarget(
     this.label,
@@ -186,8 +195,8 @@ class ShotgunSetup extends WeaponProfile {
     required this.muzzleVelocityFps,
     required this.wadType,
     required this.ammoSpreadClass,
-    this.gameTarget = GameTarget.coyote,
-  });
+    GameTarget? gameTarget,
+  }) : gameTarget = gameTarget ?? GameTarget.defaultForShot(shotSize);
 
   /// Sensible default: 12 ga, Modified choke, #6 lead
   factory ShotgunSetup.default12gaMod() => ShotgunSetup(
