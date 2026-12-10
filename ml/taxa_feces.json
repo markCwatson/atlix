@@ -1,0 +1,810 @@
+{
+ "0": {
+  "name": "African Civet",
+  "taxon_id": 41627,
+  "sci": "Civettictis civetta",
+  "common": "African Civet",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "1": {
+  "name": "African Clawless Otter",
+  "taxon_id": 1638841,
+  "sci": "Lutra capensis",
+  "common": "African Clawless Otter",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "2": {
+  "name": "African Leopard",
+  "taxon_id": 319574,
+  "sci": "Panthera pardus pardus",
+  "common": "African Leopard",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "3": {
+  "name": "American Alligator",
+  "taxon_id": 26159,
+  "sci": "Alligator mississippiensis",
+  "common": "American Alligator",
+  "iconic": "Reptilia",
+  "exact": true
+ },
+ "4": {
+  "name": "American Beaver",
+  "taxon_id": 43794,
+  "sci": "Castor canadensis",
+  "common": "American Beaver",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "5": {
+  "name": "American Bison",
+  "taxon_id": 208700,
+  "sci": "Bos bison",
+  "common": "American Bison",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "6": {
+  "name": "American Black Bear",
+  "taxon_id": 41638,
+  "sci": "Ursus americanus",
+  "common": "American Black Bear",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "7": {
+  "name": "American Mink",
+  "taxon_id": 1264432,
+  "sci": "Neogale vison",
+  "common": "American Mink",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "8": {
+  "name": "American Pika",
+  "taxon_id": 43188,
+  "sci": "Ochotona princeps",
+  "common": "American Pika",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "9": {
+  "name": "American Robin",
+  "taxon_id": 12727,
+  "sci": "Turdus migratorius",
+  "common": "American Robin",
+  "iconic": "Aves",
+  "exact": true
+ },
+ "10": {
+  "name": "Bare-nosed Wombat",
+  "taxon_id": 43009,
+  "sci": "Vombatus ursinus",
+  "common": "Bare-nosed Wombat",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "11": {
+  "name": "Barn Owl",
+  "taxon_id": 1578502,
+  "sci": "Tyto furcata",
+  "common": "American Barn Owl",
+  "iconic": "Aves",
+  "exact": false
+ },
+ "12": {
+  "name": "Big-eared Woodrat",
+  "taxon_id": 64102,
+  "sci": "Neotoma macrotis",
+  "common": "Big-eared Woodrat",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "13": {
+  "name": "Bighorn Sheep",
+  "taxon_id": 42391,
+  "sci": "Ovis canadensis",
+  "common": "Bighorn Sheep",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "14": {
+  "name": "Black Grouse",
+  "taxon_id": 1289697,
+  "sci": "Lyrurus tetrix",
+  "common": "Black Grouse",
+  "iconic": "Aves",
+  "exact": true
+ },
+ "15": {
+  "name": "Black Phoebe",
+  "taxon_id": 17013,
+  "sci": "Sayornis nigricans",
+  "common": "Black Phoebe",
+  "iconic": "Aves",
+  "exact": true
+ },
+ "16": {
+  "name": "Black-tailed Jackrabbit",
+  "taxon_id": 43130,
+  "sci": "Lepus californicus",
+  "common": "Black-tailed Jackrabbit",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "17": {
+  "name": "Blue Wildebeest",
+  "taxon_id": 528081,
+  "sci": "Connochaetes taurinus taurinus",
+  "common": "Blue Wildebeest",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "18": {
+  "name": "Bobcat",
+  "taxon_id": 41976,
+  "sci": "Lynx rufus",
+  "common": "Bobcat",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "19": {
+  "name": "Brown Bear",
+  "taxon_id": 41641,
+  "sci": "Ursus arctos",
+  "common": "Brown Bear",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "20": {
+  "name": "Brown Hare",
+  "taxon_id": 43128,
+  "sci": "Lepus europaeus",
+  "common": "Brown Hare",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "21": {
+  "name": "Brown Hyaena",
+  "taxon_id": 500648,
+  "sci": "Parahyaena brunnea",
+  "common": "Brown Hyaena",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "22": {
+  "name": "Brown Rat",
+  "taxon_id": 44576,
+  "sci": "Rattus norvegicus",
+  "common": "Brown Rat",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "23": {
+  "name": "Bryant-s Woodrat",
+  "taxon_id": null,
+  "sci": null,
+  "common": null,
+  "iconic": null,
+  "exact": false
+ },
+ "24": {
+  "name": "Burrowing Owl",
+  "taxon_id": 19975,
+  "sci": "Athene cunicularia",
+  "common": "Burrowing Owl",
+  "iconic": "Aves",
+  "exact": true
+ },
+ "25": {
+  "name": "Bush Duiker",
+  "taxon_id": 42424,
+  "sci": "Sylvicapra grimmia",
+  "common": "Bush Duiker",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "26": {
+  "name": "Bushpig",
+  "taxon_id": 42138,
+  "sci": "Potamochoerus larvatus",
+  "common": "Bushpig",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "27": {
+  "name": "California Ground Squirrel",
+  "taxon_id": 180007,
+  "sci": "Otospermophilus beecheyi",
+  "common": "California Ground Squirrel",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "28": {
+  "name": "California Quail",
+  "taxon_id": 1409,
+  "sci": "Callipepla californica",
+  "common": "California Quail",
+  "iconic": "Aves",
+  "exact": true
+ },
+ "29": {
+  "name": "Canada Goose",
+  "taxon_id": 7089,
+  "sci": "Branta canadensis",
+  "common": "Canada Goose",
+  "iconic": "Aves",
+  "exact": true
+ },
+ "30": {
+  "name": "Cape Buffalo",
+  "taxon_id": 516814,
+  "sci": "Syncerus caffer caffer",
+  "common": "Cape Buffalo",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "31": {
+  "name": "Cape Clawless Otter",
+  "taxon_id": 1638850,
+  "sci": "Lutra capensis capensis",
+  "common": "Cape Clawless Otter",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "32": {
+  "name": "Cape Duiker",
+  "taxon_id": 698822,
+  "sci": "Sylvicapra grimmia grimmia",
+  "common": "Cape Duiker",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "33": {
+  "name": "Cape Eland",
+  "taxon_id": 698862,
+  "sci": "Tragelaphus oryx oryx",
+  "common": "Cape Eland",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "34": {
+  "name": "Cape Grey Mongoose",
+  "taxon_id": 74413,
+  "sci": "Herpestes pulverulentus",
+  "common": "Cape Grey Mongoose",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "35": {
+  "name": "Cape Porcupine",
+  "taxon_id": 44173,
+  "sci": "Hystrix africaeaustralis",
+  "common": "Cape Porcupine",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "36": {
+  "name": "Caracal",
+  "taxon_id": 42042,
+  "sci": "Caracal caracal",
+  "common": "Caracal",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "37": {
+  "name": "Caribou",
+  "taxon_id": 42199,
+  "sci": "Rangifer tarandus",
+  "common": "Caribou",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "38": {
+  "name": "Chacma Baboon",
+  "taxon_id": 57556,
+  "sci": "Papio ursinus",
+  "common": "Chacma Baboon",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "39": {
+  "name": "Common Brushtail Possum",
+  "taxon_id": 42808,
+  "sci": "Trichosurus vulpecula",
+  "common": "Common Brushtail Possum",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "40": {
+  "name": "Common Eland",
+  "taxon_id": 75192,
+  "sci": "Tragelaphus oryx",
+  "common": "Common Eland",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "41": {
+  "name": "Common Hedgehog",
+  "taxon_id": 43042,
+  "sci": "Erinaceus europaeus",
+  "common": "Common Hedgehog",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "42": {
+  "name": "Common Hippopotamus",
+  "taxon_id": 42149,
+  "sci": "Hippopotamus amphibius",
+  "common": "Common Hippopotamus",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "43": {
+  "name": "Common Ostrich",
+  "taxon_id": 20526,
+  "sci": "Struthio camelus",
+  "common": "Common Ostrich",
+  "iconic": "Aves",
+  "exact": true
+ },
+ "44": {
+  "name": "Common Raccoon",
+  "taxon_id": 41663,
+  "sci": "Procyon lotor",
+  "common": "Common Raccoon",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "45": {
+  "name": "Common Raven",
+  "taxon_id": 8010,
+  "sci": "Corvus corax",
+  "common": "Common Raven",
+  "iconic": "Aves",
+  "exact": true
+ },
+ "46": {
+  "name": "Common Slender Mongoose",
+  "taxon_id": 74414,
+  "sci": "Herpestes sanguineus",
+  "common": "Common Slender Mongoose",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "47": {
+  "name": "Coyote",
+  "taxon_id": 42051,
+  "sci": "Canis latrans",
+  "common": "Coyote",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "48": {
+  "name": "Desert Iguana",
+  "taxon_id": 35356,
+  "sci": "Dipsosaurus dorsalis",
+  "common": "Desert Iguana",
+  "iconic": "Reptilia",
+  "exact": true
+ },
+ "49": {
+  "name": "Domestic Cat",
+  "taxon_id": 118552,
+  "sci": "Felis catus",
+  "common": "Domestic Cat",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "50": {
+  "name": "Domestic Cattle",
+  "taxon_id": 74113,
+  "sci": "Bos taurus",
+  "common": "Domestic Cattle",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "51": {
+  "name": "Domestic Dog",
+  "taxon_id": 47144,
+  "sci": "Canis familiaris",
+  "common": "Domestic Dog",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "52": {
+  "name": "Domestic Goat",
+  "taxon_id": 123070,
+  "sci": "Capra hircus",
+  "common": "Domestic Goat",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "53": {
+  "name": "Domestic Horse",
+  "taxon_id": 209233,
+  "sci": "Equus caballus",
+  "common": "Domestic Horse",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "54": {
+  "name": "Donkey",
+  "taxon_id": 148030,
+  "sci": "Equus asinus",
+  "common": "Donkey",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "55": {
+  "name": "Eastern Cottontail",
+  "taxon_id": 43111,
+  "sci": "Sylvilagus floridanus",
+  "common": "Eastern Cottontail",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "56": {
+  "name": "Eastern Wolf",
+  "taxon_id": 853952,
+  "sci": "Canis lycaon",
+  "common": "Eastern Wolf",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "57": {
+  "name": "European Badger",
+  "taxon_id": 855297,
+  "sci": "Meles meles",
+  "common": "European Badger",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "58": {
+  "name": "European Bison",
+  "taxon_id": 1696537,
+  "sci": "Bos bonasus",
+  "common": "Wisent",
+  "iconic": "Mammalia",
+  "exact": false
+ },
+ "59": {
+  "name": "European Rabbit",
+  "taxon_id": 43151,
+  "sci": "Oryctolagus cuniculus",
+  "common": "European Rabbit",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "60": {
+  "name": "Feral Pigeon",
+  "taxon_id": null,
+  "sci": null,
+  "common": null,
+  "iconic": null,
+  "exact": false
+ },
+ "61": {
+  "name": "Fisher",
+  "taxon_id": 453109,
+  "sci": "Pekania pennanti",
+  "common": "Fisher",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "62": {
+  "name": "Gray Fox",
+  "taxon_id": 42076,
+  "sci": "Urocyon cinereoargenteus",
+  "common": "Gray Fox",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "63": {
+  "name": "Gray Wolf",
+  "taxon_id": 42048,
+  "sci": "Canis lupus",
+  "common": "Gray Wolf",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "64": {
+  "name": "Greater Cane Rat",
+  "taxon_id": 46279,
+  "sci": "Thryonomys swinderianus",
+  "common": "Greater Cane Rat",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "65": {
+  "name": "Greater Roadrunner",
+  "taxon_id": 1986,
+  "sci": "Geococcyx californianus",
+  "common": "Greater Roadrunner",
+  "iconic": "Aves",
+  "exact": true
+ },
+ "66": {
+  "name": "Greater Sage-Grouse",
+  "taxon_id": 1264,
+  "sci": "Centrocercus urophasianus",
+  "common": "Greater Sage-Grouse",
+  "iconic": "Aves",
+  "exact": true
+ },
+ "67": {
+  "name": "Hazel Grouse",
+  "taxon_id": 558443,
+  "sci": "Tetrastes bonasia",
+  "common": "Hazel Grouse",
+  "iconic": "Aves",
+  "exact": true
+ },
+ "68": {
+  "name": "Hewitt-s Red Rockharezip",
+  "taxon_id": null,
+  "sci": null,
+  "common": null,
+  "iconic": null,
+  "exact": false
+ },
+ "69": {
+  "name": "Impala",
+  "taxon_id": 42278,
+  "sci": "Aepyceros melampus",
+  "common": "Impala",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "70": {
+  "name": "Indian Elephant",
+  "taxon_id": 632024,
+  "sci": "Palaeoloxodon namadicus",
+  "common": "Asian Straight-tusked Elephant",
+  "iconic": "Mammalia",
+  "exact": false
+ },
+ "71": {
+  "name": "Island Fox",
+  "taxon_id": 42077,
+  "sci": "Urocyon littoralis",
+  "common": "Island Fox",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "72": {
+  "name": "Kit Fox",
+  "taxon_id": 42070,
+  "sci": "Vulpes macrotis",
+  "common": "Kit Fox",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "73": {
+  "name": "Klipspringer",
+  "taxon_id": 42384,
+  "sci": "Oreotragus oreotragus",
+  "common": "Klipspringer",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "74": {
+  "name": "Leopard Tortoise",
+  "taxon_id": 40092,
+  "sci": "Stigmochelys pardalis",
+  "common": "Leopard Tortoise",
+  "iconic": "Reptilia",
+  "exact": true
+ },
+ "75": {
+  "name": "Marsh Mongoose",
+  "taxon_id": 41919,
+  "sci": "Atilax paludinosus",
+  "common": "Marsh Mongoose",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "76": {
+  "name": "Mojave Desert Tortoise",
+  "taxon_id": 40086,
+  "sci": "Gopherus agassizii",
+  "common": "Mojave Desert Tortoise",
+  "iconic": "Reptilia",
+  "exact": true
+ },
+ "77": {
+  "name": "Moose",
+  "taxon_id": 522193,
+  "sci": "Alces alces",
+  "common": "Moose",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "78": {
+  "name": "Mountain Lion",
+  "taxon_id": 42007,
+  "sci": "Puma concolor",
+  "common": "Mountain Lion",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "79": {
+  "name": "Mourning Dove",
+  "taxon_id": 3454,
+  "sci": "Zenaida macroura",
+  "common": "Mourning Dove",
+  "iconic": "Aves",
+  "exact": true
+ },
+ "80": {
+  "name": "Mule Deer",
+  "taxon_id": 42220,
+  "sci": "Odocoileus hemionus",
+  "common": "Mule Deer",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "81": {
+  "name": "Muskrat",
+  "taxon_id": 45763,
+  "sci": "Ondatra zibethicus",
+  "common": "Muskrat",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "82": {
+  "name": "North American Porcupine",
+  "taxon_id": 44026,
+  "sci": "Erethizon dorsatum",
+  "common": "North American Porcupine",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "83": {
+  "name": "North American River Otter",
+  "taxon_id": 41777,
+  "sci": "Lontra canadensis",
+  "common": "North American River Otter",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "84": {
+  "name": "Northern Flicker",
+  "taxon_id": 18236,
+  "sci": "Colaptes auratus",
+  "common": "Northern Flicker",
+  "iconic": "Aves",
+  "exact": true
+ },
+ "85": {
+  "name": "Plains Zebra",
+  "taxon_id": 43335,
+  "sci": "Equus quagga",
+  "common": "Plains Zebra",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "86": {
+  "name": "Pronghorn",
+  "taxon_id": 42429,
+  "sci": "Antilocapra americana",
+  "common": "Pronghorn",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "87": {
+  "name": "Red Fox",
+  "taxon_id": 42069,
+  "sci": "Vulpes vulpes",
+  "common": "Red Fox",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "88": {
+  "name": "Ringtail",
+  "taxon_id": 41676,
+  "sci": "Bassariscus astutus",
+  "common": "Ringtail",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "89": {
+  "name": "Ruffed Grouse",
+  "taxon_id": 890,
+  "sci": "Bonasa umbellus",
+  "common": "Ruffed Grouse",
+  "iconic": "Aves",
+  "exact": true
+ },
+ "90": {
+  "name": "Savanna Elephant",
+  "taxon_id": 43694,
+  "sci": "Loxodonta africana",
+  "common": "African Savanna Elephant",
+  "iconic": "Mammalia",
+  "exact": false
+ },
+ "91": {
+  "name": "Scrub Hare",
+  "taxon_id": 43125,
+  "sci": "Lepus saxatilis",
+  "common": "Scrub Hare",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "92": {
+  "name": "Striped Skunk",
+  "taxon_id": 41880,
+  "sci": "Mephitis mephitis",
+  "common": "Striped Skunk",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "93": {
+  "name": "Wapiti",
+  "taxon_id": 204114,
+  "sci": "Cervus canadensis",
+  "common": "Wapiti",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "94": {
+  "name": "Western Fence Lizard",
+  "taxon_id": 36204,
+  "sci": "Sceloporus occidentalis",
+  "common": "Western Fence Lizard",
+  "iconic": "Reptilia",
+  "exact": true
+ },
+ "95": {
+  "name": "Western Gray Squirrel",
+  "taxon_id": 46023,
+  "sci": "Sciurus griseus",
+  "common": "Western Gray Squirrel",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "96": {
+  "name": "Western Toad",
+  "taxon_id": 64970,
+  "sci": "Anaxyrus boreas",
+  "common": "Western Toad",
+  "iconic": "Amphibia",
+  "exact": true
+ },
+ "97": {
+  "name": "White-tailed Deer",
+  "taxon_id": 42223,
+  "sci": "Odocoileus virginianus",
+  "common": "White-tailed Deer",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "98": {
+  "name": "Wild Boar",
+  "taxon_id": 42134,
+  "sci": "Sus scrofa",
+  "common": "Wild Boar",
+  "iconic": "Mammalia",
+  "exact": true
+ },
+ "99": {
+  "name": "Wild Turkey",
+  "taxon_id": 906,
+  "sci": "Meleagris gallopavo",
+  "common": "Wild Turkey",
+  "iconic": "Aves",
+  "exact": true
+ },
+ "100": {
+  "name": "Yellow-bellied Marmot",
+  "taxon_id": 46086,
+  "sci": "Marmota flaviventris",
+  "common": "Yellow-bellied Marmot",
+  "iconic": "Mammalia",
+  "exact": true
+ }
+}

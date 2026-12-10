@@ -1,0 +1,470 @@
+{
+ "cols": [
+  "track|NA|research",
+  "track|NA|verifiable",
+  "track|world|verifiable",
+  "scat|NA|research",
+  "scat|NA|verifiable",
+  "scat|world|verifiable"
+ ],
+ "rows": [
+  [
+   "White-tailed deer",
+   "Odocoileus virginianus",
+   10467,
+   13707,
+   13789,
+   4395,
+   7200,
+   7237
+  ],
+  [
+   "Mule deer",
+   "Odocoileus hemionus",
+   2220,
+   3843,
+   3863,
+   1058,
+   2476,
+   2485
+  ],
+  [
+   "Elk",
+   "Cervus canadensis",
+   296,
+   688,
+   711,
+   332,
+   1086,
+   1109
+  ],
+  [
+   "Moose",
+   "Alces alces",
+   1648,
+   3039,
+   4521,
+   2978,
+   4404,
+   6663
+  ],
+  [
+   "Caribou",
+   "Rangifer tarandus",
+   153,
+   219,
+   290,
+   162,
+   230,
+   375
+  ],
+  [
+   "Pronghorn",
+   "Antilocapra americana",
+   74,
+   84,
+   84,
+   75,
+   81,
+   82
+  ],
+  [
+   "Bighorn sheep",
+   "Ovis canadensis",
+   221,
+   310,
+   311,
+   308,
+   653,
+   656
+  ],
+  [
+   "Mountain goat",
+   "Oreamnos americanus",
+   16,
+   44,
+   45,
+   13,
+   48,
+   48
+  ],
+  [
+   "American bison",
+   "Bos bison",
+   135,
+   156,
+   156,
+   199,
+   235,
+   235
+  ],
+  [
+   "Wild boar / feral hog",
+   "Sus scrofa",
+   320,
+   689,
+   4282,
+   88,
+   284,
+   1324
+  ],
+  [
+   "Collared peccary",
+   "Pecari tajacu",
+   122,
+   268,
+   304,
+   28,
+   83,
+   94
+  ],
+  [
+   "Black bear",
+   "Ursus americanus",
+   3974,
+   4762,
+   4786,
+   4686,
+   9634,
+   9665
+  ],
+  [
+   "Grizzly/brown bear",
+   "Ursus arctos",
+   547,
+   690,
+   2325,
+   102,
+   336,
+   1354
+  ],
+  [
+   "Coyote",
+   "Canis latrans",
+   2655,
+   5454,
+   5466,
+   3562,
+   11057,
+   11080
+  ],
+  [
+   "Gray wolf",
+   "Canis lupus",
+   1346,
+   2204,
+   3698,
+   464,
+   1296,
+   5160
+  ],
+  [
+   "Domestic dog",
+   "Canis familiaris",
+   751,
+   879,
+   1750,
+   81,
+   119,
+   293
+  ],
+  [
+   "Red fox",
+   "Vulpes vulpes",
+   1104,
+   2146,
+   3971,
+   184,
+   843,
+   2727
+  ],
+  [
+   "Gray fox",
+   "Urocyon cinereoargenteus",
+   1023,
+   1322,
+   1324,
+   929,
+   2634,
+   2641
+  ],
+  [
+   "Bobcat",
+   "Lynx rufus",
+   2293,
+   3276,
+   3289,
+   1262,
+   2963,
+   2970
+  ],
+  [
+   "Canada lynx",
+   "Lynx canadensis",
+   331,
+   453,
+   457,
+   28,
+   86,
+   86
+  ],
+  [
+   "Cougar",
+   "Puma concolor",
+   1498,
+   1630,
+   2099,
+   461,
+   917,
+   1060
+  ],
+  [
+   "Domestic cat",
+   "Felis catus",
+   1498,
+   1510,
+   2071,
+   99,
+   102,
+   391
+  ],
+  [
+   "Raccoon",
+   "Procyon lotor",
+   13385,
+   17333,
+   18024,
+   566,
+   2379,
+   2427
+  ],
+  [
+   "Virginia opossum",
+   "Didelphis virginiana",
+   1266,
+   1449,
+   1455,
+   39,
+   149,
+   151
+  ],
+  [
+   "Striped skunk",
+   "Mephitis mephitis",
+   740,
+   1079,
+   1080,
+   36,
+   115,
+   116
+  ],
+  [
+   "Snowshoe hare",
+   "Lepus americanus",
+   1122,
+   1912,
+   1916,
+   301,
+   698,
+   698
+  ],
+  [
+   "Eastern cottontail",
+   "Sylvilagus floridanus",
+   1021,
+   2053,
+   2060,
+   602,
+   1499,
+   1509
+  ],
+  [
+   "Beaver",
+   "Castor canadensis",
+   2174,
+   2420,
+   2436,
+   68,
+   131,
+   131
+  ],
+  [
+   "Muskrat",
+   "Ondatra zibethicus",
+   239,
+   383,
+   463,
+   43,
+   100,
+   109
+  ],
+  [
+   "Porcupine",
+   "Erethizon dorsatum",
+   259,
+   373,
+   374,
+   451,
+   654,
+   658
+  ],
+  [
+   "River otter",
+   "Lontra canadensis",
+   1297,
+   1846,
+   1854,
+   766,
+   1457,
+   1463
+  ],
+  [
+   "Mink",
+   "Neogale vison",
+   658,
+   1203,
+   1428,
+   62,
+   188,
+   241
+  ],
+  [
+   "Fisher",
+   "Pekania pennanti",
+   490,
+   1046,
+   1050,
+   19,
+   118,
+   118
+  ],
+  [
+   "American marten",
+   "Martes americana",
+   126,
+   266,
+   266,
+   68,
+   184,
+   184
+  ],
+  [
+   "Long-tailed weasel",
+   "Neogale frenata",
+   45,
+   147,
+   150,
+   6,
+   34,
+   34
+  ],
+  [
+   "Badger",
+   "Taxidea taxus",
+   170,
+   259,
+   261,
+   7,
+   21,
+   21
+  ],
+  [
+   "Wolverine",
+   "Gulo gulo",
+   234,
+   235,
+   340,
+   6,
+   6,
+   12
+  ],
+  [
+   "Woodchuck",
+   "Marmota monax",
+   84,
+   164,
+   166,
+   11,
+   28,
+   28
+  ],
+  [
+   "Eastern gray squirrel",
+   "Sciurus carolinensis",
+   1012,
+   2840,
+   2890,
+   54,
+   102,
+   108
+  ],
+  [
+   "Red squirrel",
+   "Tamiasciurus hudsonicus",
+   482,
+   1346,
+   1348,
+   21,
+   44,
+   44
+  ],
+  [
+   "Nine-banded (Mexican long-nosed) armadillo",
+   "Dasypus mexicanus",
+   551,
+   760,
+   760,
+   7,
+   13,
+   13
+  ],
+  [
+   "Wild turkey",
+   "Meleagris gallopavo",
+   2337,
+   3444,
+   3462,
+   440,
+   1032,
+   1033
+  ],
+  [
+   "Ruffed grouse",
+   "Bonasa umbellus",
+   681,
+   954,
+   957,
+   565,
+   879,
+   882
+  ],
+  [
+   "Canada goose",
+   "Branta canadensis",
+   426,
+   811,
+   824,
+   582,
+   856,
+   890
+  ],
+  [
+   "Great blue heron",
+   "Ardea herodias",
+   470,
+   967,
+   973,
+   31,
+   59,
+   60
+  ]
+ ],
+ "tot": [
+  61961,
+  90663,
+  104129,
+  26245,
+  57513,
+  68665
+ ]
+}
