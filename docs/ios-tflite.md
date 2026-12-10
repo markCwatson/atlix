@@ -1,5 +1,7 @@
 # TFLite on iOS — Symbol Stripping Workaround
 
+> **Runtime update:** the app now uses `flutter_litert` (TensorFlow Lite 2.21 xcframeworks, downloaded by `pod install`) instead of `tflite_flutter` + TensorFlowLiteC 2.12. The plugin keeps its own FFI symbols alive (`FlutterLitertRetainFfiSymbols()` in its plugin registration). A release (`--no-codesign`) build was checked to contain `TfLiteModelCreate`, `TfLiteInterpreterInvoke` and `TfLiteVersion`. The Runner-side workaround below (`KeepTfLiteSymbols.m`, `DEAD_CODE_STRIPPING = NO`, `STRIP_STYLE = non-global`) is kept as belt and braces until a TestFlight build has run on a physical device. The text below describes the original `tflite_flutter` problem.
+
 ## The problem
 
 The `tflite_flutter` plugin uses Dart FFI (`dlsym(RTLD_DEFAULT, "TfLiteModelCreate")`) to call TensorFlowLiteC at runtime. On iOS, TensorFlowLiteC v2.12.0 ships as a **static library** for device (arm64) but a **dynamic framework** for the simulator. When statically linked, no Swift/ObjC code in the app references the TFLite C symbols directly — only Dart does, at runtime. The iOS linker and strip tool can't see runtime `dlsym` calls, so they dead-strip and remove the symbols from the release binary. The result: TFLite works on the simulator (dynamic framework → symbols always available) but crashes on physical devices with:

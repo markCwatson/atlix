@@ -35,7 +35,7 @@ Both Pro plans include a 1-week free trial. The yearly plan is badged Save 44%.
 | Weather / Elevation | Open-Meteo API (free, no key)                      |
 | Rifle ballistics    | Custom Dart 3-DoF RK4 solver (port of pyballistic) |
 | Shotgun patterns    | Rayleigh spread model, RK4 pellet drag, OpenCV calibration |
-| ML inference        | `tflite_flutter` (YOLOv11n + EfficientNet-Lite0)   |
+| ML inference        | `flutter_litert` (Atlix v2 species + plants)       |
 | Ads                 | Google AdMob (banner, adaptive)                    |
 | IAP                 | `in_app_purchase` (StoreKit / Google Play)         |
 | Land overlay data   | PMTiles packs from `markCwatson/atlix-land-data`, served on-device |

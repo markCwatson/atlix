@@ -3,6 +3,12 @@
 Notable changes to Atlix Hunt. Build numbers are the `+N` part of the
 `pubspec.yaml` version; each one was uploaded to TestFlight.
 
+## Unreleased
+
+- ML runtime moved from `tflite_flutter` 0.11 (TensorFlowLiteC 2.12) to
+  `flutter_litert` 4.3.0 (TensorFlow Lite 2.21). Android `minSdk` is now 24.
+  No model files changed.
+
 ## 1.0.11 (build 10) - 2026-12-10
 
 ### New species model with location prior

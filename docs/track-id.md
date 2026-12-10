@@ -25,13 +25,13 @@ Logit slices: animal `0..2272`, track `2273..2372`, scat `2373..2445`. Softmax i
 
 Test top-1 (test photos with coordinates, `D:\atlix-ml\work_v2\results_v2_summary.json`): animal 64.5% without / 76.4% with the prior, track 40.4% / 46.1%, scat 48.0% / 54.5%.
 
-The model file is the litert-torch export re-serialised with every weight buffer stored inline (`ml/ship/inline_buffers.py`). The raw export keeps weights outside the flatbuffer, which TensorFlowLiteC 2.12 (the iOS runtime from `tflite_flutter` 0.11) cannot read ("Input tensor 156 lacks data"). The inlined file matched PyTorch top-1 on 200 of 200 check inputs.
+The model file is the litert-torch export re-serialised with every weight buffer stored inline (`ml/ship/inline_buffers.py`). The raw export keeps weights outside the flatbuffer, which older runtimes (TensorFlowLiteC 2.12 from `tflite_flutter` 0.11, and tflite-runtime 2.13) cannot read ("Input tensor 156 lacks data"). The inlined file matched PyTorch top-1 on 200 of 200 check inputs. Since the move to `flutter_litert` (TensorFlow Lite 2.21) both the raw export and the inline copy load and give identical output on the simulator; the inline copy stays bundled.
 
 ## Inference pipeline
 
 1. **Capture**: `image_picker` returns a JPEG (max width 1920).
 2. **Preprocess** (`lib/services/atlix_model.dart`, in a background isolate): decode, apply EXIF orientation, take the centred square, resize to 288 with a port of Pillow's bicubic resampler (the same filter used in training and evaluation), normalise with ImageNet mean/std, NCHW float32.
-3. **Infer**: `tflite_flutter` runs the model once; the app takes the slice for the chosen category.
+3. **Infer**: `flutter_litert` (`Interpreter`, same API as `tflite_flutter`) runs the model once; the app takes the slice for the chosen category.
 4. **Location prior**: with a location, score = log_softmax(slice) + w x log(prior for the 2-degree cell), where prior = (cell count + alpha x global share) / (cell total + alpha). alpha = 2.0 and w = 0.6, tuned on validation photos.
 5. **Display**: the top 5 classes with renormalised probabilities, colour-coded (green >= 70%, amber >= 40%, red below).
 
