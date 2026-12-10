@@ -52,6 +52,7 @@ class DetectionImagePainter extends CustomPainter {
     );
 
     for (final det in detections) {
+      if (det.x2 <= det.x1 || det.y2 <= det.y1) continue; // whole-photo result, no box
       final color = _colorForConfidence(det.confidence);
       final paint = Paint()
         ..color = color

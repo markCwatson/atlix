@@ -192,9 +192,11 @@ class _TrackTile extends StatelessWidget {
     final conf = topDet != null
         ? '${(topDet.confidence * 100).toStringAsFixed(0)}%'
         : '';
-    final traceIcon = result.traceType == TraceType.footprint
-        ? Icons.pets
-        : Icons.blur_circular;
+    final traceIcon = switch (result.traceType) {
+      TraceType.footprint => Icons.pets,
+      TraceType.feces => Icons.blur_circular,
+      TraceType.animal => Icons.cruelty_free,
+    };
     final time = _formatTime(result.timestamp);
 
     return ListTile(

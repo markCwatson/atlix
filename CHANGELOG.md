@@ -3,6 +3,23 @@
 Notable changes to Atlix Hunt. Build numbers are the `+N` part of the
 `pubspec.yaml` version; each one was uploaded to TestFlight.
 
+## 1.0.11 (build 10) - 2026-12-10
+
+### New species model with location prior
+
+- Track ID now uses the Atlix v2 model (MobileNetV4-Conv-Medium, 288 px,
+  BioCLIP 2 teacher) instead of the two AnimalClue YOLO detectors. One model
+  covers footprints (100 species), scat (73) and a new **Animal photo**
+  option (2,273 species).
+- The map location re-ranks results with a 2-degree location prior; with no
+  location the plain model is used. Test top-1 with / without the prior:
+  animal 76.4 / 64.5%, track 46.1 / 40.4%, scat 54.5 / 48.0%.
+- Results show the top 5 species for the whole photo (no boxes). Saved YOLO
+  results still open with their boxes. Retake keeps the location.
+- The TFLite file is re-serialised with inline weights so the iOS runtime
+  (TensorFlowLiteC 2.12) can load it; checked on a simulator against the PC
+  on 12 test photos. See `docs/track-id.md` and `docs/ml-training.md`.
+
 ## 1.0.11 (build 9) - 2026-12-07
 
 ### Canada land overlay and Mapbox cleanup

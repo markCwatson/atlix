@@ -3,7 +3,7 @@ import 'package:equatable/equatable.dart';
 import 'detection.dart';
 
 /// Type of animal trace being identified.
-enum TraceType { footprint, feces }
+enum TraceType { footprint, feces, animal }
 
 /// A saved track identification result.
 class TrackResult extends Equatable {
@@ -34,14 +34,21 @@ class TrackResult extends Equatable {
   /// The top detection by confidence, or null if none.
   Detection? get topDetection => detections.isEmpty ? null : detections.first;
 
+  /// Whether any detection carries a real bounding box (v1 YOLO results do;
+  /// v2 whole-photo classifications don't).
+  bool get hasBoxes => detections.any((d) => d.x2 > d.x1 && d.y2 > d.y1);
+
   /// Display name for the trace type.
   String get traceLabel => switch (traceType) {
     TraceType.footprint => 'Footprint',
     TraceType.feces => 'Scat',
+    TraceType.animal => 'Animal',
   };
 
   /// Formats a species name from model class (e.g. "sus_scrofa" → "Sus Scrofa").
+  /// Names from the v2 model ("Common (Scientific)") are shown as-is.
   static String formatSpeciesName(String raw) {
+    if (raw.contains('(')) return raw;
     return raw
         .replaceAll('_', ' ')
         .split(' ')

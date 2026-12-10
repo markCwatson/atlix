@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
-/// A single bounding-box detection from the YOLO model.
+/// One species result. v1 (YOLO) results have a bounding box; v2 whole-photo
+/// classifications use an empty box (all zeros).
 class Detection extends Equatable {
   /// Bounding box in image coordinates [x1, y1, x2, y2].
   final double x1, y1, x2, y2;

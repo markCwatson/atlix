@@ -144,6 +144,13 @@ class _TrackResultScreenState extends State<TrackResultScreen> {
   }
 }
 
+/// Icon for a trace type.
+IconData traceIcon(TraceType t) => switch (t) {
+  TraceType.footprint => Icons.pets,
+  TraceType.feces => Icons.blur_circular,
+  TraceType.animal => Icons.cruelty_free,
+};
+
 /// Shows the captured image with bounding box overlays.
 class _AnnotatedImage extends StatelessWidget {
   final TrackResult result;
@@ -158,7 +165,7 @@ class _AnnotatedImage extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           Image.file(File(result.imagePath), fit: BoxFit.contain),
-          if (result.detections.isNotEmpty)
+          if (result.hasBoxes)
             Positioned.fill(
               child: CustomPaint(
                 painter: DetectionImagePainter(
@@ -183,9 +190,7 @@ class _AnnotatedImage extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    result.traceType == TraceType.footprint
-                        ? Icons.pets
-                        : Icons.blur_circular,
+                    traceIcon(result.traceType),
                     color: Colors.orangeAccent,
                     size: 14,
                   ),
@@ -199,8 +204,8 @@ class _AnnotatedImage extends StatelessWidget {
             ),
           ),
 
-          // Detection count badge
-          if (result.detections.isNotEmpty)
+          // Detection count badge (v1 box results only)
+          if (result.hasBoxes)
             Positioned(
               top: 8,
               right: 8,
@@ -237,7 +242,7 @@ class _PredictionsList extends StatelessWidget {
             Icon(Icons.search_off, color: Colors.white38, size: 48),
             SizedBox(height: 8),
             Text(
-              'No tracks detected',
+              'No match',
               style: TextStyle(color: Colors.white54, fontSize: 16),
             ),
             SizedBox(height: 4),
@@ -353,7 +358,11 @@ class _ActionBar extends StatelessWidget {
               ),
               onPressed: () {
                 Navigator.pop(context);
-                context.read<TrackCubit>().capture(result.traceType);
+                context.read<TrackCubit>().capture(
+                  result.traceType,
+                  latitude: result.latitude,
+                  longitude: result.longitude,
+                );
               },
             ),
           ),

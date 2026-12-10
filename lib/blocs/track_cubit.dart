@@ -59,7 +59,8 @@ class TrackCubit extends Cubit<TrackState> {
        _picker = picker ?? ImagePicker(),
        super(const TrackIdle());
 
-  /// Pick or capture a photo, then run detection.
+  /// Pick or capture a photo, then identify the species (location prior
+  /// applied when [latitude]/[longitude] are known).
   Future<void> capture(
     TraceType traceType, {
     ImageSource source = ImageSource.camera,
@@ -89,7 +90,11 @@ class TrackCubit extends Cubit<TrackState> {
       }
 
       // Run inference
-      final detections = await _detector.detect(file);
+      final detections = await _detector.detect(
+        file,
+        latitude: latitude,
+        longitude: longitude,
+      );
 
       final result = TrackResult(
         id: _uuid.v4(),

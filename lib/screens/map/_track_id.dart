@@ -60,7 +60,7 @@ extension _MapScreenTrackId on _MapScreenState {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'Identify Animal Track',
+                'Identify Animal',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 20,
@@ -72,7 +72,7 @@ extension _MapScreenTrackId on _MapScreenState {
                 context: ctx,
                 icon: Icons.pets,
                 label: 'Footprint',
-                subtitle: '117 species',
+                subtitle: '100 species',
                 traceType: TraceType.footprint,
               ),
               const SizedBox(height: 8),
@@ -80,8 +80,16 @@ extension _MapScreenTrackId on _MapScreenState {
                 context: ctx,
                 icon: Icons.blur_circular,
                 label: 'Scat / Feces',
-                subtitle: '101 species',
+                subtitle: '73 species',
                 traceType: TraceType.feces,
+              ),
+              const SizedBox(height: 8),
+              _traceOption(
+                context: ctx,
+                icon: Icons.cruelty_free,
+                label: 'Animal photo',
+                subtitle: '2,273 species',
+                traceType: TraceType.animal,
               ),
               const SizedBox(height: 16),
               TextButton(
