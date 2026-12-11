@@ -23,6 +23,7 @@ import '../../blocs/solution_cubit.dart';
 import '../../blocs/subscription_cubit.dart';
 import '../../blocs/plant_cubit.dart';
 import '../../blocs/track_cubit.dart';
+import '../../blocs/shooter_origin_cubit.dart';
 import '../../blocs/shotgun_pattern_cubit.dart';
 import '../../models/activity_profile.dart';
 import '../../models/gpx_route.dart';
@@ -74,6 +75,8 @@ import '../../widgets/pellet_spray_overlay.dart';
 import '../../widgets/solution_card.dart';
 import '../../widgets/spread_cone_overlay.dart';
 import '../../widgets/settings_sheet.dart';
+import '../../widgets/shooter_origin_sheet.dart';
+import '../../widgets/shot_pick_banner.dart';
 import '../../widgets/toolbar_sheets.dart';
 import '../../widgets/wind_overlay.dart';
 import '../plant_result_screen.dart';
@@ -105,6 +108,7 @@ part '_terrain.dart';
 part '_activity_profile.dart';
 part '_hiker_tools.dart';
 part '_gpx_route.dart';
+part '_shooter_origin.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -128,6 +132,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   final Map<String, String> _labelToLine = {}; // label annot ID → line annot ID
   final Map<String, ({double sLat, double sLon, double tLat, double tLon})>
   _lineEndpoints = {};
+
+  // ── Point-to-point ballistics (see _shooter_origin.dart) ──────────
+  final Set<String> _customOriginLines = {}; // shots from a custom shooter
+  PointAnnotation? _shooterPin; // pin at the custom shooter point
+  (double, double)? _shooterPinAt; // where _shooterPin was drawn (lat, lon)
+  int _shooterPinSeq = 0; // guards against racing pin updates
+  String? _pickLineId; // shot to recompute when a shooter/target pick lands
+  StreamSubscription<ShooterOriginState>? _originSub;
   BannerAd? _bannerAd;
   StreamSubscription<SubscriptionState>? _subSub;
   bool _compassEnabled = false;
@@ -250,6 +262,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       lastActivity = next;
       _onActivityProfileChanged(previous, next);
     });
+    // Redraw the shooter pin whenever the custom shooter origin changes.
+    _originSub = context.read<ShooterOriginCubit>().stream.listen(
+      _onOriginChanged,
+    );
     // Keep _linePatterns in sync when pattern result screen re-predicts.
     _patternSub = context.read<ShotgunPatternCubit>().stream.listen((state) {
       if (!mounted) return;
@@ -325,6 +341,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _patternSub?.cancel();
     _profileSub?.cancel();
     _activitySub?.cancel();
+    _originSub?.cancel();
     _disposeSharedWaypointLinks();
     _bannerAd?.dispose();
     _backToCamp.close();
@@ -575,7 +592,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         _lineTapped = true;
         final solution = _lineSolutions[annotation.id];
         if (solution != null) {
-          context.read<SolutionCubit>().show(solution, lineId: annotation.id);
+          context.read<SolutionCubit>().show(
+            solution,
+            lineId: annotation.id,
+            customOrigin: _customOriginLines.contains(annotation.id),
+          );
           return;
         }
         final pattern = _linePatterns[annotation.id];
@@ -589,6 +610,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             targetLat: ep.tLat,
             targetLon: ep.tLon,
             lineId: annotation.id,
+            customOrigin: _customOriginLines.contains(annotation.id),
           );
         }
       },
@@ -601,7 +623,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         _lineTapped = true;
         final solution = _lineSolutions[lineId];
         if (solution != null) {
-          context.read<SolutionCubit>().show(solution, lineId: lineId);
+          context.read<SolutionCubit>().show(
+            solution,
+            lineId: lineId,
+            customOrigin: _customOriginLines.contains(lineId),
+          );
           return;
         }
         final pattern = _linePatterns[lineId];
@@ -615,6 +641,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             targetLat: ep.tLat,
             targetLon: ep.tLon,
             lineId: lineId,
+            customOrigin: _customOriginLines.contains(lineId),
           );
         }
       },
@@ -628,6 +655,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
     // Register custom override-location pin
     await _registerOverrideLocationIcon();
+
+    // Register the custom shooter-origin pin and draw it if one is set
+    await _registerShooterOriginIcon();
+    _syncShooterPin();
 
     // Load saved POIs
     await _loadSavedPois();
@@ -703,28 +734,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _zoomIn() async {
-    if (_mapboxMap == null) return;
-    final camera = await _mapboxMap!.getCameraState();
-    await _mapboxMap!.flyTo(
-      CameraOptions(zoom: camera.zoom + 1),
-      MapAnimationOptions(duration: 300),
-    );
-  }
-
-  Future<void> _zoomOut() async {
-    if (_mapboxMap == null) return;
-    final camera = await _mapboxMap!.getCameraState();
-    await _mapboxMap!.flyTo(
-      CameraOptions(zoom: camera.zoom - 1),
-      MapAnimationOptions(duration: 300),
-    );
-  }
-
   void _onMapLongTap(MapContentGestureContext gesture) async {
     final point = gesture.point;
     final lat = point.coordinates.lat.toDouble();
     final lon = point.coordinates.lng.toDouble();
+
+    // Picking a shooter / target point: a long-press counts as a tap.
+    if (_originCubit.state.isPicking) {
+      _handleShotPick(lat, lon);
+      return;
+    }
 
     // Ballistics hidden (Hiking & Camping): long-press drops a waypoint.
     if (!_activityProfile.showBallistics) {
@@ -732,244 +751,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
 
-    // Check we have a profile
-    final profileState = context.read<ProfileCubit>().state;
-    if (profileState is! ProfileLoaded) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Create a profile first'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
-
-    // Shotgun profiles → compute pattern, drop pin & line like rifle
-    if (profileState.profile is ShotgunSetup) {
-      final shooterLat = _effectiveLat;
-      final shooterLon = _effectiveLon;
-      if (shooterLat == null || shooterLon == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Waiting for GPS location...'),
-            backgroundColor: Colors.orange,
-          ),
-        );
-        return;
-      }
-      final setup = profileState.profile as ShotgunSetup;
-      final distYds = haversineYards(shooterLat, shooterLon, lat, lon);
-      final cubit = context.read<ShotgunPatternCubit>();
-
-      // Drop pin at target
-      final pin = await _annotationManager?.create(
-        PointAnnotationOptions(
-          geometry: point,
-          iconSize: 1.5,
-          iconImage: 'marker-15',
-        ),
-      );
-
-      // Draw orange line from shooter to target
-      final line = await _lineManager?.create(
-        PolylineAnnotationOptions(
-          geometry: LineString(
-            coordinates: [Position(shooterLon, shooterLat), Position(lon, lat)],
-          ),
-          lineColor: Colors.orangeAccent.toARGB32(),
-          lineWidth: 4.0,
-        ),
-      );
-
-      // Compute pattern
-      cubit.predict(
-        setup: setup,
-        distanceYards: distYds,
-        shooterLat: shooterLat,
-        shooterLon: shooterLon,
-        targetLat: lat,
-        targetLon: lon,
-        lineId: line?.id,
-      );
-
-      // Store results when ready
-      if (line != null) {
-        final midLat = (shooterLat + lat) / 2;
-        final midLon = (shooterLon + lon) / 2;
-        late final StreamSubscription<ShotgunPatternState> sub;
-        sub = cubit.stream.listen((state) {
-          if (state is PatternReady) {
-            _linePatterns[line.id] = (result: state.result, setup: setup);
-            final r = state.result;
-            final label =
-                '${r.distanceYards.round()} yd / ${r.spreadDiameterInches.toStringAsFixed(0)}" spread';
-            _labelManager
-                ?.create(
-                  PointAnnotationOptions(
-                    geometry: Point(coordinates: Position(midLon, midLat)),
-                    textField: label,
-                    textSize: 13,
-                    textColor: Colors.white.toARGB32(),
-                    textHaloColor: Colors.black.toARGB32(),
-                    textHaloWidth: 1.5,
-                    textAnchor: TextAnchor.CENTER,
-                    iconSize: 0,
-                  ),
-                )
-                .then((labelAnnotation) {
-                  _annotationGroups[line.id] = _AnnotationGroup(
-                    line: line,
-                    pin: pin,
-                    label: labelAnnotation,
-                  );
-                  _labelToLine[labelAnnotation.id] = line.id;
-                  _lineEndpoints[line.id] = (
-                    sLat: shooterLat,
-                    sLon: shooterLon,
-                    tLat: lat,
-                    tLon: lon,
-                  );
-                });
-            _lineService.save(
-              SavedLine(
-                id: line.id,
-                type: SavedLineType.shotgun,
-                profileId: setup.id,
-                shooterLat: shooterLat,
-                shooterLon: shooterLon,
-                targetLat: lat,
-                targetLon: lon,
-                pattern: state.result,
-              ),
-            );
-            sub.cancel();
-          } else if (state is PatternError) {
-            sub.cancel();
-          }
-        });
-      }
-      return;
-    }
-
-    // Check we have user location
-    final shooterLat = _effectiveLat;
-    final shooterLon = _effectiveLon;
-    if (shooterLat == null || shooterLon == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Waiting for GPS location...'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
-
-    // Drop pin on map
-    final cubit = context.read<SolutionCubit>();
-    final pin = await _annotationManager?.create(
-      PointAnnotationOptions(
-        geometry: point,
-        iconSize: 1.5,
-        iconImage: 'marker-15',
-      ),
-    );
-
-    // Draw red line from user to target
-    final line = await _lineManager?.create(
-      PolylineAnnotationOptions(
-        geometry: LineString(
-          coordinates: [Position(shooterLon, shooterLat), Position(lon, lat)],
-        ),
-        lineColor: Colors.red.toARGB32(),
-        lineWidth: 6.0,
-      ),
-    );
-
-    // Compute solution
-    if (!mounted) return;
-    final isPro = context.read<SubscriptionCubit>().isPro;
-    final hasManualWeather =
-        _manualTempF != null ||
-        _manualPressureInHg != null ||
-        _manualHumidity != null;
-    cubit.compute(
-      profile: profileState.profile as RifleProfile,
-      shooterLat: shooterLat,
-      shooterLon: shooterLon,
-      targetLat: lat,
-      targetLon: lon,
-      lineId: line?.id,
-      windSpeedMph: _windEnabled ? _windSpeedMph : 0,
-      windDirectionDeg: _windEnabled ? _windBearingDeg : 0,
-      skipWeatherApi: !isPro,
-      manualWeather: (!isPro && hasManualWeather)
-          ? WeatherData(
-              temperatureF: _manualTempF ?? 59.0,
-              pressureInHg: _manualPressureInHg ?? 29.92,
-              humidityPercent: _manualHumidity ?? 50.0,
-              windSpeedMph: _windEnabled ? _windSpeedMph : 0,
-              windDirectionDeg: _windEnabled ? _windBearingDeg : 0,
-              source: WeatherSource.estimated,
-            )
-          : null,
-    );
-
-    // Map the result to this line when it arrives
-    if (line != null) {
-      final midLat = (shooterLat + lat) / 2;
-      final midLon = (shooterLon + lon) / 2;
-      late final StreamSubscription<SolutionState> sub;
-      sub = cubit.stream.listen((state) {
-        if (state is SolutionReady) {
-          _lineSolutions[line.id] = state.solution;
-          final s = state.solution;
-          final label =
-              '${s.rangeYards.round()} / ${s.dropMoa.abs().toStringAsFixed(1)} / ${s.windDriftMoa.abs().toStringAsFixed(1)}';
-          _labelManager
-              ?.create(
-                PointAnnotationOptions(
-                  geometry: Point(coordinates: Position(midLon, midLat)),
-                  textField: label,
-                  textSize: 13,
-                  textColor: Colors.white.toARGB32(),
-                  textHaloColor: Colors.black.toARGB32(),
-                  textHaloWidth: 1.5,
-                  textAnchor: TextAnchor.CENTER,
-                  iconSize: 0,
-                ),
-              )
-              .then((labelAnnotation) {
-                _annotationGroups[line.id] = _AnnotationGroup(
-                  line: line,
-                  pin: pin,
-                  label: labelAnnotation,
-                );
-                _labelToLine[labelAnnotation.id] = line.id;
-                _lineEndpoints[line.id] = (
-                  sLat: shooterLat,
-                  sLon: shooterLon,
-                  tLat: lat,
-                  tLon: lon,
-                );
-              });
-          _lineService.save(
-            SavedLine(
-              id: line.id,
-              type: SavedLineType.rifle,
-              profileId: profileState.profile.id,
-              shooterLat: shooterLat,
-              shooterLon: shooterLon,
-              targetLat: lat,
-              targetLon: lon,
-              solution: state.solution,
-            ),
-          );
-          sub.cancel();
-        } else if (state is SolutionError) {
-          sub.cancel();
-        }
-      });
-    }
+    // Long-press a target: ballistics from the shooter origin (the user's
+    // current location unless a custom shooter point is set).
+    await _runShot(lat, lon);
   }
 
   void _onMapTap(MapContentGestureContext gesture) {
@@ -982,6 +766,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final point = gesture.point;
     final lat = point.coordinates.lat.toDouble();
     final lon = point.coordinates.lng.toDouble();
+
+    // Intercept tap for picking the shooter / target of a shot
+    if (_originCubit.state.isPicking) {
+      _handleShotPick(lat, lon);
+      return;
+    }
 
     // Intercept tap for manual location override picking
     if (_locationPickMode) {
@@ -1015,6 +805,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _lineSolutions.remove(lineId);
     _linePatterns.remove(lineId);
     _lineEndpoints.remove(lineId);
+    _customOriginLines.remove(lineId);
     _lineService.delete(lineId);
     context.read<SolutionCubit>().clear();
     context.read<ShotgunPatternCubit>().clear();
@@ -1032,6 +823,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _lineSolutions.clear();
     _linePatterns.clear();
     _lineEndpoints.clear();
+    _customOriginLines.clear();
     context.read<SolutionCubit>().clear();
     context.read<ShotgunPatternCubit>().clear();
   }
@@ -1118,6 +910,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         tLat: saved.targetLat,
         tLon: saved.targetLon,
       );
+      if (saved.customOrigin) _customOriginLines.add(line.id);
 
       if (saved.solution != null) {
         _lineSolutions[line.id] = saved.solution!;
@@ -1144,6 +937,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             solution: saved.solution,
             pattern: saved.pattern,
             createdAt: saved.createdAt,
+            customOrigin: saved.customOrigin,
           ),
         );
       }
@@ -1874,10 +1668,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _compassButton(),
                       const SizedBox(height: 8),
                       _myLocationButton(),
-                      const SizedBox(height: 8),
-                      _mapButton(Icons.add, _zoomIn),
-                      const SizedBox(height: 8),
-                      _mapButton(Icons.remove, _zoomOut),
+                      if (_activityProfile.showBallistics) ...[
+                        const SizedBox(height: 8),
+                        _shooterButton(),
+                      ],
                     ],
                   ),
                 ),
@@ -1892,12 +1686,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     bottom:
                         MediaQuery.of(context).padding.bottom +
                         5 +
-                        // offset above the right sidebar buttons:
-                        // 7 buttons × 44px + 6 gaps × 8px = 356px
-                        356 +
+                        // offset above the right sidebar buttons: 5 buttons
+                        // (+1 shooter button when ballistics is on), 44px each
+                        // with 8px gaps between them
+                        _sideButtonsHeight +
                         12,
                     child: _exaggerationSlider(),
                   ),
+
+                // "Tap the map to set the shooter / move the target" banner
+                _shotPickBanner(),
 
                 // Solution computing indicator
                 BlocBuilder<SolutionCubit, SolutionState>(
@@ -1939,11 +1737,27 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         bottom: 0,
                         child: _DismissibleSolutionCard(
                           solution: state.solution,
+                          fromCustomOrigin: state.customOrigin,
+                          elevationAvailable: state.elevationAvailable,
                           onDismiss: () =>
                               context.read<SolutionCubit>().clear(),
                           onDelete: state.lineId != null
                               ? () => _deleteEntry(state.lineId!)
                               : null,
+                          onSetShooter: () => _beginPick(
+                            ShotPickMode.shooter,
+                            lineId: state.lineId,
+                          ),
+                          onMoveTarget: state.lineId != null
+                              ? () => _beginPick(
+                                  ShotPickMode.target,
+                                  lineId: state.lineId,
+                                )
+                              : null,
+                          onSwap: state.lineId != null
+                              ? () => _swapShooterAndTarget(state.lineId)
+                              : null,
+                          onUseGps: () => _useGpsOrigin(lineId: state.lineId),
                         ),
                       );
                     }
@@ -1979,11 +1793,26 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         child: _DismissiblePatternCard(
                           result: state.result,
                           setup: state.setup,
+                          fromCustomOrigin: state.customOrigin,
                           onDismiss: () =>
                               context.read<ShotgunPatternCubit>().clear(),
                           onDelete: state.lineId != null
                               ? () => _deleteEntry(state.lineId!)
                               : null,
+                          onSetShooter: () => _beginPick(
+                            ShotPickMode.shooter,
+                            lineId: state.lineId,
+                          ),
+                          onMoveTarget: state.lineId != null
+                              ? () => _beginPick(
+                                  ShotPickMode.target,
+                                  lineId: state.lineId,
+                                )
+                              : null,
+                          onSwap: state.lineId != null
+                              ? () => _swapShooterAndTarget(state.lineId)
+                              : null,
+                          onUseGps: () => _useGpsOrigin(lineId: state.lineId),
                         ),
                       );
                     }
@@ -2031,11 +1860,23 @@ class _DismissibleSolutionCard extends StatefulWidget {
   final ShotSolution solution;
   final VoidCallback onDismiss;
   final VoidCallback? onDelete;
+  final bool fromCustomOrigin;
+  final bool elevationAvailable;
+  final VoidCallback? onSetShooter;
+  final VoidCallback? onMoveTarget;
+  final VoidCallback? onSwap;
+  final VoidCallback? onUseGps;
 
   const _DismissibleSolutionCard({
     required this.solution,
     required this.onDismiss,
     this.onDelete,
+    this.fromCustomOrigin = false,
+    this.elevationAvailable = true,
+    this.onSetShooter,
+    this.onMoveTarget,
+    this.onSwap,
+    this.onUseGps,
   });
 
   @override
@@ -2067,6 +1908,12 @@ class _DismissibleSolutionCardState extends State<_DismissibleSolutionCard> {
           solution: widget.solution,
           onDismiss: widget.onDismiss,
           onDelete: widget.onDelete,
+          fromCustomOrigin: widget.fromCustomOrigin,
+          elevationAvailable: widget.elevationAvailable,
+          onSetShooter: widget.onSetShooter,
+          onMoveTarget: widget.onMoveTarget,
+          onSwap: widget.onSwap,
+          onUseGps: widget.onUseGps,
         ),
       ),
     );
@@ -2087,12 +1934,22 @@ class _DismissiblePatternCard extends StatefulWidget {
   final ShotgunSetup setup;
   final VoidCallback onDismiss;
   final VoidCallback? onDelete;
+  final bool fromCustomOrigin;
+  final VoidCallback? onSetShooter;
+  final VoidCallback? onMoveTarget;
+  final VoidCallback? onSwap;
+  final VoidCallback? onUseGps;
 
   const _DismissiblePatternCard({
     required this.result,
     required this.setup,
     required this.onDismiss,
     this.onDelete,
+    this.fromCustomOrigin = false,
+    this.onSetShooter,
+    this.onMoveTarget,
+    this.onSwap,
+    this.onUseGps,
   });
 
   @override
@@ -2124,6 +1981,11 @@ class _DismissiblePatternCardState extends State<_DismissiblePatternCard> {
           result: widget.result,
           onDismiss: widget.onDismiss,
           onDelete: widget.onDelete,
+          fromCustomOrigin: widget.fromCustomOrigin,
+          onSetShooter: widget.onSetShooter,
+          onMoveTarget: widget.onMoveTarget,
+          onSwap: widget.onSwap,
+          onUseGps: widget.onUseGps,
           onExpand: () {
             Navigator.of(context).push(
               MaterialPageRoute(

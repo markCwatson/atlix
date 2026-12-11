@@ -5,7 +5,7 @@ import 'package:permission_handler/permission_handler.dart' as perm;
 /// iOS NSLocationAlwaysAndWhenInUseUsageDescription.
 const String kBackgroundLocationDisclosureTitle = 'Location in the background';
 const String kBackgroundLocationDisclosureBody =
-    'Atlix Hunt uses your location to plot you on the map, compute ballistic '
+    'Atlix Outdoors uses your location to plot you on the map, compute ballistic '
     'solutions, and record your hiking path — even when the app is in the '
     'background or the screen is locked.\n\n'
     'To keep recording while a hike is running, Android will ask you to choose '

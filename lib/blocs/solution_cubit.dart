@@ -1,7 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
 
-import '../ballistics/conversions.dart';
+import '../ballistics/shot_geometry.dart';
 import '../ballistics/solver.dart';
 import '../models/rifle_profile.dart';
 import '../models/shot_solution.dart';
@@ -28,9 +28,27 @@ class SolutionComputing extends SolutionState {
 class SolutionReady extends SolutionState {
   final ShotSolution solution;
   final String? lineId;
-  const SolutionReady(this.solution, {this.lineId});
+
+  /// True when the shot was computed from a user-picked origin instead of the
+  /// current location.
+  final bool customOrigin;
+
+  /// False when terrain elevation could not be looked up (e.g. offline) and
+  /// the shot was computed as level.
+  final bool elevationAvailable;
+  const SolutionReady(
+    this.solution, {
+    this.lineId,
+    this.customOrigin = false,
+    this.elevationAvailable = true,
+  });
   @override
-  List<Object?> get props => [solution, lineId];
+  List<Object?> get props => [
+    solution,
+    lineId,
+    customOrigin,
+    elevationAvailable,
+  ];
 }
 
 class SolutionError extends SolutionState {
@@ -58,6 +76,11 @@ class SolutionCubit extends Cubit<SolutionState> {
   /// If [manualWeather] is provided, it is used directly instead of fetching
   /// from the weather API (free-tier users or manual entry).
   ///
+  /// Terrain elevation is sampled at BOTH the shooter and the target, so the
+  /// shot angle and density altitude are right for any origin. When
+  /// [customOrigin] is true the shooter is a user-picked point (not the
+  /// current location), so live weather is fetched where the shooter stands.
+  ///
   /// Otherwise, if [skipWeatherApi] is true, standard atmosphere defaults are
   /// used. Wind overrides via [windSpeedMph]/[windDirectionDeg] are applied
   /// on top of whatever weather source is used.
@@ -68,6 +91,7 @@ class SolutionCubit extends Cubit<SolutionState> {
     required double targetLat,
     required double targetLon,
     String? lineId,
+    bool customOrigin = false,
     double? windSpeedMph,
     double? windDirectionDeg,
     bool skipWeatherApi = false,
@@ -76,7 +100,7 @@ class SolutionCubit extends Cubit<SolutionState> {
     emit(const SolutionComputing());
     try {
       // Elevation is always needed (free API, not weather-related)
-      final elevFuture = _elevation.getElevationPairFeet(
+      final elevFuture = _elevation.getElevationPairFeetOrNull(
         shooterLat,
         shooterLon,
         targetLat,
@@ -84,7 +108,7 @@ class SolutionCubit extends Cubit<SolutionState> {
       );
 
       WeatherData weather;
-      (double, double) elevPair;
+      (double, double)? elevPair;
 
       if (manualWeather != null) {
         // Manual entry: use the user-provided weather data directly
@@ -93,19 +117,22 @@ class SolutionCubit extends Cubit<SolutionState> {
       } else if (skipWeatherApi) {
         // Free tier: use standard atmosphere at shooter's elevation, no weather API call
         elevPair = await elevFuture;
-        final (shooterElevFt, _) = elevPair;
-        weather = WeatherData.standard(altitudeFt: shooterElevFt);
+        weather = WeatherData.standard(altitudeFt: elevPair?.$1 ?? 0);
       } else {
         // Pro tier: fetch live weather in parallel with elevation
         final results = await Future.wait([
-          _weather.fetchWeather(targetLat, targetLon),
+          customOrigin
+              ? _weather.fetchWeather(shooterLat, shooterLon)
+              : _weather.fetchWeather(targetLat, targetLon),
           elevFuture,
         ]);
         weather = results[0] as WeatherData;
-        elevPair = results[1] as (double, double);
+        elevPair = results[1] as (double, double)?;
       }
 
-      final (shooterElevFt, targetElevFt) = elevPair;
+      // Offline / failed lookup: fall back to a level shot.
+      final elevationAvailable = elevPair != null;
+      final (shooterElevFt, targetElevFt) = elevPair ?? (0.0, 0.0);
 
       // Override wind when provided (on top of any weather source)
       if (windSpeedMph != null && windDirectionDeg != null) {
@@ -115,17 +142,17 @@ class SolutionCubit extends Cubit<SolutionState> {
         );
       }
 
-      // Geometry
-      final horizRange = haversineYards(
-        shooterLat,
-        shooterLon,
-        targetLat,
-        targetLon,
+      // Geometry (origin → target, so wind is relative to the shot line)
+      final geometry = ShotGeometry.compute(
+        originLat: shooterLat,
+        originLon: shooterLon,
+        targetLat: targetLat,
+        targetLon: targetLon,
+        originElevationFt: shooterElevFt,
+        targetElevationFt: targetElevFt,
       );
-      final elevDiff = targetElevFt - shooterElevFt;
-      final azimuth = bearing(shooterLat, shooterLon, targetLat, targetLon);
 
-      if (horizRange < 1) {
+      if (geometry.horizontalRangeYards < 1) {
         emit(const SolutionError('Target too close'));
         return;
       }
@@ -133,12 +160,19 @@ class SolutionCubit extends Cubit<SolutionState> {
       final solution = BallisticSolver.solve(
         profile: profile,
         weather: weather,
-        horizontalRangeYards: horizRange,
-        elevationDiffFt: elevDiff,
-        shootingAzimuthDeg: azimuth,
+        horizontalRangeYards: geometry.horizontalRangeYards,
+        elevationDiffFt: geometry.elevationDiffFt,
+        shootingAzimuthDeg: geometry.azimuthDeg,
       );
 
-      emit(SolutionReady(solution, lineId: lineId));
+      emit(
+        SolutionReady(
+          solution,
+          lineId: lineId,
+          customOrigin: customOrigin,
+          elevationAvailable: elevationAvailable,
+        ),
+      );
     } catch (e) {
       emit(SolutionError('Computation failed: $e'));
     }
@@ -146,6 +180,10 @@ class SolutionCubit extends Cubit<SolutionState> {
 
   void clear() => emit(const SolutionIdle());
 
-  void show(ShotSolution solution, {String? lineId}) =>
-      emit(SolutionReady(solution, lineId: lineId));
+  void show(
+    ShotSolution solution, {
+    String? lineId,
+    bool customOrigin = false,
+  }) =>
+      emit(SolutionReady(solution, lineId: lineId, customOrigin: customOrigin));
 }

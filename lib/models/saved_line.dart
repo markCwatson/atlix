@@ -16,6 +16,10 @@ class SavedLine {
   final PatternResult? pattern;
   final DateTime createdAt;
 
+  /// True when the shooter point was picked on the map rather than being the
+  /// user's location when the line was drawn.
+  final bool customOrigin;
+
   SavedLine({
     required this.id,
     required this.type,
@@ -27,6 +31,7 @@ class SavedLine {
     this.solution,
     this.pattern,
     DateTime? createdAt,
+    this.customOrigin = false,
   }) : createdAt = createdAt ?? DateTime.now();
 
   Map<String, dynamic> toJson() => {
@@ -40,6 +45,7 @@ class SavedLine {
     if (solution != null) 'solution': _solutionToJson(solution!),
     if (pattern != null) 'pattern': _patternToJson(pattern!),
     'createdAt': createdAt.toIso8601String(),
+    if (customOrigin) 'customOrigin': true,
   };
 
   factory SavedLine.fromJson(Map<String, dynamic> j) => SavedLine(
@@ -57,6 +63,7 @@ class SavedLine {
         ? _patternFromJson(j['pattern'] as Map<String, dynamic>)
         : null,
     createdAt: DateTime.parse(j['createdAt'] as String),
+    customOrigin: j['customOrigin'] as bool? ?? false,
   );
 
   static Map<String, dynamic> _solutionToJson(ShotSolution s) => {

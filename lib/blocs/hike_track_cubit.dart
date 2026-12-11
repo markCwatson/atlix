@@ -345,7 +345,7 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
         distanceFilter: 2,
         forceLocationManager: false,
         foregroundNotificationConfig: const ForegroundNotificationConfig(
-          notificationTitle: 'Atlix Hunt — Tracking Hike',
+          notificationTitle: 'Atlix Outdoors — Tracking Hike',
           notificationText: 'Recording your path in the background',
           enableWakeLock: true,
         ),

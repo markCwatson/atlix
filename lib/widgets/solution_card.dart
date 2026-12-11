@@ -2,17 +2,38 @@ import 'package:flutter/material.dart';
 
 import '../models/shot_solution.dart';
 import '../models/weather_data.dart';
+import 'shooter_origin_bar.dart';
 
 class SolutionCard extends StatelessWidget {
   final ShotSolution solution;
   final VoidCallback onDismiss;
   final VoidCallback? onDelete;
 
+  /// True when computed from a user-picked shooter point, not GPS.
+  final bool fromCustomOrigin;
+
+  /// False when terrain elevation was unavailable (offline) and the shot was
+  /// treated as level.
+  final bool elevationAvailable;
+
+  // Shooter / target controls. The "From:" strip is hidden when none are set
+  // and the shot is not from a custom origin.
+  final VoidCallback? onSetShooter;
+  final VoidCallback? onMoveTarget;
+  final VoidCallback? onSwap;
+  final VoidCallback? onUseGps;
+
   const SolutionCard({
     super.key,
     required this.solution,
     required this.onDismiss,
     this.onDelete,
+    this.fromCustomOrigin = false,
+    this.elevationAvailable = true,
+    this.onSetShooter,
+    this.onMoveTarget,
+    this.onSwap,
+    this.onUseGps,
   });
 
   @override
@@ -101,6 +122,27 @@ class SolutionCard extends StatelessWidget {
               '${solution.rangeYards.round()} yds',
               style: const TextStyle(color: Colors.white70, fontSize: 14),
             ),
+            if (fromCustomOrigin ||
+                onSetShooter != null ||
+                onMoveTarget != null ||
+                onSwap != null) ...[
+              const SizedBox(height: 8),
+              ShooterOriginBar(
+                customOrigin: fromCustomOrigin,
+                onSetShooter: onSetShooter,
+                onMoveTarget: onMoveTarget,
+                onSwap: onSwap,
+                onUseGps: onUseGps,
+              ),
+            ],
+            if (!elevationAvailable) ...[
+              const SizedBox(height: 6),
+              const Text(
+                'Terrain elevation unavailable offline - shot treated as level',
+                key: Key('elevation-unavailable-note'),
+                style: TextStyle(color: Colors.orangeAccent, fontSize: 12),
+              ),
+            ],
             const Divider(color: Colors.grey, height: 24),
             // Elevation
             _correctionRow(

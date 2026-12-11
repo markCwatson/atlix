@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 /// Centralises AdMob ad-unit IDs.
 ///
 /// Debug / simulator builds automatically use Google's test ad unit IDs.
-/// Release builds use the real Atlix Hunt ad unit IDs.
+/// Release builds use the real Atlix Outdoors ad unit IDs.
 class AdService {
   // ── Banner ────────────────────────────────────────────────────────────
   static String get bannerAdUnitId {

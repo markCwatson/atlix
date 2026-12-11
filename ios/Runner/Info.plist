@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Atlix Hunt</string>
+	<string>Atlix</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -56,11 +56,11 @@
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Atlix Hunt uses the camera to photograph animal tracks and plants for identification, and patterning boards for shotgun calibration.</string>
+	<string>Atlix Outdoors uses the camera to photograph animal tracks and plants for identification, and patterning boards for shotgun calibration.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Atlix Hunt accesses your photo library to select track, plant, and shotgun patterning board photos for analysis.</string>
+	<string>Atlix Outdoors accesses your photo library to select track, plant, and shotgun patterning board photos for analysis.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Atlix Hunt saves annotated track identification images to your photo library.</string>
+	<string>Atlix Outdoors saves annotated track identification images to your photo library.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>UIBackgroundModes</key>
@@ -68,11 +68,11 @@
 		<string>location</string>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Atlix Hunt needs your location to plot you on the map and compute ballistic solutions.</string>
+	<string>Atlix Outdoors needs your location to plot you on the map and compute ballistic solutions.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Atlix Hunt uses your location to plot you on the map, compute ballistic solutions, and record your hiking path — even when the app is in the background.</string>
+	<string>Atlix Outdoors uses your location to plot you on the map, compute ballistic solutions, and record your hiking path — even when the app is in the background.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
-	<string>Atlix Hunt uses your location to record your hiking path even when the app is in the background or the screen is locked.</string>
+	<string>Atlix Outdoors uses your location to record your hiking path even when the app is in the background or the screen is locked.</string>
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-8357274860394786~5697764011</string>
 	<key>UILaunchStoryboardName</key>

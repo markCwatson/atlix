@@ -37,6 +37,10 @@ class PatternReady extends ShotgunPatternState {
   final double? targetLat;
   final double? targetLon;
   final String? lineId;
+
+  /// True when the pattern was computed from a user-picked shooter origin
+  /// instead of the current location.
+  final bool customOrigin;
   const PatternReady(
     this.result, {
     required this.setup,
@@ -45,6 +49,7 @@ class PatternReady extends ShotgunPatternState {
     this.targetLat,
     this.targetLon,
     this.lineId,
+    this.customOrigin = false,
   });
   @override
   List<Object?> get props => [
@@ -55,6 +60,7 @@ class PatternReady extends ShotgunPatternState {
     targetLat,
     targetLon,
     lineId,
+    customOrigin,
   ];
 }
 
@@ -119,6 +125,7 @@ class ShotgunPatternCubit extends Cubit<ShotgunPatternState> {
     double? targetLat,
     double? targetLon,
     String? lineId,
+    bool customOrigin = false,
   }) async {
     emit(const PatternComputing());
     try {
@@ -142,6 +149,7 @@ class ShotgunPatternCubit extends Cubit<ShotgunPatternState> {
           targetLat: targetLat,
           targetLon: targetLon,
           lineId: lineId,
+          customOrigin: customOrigin,
         ),
       );
     } catch (e) {
@@ -323,6 +331,7 @@ class ShotgunPatternCubit extends Cubit<ShotgunPatternState> {
     double? targetLat,
     double? targetLon,
     String? lineId,
+    bool customOrigin = false,
   }) async {
     final calibration = await _service.loadCalibration(setup.id);
     final fresh = calibration != null
@@ -342,6 +351,7 @@ class ShotgunPatternCubit extends Cubit<ShotgunPatternState> {
         targetLat: targetLat,
         targetLon: targetLon,
         lineId: lineId,
+        customOrigin: customOrigin,
       ),
     );
   }

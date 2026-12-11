@@ -1,7 +1,20 @@
 # Changelog
 
-Notable changes to Atlix Hunt. Build numbers are the `+N` part of the
+Notable changes to Atlix Outdoors. Build numbers are the `+N` part of the
 `pubspec.yaml` version; each one was uploaded to TestFlight.
+
+## Unreleased
+
+### Point-to-point ballistics, cleaner map, Atlix name
+
+- Point-to-point ballistics: set any point on the map as the shooter (the
+  new Shooter button, or Set shooter on the Target Solution / Pattern card)
+  and long-press a target to calculate from there. Long-pressing still
+  calculates from your current location by default. Move the target, swap
+  shooter and target, or tap Use GPS to go back. Terrain elevation is
+  sampled at both points for the shot angle and density altitude.
+- Removed the on-screen + / - zoom buttons (pinch to zoom).
+- Home-screen name is now Atlix; in-app text says Atlix Outdoors.
 
 ## 1.0.11 (build 15) - 2026-12-11
 

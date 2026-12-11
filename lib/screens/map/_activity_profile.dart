@@ -19,8 +19,12 @@ extension _MapScreenActivityProfile on _MapScreenState {
       await _toggleSetbackOverlay(); // turns it off
       if (!mounted) return;
     }
-    if (!next.showBallistics && previous.showBallistics) _clearAllLines();
+    if (!next.showBallistics && previous.showBallistics) {
+      _cancelPick();
+      _clearAllLines();
+    }
     setState(() {});
+    _syncShooterPin(); // hidden with ballistics, back when it returns
     if (next.showBallistics && !previous.showBallistics) {
       final ps = context.read<ProfileCubit>().state;
       if (ps is ProfileLoaded && _mapboxMap != null) {

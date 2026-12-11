@@ -12,6 +12,7 @@ import 'blocs/gpx_route_cubit.dart';
 import 'blocs/hike_track_cubit.dart';
 import 'blocs/plant_cubit.dart';
 import 'blocs/profile_cubit.dart';
+import 'blocs/shooter_origin_cubit.dart';
 import 'blocs/shotgun_pattern_cubit.dart';
 import 'blocs/solution_cubit.dart';
 import 'blocs/subscription_cubit.dart';
@@ -79,6 +80,7 @@ class AtlixApp extends StatelessWidget {
             elevationService: ElevationService(),
           ),
         ),
+        BlocProvider(create: (_) => ShooterOriginCubit()),
         BlocProvider(
           create: (_) => SubscriptionCubit(subscriptionService)..load(),
         ),
@@ -107,7 +109,7 @@ class AtlixApp extends StatelessWidget {
         ),
       ],
       child: MaterialApp(
-        title: 'Atlix Hunt',
+        title: 'Atlix Outdoors',
         debugShowCheckedModeBanner: false,
         theme: ThemeData.dark().copyWith(
           colorScheme: ColorScheme.fromSeed(

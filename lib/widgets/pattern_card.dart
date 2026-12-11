@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/pattern_result.dart';
+import 'shooter_origin_bar.dart';
 
 /// Bottom-sheet solution card for shotgun pattern results on the map.
 /// Styled to match [SolutionCard] for rifle ballistics.
@@ -10,12 +11,26 @@ class PatternCard extends StatelessWidget {
   final VoidCallback? onExpand; // navigate to full PatternResultScreen
   final VoidCallback? onDelete;
 
+  /// True when computed from a user-picked shooter point, not GPS.
+  final bool fromCustomOrigin;
+
+  // Shooter / target controls (see [ShooterOriginBar]).
+  final VoidCallback? onSetShooter;
+  final VoidCallback? onMoveTarget;
+  final VoidCallback? onSwap;
+  final VoidCallback? onUseGps;
+
   const PatternCard({
     super.key,
     required this.result,
     required this.onDismiss,
     this.onExpand,
     this.onDelete,
+    this.fromCustomOrigin = false,
+    this.onSetShooter,
+    this.onMoveTarget,
+    this.onSwap,
+    this.onUseGps,
   });
 
   @override
@@ -104,6 +119,19 @@ class PatternCard extends StatelessWidget {
               '${result.distanceYards.round()} yds',
               style: const TextStyle(color: Colors.white70, fontSize: 14),
             ),
+            if (fromCustomOrigin ||
+                onSetShooter != null ||
+                onMoveTarget != null ||
+                onSwap != null) ...[
+              const SizedBox(height: 8),
+              ShooterOriginBar(
+                customOrigin: fromCustomOrigin,
+                onSetShooter: onSetShooter,
+                onMoveTarget: onMoveTarget,
+                onSwap: onSwap,
+                onUseGps: onUseGps,
+              ),
+            ],
             const Divider(color: Colors.grey, height: 24),
 
             // Spread zone
