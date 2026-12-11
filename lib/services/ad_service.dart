@@ -16,7 +16,7 @@ class AdService {
     }
     if (Platform.isAndroid) {
       return kReleaseMode
-          ? 'ca-app-pub-3940256099942544/6300978111' // TODO: real Android ID
+          ? 'ca-app-pub-8357274860394786/6548996709' // real
           : 'ca-app-pub-3940256099942544/6300978111'; // test
     }
     throw UnsupportedError('Unsupported platform');

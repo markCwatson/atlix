@@ -10,14 +10,16 @@ Banner ads are shown at the bottom of the map screen for free-tier users.
 | -------------------------- | ------------------------------------------------------------------------------------------ |
 | **AdMob App ID (iOS)**     | `ca-app-pub-8357274860394786~5697764011`                                                   |
 | **Banner Ad Unit (iOS)**   | `ca-app-pub-8357274860394786/3355400651`                                                   |
+| **AdMob App ID (Android)** | `ca-app-pub-8357274860394786~5239463661`                                                   |
+| **Banner Ad Unit (Android)** | `ca-app-pub-8357274860394786/6548996709`                                                 |
 | **Test/Release switching** | Automatic — `kReleaseMode` in [lib/services/ad_service.dart](lib/services/ad_service.dart) |
 | **Banner type**            | Anchored adaptive (auto-sizes to device width)                                             |
 
 **How it works:**
 
 - Debug / simulator builds use Google's test ad unit ID → shows a "Test Ad" label, safe to tap.
-- Release builds (`flutter build ipa`) use the real ad unit ID → real ads served.
-- The App ID in `ios/Runner/Info.plist` (`GADApplicationIdentifier`) is always the real one — only ad _unit_ IDs switch.
+- Release builds (`flutter build ipa` / `flutter build appbundle`) use the real ad unit ID → real ads served.
+- The App ID in `ios/Runner/Info.plist` (`GADApplicationIdentifier`) and `android/app/src/main/AndroidManifest.xml` (`com.google.android.gms.ads.APPLICATION_ID`) is always the real one — only ad _unit_ IDs switch.
 - Pro subscribers never see ads — the banner is not loaded when `SubscriptionCubit` reports `SubscriptionPro`.
 
 ## Subscription (In-App Purchase)

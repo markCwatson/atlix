@@ -54,10 +54,10 @@
                 <data android:scheme="atlix" android:host="pin" />
             </intent-filter>
         </activity>
-        <!-- AdMob App ID (test) — replace with your real ID before release -->
+        <!-- AdMob App ID (real) — always the real one; only ad unit IDs switch (see AdService) -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713" />
+            android:value="ca-app-pub-8357274860394786~5239463661" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
