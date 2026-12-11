@@ -130,7 +130,7 @@ extension _MapScreenHiking on _MapScreenState {
     final cubit = context.read<HikeTrackCubit>();
 
     if (hikeState is HikeTrackIdle || hikeState is HikeTrackError) {
-      _showHikeStartConfirm(context, cubit);
+      _showHikeMenu(context, cubit);
       return;
     }
 
@@ -162,53 +162,17 @@ extension _MapScreenHiking on _MapScreenState {
     }
   }
 
-  void _showHikeStartConfirm(BuildContext context, HikeTrackCubit cubit) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.grey[900],
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Start Hike?',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'GPS tracking will begin in the background.',
-                style: TextStyle(color: Colors.white54, fontSize: 14),
-              ),
-              const SizedBox(height: 20),
-              _hikeActionTile(
-                icon: Icons.play_arrow,
-                label: 'Start Tracking',
-                color: Colors.teal,
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _stopPositionStream();
-                  cubit.start();
-                },
-              ),
-              const SizedBox(height: 8),
-              _hikeActionTile(
-                icon: Icons.close,
-                label: 'Cancel',
-                color: Colors.white38,
-                onTap: () => Navigator.pop(ctx),
-              ),
-            ],
-          ),
-        ),
+  /// Hike button with no active hike: start a new one or open saved hikes.
+  void _showHikeMenu(BuildContext context, HikeTrackCubit cubit) {
+    showToolbarSheet<void>(
+      context,
+      builder: (ctx) => HikeMenuSheet(
+        onStart: () {
+          Navigator.pop(ctx);
+          _stopPositionStream();
+          cubit.start();
+        },
+        onSaved: () => _openSavedHikeTracks(ctx),
       ),
     );
   }

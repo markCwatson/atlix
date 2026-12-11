@@ -1,0 +1,123 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
+
+import 'package:atlix/models/track_result.dart';
+import 'package:atlix/widgets/toolbar_sheets.dart';
+
+Future<void> _open(WidgetTester tester, WidgetBuilder sheet) async {
+  await tester.binding.setSurfaceSize(const Size(430, 932));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: ThemeData.dark(),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: ElevatedButton(
+              onPressed: () => showToolbarSheet<void>(context, builder: sheet),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  group('AI menu', () {
+    testWidgets('offers new vs saved identifications', (tester) async {
+      var newTaps = 0, savedTaps = 0;
+      await _open(
+        tester,
+        (_) => AiMenuSheet(onNew: () => newTaps++, onSaved: () => savedTaps++),
+      );
+      expect(find.text('AI Identify'), findsOneWidget);
+      expect(find.text('New Identification'), findsOneWidget);
+      expect(find.text('Saved Identifications'), findsOneWidget);
+
+      await tester.tap(find.text('New Identification'));
+      await tester.tap(find.text('Saved Identifications'));
+      expect(newTaps, 1);
+      expect(savedTaps, 1);
+    });
+
+    testWidgets('type picker keeps every classifier reachable', (tester) async {
+      var plant = 0;
+      final started = <(TraceType, ImageSource)>[];
+      await _open(
+        tester,
+        (_) => AiTypeSheet(
+          onPlant: () => plant++,
+          onTrace: (t, s) => started.add((t, s)),
+        ),
+      );
+      expect(find.text('Plant'), findsOneWidget);
+      expect(find.text('Animal photo'), findsOneWidget);
+      expect(find.text('Footprint'), findsOneWidget);
+      expect(find.text('Scat / Feces'), findsOneWidget);
+
+      await tester.tap(find.text('Plant'));
+      expect(plant, 1);
+
+      // Camera and Photos buttons, top to bottom: photo, footprint, scat.
+      final cameras = find.byTooltip('Camera');
+      final photos = find.byTooltip('Photos');
+      expect(cameras, findsNWidgets(3));
+      expect(photos, findsNWidgets(3));
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(cameras.at(i));
+        await tester.tap(photos.at(i));
+      }
+      expect(started, [
+        (TraceType.animal, ImageSource.camera),
+        (TraceType.animal, ImageSource.gallery),
+        (TraceType.footprint, ImageSource.camera),
+        (TraceType.footprint, ImageSource.gallery),
+        (TraceType.feces, ImageSource.camera),
+        (TraceType.feces, ImageSource.gallery),
+      ]);
+      expect(
+        started.map((e) => e.$1).toSet(),
+        TraceType.values.toSet(),
+        reason: 'every animal classifier must stay reachable',
+      );
+    });
+
+    testWidgets('saved identifications opens plants and animals', (
+      tester,
+    ) async {
+      var plants = 0, animals = 0;
+      await _open(
+        tester,
+        (_) => SavedIdentificationsSheet(
+          onPlants: () => plants++,
+          onAnimals: () => animals++,
+        ),
+      );
+      expect(find.text('Saved Identifications'), findsOneWidget);
+      await tester.tap(find.text('Saved Plants'));
+      await tester.tap(find.text('Saved Animals'));
+      expect(plants, 1);
+      expect(animals, 1);
+    });
+  });
+
+  group('Hike menu', () {
+    testWidgets('offers start new hike and saved hikes', (tester) async {
+      var start = 0, saved = 0;
+      await _open(
+        tester,
+        (_) => HikeMenuSheet(onStart: () => start++, onSaved: () => saved++),
+      );
+      expect(find.text('Hike'), findsOneWidget);
+      await tester.tap(find.text('Start New Hike'));
+      await tester.tap(find.text('Saved Hikes'));
+      expect(start, 1);
+      expect(saved, 1);
+    });
+  });
+}

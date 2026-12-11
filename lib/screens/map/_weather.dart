@@ -104,7 +104,7 @@ extension _MapScreenWeather on _MapScreenState {
               _proListTile(
                 isPro: isPro,
                 icon: Icons.bookmark,
-                title: 'Saved Profiles',
+                title: 'Saved Weather Profiles',
                 subtitle: 'View, apply or delete saved weather',
                 trailing: const Icon(
                   Icons.chevron_right,

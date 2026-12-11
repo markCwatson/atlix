@@ -494,6 +494,10 @@ extension _MapScreenLandOverlay on _MapScreenState {
     );
   }
 
+  /// Right-hand map tool: offline (downloaded) maps — download area, list, delete.
+  Widget _offlineMapsButton() =>
+      _mapButton(Icons.download_for_offline, _openOfflineRegions);
+
   // ── Open offline regions screen ───────────────────────────────────
   void _openOfflineRegions() async {
     // Get current viewport bounds from the map camera
