@@ -225,7 +225,7 @@ flutter build ios --dart-define-from-file=.env              # iOS archive
 flutter build apk --dart-define-from-file=.env              # Android APK
 ```
 
-For TestFlight uploads and build numbering, see [docs/deployment.md](docs/deployment.md).
+For TestFlight uploads and build numbering, see [docs/deployment.md](docs/deployment.md). Google Play bundles must be signed with the upload key; see [Signing for Google Play](docs/deployment.md#signing-for-google-play).
 
 ### Android SDK note
 
