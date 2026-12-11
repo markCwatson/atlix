@@ -8,7 +8,12 @@ import 'package:path_provider/path_provider.dart';
 
 import '../blocs/plant_cubit.dart';
 import '../models/plant_result.dart';
+import '../services/ai_poi_mapper.dart';
+import '../services/ai_waypoint_service.dart';
 import '../services/plant_forage_service.dart';
+import '../services/plant_safety_service.dart';
+import '../widgets/drop_pin_button.dart';
+import '../widgets/plant_caution_banner.dart';
 import '../widgets/missing_photo_placeholder.dart';
 
 /// Full-screen results page showing the photo and ranked species predictions.
@@ -94,6 +99,10 @@ class _PlantResultScreenState extends State<PlantResultScreen> {
         backgroundColor: Colors.grey[850],
         foregroundColor: Colors.white,
         actions: [
+          if (AiPoiMapper.canPinPlant(widget.result))
+            DropPinButton(
+              onDrop: () => AiWaypointService.instance.dropPlant(widget.result),
+            ),
           IconButton(
             icon: _exporting
                 ? const SizedBox(
@@ -205,6 +214,22 @@ class _PredictionsList extends StatefulWidget {
 class _PredictionsListState extends State<_PredictionsList> {
   int _selectedIndex = 0;
 
+  /// Hazard for the selected prediction, else the first hazardous one among
+  /// the top candidates.
+  PlantHazardMatch? _cautionFor(int selectedIdx) {
+    final preds = widget.result.predictions;
+    final selected = preds[selectedIdx];
+    final hazard = PlantSafetyService.lookup(
+      scientificName: selected.className,
+      commonName: selected.commonName,
+    );
+    if (hazard != null) return PlantHazardMatch(hazard, selectedIdx);
+    return PlantSafetyService.checkCandidates([
+      for (final p in preds)
+        (scientificName: p.className, commonName: p.commonName),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (widget.result.predictions.isEmpty) {
@@ -239,9 +264,17 @@ class _PredictionsListState extends State<_PredictionsList> {
         : PlantResult.formatSpeciesName(selectedPred.className);
     final selectedForage = selectedPred.forageInfo ??
         PlantForageService.lookup(selectedPred.className);
+    final caution = _cautionFor(selectedIdx);
 
     return Column(
       children: [
+        // Toxic / hazardous plant caution (selected or a top candidate)
+        if (caution != null)
+          PlantCautionBanner(
+            match: caution,
+            isSelected: caution.candidateIndex == selectedIdx,
+          ),
+
         // Low confidence disclaimer
         if (topScore < kPlantLowConfidenceThreshold)
           Container(

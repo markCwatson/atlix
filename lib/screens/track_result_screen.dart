@@ -8,7 +8,10 @@ import 'package:path_provider/path_provider.dart';
 
 import '../blocs/track_cubit.dart';
 import '../models/track_result.dart';
+import '../services/ai_poi_mapper.dart';
+import '../services/ai_waypoint_service.dart';
 import '../widgets/detection_image_painter.dart';
+import '../widgets/drop_pin_button.dart';
 import '../widgets/missing_photo_placeholder.dart';
 
 /// Full-screen results page showing the annotated image and ranked species.
@@ -105,6 +108,10 @@ class _TrackResultScreenState extends State<TrackResultScreen> {
         backgroundColor: Colors.grey[850],
         foregroundColor: Colors.white,
         actions: [
+          if (AiPoiMapper.canPinTrack(widget.result))
+            DropPinButton(
+              onDrop: () => AiWaypointService.instance.dropTrack(widget.result),
+            ),
           if (!widget.viewOnly)
             IconButton(
               icon: _exporting

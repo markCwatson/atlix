@@ -1,0 +1,143 @@
+part of 'map_screen.dart';
+
+// ignore_for_file: invalid_use_of_protected_member, library_private_types_in_public_api
+
+/// State for the hiker map tools, kept in one object so [_MapScreenState]
+/// only needs a single field: the distance / elevation measuring tool and
+/// the hooks that let AI result screens drop waypoints on this map.
+class _HikerTools {
+  final MeasureController measure = MeasureController(
+    elevationLookup: ElevationService().getElevationMetersOrNull,
+  );
+
+  PolylineAnnotationManager? lineManager;
+  CircleAnnotationManager? dotManager;
+  VoidCallback? measureListener;
+  AiWaypointMapHooks? aiHooks;
+
+  /// Points last drawn, so elevation-only updates skip a redraw.
+  String _drawnKey = '';
+  bool _drawing = false;
+  bool _dirty = false;
+}
+
+extension _MapScreenHikerTools on _MapScreenState {
+  /// Called from initState.
+  void _attachHikerTools() {
+    final hooks = AiWaypointMapHooks(
+      mapCenter: () async {
+        final map = _mapboxMap;
+        if (map == null) return null;
+        final cam = await map.getCameraState();
+        final c = cam.center.coordinates;
+        return (c.lat.toDouble(), c.lng.toDouble());
+      },
+      onAdded: (poi) async {
+        if (mounted) await _addPoiAnnotation(poi);
+      },
+    );
+    _hikerTools.aiHooks = hooks;
+    AiWaypointService.instance.attachMap(hooks);
+
+    void listener() => _redrawMeasure();
+    _hikerTools.measureListener = listener;
+    _hikerTools.measure.addListener(listener);
+  }
+
+  /// Called from dispose.
+  void _disposeHikerTools() {
+    final hooks = _hikerTools.aiHooks;
+    if (hooks != null) AiWaypointService.instance.detachMap(hooks);
+    final listener = _hikerTools.measureListener;
+    if (listener != null) _hikerTools.measure.removeListener(listener);
+    _hikerTools.measure.dispose();
+  }
+
+  /// Enters measuring mode (from the Hike menu).
+  void _startMeasureMode() {
+    if (_locationPickMode || _windPickLocation) {
+      setState(() {
+        _locationPickMode = false;
+        _windPickLocation = false;
+      });
+    }
+    _hikerTools.measure.start();
+  }
+
+  void _stopMeasureMode() => _hikerTools.measure.stop();
+
+  /// Compact read-out pinned under the profile chip while measuring.
+  Widget _measureOverlay(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _hikerTools.measure,
+      builder: (context, _) {
+        if (!_hikerTools.measure.active) return const SizedBox.shrink();
+        return Positioned(
+          top: MediaQuery.of(context).padding.top + 82,
+          left: 12,
+          right: 12,
+          child: MeasurePanel(
+            controller: _hikerTools.measure,
+            onClose: _stopMeasureMode,
+          ),
+        );
+      },
+    );
+  }
+
+  /// Redraws the measured route (line + point dots). Calls that arrive
+  /// while a redraw is running are coalesced into one more pass.
+  Future<void> _redrawMeasure() async {
+    final tools = _hikerTools;
+    final map = _mapboxMap;
+    if (map == null) return;
+    if (tools._drawing) {
+      tools._dirty = true;
+      return;
+    }
+    tools._drawing = true;
+    try {
+      do {
+        tools._dirty = false;
+        final points = tools.measure.points;
+        final key = points.map((p) => '${p.lat},${p.lon}').join(';');
+        if (key == tools._drawnKey) continue;
+        tools.lineManager ??= await map.annotations
+            .createPolylineAnnotationManager();
+        tools.dotManager ??= await map.annotations
+            .createCircleAnnotationManager();
+        await tools.lineManager!.deleteAll();
+        await tools.dotManager!.deleteAll();
+        if (points.length >= 2) {
+          await tools.lineManager!.create(
+            PolylineAnnotationOptions(
+              geometry: LineString(
+                coordinates: [for (final p in points) Position(p.lon, p.lat)],
+              ),
+              lineColor: Colors.tealAccent.toARGB32(),
+              lineWidth: 4.0,
+            ),
+          );
+        }
+        if (points.isNotEmpty) {
+          await tools.dotManager!.createMulti([
+            for (final p in points)
+              CircleAnnotationOptions(
+                geometry: Point(coordinates: Position(p.lon, p.lat)),
+                circleRadius: 6.0,
+                circleColor: Colors.white.toARGB32(),
+                circleStrokeColor: Colors.teal.toARGB32(),
+                circleStrokeWidth: 2.5,
+              ),
+          ]);
+        }
+        tools._drawnKey = key;
+      } while (tools._dirty);
+    } catch (_) {
+      // Drawing is best-effort; the read-out still shows the numbers.
+      tools._drawnKey = '';
+    } finally {
+      tools._drawing = false;
+    }
+  }
+}

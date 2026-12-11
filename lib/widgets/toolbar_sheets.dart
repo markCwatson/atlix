@@ -352,12 +352,17 @@ class HikeMenuSheet extends StatelessWidget {
   final VoidCallback onSaved;
   final VoidCallback onUpgrade;
 
+  /// Opens the map distance / elevation measuring tool (free). The option
+  /// is hidden when null.
+  final VoidCallback? onMeasure;
+
   const HikeMenuSheet({
     super.key,
     required this.isPro,
     required this.onStart,
     required this.onSaved,
     required this.onUpgrade,
+    this.onMeasure,
   });
 
   @override
@@ -382,6 +387,14 @@ class HikeMenuSheet extends StatelessWidget {
           subtitle: 'View, rename or delete recorded hikes',
           onTap: onSaved,
         ),
+        if (onMeasure != null)
+          ToolbarSheetOption(
+            icon: Icons.straighten,
+            color: Colors.teal,
+            label: 'Measure Distance',
+            subtitle: 'Tap points for distance, bearing and elevation',
+            onTap: onMeasure!,
+          ),
       ],
     );
   }

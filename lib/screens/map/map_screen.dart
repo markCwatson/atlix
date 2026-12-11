@@ -37,6 +37,10 @@ import '../../ballistics/conversions.dart';
 import '../../models/weather_profile.dart';
 import '../../models/wind_data.dart';
 import '../../services/ad_service.dart';
+import '../../services/ai_waypoint_service.dart';
+import '../../services/elevation_service.dart';
+import '../../services/measure_controller.dart';
+import '../../widgets/measure_panel.dart';
 import '../../widgets/upgrade_sheet.dart';
 import '../../services/line_service.dart';
 import '../../services/hike_permissions.dart';
@@ -79,6 +83,7 @@ part '_poi.dart';
 part '_land_overlay.dart';
 part '_setback_overlay.dart';
 part '_terrain.dart';
+part '_hiker_tools.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -116,6 +121,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   final LineService _lineService = LineService();
   final WeatherProfileService _weatherProfileService = WeatherProfileService();
   final Map<String, Poi> _poiAnnotations = {};
+  final _HikerTools _hikerTools = _HikerTools(); // AI pins + measuring
   bool _windEnabled = false;
   bool _windLoading = false;
   bool _windManual =
@@ -170,6 +176,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _initLocation();
+    _attachHikerTools();
     _compassSub = FlutterCompass.events?.listen((event) {
       if (mounted && event.heading != null) {
         _magnetHeading = event.heading;
@@ -285,6 +292,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _patternSub?.cancel();
     _profileSub?.cancel();
     _bannerAd?.dispose();
+    _disposeHikerTools();
     super.dispose();
   }
 
@@ -939,6 +947,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
 
+    // Measuring: taps add route points instead of dropping waypoints
+    if (_hikerTools.measure.active) {
+      _hikerTools.measure.addPoint(lat, lon);
+      return;
+    }
+
     _showPoiTypePicker(lat, lon);
   }
 
@@ -1561,6 +1575,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
+
+                // Distance / elevation measuring read-out
+                _measureOverlay(context),
 
                 // Wind location-pick mode banner
                 if (_windPickLocation)
