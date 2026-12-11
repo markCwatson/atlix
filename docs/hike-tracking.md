@@ -11,7 +11,7 @@ Pro subscribers can record GPS hike tracks — even with the app in the backgrou
 5. A **recording banner** at the top of the map shows live distance and elapsed time.
 6. Tap the banner or button to **pause** (stops GPS stream, freezes timer) or **stop** (finishes recording).
 7. On stop, a **summary sheet** shows: total distance (mi + km), active time, elevation gain/loss (ft + m), average pace. Name the hike and save it.
-8. Saved hikes can be **recalled** from the history menu — the path renders on the map with a summary card.
+8. Saved hikes can be **recalled** from the Hike button (Saved Hikes) — the path renders on the map with a summary card.
 
 ## Background tracking
 

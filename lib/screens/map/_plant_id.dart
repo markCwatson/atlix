@@ -4,48 +4,6 @@ part of 'map_screen.dart';
 
 /// Plant identification methods for [_MapScreenState].
 extension _MapScreenPlantId on _MapScreenState {
-  Widget _plantIdButton({
-    required bool isPro,
-    required bool isClassifying,
-    required VoidCallback onTap,
-  }) {
-    return SizedBox(
-      width: 44,
-      height: 44,
-      child: FloatingActionButton(
-        heroTag: 'plant_id',
-        mini: true,
-        backgroundColor: isPro ? Colors.black87 : Colors.grey[800],
-        onPressed: isClassifying ? null : onTap,
-        child: isClassifying
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.green,
-                ),
-              )
-            : Stack(
-                alignment: Alignment.center,
-                children: [
-                  Icon(
-                    Icons.local_florist,
-                    color: isPro ? Colors.green : Colors.white38,
-                    size: 20,
-                  ),
-                  if (!isPro)
-                    const Positioned(
-                      right: -2,
-                      bottom: -2,
-                      child: Icon(Icons.lock, color: Colors.white54, size: 10),
-                    ),
-                ],
-              ),
-      ),
-    );
-  }
-
   void _showPlantPartPicker(BuildContext context) {
     showModalBottomSheet(
       context: context,
@@ -103,14 +61,6 @@ extension _MapScreenPlantId on _MapScreenState {
                   icon: Icons.grass,
                   label: 'Whole Plant',
                   plantPart: PlantPart.wholePlant,
-                ),
-                const SizedBox(height: 16),
-                TextButton(
-                  onPressed: () => _openSavedPlants(ctx),
-                  child: const Text(
-                    'View Saved Plants',
-                    style: TextStyle(color: Colors.white54),
-                  ),
                 ),
               ],
             ),

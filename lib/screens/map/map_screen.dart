@@ -54,6 +54,7 @@ import '../../widgets/pattern_card.dart';
 import '../../widgets/pellet_spray_overlay.dart';
 import '../../widgets/solution_card.dart';
 import '../../widgets/spread_cone_overlay.dart';
+import '../../widgets/toolbar_sheets.dart';
 import '../../widgets/wind_overlay.dart';
 import '../plant_result_screen.dart';
 import '../pattern_result_screen.dart';
@@ -72,6 +73,7 @@ part '_weather.dart';
 part '_hiking.dart';
 part '_track_id.dart';
 part '_plant_id.dart';
+part '_ai_id.dart';
 part '_poi.dart';
 part '_land_overlay.dart';
 part '_setback_overlay.dart';
@@ -1193,108 +1195,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     showUpgradeBottomSheet(context);
   }
 
-  void _showHistoryPicker(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.grey[900],
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Saved History',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 16),
-              ListTile(
-                leading: const Icon(Icons.air, color: Colors.blue),
-                title: const Text(
-                  'Weather Profiles',
-                  style: TextStyle(color: Colors.white),
-                ),
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  color: Colors.white38,
-                ),
-                onTap: () {
-                  Navigator.of(
-                    ctx,
-                    rootNavigator: true,
-                  ).popUntil((route) => route is! PopupRoute);
-                  _openSavedWeather();
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.directions_walk, color: Colors.teal),
-                title: const Text(
-                  'Hike Tracks',
-                  style: TextStyle(color: Colors.white),
-                ),
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  color: Colors.white38,
-                ),
-                onTap: () => _openSavedHikeTracks(ctx),
-              ),
-              ListTile(
-                leading: const Icon(Icons.local_florist, color: Colors.green),
-                title: const Text(
-                  'Plant IDs',
-                  style: TextStyle(color: Colors.white),
-                ),
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  color: Colors.white38,
-                ),
-                onTap: () => _openSavedPlants(ctx),
-              ),
-              ListTile(
-                leading: const Icon(Icons.pets, color: Colors.orangeAccent),
-                title: const Text(
-                  'Animal Tracks',
-                  style: TextStyle(color: Colors.white),
-                ),
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  color: Colors.white38,
-                ),
-                onTap: () => _openSavedTracks(ctx),
-              ),
-              const Divider(color: Colors.white24),
-              ListTile(
-                leading: const Icon(Icons.download, color: Colors.white70),
-                title: const Text(
-                  'Offline Maps',
-                  style: TextStyle(color: Colors.white),
-                ),
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  color: Colors.white38,
-                ),
-                onTap: () {
-                  Navigator.of(
-                    ctx,
-                    rootNavigator: true,
-                  ).popUntil((route) => route is! PopupRoute);
-                  _openOfflineRegions();
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -1383,7 +1283,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   ),
                 ),
 
-                // ID buttons + history (left side)
+                // Tool buttons (left side)
                 Positioned(
                   left: 12,
                   bottom: MediaQuery.of(context).padding.bottom + 5,
@@ -1422,14 +1322,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                           return _hikeTrackButton(
                             isPro: isPro,
                             hikeState: hikeState,
-                            onTap: () => isPro
-                                ? _handleHikeButtonTap(context, hikeState)
-                                : _showUpgradeSheet(context),
+                            // Saved Hikes is free; starting/controlling a
+                            // hike is gated inside the handler.
+                            onTap: () => _handleHikeButtonTap(
+                              context,
+                              hikeState,
+                              isPro: isPro,
+                            ),
                           );
                         },
                       ),
                       const SizedBox(height: 8),
-                      // Plant ID
+                      // AI identify (plant, animal photo, footprint, scat + saved)
                       BlocConsumer<PlantCubit, PlantState>(
                         listenWhen: (prev, curr) =>
                             (curr is PlantDone &&
@@ -1458,67 +1362,49 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                           }
                         },
                         builder: (context, plantState) {
-                          final isPro = context
-                              .watch<SubscriptionCubit>()
-                              .isPro;
-                          final isClassifying = plantState is PlantClassifying;
-                          return _plantIdButton(
-                            isPro: isPro,
-                            isClassifying: isClassifying,
-                            onTap: () => isPro
-                                ? _showPlantPartPicker(context)
-                                : _showUpgradeSheet(context),
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                      // Track ID
-                      BlocConsumer<TrackCubit, TrackState>(
-                        listenWhen: (prev, curr) =>
-                            (curr is TrackDone &&
-                                !curr.saved &&
-                                prev is! TrackDone) ||
-                            curr is TrackError,
-                        listener: (context, state) {
-                          if (state is TrackDone) {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => BlocProvider.value(
-                                  value: context.read<TrackCubit>(),
-                                  child: TrackResultScreen(
-                                    result: state.result,
+                          return BlocConsumer<TrackCubit, TrackState>(
+                            listenWhen: (prev, curr) =>
+                                (curr is TrackDone &&
+                                    !curr.saved &&
+                                    prev is! TrackDone) ||
+                                curr is TrackError,
+                            listener: (context, state) {
+                              if (state is TrackDone) {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => BlocProvider.value(
+                                      value: context.read<TrackCubit>(),
+                                      child: TrackResultScreen(
+                                        result: state.result,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ),
-                            );
-                          } else if (state is TrackError) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(state.message),
-                                backgroundColor: Colors.red[700],
-                              ),
-                            );
-                          }
-                        },
-                        builder: (context, trackState) {
-                          final isPro = context
-                              .watch<SubscriptionCubit>()
-                              .isPro;
-                          final isDetecting = trackState is TrackDetecting;
-                          return _trackIdButton(
-                            isPro: isPro,
-                            isDetecting: isDetecting,
-                            onTap: () => isPro
-                                ? _showTraceTypePicker(context)
-                                : _showUpgradeSheet(context),
+                                );
+                              } else if (state is TrackError) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(state.message),
+                                    backgroundColor: Colors.red[700],
+                                  ),
+                                );
+                              }
+                            },
+                            builder: (context, trackState) {
+                              final isPro = context
+                                  .watch<SubscriptionCubit>()
+                                  .isPro;
+                              return _aiButton(
+                                isPro: isPro,
+                                isBusy:
+                                    plantState is PlantClassifying ||
+                                    trackState is TrackDetecting,
+                                // Saved identifications are free; New
+                                // Identification is gated in the sheet.
+                                onTap: () => _showAiMenu(context, isPro: isPro),
+                              );
+                            },
                           );
                         },
-                      ),
-                      const SizedBox(height: 8),
-                      // Shared history
-                      _mapButton(
-                        Icons.history,
-                        () => _showHistoryPicker(context),
                       ),
                     ],
                   ),
@@ -1793,8 +1679,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                                     ? '${distMi.toStringAsFixed(1)} mi'
                                     : '${dist.round()} m';
                                 return GestureDetector(
-                                  onTap: () =>
-                                      _handleHikeButtonTap(context, hikeState),
+                                  // Badge only shows during an active hike;
+                                  // it never had a Pro check, so keep that.
+                                  onTap: () => _handleHikeButtonTap(
+                                    context,
+                                    hikeState,
+                                    isPro: true,
+                                  ),
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 10,
@@ -1887,6 +1778,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   bottom: MediaQuery.of(context).padding.bottom + 5,
                   child: Column(
                     children: [
+                      _offlineMapsButton(),
+                      const SizedBox(height: 8),
                       _terrainButton(),
                       const SizedBox(height: 8),
                       _compassButton(),
@@ -1908,8 +1801,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         MediaQuery.of(context).padding.bottom +
                         5 +
                         // offset above the right sidebar buttons:
-                        // 5 buttons × 44px + 4 gaps × 8px = 252px
-                        252 +
+                        // 6 buttons × 44px + 5 gaps × 8px = 304px
+                        304 +
                         12,
                     child: _exaggerationSlider(),
                   ),

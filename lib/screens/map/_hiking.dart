@@ -126,11 +126,23 @@ extension _MapScreenHiking on _MapScreenState {
     );
   }
 
-  void _handleHikeButtonTap(BuildContext context, HikeTrackState hikeState) {
+  void _handleHikeButtonTap(
+    BuildContext context,
+    HikeTrackState hikeState, {
+    required bool isPro,
+  }) {
     final cubit = context.read<HikeTrackCubit>();
 
+    // No active hike: the menu is open to everyone (Saved Hikes is free;
+    // Start New Hike is locked behind the paywall for free users).
     if (hikeState is HikeTrackIdle || hikeState is HikeTrackError) {
-      _showHikeStartConfirm(context, cubit);
+      _showHikeMenu(context, cubit, isPro: isPro);
+      return;
+    }
+
+    // Recording/paused controls stay Pro-only, as before.
+    if (!isPro) {
+      _showUpgradeSheet(context);
       return;
     }
 
@@ -162,53 +174,30 @@ extension _MapScreenHiking on _MapScreenState {
     }
   }
 
-  void _showHikeStartConfirm(BuildContext context, HikeTrackCubit cubit) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.grey[900],
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Start Hike?',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'GPS tracking will begin in the background.',
-                style: TextStyle(color: Colors.white54, fontSize: 14),
-              ),
-              const SizedBox(height: 20),
-              _hikeActionTile(
-                icon: Icons.play_arrow,
-                label: 'Start Tracking',
-                color: Colors.teal,
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _stopPositionStream();
-                  cubit.start();
-                },
-              ),
-              const SizedBox(height: 8),
-              _hikeActionTile(
-                icon: Icons.close,
-                label: 'Cancel',
-                color: Colors.white38,
-                onTap: () => Navigator.pop(ctx),
-              ),
-            ],
-          ),
-        ),
+  /// Hike button with no active hike: start a new one or open saved hikes.
+  void _showHikeMenu(
+    BuildContext context,
+    HikeTrackCubit cubit, {
+    required bool isPro,
+  }) {
+    showToolbarSheet<void>(
+      context,
+      builder: (ctx) => HikeMenuSheet(
+        isPro: isPro,
+        onStart: () {
+          Navigator.pop(ctx);
+          if (!this.context.read<SubscriptionCubit>().isPro) {
+            _showUpgradeSheet(this.context);
+            return;
+          }
+          _stopPositionStream();
+          cubit.start();
+        },
+        onUpgrade: () {
+          Navigator.pop(ctx);
+          _showUpgradeSheet(context);
+        },
+        onSaved: () => _openSavedHikeTracks(ctx),
       ),
     );
   }
