@@ -1,0 +1,736 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../../models/location_weather.dart';
+import '../../models/weather_profile.dart';
+import '../../services/location_weather_service.dart';
+import '../../services/region_lookup.dart';
+import '../../services/sun_moon_calc.dart';
+
+/// Called when the user flips the animated wind overlay switch.
+typedef WindOverlayChanged =
+    void Function(bool enabled, LocationWeather? weather);
+
+/// Location weather (onX-style): current conditions, sunrise/sunset,
+/// hourly forecast by day, plus the wind tools. Today is free; future days
+/// and the animated wind overlay are Pro. Works offline with sun times and
+/// the manual / saved wind tools.
+class LocationWeatherSheet extends StatefulWidget {
+  final double latitude;
+  final double longitude;
+
+  /// Waypoint name etc. Defaults to state/province + coordinates.
+  final String? title;
+  final bool isPro;
+  final LocationWeatherService? service;
+
+  final bool windOverlayActive;
+  final bool manualWindActive;
+
+  final VoidCallback onUpgrade;
+  final WindOverlayChanged? onWindOverlayChanged;
+  final VoidCallback? onManualWind;
+  final VoidCallback? onClearManualWind;
+  final VoidCallback? onSavedProfiles;
+  final VoidCallback? onForecastTime;
+  final VoidCallback? onPickOnMap;
+
+  /// Override "now" for sun times (tests / previews).
+  final DateTime? now;
+
+  const LocationWeatherSheet({
+    super.key,
+    required this.latitude,
+    required this.longitude,
+    required this.isPro,
+    required this.onUpgrade,
+    this.title,
+    this.service,
+    this.windOverlayActive = false,
+    this.manualWindActive = false,
+    this.onWindOverlayChanged,
+    this.onManualWind,
+    this.onClearManualWind,
+    this.onSavedProfiles,
+    this.onForecastTime,
+    this.onPickOnMap,
+    this.now,
+  });
+
+  /// Shows [builder] in Atlix's dark modal sheet style.
+  static Future<void> show(
+    BuildContext context, {
+    required WidgetBuilder builder,
+  }) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.grey[900],
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(ctx).size.height * 0.88,
+        ),
+        child: builder(ctx),
+      ),
+    );
+  }
+
+  /// "45.36°N, 63.28°W"
+  static String formatCoords(double lat, double lon) =>
+      '${lat.abs().toStringAsFixed(2)}°${lat >= 0 ? 'N' : 'S'}, '
+      '${lon.abs().toStringAsFixed(2)}°${lon >= 0 ? 'E' : 'W'}';
+
+  /// Tab label for the [index]th forecast day.
+  static String dayLabel(String dateKey, int index) {
+    if (index == 0) return 'Today';
+    if (index == 1) return 'Tomorrow';
+    final d = DateTime.tryParse(dateKey);
+    if (d == null) return dateKey;
+    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return '${names[d.weekday - 1]} ${d.month}/${d.day}';
+  }
+
+  /// "2 PM" (or "14:00" in 24-hour mode).
+  static String hourLabel(DateTime t, {required bool use24h}) {
+    if (use24h) return '${t.hour.toString().padLeft(2, '0')}:00';
+    final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
+    return '$h ${t.hour < 12 ? 'AM' : 'PM'}';
+  }
+
+  @override
+  State<LocationWeatherSheet> createState() => _LocationWeatherSheetState();
+}
+
+class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
+  late final LocationWeatherService _service =
+      widget.service ?? LocationWeatherService.instance;
+  LocationWeather? _weather;
+  bool _loading = true;
+  String? _selectedDay;
+  late bool _overlayOn = widget.windOverlayActive;
+  late final DateTime _now = widget.now ?? DateTime.now();
+  late final SunTimes _sun = SunMoonCalc.sunTimes(
+    _now,
+    widget.latitude,
+    widget.longitude,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    final cached = _service.peek(widget.latitude, widget.longitude);
+    if (cached != null) {
+      _weather = cached;
+      _loading = false;
+    } else {
+      _service.fetch(widget.latitude, widget.longitude).then((w) {
+        if (!mounted) return;
+        setState(() {
+          _weather = w;
+          _loading = false;
+        });
+      });
+    }
+  }
+
+  String get _title {
+    if (widget.title != null && widget.title!.isNotEmpty) return widget.title!;
+    final region = RegionLookup.lookup(widget.latitude, widget.longitude);
+    final coords = LocationWeatherSheet.formatCoords(
+      widget.latitude,
+      widget.longitude,
+    );
+    return region != null ? '$region · $coords' : coords;
+  }
+
+  /// Leaves the sheet, then runs [action] on the map.
+  void _leave(VoidCallback? action) {
+    if (action == null) return;
+    Navigator.of(context).maybePop();
+    action();
+  }
+
+  String _time(DateTime? utc) {
+    if (utc == null) return '—';
+    final w = _weather;
+    // Show the location's clock when we know its offset, else the device's.
+    final t = w != null
+        ? utc.toUtc().add(Duration(seconds: w.utcOffsetSeconds))
+        : utc.toLocal();
+    return MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay(hour: t.hour, minute: t.minute),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.white24,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _header(),
+            const SizedBox(height: 12),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Center(
+                  child: CircularProgressIndicator(color: Colors.orangeAccent),
+                ),
+              )
+            else if (_weather == null)
+              _offlineNote()
+            else ...[
+              _hero(_weather!),
+              const SizedBox(height: 14),
+              _stats(_weather!),
+            ],
+            const SizedBox(height: 12),
+            _sunRow(),
+            if (_weather != null) ...[
+              const SizedBox(height: 18),
+              _hourlySection(_weather!),
+            ],
+            const SizedBox(height: 18),
+            _windTools(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _header() => Row(
+    children: [
+      const Icon(Icons.place, color: Colors.orangeAccent, size: 20),
+      const SizedBox(width: 6),
+      Expanded(
+        child: Text(
+          _title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      if (widget.onPickOnMap != null)
+        IconButton(
+          tooltip: 'Pick on map',
+          visualDensity: VisualDensity.compact,
+          icon: const Icon(Icons.pin_drop_outlined, color: Colors.orangeAccent),
+          onPressed: () => _leave(widget.onPickOnMap),
+        ),
+      IconButton(
+        tooltip: 'Close',
+        visualDensity: VisualDensity.compact,
+        icon: const Icon(Icons.close, color: Colors.white54),
+        onPressed: () => Navigator.of(context).maybePop(),
+      ),
+    ],
+  );
+
+  Widget _offlineNote() => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: _card(),
+    child: const Row(
+      children: [
+        Icon(Icons.cloud_off, color: Colors.white38, size: 20),
+        SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            'Weather unavailable offline. Sun times and wind tools still work.',
+            style: TextStyle(color: Colors.white54, fontSize: 13),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _hero(LocationWeather w) {
+    final c = w.current;
+    final today = w.today;
+    return Row(
+      children: [
+        Icon(c.condition.icon, color: Colors.orangeAccent, size: 44),
+        const SizedBox(width: 12),
+        Text(
+          '${c.temperatureF.round()}°F',
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 40,
+            fontWeight: FontWeight.w300,
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                c.condition.label,
+                style: const TextStyle(color: Colors.white, fontSize: 14),
+              ),
+              if (today != null)
+                Text(
+                  'H:${today.highF.round()}°F | L:${today.lowF.round()}°F',
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+              Text(
+                'Feels like ${c.feelsLikeF.round()}°F',
+                style: const TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _stats(LocationWeather w) {
+    final c = w.current;
+    final precip = w.today?.precipitationIn ?? c.precipitationIn;
+    return Row(
+      children: [
+        Expanded(
+          child: _stat(
+            'Wind',
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                WindArrow(directionDeg: c.windDirectionDeg, size: 16),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    '${WeatherProfile.compassLabel(c.windDirectionDeg)} '
+                    '${c.windSpeedMph.round()} mph',
+                    style: _statValue,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _stat(
+            'Precip today',
+            Text('${precip.toStringAsFixed(2)} in', style: _statValue),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _stat(
+            'Pressure',
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    '${c.pressureInHg.toStringAsFixed(2)} inHg',
+                    style: _statValue,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  w.pressureTrend.icon,
+                  color: Colors.orangeAccent,
+                  size: 16,
+                  semanticLabel: w.pressureTrend.label,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  static const _statValue = TextStyle(
+    color: Colors.white,
+    fontSize: 13,
+    fontWeight: FontWeight.w600,
+  );
+
+  BoxDecoration _card() => BoxDecoration(
+    color: Colors.grey[850],
+    borderRadius: BorderRadius.circular(12),
+  );
+
+  Widget _stat(String label, Widget value) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+    decoration: _card(),
+    child: Column(
+      children: [
+        Text(
+          label,
+          style: const TextStyle(color: Colors.white54, fontSize: 11),
+        ),
+        const SizedBox(height: 4),
+        FittedBox(fit: BoxFit.scaleDown, child: value),
+      ],
+    ),
+  );
+
+  Widget _sunRow() {
+    final polar = switch (_sun.polar) {
+      PolarCondition.polarDay => 'Up all day',
+      PolarCondition.polarNight => 'Down all day',
+      null => null,
+    };
+    Widget cell(IconData icon, String label, String value) => Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: _card(),
+        child: Row(
+          children: [
+            Icon(icon, color: Colors.amber, size: 20),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(color: Colors.white54, fontSize: 11),
+                ),
+                Text(value, style: _statValue),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    return Row(
+      children: [
+        cell(Icons.wb_twilight, 'Sunrise', polar ?? _time(_sun.sunrise)),
+        const SizedBox(width: 8),
+        cell(Icons.nights_stay_outlined, 'Sunset', polar ?? _time(_sun.sunset)),
+      ],
+    );
+  }
+
+  Widget _hourlySection(LocationWeather w) {
+    final days = w.dayKeys;
+    if (days.isEmpty) return const SizedBox.shrink();
+    final selected = days.contains(_selectedDay) ? _selectedDay! : days.first;
+    final hours = w.hoursFor(selected);
+    final use24h = MediaQuery.alwaysUse24HourFormatOf(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Hourly Forecast',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (var i = 0; i < days.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: _dayTab(days[i], i, selected == days[i]),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 140,
+          child: ListView.separated(
+            key: ValueKey('hourly-$selected'),
+            scrollDirection: Axis.horizontal,
+            itemCount: hours.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 6),
+            itemBuilder: (_, i) => _HourCard(hour: hours[i], use24h: use24h),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _dayTab(String key, int index, bool selected) {
+    final locked = index > 0 && !widget.isPro;
+    return GestureDetector(
+      key: ValueKey('day-tab-$index'),
+      onTap: () {
+        if (locked) {
+          widget.onUpgrade();
+          return;
+        }
+        setState(() => _selectedDay = key);
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? Colors.orangeAccent : Colors.grey[850],
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              LocationWeatherSheet.dayLabel(key, index),
+              style: TextStyle(
+                color: selected
+                    ? Colors.black
+                    : locked
+                    ? Colors.white38
+                    : Colors.white,
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+            if (locked) ...[
+              const SizedBox(width: 4),
+              const Icon(Icons.lock, color: Colors.white24, size: 12),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _windTools() {
+    final isPro = widget.isPro;
+    return Material(
+      color: Colors.grey[850],
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text(
+              'Wind Overlay & Tools',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          ListTile(
+            key: const ValueKey('wind-overlay-tile'),
+            leading: Icon(
+              Icons.air,
+              color: isPro ? Colors.orangeAccent : Colors.white24,
+            ),
+            title: Text(
+              'Animated Wind Overlay',
+              style: TextStyle(color: isPro ? Colors.white : Colors.white38),
+            ),
+            subtitle: Text(
+              'Live wind particles on the map from this spot',
+              style: TextStyle(
+                color: isPro ? Colors.white54 : Colors.white24,
+                fontSize: 12,
+              ),
+            ),
+            trailing: isPro
+                ? Switch(
+                    value: _overlayOn,
+                    activeTrackColor: Colors.orangeAccent,
+                    onChanged: _setOverlay,
+                  )
+                : const Icon(Icons.lock, color: Colors.white24, size: 16),
+            onTap: isPro ? () => _setOverlay(!_overlayOn) : widget.onUpgrade,
+          ),
+          ListTile(
+            leading: const Icon(Icons.edit, color: Colors.orangeAccent),
+            title: const Text(
+              'Manual Wind Entry',
+              style: TextStyle(color: Colors.white),
+            ),
+            subtitle: const Text(
+              'Type wind & conditions for ballistics',
+              style: TextStyle(color: Colors.white54, fontSize: 12),
+            ),
+            trailing:
+                widget.manualWindActive && widget.onClearManualWind != null
+                ? TextButton(
+                    onPressed: () => _leave(widget.onClearManualWind),
+                    child: const Text(
+                      'Clear',
+                      style: TextStyle(color: Colors.orangeAccent),
+                    ),
+                  )
+                : null,
+            onTap: () => _leave(widget.onManualWind),
+          ),
+          ListTile(
+            leading: const Icon(Icons.bookmark, color: Colors.orangeAccent),
+            title: const Text(
+              'Saved Weather Profiles',
+              style: TextStyle(color: Colors.white),
+            ),
+            trailing: const Icon(Icons.chevron_right, color: Colors.white38),
+            onTap: () => _leave(widget.onSavedProfiles),
+          ),
+          ListTile(
+            leading: Icon(
+              Icons.schedule,
+              color: isPro ? Colors.orangeAccent : Colors.white24,
+            ),
+            title: Text(
+              'Forecast Wind Time',
+              style: TextStyle(color: isPro ? Colors.white : Colors.white38),
+            ),
+            subtitle: Text(
+              'Wind at a future time & place',
+              style: TextStyle(
+                color: isPro ? Colors.white54 : Colors.white24,
+                fontSize: 12,
+              ),
+            ),
+            trailing: isPro
+                ? null
+                : const Icon(Icons.lock, color: Colors.white24, size: 16),
+            onTap: isPro
+                ? () => _leave(widget.onForecastTime)
+                : widget.onUpgrade,
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _setOverlay(bool on) {
+    if (!widget.isPro) {
+      widget.onUpgrade();
+      return;
+    }
+    setState(() => _overlayOn = on);
+    widget.onWindOverlayChanged?.call(on, _weather);
+  }
+}
+
+/// Arrow pointing where the wind blows TO (it comes FROM [directionDeg]).
+class WindArrow extends StatelessWidget {
+  final double directionDeg;
+  final double size;
+  final Color color;
+
+  const WindArrow({
+    super.key,
+    required this.directionDeg,
+    this.size = 14,
+    this.color = Colors.white70,
+  });
+
+  @override
+  Widget build(BuildContext context) => Transform.rotate(
+    angle: ((directionDeg + 180) % 360) * math.pi / 180,
+    child: Icon(Icons.navigation, color: color, size: size),
+  );
+}
+
+class _HourCard extends StatelessWidget {
+  final HourlyWeather hour;
+  final bool use24h;
+
+  const _HourCard({required this.hour, required this.use24h});
+
+  @override
+  Widget build(BuildContext context) {
+    final snow = hour.isSnow;
+    final amount = snow ? hour.snowfallIn : hour.precipitationIn;
+    // Bar: 0 → empty, ≥0.2 in → full.
+    final fill = (amount / 0.2).clamp(0.0, 1.0);
+    return Container(
+      width: 62,
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+      decoration: BoxDecoration(
+        color: Colors.grey[850],
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        children: [
+          Text(
+            LocationWeatherSheet.hourLabel(hour.time, use24h: use24h),
+            style: const TextStyle(color: Colors.white54, fontSize: 11),
+          ),
+          const SizedBox(height: 4),
+          Icon(hour.condition.icon, color: Colors.orangeAccent, size: 20),
+          const SizedBox(height: 4),
+          Text(
+            '${hour.temperatureF.round()}°F',
+            style: const TextStyle(color: Colors.white, fontSize: 13),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              WindArrow(directionDeg: hour.windDirectionDeg, size: 11),
+              const SizedBox(width: 2),
+              Flexible(
+                child: Text(
+                  '${hour.windSpeedMph.round()} '
+                  '${WeatherProfile.compassLabel(hour.windDirectionDeg)}',
+                  overflow: TextOverflow.clip,
+                  softWrap: false,
+                  style: const TextStyle(color: Colors.white70, fontSize: 10),
+                ),
+              ),
+            ],
+          ),
+          const Spacer(),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                snow ? Icons.ac_unit : Icons.water_drop,
+                size: 10,
+                color: amount > 0 ? Colors.lightBlueAccent : Colors.white24,
+              ),
+              const SizedBox(width: 2),
+              Text(
+                amount.toStringAsFixed(2),
+                style: TextStyle(
+                  color: amount > 0 ? Colors.white70 : Colors.white24,
+                  fontSize: 10,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: LinearProgressIndicator(
+              value: fill,
+              minHeight: 3,
+              backgroundColor: Colors.white10,
+              color: Colors.lightBlueAccent,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

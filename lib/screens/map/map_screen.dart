@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' show pi;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -43,6 +42,7 @@ import '../../models/saved_line.dart';
 import '../../models/shot_solution.dart';
 import '../../models/track_result.dart';
 import '../../models/weather_data.dart';
+import '../../models/location_weather.dart';
 import '../../ballistics/conversions.dart';
 import '../../models/weather_profile.dart';
 import '../../models/wind_data.dart';
@@ -65,6 +65,7 @@ import 'waypoint_pin_renderer.dart';
 import '../../services/profile_service.dart';
 import '../../services/weather_profile_service.dart';
 import '../../services/weather_service.dart';
+import '../../services/location_weather_service.dart';
 import '../../ballistics/shotgun_ballistics.dart';
 import '../../widgets/bullet_arc_overlay.dart';
 import '../../widgets/compass_overlay.dart';
@@ -79,6 +80,7 @@ import '../../widgets/shooter_origin_sheet.dart';
 import '../../widgets/shot_pick_banner.dart';
 import '../../widgets/toolbar_sheets.dart';
 import '../../widgets/wind_overlay.dart';
+import '../../widgets/weather/location_weather_sheet.dart';
 import '../plant_result_screen.dart';
 import '../pattern_result_screen.dart';
 import '../hike_summary_screen.dart';
@@ -170,6 +172,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool _lineTapped = false; // suppress POI picker when a line is tapped
   bool _windPickLocation = false; // true while user is tapping a wind location
   DateTime? _windForecastTime; // non-null when "Later" flow is active
+
+  // ── Location weather (see _weather.dart) ──────────────────────────
+  bool _weatherPickLocation = false; // next map tap opens weather sheet
+  LocationWeather? _focusWeather; // live weather at the map focus
+  (double, double)? _focusCenter; // where _focusWeather was requested
+  Timer? _focusWeatherTimer; // debounces pill refreshes
 
   // ── 3D terrain state ──────────────────────────────────────────────
   bool _is3DEnabled = false;
@@ -319,6 +327,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       // iOS may reclaim the loopback socket while suspended.
       if (_landPackIds.isNotEmpty) LandPackService.instance.ensureServer();
       _landPrefetch();
+      _scheduleFocusWeather();
       final hikeState = context.read<HikeTrackCubit>().state;
       if (hikeState is HikeTrackRecording && hikeState.points.isNotEmpty) {
         final last = hikeState.points.last;
@@ -334,6 +343,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _landViewTimer?.cancel();
+    _focusWeatherTimer?.cancel();
     _compassSub?.cancel();
     _stopPositionStream();
     _subSub?.cancel();
@@ -779,6 +789,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
 
+    // Intercept tap for weather location picking ("Pick on map")
+    if (_weatherPickLocation) {
+      _handleWeatherLocationPick(lat, lon);
+      return;
+    }
+
     // Intercept tap for wind location picking
     if (_windPickLocation) {
       _handleWindLocationPick(lat, lon);
@@ -1083,8 +1099,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   onCameraChangeListener: (_) {
                     if (_windEnabled || _is3DEnabled) _syncCamera();
                     _onLandMapIdle(); // debounced; no-op when overlay is off
+                    _scheduleFocusWeather(); // debounced weather pill
                   },
-                  onMapIdleListener: (_) => _onLandMapIdle(),
+                  onMapIdleListener: (_) {
+                    _onLandMapIdle();
+                    _scheduleFocusWeather();
+                  },
                 ),
 
                 // Profile indicator (top left) — tappable when profiles exist
@@ -1184,8 +1204,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       ),
                       if (_activityProfile.showSetback)
                         const SizedBox(height: 8),
-                      // Weather / Wind
-                      _windButton(),
+                      // Weather (location forecast + wind tools)
+                      _weatherButton(),
                       const SizedBox(height: 8),
                       // Hike tracking
                       BlocBuilder<HikeTrackCubit, HikeTrackState>(
@@ -1431,8 +1451,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 // Distance / elevation measuring read-out
                 _measureOverlay(context),
 
-                // Wind location-pick mode banner
-                if (_windPickLocation)
+                // Wind / weather location-pick mode banner
+                if (_windPickLocation || _weatherPickLocation)
                   Positioned(
                     top: MediaQuery.of(context).padding.top + 82,
                     left: 0,
@@ -1456,17 +1476,21 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               size: 16,
                             ),
                             const SizedBox(width: 6),
-                            const Text(
-                              'Tap a location for wind',
-                              style: TextStyle(
+                            Text(
+                              _weatherPickLocation
+                                  ? 'Tap a location for weather'
+                                  : 'Tap a location for wind',
+                              style: const TextStyle(
                                 color: Colors.black87,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                             const SizedBox(width: 8),
                             GestureDetector(
-                              onTap: () =>
-                                  setState(() => _windPickLocation = false),
+                              onTap: () => setState(() {
+                                _windPickLocation = false;
+                                _weatherPickLocation = false;
+                              }),
                               child: const Icon(
                                 Icons.close,
                                 color: Colors.black54,
@@ -1494,44 +1518,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          // Wind badge
-                          if (_windEnabled) ...[
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.black87,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Transform.rotate(
-                                    angle:
-                                        ((_windBearingDeg + 180) % 360) *
-                                            pi /
-                                            180 -
-                                        pi / 2,
-                                    child: const Icon(
-                                      Icons.air,
-                                      color: Colors.white70,
-                                      size: 14,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '${_windSpeedMph.round()} mph ${_compassLabel(_windBearingDeg)}'
-                                    '${_windManual ? '  ✎' : ''}',
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                          // Live weather pill (map focus; tap → sheet)
+                          if (_showWeatherPill) ...[
+                            _weatherPill(),
                             const SizedBox(height: 6),
                           ],
                           // Hike tracking badge

@@ -14,6 +14,9 @@ class PinBackcountrySection extends StatelessWidget {
   final ValueChanged<CampTargetKind> onSetTarget;
   final VoidCallback onShareTripPlan;
 
+  /// Opens the full Location Weather sheet for this pin.
+  final VoidCallback? onFullForecast;
+
   const PinBackcountrySection({
     super.key,
     required this.latitude,
@@ -21,6 +24,7 @@ class PinBackcountrySection extends StatelessWidget {
     required this.activeKind,
     required this.onSetTarget,
     required this.onShareTripPlan,
+    this.onFullForecast,
   });
 
   Future<void> _chooseKind(BuildContext context) async {
@@ -60,7 +64,11 @@ class PinBackcountrySection extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SkyWeatherCard(latitude: latitude, longitude: longitude),
+        SkyWeatherCard(
+          latitude: latitude,
+          longitude: longitude,
+          onFullForecast: onFullForecast,
+        ),
         const SizedBox(height: 8),
         Row(
           children: [

@@ -12,6 +12,14 @@ extension _MapScreenBackcountry on _MapScreenState {
       latitude: poi.latitude,
       longitude: poi.longitude,
       activeKind: target != null && target.poiId == poi.id ? target.kind : null,
+      onFullForecast: () {
+        Navigator.pop(sheetCtx);
+        _openLocationWeather(
+          poi.latitude,
+          poi.longitude,
+          title: poi.displayName,
+        );
+      },
       onSetTarget: (kind) {
         Navigator.pop(sheetCtx);
         _backToCamp.setTarget(

@@ -15,12 +15,16 @@ class SkyWeatherCard extends StatefulWidget {
   /// Override "now" (tests / previews).
   final DateTime? now;
 
+  /// Shows a "Full forecast" button that opens the Location Weather sheet.
+  final VoidCallback? onFullForecast;
+
   const SkyWeatherCard({
     super.key,
     required this.latitude,
     required this.longitude,
     this.weatherService = const OvernightWeatherService(),
     this.now,
+    this.onFullForecast,
   });
 
   @override
@@ -142,6 +146,18 @@ class _SkyWeatherCardState extends State<SkyWeatherCard> {
                 );
               },
             ),
+            if (widget.onFullForecast != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: widget.onFullForecast,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.orangeAccent,
+                  ),
+                  icon: const Icon(Icons.wb_cloudy_outlined, size: 18),
+                  label: const Text('Full forecast'),
+                ),
+              ),
           ],
         ),
       ),

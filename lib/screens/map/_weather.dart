@@ -7,168 +7,6 @@ String _compassLabel(double deg) => WeatherProfile.compassLabel(deg);
 
 /// Wind / weather methods for [_MapScreenState].
 extension _MapScreenWeather on _MapScreenState {
-  Future<void> _toggleWind() async {
-    if (_windEnabled) {
-      setState(() {
-        _windEnabled = false;
-        _windField = null;
-        _windManual = false;
-        _windForecastTime = null;
-      });
-      return;
-    }
-    _showWindSheet();
-  }
-
-  /// Bottom sheet: Manual entry (free) / Now / Later (Pro) / Saved (free).
-  void _showWindSheet() {
-    final isPro = context.read<SubscriptionCubit>().isPro;
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.grey[900],
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-              const Padding(
-                padding: EdgeInsets.only(bottom: 12),
-                child: Text(
-                  'Wind',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              // --- Free: manual entry ---
-              ListTile(
-                leading: const Icon(Icons.edit, color: Colors.orangeAccent),
-                title: const Text(
-                  'Enter Manually',
-                  style: TextStyle(color: Colors.white),
-                ),
-                subtitle: const Text(
-                  'Type wind speed & direction for ballistics',
-                  style: TextStyle(color: Colors.white54, fontSize: 12),
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _showManualWindEntry();
-                },
-              ),
-              const Divider(color: Colors.white24),
-              // --- Pro: live weather + animation ---
-              _proListTile(
-                isPro: isPro,
-                icon: Icons.my_location,
-                title: 'Now — Current Location',
-                subtitle: 'Live wind + animation at your GPS position',
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _fetchWindNow(useGps: true);
-                },
-                ctx: ctx,
-              ),
-              _proListTile(
-                isPro: isPro,
-                icon: Icons.pin_drop,
-                title: 'Now — Pick Location',
-                subtitle: 'Tap a spot on the map',
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _startLocationPick(forecastTime: null);
-                },
-                ctx: ctx,
-              ),
-              _proListTile(
-                isPro: isPro,
-                icon: Icons.schedule,
-                title: 'Later — Pick Time & Location',
-                subtitle: 'Forecast wind at a future time',
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _pickForecastDateTime();
-                },
-                ctx: ctx,
-              ),
-              const Divider(color: Colors.white24),
-              // --- Free: saved weather profiles (free under History before) ---
-              ListTile(
-                leading: const Icon(Icons.bookmark, color: Colors.orangeAccent),
-                title: const Text(
-                  'Saved Weather Profiles',
-                  style: TextStyle(color: Colors.white),
-                ),
-                subtitle: const Text(
-                  'View, apply or delete saved weather',
-                  style: TextStyle(color: Colors.white54, fontSize: 12),
-                ),
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  color: Colors.white38,
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _openSavedWeather();
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-  /// A ListTile that is either active (Pro) or shows a lock (free).
-  Widget _proListTile({
-    required bool isPro,
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-    required BuildContext ctx,
-    Widget? trailing,
-  }) {
-    return ListTile(
-      leading: Icon(icon, color: isPro ? Colors.orangeAccent : Colors.white24),
-      title: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(color: isPro ? Colors.white : Colors.white38),
-            ),
-          ),
-          if (!isPro) const Icon(Icons.lock, color: Colors.white24, size: 14),
-        ],
-      ),
-      subtitle: Text(
-        subtitle,
-        style: TextStyle(
-          color: isPro ? Colors.white54 : Colors.white24,
-          fontSize: 12,
-        ),
-      ),
-      trailing: trailing,
-      onTap: isPro
-          ? onTap
-          : () {
-              Navigator.pop(ctx);
-              _showUpgradeSheet(context);
-            },
-    );
-  }
-
   /// Manual wind & weather entry dialog (available to all users).
   void _showManualWindEntry() {
     double speed = _windEnabled ? _windSpeedMph : 0;
@@ -330,7 +168,10 @@ extension _MapScreenWeather on _MapScreenState {
                       decoration: const InputDecoration(
                         labelText: 'Station Pressure (inHg)',
                         helperText: 'Absolute station pressure',
-                        helperStyle: TextStyle(color: Colors.white38, fontSize: 11),
+                        helperStyle: TextStyle(
+                          color: Colors.white38,
+                          fontSize: 11,
+                        ),
                         hintText: '29.92',
                         hintStyle: TextStyle(color: Colors.white24),
                         labelStyle: TextStyle(color: Colors.white54),
@@ -655,21 +496,204 @@ extension _MapScreenWeather on _MapScreenState {
     _startLocationPick(forecastTime: target);
   }
 
-  Widget _windButton() {
-    // Wind blows FROM _windBearingDeg; icon should point the direction the
-    // wind is going TOWARDS. Convert geographic bearing to screen rotation:
-    // geographic 0° = north (up), but Transform.rotate 0 = right, so subtract π/2.
-    final towardsDeg = (_windBearingDeg + 180) % 360;
-    final iconAngleRad = _windEnabled ? towardsDeg * pi / 180 - pi / 2 : 0.0;
+  void _openSavedWeather() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            SavedWeatherScreen(onApply: (p) => _applyWindProfile(p)),
+      ),
+    );
+  }
 
+  // ── Location weather: top-right pill + sheet ─────────────────────────
+
+  /// Show the top-right pill when we have live weather for the map focus,
+  /// or when ballistics wind (manual / overlay) is active.
+  bool get _showWeatherPill => _focusWeather != null || _windEnabled;
+
+  /// Debounced refresh of the pill after the camera settles.
+  void _scheduleFocusWeather() {
+    _focusWeatherTimer?.cancel();
+    _focusWeatherTimer = Timer(
+      const Duration(milliseconds: 800),
+      _refreshFocusWeather,
+    );
+  }
+
+  Future<(double, double)?> _mapFocus() async {
+    try {
+      final cam = await _mapboxMap?.getCameraState();
+      if (cam != null) {
+        return (
+          cam.center.coordinates.lat.toDouble(),
+          cam.center.coordinates.lng.toDouble(),
+        );
+      }
+    } catch (_) {}
+    final lat = _effectiveLat;
+    final lon = _effectiveLon;
+    return lat == null || lon == null ? _focusCenter : (lat, lon);
+  }
+
+  Future<void> _refreshFocusWeather() async {
+    if (!mounted || _mapboxMap == null) return;
+    final focus = await _mapFocus();
+    if (focus == null || !mounted) return;
+    _focusCenter = focus;
+    final w = await LocationWeatherService.instance.fetch(focus.$1, focus.$2);
+    // Ignore stale results if the map moved on meanwhile.
+    if (!mounted || _focusCenter != focus) return;
+    if (w != _focusWeather) setState(() => _focusWeather = w);
+  }
+
+  /// Compact pill: `[icon] 32°F · 11 N` (+ ✎ for manual wind).
+  Widget _weatherPill() {
+    final w = _focusWeather;
+    // Manual / overlay wind drives ballistics, so it wins over focus wind.
+    final useBallisticWind = _windEnabled && (_windManual || w == null);
+    final speed = useBallisticWind ? _windSpeedMph : w!.current.windSpeedMph;
+    final dir = useBallisticWind
+        ? _windBearingDeg
+        : w!.current.windDirectionDeg;
+    final parts = <String>[
+      if (w != null) '${w.current.temperatureF.round()}°F',
+      '${speed.round()} ${_compassLabel(dir)}${_windManual && _windEnabled ? ' ✎' : ''}',
+    ];
+    return GestureDetector(
+      key: const ValueKey('weather-pill'),
+      onTap: _openLocationWeatherAtFocus,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.black87,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (w != null)
+              Icon(
+                w.current.condition.icon,
+                color: Colors.orangeAccent,
+                size: 14,
+              )
+            else
+              WindArrow(directionDeg: dir, size: 13),
+            const SizedBox(width: 5),
+            Text(
+              parts.join(' · '),
+              style: const TextStyle(color: Colors.white, fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Opens the weather sheet for wherever the map is focused.
+  Future<void> _openLocationWeatherAtFocus() async {
+    final focus = await _mapFocus();
+    if (!mounted) return;
+    if (focus == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Waiting for the map to load...'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+    _openLocationWeather(focus.$1, focus.$2);
+  }
+
+  /// Location Weather Sheet for [lat]/[lon] (map focus, picked spot or pin).
+  void _openLocationWeather(double lat, double lon, {String? title}) {
+    final subs = context.read<SubscriptionCubit>();
+    LocationWeatherSheet.show(
+      context,
+      builder: (ctx) => BlocBuilder<SubscriptionCubit, SubscriptionState>(
+        bloc: subs,
+        builder: (ctx, state) => LocationWeatherSheet(
+          latitude: lat,
+          longitude: lon,
+          title: title,
+          isPro: state is SubscriptionPro,
+          windOverlayActive: _windEnabled && _windField != null,
+          manualWindActive: _windEnabled && _windManual,
+          onUpgrade: () => _showUpgradeSheet(context),
+          onWindOverlayChanged: (on, w) =>
+              on ? _enableWindOverlayAt(lat, lon, w) : _clearWind(),
+          onManualWind: _showManualWindEntry,
+          onClearManualWind: _clearWind,
+          onSavedProfiles: _openSavedWeather,
+          onForecastTime: _pickForecastDateTime,
+          onPickOnMap: _startWeatherPick,
+        ),
+      ),
+    );
+  }
+
+  /// Animated wind overlay (Pro) from a spot's current wind.
+  void _enableWindOverlayAt(double lat, double lon, LocationWeather? w) {
+    if (!context.read<SubscriptionCubit>().isPro) {
+      _showUpgradeSheet(context);
+      return;
+    }
+    if (w == null) {
+      _fetchWindNow(useGps: false, lat: lat, lon: lon);
+      return;
+    }
+    final speed = w.current.windSpeedMph;
+    final dir = w.current.windDirectionDeg;
+    setState(() {
+      _windSpeedMph = speed;
+      _windBearingDeg = dir;
+      _windField = UniformWindField(
+        WindVector(speedKmh: mphToKmh(speed), bearingDeg: dir),
+      );
+      _windEnabled = true;
+      _windManual = false;
+      _windForecastTime = null;
+    });
+    _syncCamera();
+    _autoSaveProfile(lat, lon, speed, dir, DateTime.now());
+  }
+
+  /// Turns off ballistics wind (overlay or manual).
+  void _clearWind() {
+    setState(() {
+      _windEnabled = false;
+      _windField = null;
+      _windManual = false;
+      _windForecastTime = null;
+    });
+  }
+
+  /// "Pick on map" (free): next map tap opens the weather sheet there.
+  void _startWeatherPick() {
+    setState(() {
+      _weatherPickLocation = true;
+      _windPickLocation = false;
+    });
+  }
+
+  void _handleWeatherLocationPick(double lat, double lon) {
+    setState(() => _weatherPickLocation = false);
+    _openLocationWeather(lat, lon);
+  }
+
+  /// Left-sidebar Weather button (was the wind button).
+  Widget _weatherButton() {
+    final overlayOn = _windEnabled && _windField != null;
     return SizedBox(
       width: 44,
       height: 44,
       child: FloatingActionButton(
-        heroTag: 'wind',
+        heroTag: 'weather',
         mini: true,
-        backgroundColor: _windEnabled ? Colors.orangeAccent : Colors.black87,
-        onPressed: _toggleWind,
+        tooltip: 'Weather',
+        backgroundColor: overlayOn ? Colors.orangeAccent : Colors.black87,
+        onPressed: _openLocationWeatherAtFocus,
         child: _windLoading
             ? const SizedBox(
                 width: 20,
@@ -679,23 +703,11 @@ extension _MapScreenWeather on _MapScreenState {
                   color: Colors.orangeAccent,
                 ),
               )
-            : Transform.rotate(
-                angle: iconAngleRad,
-                child: Icon(
-                  Icons.air,
-                  color: _windEnabled ? Colors.black : Colors.white,
-                  size: 20,
-                ),
+            : Icon(
+                Icons.wb_cloudy_outlined,
+                color: overlayOn ? Colors.black : Colors.white,
+                size: 20,
               ),
-      ),
-    );
-  }
-
-  void _openSavedWeather() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) =>
-            SavedWeatherScreen(onApply: (p) => _applyWindProfile(p)),
       ),
     );
   }
