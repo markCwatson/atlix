@@ -39,6 +39,7 @@ import '../../models/wind_data.dart';
 import '../../services/ad_service.dart';
 import '../../widgets/upgrade_sheet.dart';
 import '../../services/line_service.dart';
+import '../../services/hike_permissions.dart';
 import '../../services/poi_service.dart';
 import '../../services/waypoint_recents_service.dart';
 import 'waypoint_editor_sheet.dart';
@@ -491,6 +492,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   void _onMapCreated(MapboxMap map) async {
     _mapboxMap = map;
+    // Android draws edge-to-edge (forced on API 35+), so Mapbox's native
+    // ornaments (scale bar, compass) sit under the status bar unless pushed
+    // down by the top inset. iOS insets them automatically.
+    if (Platform.isAndroid) {
+      final topInset = MediaQuery.of(context).padding.top;
+      map.scaleBar.updateSettings(ScaleBarSettings(marginTop: topInset + 8));
+      map.compass.updateSettings(CompassSettings(marginTop: topInset + 8));
+    }
     // Quiet land-data prefetch once the map and location have settled.
     Future.delayed(const Duration(seconds: 6), _landPrefetch);
 

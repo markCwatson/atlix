@@ -51,3 +51,8 @@ app.*.map.json
 tools/.venv/
 
 .export_venv/
+# Android upload signing (never commit)
+android/upload-keystore.jks
+android/key.properties
+*.jks
+*.keystore

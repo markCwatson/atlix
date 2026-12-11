@@ -47,6 +47,8 @@ class OfflineRegionInfo {
 /// Service wrapping Mapbox TileStore and OfflineManager for downloading
 /// map tiles (satellite/streets + land overlay) for offline use.
 class OfflineRegionService {
+  static const _stylePackTimeout = Duration(seconds: 90);
+
   TileStore? _tileStore;
   OfflineManager? _offlineManager;
 
@@ -75,16 +77,21 @@ class OfflineRegionService {
 
     // 1. Download Style Pack (style JSON, fonts, sprites) required for offline rendering
     try {
-      await _offlineManager!.loadStylePack(
-        MapboxStyles.SATELLITE_STREETS,
-        StylePackLoadOptions(
-          acceptExpired: true,
-          glyphsRasterizationMode:
-              GlyphsRasterizationMode.IDEOGRAPHS_RASTERIZED_LOCALLY,
-        ),
-        null,
-      );
+      await _offlineManager!
+          .loadStylePack(
+            MapboxStyles.SATELLITE_STREETS,
+            StylePackLoadOptions(
+              acceptExpired: true,
+              glyphsRasterizationMode:
+                  GlyphsRasterizationMode.IDEOGRAPHS_RASTERIZED_LOCALLY,
+            ),
+            null,
+          )
+          .timeout(_stylePackTimeout);
     } catch (e) {
+      // Non-fatal: the tile region descriptors carry stylePackOptions too, so
+      // the region load below still fetches the style. The timeout keeps a
+      // stalled style-pack request from blocking the download indefinitely.
       debugPrint('[OfflineRegionService] Warning loading style pack: $e');
     }
 
