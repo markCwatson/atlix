@@ -198,6 +198,7 @@ extension _MapScreenHiking on _MapScreenState {
           _showUpgradeSheet(context);
         },
         onSaved: () => _openSavedHikeTracks(ctx),
+        onRoutes: () => _openGpxRoutes(ctx),
       ),
     );
   }

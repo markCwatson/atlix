@@ -352,12 +352,16 @@ class HikeMenuSheet extends StatelessWidget {
   final VoidCallback onSaved;
   final VoidCallback onUpgrade;
 
+  /// Opens imported GPX routes; the option is hidden when null.
+  final VoidCallback? onRoutes;
+
   const HikeMenuSheet({
     super.key,
     required this.isPro,
     required this.onStart,
     required this.onSaved,
     required this.onUpgrade,
+    this.onRoutes,
   });
 
   @override
@@ -382,6 +386,14 @@ class HikeMenuSheet extends StatelessWidget {
           subtitle: 'View, rename or delete recorded hikes',
           onTap: onSaved,
         ),
+        if (onRoutes != null)
+          ToolbarSheetOption(
+            icon: Icons.route,
+            color: Colors.deepOrangeAccent,
+            label: 'Routes (GPX)',
+            subtitle: 'Import, follow and download a GPX route',
+            onTap: onRoutes!,
+          ),
       ],
     );
   }

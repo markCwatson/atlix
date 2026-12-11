@@ -63,6 +63,9 @@ class OfflineRegionService {
   /// [bounds] — bounding box as [south, west, north, east].
   /// [minZoom] / [maxZoom] — zoom range to download.
   /// [onProgress] — called as tiles are fetched.
+  /// [regionGeometry] — optional GeoJSON geometry to download instead of the
+  /// [bounds] box (e.g. a corridor along a GPX route). [bounds] is still
+  /// used for the land-overlay prefetch.
   ///
   /// Downloads the satellite-streets style tiles (plus the setback tileset if
   /// configured); land overlay packs for the area are fetched alongside.
@@ -72,6 +75,7 @@ class OfflineRegionService {
     int minZoom = 10,
     int maxZoom = 16,
     OfflineProgressCallback? onProgress,
+    Map<String, Object?>? regionGeometry,
   }) async {
     await _ensureInit();
 
@@ -148,7 +152,7 @@ class OfflineRegionService {
     }
 
     final loadOptions = TileRegionLoadOptions(
-      geometry: geometry,
+      geometry: regionGeometry ?? geometry,
       descriptorsOptions: descriptors,
       acceptExpired: true,
       networkRestriction: NetworkRestriction.NONE,
