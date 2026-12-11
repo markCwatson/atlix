@@ -6,8 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 
 import 'package:atlix/blocs/activity_profile_cubit.dart';
+import 'package:atlix/blocs/units_cubit.dart';
 import 'package:atlix/models/activity_profile.dart';
 import 'package:atlix/services/activity_profile_service.dart';
+import 'package:atlix/services/units_service.dart';
 import 'package:atlix/widgets/settings_sheet.dart';
 import 'package:atlix/widgets/toolbar_sheets.dart';
 
@@ -146,10 +148,15 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final cubit = ActivityProfileCubit(ActivityProfileService());
       addTearDown(cubit.close);
+      final unitsCubit = UnitsCubit(UnitsService(), countryCode: 'US');
+      addTearDown(unitsCubit.close);
 
       await tester.pumpWidget(
-        BlocProvider.value(
-          value: cubit,
+        MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: cubit),
+            BlocProvider.value(value: unitsCubit),
+          ],
           child: MaterialApp(
             theme: ThemeData.dark(),
             home: Builder(

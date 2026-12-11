@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../blocs/units_cubit.dart';
 import '../services/measure_controller.dart';
 import '../services/measure_math.dart';
+import '../services/units.dart';
 
 /// Compact read-out for the map measurement tool: total distance, last
 /// segment and bearing, elevation gain/loss, plus Undo / Clear / Done.
@@ -17,6 +19,7 @@ class MeasurePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final units = context.units;
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -31,7 +34,7 @@ class MeasurePanel extends StatelessWidget {
             children: [
               const Icon(Icons.straighten, color: Colors.tealAccent, size: 20),
               const SizedBox(width: 10),
-              Expanded(child: _readout(count)),
+              Expanded(child: _readout(count, units)),
               IconButton(
                 key: const ValueKey('measure-undo'),
                 tooltip: 'Undo last point',
@@ -60,7 +63,7 @@ class MeasurePanel extends StatelessWidget {
     );
   }
 
-  Widget _readout(int count) {
+  Widget _readout(int count, Units units) {
     const primary = TextStyle(
       color: Colors.white,
       fontSize: 15,
@@ -80,20 +83,20 @@ class MeasurePanel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          MeasureMath.formatDistance(controller.totalMeters),
+          units.distance(controller.totalMeters, precise: true),
           style: primary,
         ),
         Text(
-          'Last ${MeasureMath.formatDistance(segment)} · '
+          'Last ${units.distance(segment, precise: true)} · '
           '${MeasureMath.formatBearing(bearingDeg)}',
           style: secondary,
         ),
-        Text(_elevationText(), style: secondary),
+        Text(_elevationText(units), style: secondary),
       ],
     );
   }
 
-  String _elevationText() {
+  String _elevationText(Units units) {
     switch (controller.elevationStatus) {
       case MeasureElevationStatus.none:
         return '';
@@ -103,8 +106,8 @@ class MeasurePanel extends StatelessWidget {
         return 'Elevation unavailable offline';
       case MeasureElevationStatus.ready:
         final change = controller.elevationChange!;
-        return '↑ ${MeasureMath.formatElevation(change.gainMeters)}  '
-            '↓ ${MeasureMath.formatElevation(change.lossMeters)}';
+        return '↑ ${units.elevation(change.gainMeters)}  '
+            '↓ ${units.elevation(change.lossMeters)}';
     }
   }
 }

@@ -3,7 +3,9 @@ import 'dart:math' show max, min;
 import 'package:flutter/material.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' hide Size;
 
+import '../blocs/units_cubit.dart';
 import '../models/hike_track.dart';
+import '../services/scale_bar_units.dart';
 import '../widgets/hike_journal_timeline.dart';
 
 /// Full-screen hike summary with a Mapbox map showing the track and stats.
@@ -81,6 +83,7 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
   }
 
   Future<void> _onMapCreated(MapboxMap map) async {
+    applyScaleBarUnits(map, context.units);
     // Fit to track bounds with padding
     if (widget.track.points.length >= 2) {
       final b = _bounds();
@@ -170,14 +173,7 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
   @override
   Widget build(BuildContext context) {
     final track = widget.track;
-    final distMi = track.totalDistanceMiles;
-    final distKm = track.totalDistanceMeters / 1000.0;
-    final gainFt = track.elevationGainFeet;
-    final lossFt = track.elevationLossFeet;
-    final gainM = track.elevationGainMeters;
-    final lossM = track.elevationLossMeters;
-    final paceMi = track.paceMinPerMile;
-    final paceKm = track.paceMinPerKm;
+    final units = context.units;
 
     return Scaffold(
       backgroundColor: Colors.grey[900],
@@ -230,8 +226,11 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
                     children: [
                       _stat(
                         'Distance',
-                        '${distMi.toStringAsFixed(2)} mi',
-                        '(${distKm.toStringAsFixed(2)} km)',
+                        units.distance(
+                          track.totalDistanceMeters,
+                          precise: true,
+                        ),
+                        '',
                       ),
                       _stat('Time', track.formattedDuration, ''),
                     ],
@@ -241,13 +240,13 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
                     children: [
                       _stat(
                         'Elev Gain',
-                        '↑ ${gainFt.round()} ft',
-                        '(${gainM.round()} m)',
+                        '↑ ${units.elevation(track.elevationGainMeters)}',
+                        '',
                       ),
                       _stat(
                         'Elev Loss',
-                        '↓ ${lossFt.round()} ft',
-                        '(${lossM.round()} m)',
+                        '↓ ${units.elevation(track.elevationLossMeters)}',
+                        '',
                       ),
                     ],
                   ),
@@ -256,8 +255,8 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
                     children: [
                       _stat(
                         'Avg Pace',
-                        '${_formatPace(paceMi)} /mi',
-                        '(${_formatPace(paceKm)} /km)',
+                        units.paceFromMinPerKm(track.paceMinPerKm),
+                        '',
                       ),
                       _stat('Points', '${track.points.length}', ''),
                     ],
@@ -422,12 +421,5 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
         ),
       ),
     );
-  }
-
-  static String _formatPace(double? p) {
-    if (p == null || p.isInfinite || p.isNaN) return '--';
-    final mins = p.floor();
-    final secs = ((p - mins) * 60).round();
-    return '$mins:${secs.toString().padLeft(2, '0')}';
   }
 }

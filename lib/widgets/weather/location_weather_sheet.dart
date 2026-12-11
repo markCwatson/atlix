@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../blocs/units_cubit.dart';
 import '../../models/location_weather.dart';
 import '../../models/weather_profile.dart';
 import '../../services/location_weather_service.dart';
@@ -270,12 +271,13 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
   Widget _hero(LocationWeather w) {
     final c = w.current;
     final today = w.today;
+    final units = context.units;
     return Row(
       children: [
         Icon(c.condition.icon, color: Colors.orangeAccent, size: 44),
         const SizedBox(width: 12),
         Text(
-          '${c.temperatureF.round()}°F',
+          units.temperatureFromF(c.temperatureF),
           style: const TextStyle(
             color: Colors.white,
             fontSize: 40,
@@ -293,11 +295,12 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
               ),
               if (today != null)
                 Text(
-                  'H:${today.highF.round()}°F | L:${today.lowF.round()}°F',
+                  'H:${units.temperatureFromF(today.highF)} | '
+                  'L:${units.temperatureFromF(today.lowF)}',
                   style: const TextStyle(color: Colors.white70, fontSize: 13),
                 ),
               Text(
-                'Feels like ${c.feelsLikeF.round()}°F',
+                'Feels like ${units.temperatureFromF(c.feelsLikeF)}',
                 style: const TextStyle(color: Colors.white54, fontSize: 12),
               ),
             ],
@@ -309,6 +312,7 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
 
   Widget _stats(LocationWeather w) {
     final c = w.current;
+    final units = context.units;
     final precip = w.today?.precipitationIn ?? c.precipitationIn;
     return Row(
       children: [
@@ -323,7 +327,7 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
                 Flexible(
                   child: Text(
                     '${WeatherProfile.compassLabel(c.windDirectionDeg)} '
-                    '${c.windSpeedMph.round()} mph',
+                    '${units.speedFromMph(c.windSpeedMph)}',
                     style: _statValue,
                   ),
                 ),
@@ -335,7 +339,7 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
         Expanded(
           child: _stat(
             'Precip today',
-            Text('${precip.toStringAsFixed(2)} in', style: _statValue),
+            Text(units.precipitationFromInches(precip), style: _statValue),
           ),
         ),
         const SizedBox(width: 8),
@@ -347,7 +351,7 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
               children: [
                 Flexible(
                   child: Text(
-                    '${c.pressureInHg.toStringAsFixed(2)} inHg',
+                    units.pressureFromInHg(c.pressureInHg),
                     style: _statValue,
                   ),
                 ),
@@ -659,6 +663,7 @@ class _HourCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final units = context.units;
     final snow = hour.isSnow;
     final amount = snow ? hour.snowfallIn : hour.precipitationIn;
     // Bar: 0 → empty, ≥0.2 in → full.
@@ -680,7 +685,7 @@ class _HourCard extends StatelessWidget {
           Icon(hour.condition.icon, color: Colors.orangeAccent, size: 20),
           const SizedBox(height: 4),
           Text(
-            '${hour.temperatureF.round()}°F',
+            units.temperatureFromF(hour.temperatureF),
             style: const TextStyle(color: Colors.white, fontSize: 13),
           ),
           const SizedBox(height: 4),
@@ -691,7 +696,7 @@ class _HourCard extends StatelessWidget {
               const SizedBox(width: 2),
               Flexible(
                 child: Text(
-                  '${hour.windSpeedMph.round()} '
+                  '${units.speedValueFromMph(hour.windSpeedMph).round()} '
                   '${WeatherProfile.compassLabel(hour.windDirectionDeg)}',
                   overflow: TextOverflow.clip,
                   softWrap: false,
@@ -711,7 +716,7 @@ class _HourCard extends StatelessWidget {
               ),
               const SizedBox(width: 2),
               Text(
-                amount.toStringAsFixed(2),
+                units.precipitationNumberFromInches(amount),
                 style: TextStyle(
                   color: amount > 0 ? Colors.white70 : Colors.white24,
                   fontSize: 10,

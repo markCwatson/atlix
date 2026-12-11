@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../blocs/units_cubit.dart';
 import '../models/activity_profile.dart';
+import '../models/unit_system.dart';
+import '../services/units.dart';
 import 'toolbar_sheets.dart';
 
-/// Settings sheet opened from the map's settings button. Today it holds the
-/// Activity Profile choice; picking one applies it and closes the sheet.
+/// Settings sheet opened from the map's settings button. It holds the
+/// Activity Profile choice (picking one applies it and closes the sheet) and
+/// the Units section (changes apply immediately and the sheet stays open).
 class SettingsSheet extends StatelessWidget {
   final ActivityProfile current;
   final ValueChanged<ActivityProfile> onSelect;
@@ -20,21 +25,7 @@ class SettingsSheet extends StatelessWidget {
     return ToolbarSheetScaffold(
       title: 'Settings',
       children: [
-        const Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: EdgeInsets.only(left: 4, bottom: 8),
-            child: Text(
-              'ACTIVITY PROFILE',
-              style: TextStyle(
-                color: Colors.white54,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.8,
-              ),
-            ),
-          ),
-        ),
+        const _SectionHeader('ACTIVITY PROFILE'),
         for (final profile in ActivityProfile.values)
           _ProfileOption(
             profile: profile,
@@ -44,7 +35,169 @@ class SettingsSheet extends StatelessWidget {
               Navigator.of(context).maybePop();
             },
           ),
+        const SizedBox(height: 8),
+        const UnitsSettingsSection(),
       ],
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  final String text;
+  const _SectionHeader(this.text);
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: Colors.white54,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.8,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Units settings: Imperial / Metric for distance, elevation, wind,
+/// precipitation and pressure, and an independent °F / °C choice. Reads and
+/// writes the app-wide [UnitsCubit].
+class UnitsSettingsSection extends StatelessWidget {
+  const UnitsSettingsSection({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<UnitsCubit, Units>(
+      builder: (context, units) {
+        final cubit = context.read<UnitsCubit>();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _SectionHeader('UNITS'),
+            _UnitsRow(
+              title: 'Distance & Elevation',
+              subtitle: units.isMetric
+                  ? 'km · m · km/h · mm · hPa'
+                  : 'mi · ft · mph · in · inHg',
+              control: _UnitToggle<MeasurementSystem>(
+                keyPrefix: 'units-system',
+                values: MeasurementSystem.values,
+                selected: units.system,
+                nameOf: (s) => s.name,
+                labelOf: (s) => s.label,
+                onChanged: cubit.setSystem,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _UnitsRow(
+              title: 'Temperature',
+              control: _UnitToggle<TemperatureUnit>(
+                keyPrefix: 'units-temperature',
+                values: TemperatureUnit.values,
+                selected: units.temperature,
+                nameOf: (u) => u.name,
+                labelOf: (u) => u.label,
+                onChanged: cubit.setTemperature,
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(4, 10, 4, 0),
+              child: Text(
+                'Ballistics always stays in yd / MOA.',
+                key: ValueKey('units-ballistics-note'),
+                style: TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _UnitsRow extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final Widget control;
+
+  const _UnitsRow({required this.title, this.subtitle, required this.control});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      decoration: BoxDecoration(
+        color: Colors.grey[800],
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (subtitle != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                subtitle!,
+                style: const TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+            ),
+          const SizedBox(height: 10),
+          SizedBox(width: double.infinity, child: control),
+        ],
+      ),
+    );
+  }
+}
+
+class _UnitToggle<T extends Enum> extends StatelessWidget {
+  final String keyPrefix;
+  final List<T> values;
+  final T selected;
+  final String Function(T) nameOf;
+  final String Function(T) labelOf;
+  final ValueChanged<T> onChanged;
+
+  const _UnitToggle({
+    required this.keyPrefix,
+    required this.values,
+    required this.selected,
+    required this.nameOf,
+    required this.labelOf,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SegmentedButton<T>(
+      showSelectedIcon: false,
+      segments: [
+        for (final v in values)
+          ButtonSegment<T>(
+            value: v,
+            label: Text(labelOf(v), key: ValueKey('$keyPrefix-${nameOf(v)}')),
+          ),
+      ],
+      selected: {selected},
+      onSelectionChanged: (set) => onChanged(set.first),
+      style: SegmentedButton.styleFrom(
+        foregroundColor: Colors.white70,
+        selectedForegroundColor: Colors.black,
+        selectedBackgroundColor: Colors.orangeAccent,
+        side: const BorderSide(color: Colors.white24),
+      ),
     );
   }
 }

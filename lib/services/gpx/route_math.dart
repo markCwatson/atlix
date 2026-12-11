@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../../ballistics/conversions.dart' show haversineMeters;
 import '../../models/gpx_route.dart';
+import '../units.dart';
 
 /// Where the user is relative to a route while following it.
 class RouteProgress {
@@ -241,14 +242,10 @@ class RouteProfile {
   }
 }
 
-/// Short distance label in miles (or feet under 0.1 mi), matching the
-/// app's hike screens.
-String formatRouteDistance(double meters) {
-  final mi = meters * 0.000621371;
-  if (mi >= 0.1) return '${mi.toStringAsFixed(mi >= 10 ? 0 : 1)} mi';
-  return '${(meters * 3.28084).round()} ft';
-}
+/// Short distance label (mi / ft or km / m, see [Units.distance]).
+String formatRouteDistance(double meters, [Units units = Units.imperial]) =>
+    units.distance(meters);
 
-/// Elevation label in feet.
-String formatRouteElevation(double meters) =>
-    '${(meters * 3.28084).round()} ft';
+/// Elevation label (ft or m).
+String formatRouteElevation(double meters, [Units units = Units.imperial]) =>
+    units.elevation(meters);

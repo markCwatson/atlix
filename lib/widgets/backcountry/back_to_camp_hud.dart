@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../blocs/units_cubit.dart';
 import '../../models/camp_target.dart';
 import '../../services/back_to_camp_math.dart';
 import '../../services/pin_directions_math.dart';
@@ -56,6 +57,7 @@ class _BackToCampHudState extends State<BackToCampHud> {
 
   @override
   Widget build(BuildContext context) {
+    final units = context.units;
     final target = (lat: widget.target.latitude, lon: widget.target.longitude);
     final here = widget.position();
     String main;
@@ -67,7 +69,7 @@ class _BackToCampHudState extends State<BackToCampHud> {
       final yards = BackToCampMath.distanceYards(here, target);
       final brg = BackToCampMath.bearing(here, target);
       main =
-          '${PinDirectionsMath.formatDistance(yards)} · '
+          '${PinDirectionsMath.formatDistance(yards, units)} · '
           '${PinDirectionsMath.formatBearing(brg)}';
       arrow = BackToCampMath.arrowRotationDegrees(brg, widget.facing());
       final g = BackToCampMath.reverseGuidance(
@@ -79,9 +81,9 @@ class _BackToCampHudState extends State<BackToCampHud> {
         sub = "You're there";
       } else if (g != null) {
         sub = g.isOffTrack
-            ? 'Off trail ${PinDirectionsMath.formatDistance(g.offTrackYards)}'
+            ? 'Off trail ${PinDirectionsMath.formatDistance(g.offTrackYards, units)}'
                   ' · rejoin ${PinDirectionsMath.cardinal(g.nextBearing)}'
-            : 'Trail ${PinDirectionsMath.formatDistance(g.trailYards)}'
+            : 'Trail ${PinDirectionsMath.formatDistance(g.trailYards, units)}'
                   ' · next ${PinDirectionsMath.cardinal(g.nextBearing)}';
       }
     }

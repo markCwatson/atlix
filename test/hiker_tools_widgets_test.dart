@@ -160,7 +160,7 @@ void main() {
     c.addPoint(0, 0);
     c.addPoint(0, 1);
     await tester.pump();
-    expect(find.textContaining('km · '), findsWidgets);
+    expect(find.textContaining(' mi'), findsWidgets); // imperial default
     expect(find.textContaining('90° E'), findsOneWidget);
     expect(find.text('Elevation unavailable offline'), findsOneWidget);
 

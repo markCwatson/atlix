@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../blocs/units_cubit.dart';
 import '../../services/overnight_weather_service.dart';
 import '../../services/pin_directions_math.dart';
 import '../../services/sun_moon_calc.dart';
@@ -69,6 +70,7 @@ class _SkyWeatherCardState extends State<SkyWeatherCard> {
 
   @override
   Widget build(BuildContext context) {
+    final units = context.units;
     // Material (not a decorated Container) so the tile's ink shows.
     return Material(
       color: Colors.grey[850],
@@ -125,22 +127,22 @@ class _SkyWeatherCardState extends State<SkyWeatherCard> {
                   return _row('Tonight', 'Forecast unavailable offline');
                 }
                 final gust = w.maxGustMph != null
-                    ? ' (gusts ${w.maxGustMph!.round()})'
+                    ? ' (gusts ${units.speedValueFromMph(w.maxGustMph!).round()})'
                     : '';
                 final prob = w.maxPrecipProbability != null
                     ? ' · ${w.maxPrecipProbability}%'
                     : '';
                 return Column(
                   children: [
-                    _row('Overnight low', '${w.lowF.round()}°F'),
+                    _row('Overnight low', units.temperatureFromF(w.lowF)),
                     _row(
                       'Wind',
-                      '${w.maxWindMph.round()} mph '
+                      '${units.speedFromMph(w.maxWindMph)} '
                           '${PinDirectionsMath.cardinal(w.windDirectionDeg)}$gust',
                     ),
                     _row(
                       'Precip',
-                      '${w.precipInches.toStringAsFixed(2)} in$prob',
+                      '${units.precipitationFromInches(w.precipInches)}$prob',
                     ),
                   ],
                 );

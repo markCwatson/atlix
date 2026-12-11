@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../blocs/units_cubit.dart';
 import '../models/weather_profile.dart';
 import '../services/weather_profile_service.dart';
 
@@ -175,7 +176,7 @@ class _WeatherTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dir = WeatherProfile.compassLabel(profile.windDirectionDeg);
-    final speed = '${profile.windSpeedMph.round()} mph $dir';
+    final speed = '${context.units.speedFromMph(profile.windSpeedMph)} $dir';
     final time = _formatTime(profile.targetTime);
     final coords =
         '${profile.latitude.toStringAsFixed(3)}, ${profile.longitude.toStringAsFixed(3)}';

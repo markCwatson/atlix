@@ -74,19 +74,6 @@ class MeasureMath {
     return ElevationChange(gain, loss);
   }
 
-  /// e.g. "1.24 km · 0.77 mi", or "350 m · 0.22 mi" under a kilometre.
-  static String formatDistance(double meters) {
-    final miles = metersToMiles(meters);
-    final metric = meters < 1000
-        ? '${meters.round()} m'
-        : '${metersToKm(meters).toStringAsFixed(2)} km';
-    return '$metric · ${miles.toStringAsFixed(2)} mi';
-  }
-
-  /// e.g. "394 ft (120 m)".
-  static String formatElevation(double meters) =>
-      '${metersToFeet(meters).round()} ft (${meters.round()} m)';
-
   /// e.g. "45° NE".
   static String formatBearing(double degrees) =>
       PinDirectionsMath.formatBearing(degrees);

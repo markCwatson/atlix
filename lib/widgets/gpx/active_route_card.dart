@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../blocs/gpx_route_cubit.dart';
+import '../../blocs/units_cubit.dart';
 import '../../models/gpx_route.dart';
 import '../../services/gpx/route_math.dart';
+import '../../services/units.dart';
 import 'elevation_profile_chart.dart';
 
 /// Returns the user's current (lat, lon), or null when unknown.
@@ -92,9 +94,10 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
   @override
   Widget build(BuildContext context) {
     final p = _progress;
+    final units = context.units;
     final summary = p != null
-        ? '${formatRouteDistance(p.distanceToGoMeters)} to go'
-        : formatRouteDistance(_profile.totalDistanceMeters);
+        ? '${formatRouteDistance(p.distanceToGoMeters, units)} to go'
+        : formatRouteDistance(_profile.totalDistanceMeters, units);
     return Material(
       color: Colors.black87,
       borderRadius: BorderRadius.circular(12),
@@ -139,7 +142,7 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
                   _iconButton(Icons.close, 'Clear route', widget.onClose),
                 ],
               ),
-              if (_expanded) ..._details(p),
+              if (_expanded) ..._details(p, units),
             ],
           ),
         ),
@@ -147,23 +150,23 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
     );
   }
 
-  List<Widget> _details(RouteProgress? p) {
+  List<Widget> _details(RouteProgress? p, Units units) {
     final prof = _profile;
     final stats = <String>[
-      formatRouteDistance(prof.totalDistanceMeters),
+      formatRouteDistance(prof.totalDistanceMeters, units),
       if (prof.hasElevation) ...[
-        '↑${formatRouteElevation(prof.elevationGainMeters)}',
-        '↓${formatRouteElevation(prof.elevationLossMeters)}',
+        '↑${formatRouteElevation(prof.elevationGainMeters, units)}',
+        '↓${formatRouteElevation(prof.elevationLossMeters, units)}',
       ],
     ].join('  •  ');
     final range = prof.hasElevation
-        ? 'Low ${formatRouteElevation(prof.minElevationMeters!)}  •  '
-              'High ${formatRouteElevation(prof.maxElevationMeters!)}'
+        ? 'Low ${formatRouteElevation(prof.minElevationMeters!, units)}  •  '
+              'High ${formatRouteElevation(prof.maxElevationMeters!, units)}'
         : null;
     final toGo = p == null
         ? null
-        : '${formatRouteDistance(p.distanceToGoMeters)} to go'
-              '${p.remainingGainMeters != null ? '  •  ↑${formatRouteElevation(p.remainingGainMeters!)} left' : ''}';
+        : '${formatRouteDistance(p.distanceToGoMeters, units)} to go'
+              '${p.remainingGainMeters != null ? '  •  ↑${formatRouteElevation(p.remainingGainMeters!, units)} left' : ''}';
     return [
       const SizedBox(height: 2),
       _line(stats),

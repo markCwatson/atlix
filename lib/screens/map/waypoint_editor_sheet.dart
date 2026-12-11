@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../blocs/units_cubit.dart';
 import '../../models/waypoint_types.dart';
 import '../../services/navigation_launcher.dart';
 import '../../services/pin_directions_math.dart';
@@ -298,7 +299,7 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
     if (uLat == null || uLng == null) return coords;
     final yards = PinDirectionsMath.distanceYards(uLat, uLng, lat, lng);
     final bearing = PinDirectionsMath.bearingDegrees(uLat, uLng, lat, lng);
-    return '${PinDirectionsMath.formatDistance(yards)} · '
+    return '${PinDirectionsMath.formatDistance(yards, context.units)} · '
         '${PinDirectionsMath.formatBearing(bearing)} from you · $coords';
   }
 

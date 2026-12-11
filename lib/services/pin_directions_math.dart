@@ -1,4 +1,5 @@
 import '../ballistics/conversions.dart';
+import 'units.dart';
 
 /// Formatting helpers for the "directions to a point" pin: straight-line
 /// distance, bearing and coordinates. Distance and bearing reuse the
@@ -36,15 +37,9 @@ class PinDirectionsMath {
     return _cardinals[index];
   }
 
-  /// Yards under a mile, otherwise miles (matching the app's imperial units).
-  static String formatDistance(double yards) {
-    if (yards < 1760) {
-      if (yards < 10) return '${yards.toStringAsFixed(1)} yd';
-      return '${yards.round()} yd';
-    }
-    final miles = yards / 1760.0;
-    return '${miles.toStringAsFixed(miles < 10 ? 2 : 1)} mi';
-  }
+  /// Imperial: yards under a mile, otherwise miles. Metric: m / km.
+  static String formatDistance(double yards, [Units units = Units.imperial]) =>
+      units.distanceYards(yards);
 
   /// e.g. "214° SW".
   static String formatBearing(double degrees) {

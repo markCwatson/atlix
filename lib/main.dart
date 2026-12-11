@@ -17,6 +17,7 @@ import 'blocs/shotgun_pattern_cubit.dart';
 import 'blocs/solution_cubit.dart';
 import 'blocs/subscription_cubit.dart';
 import 'blocs/track_cubit.dart';
+import 'blocs/units_cubit.dart';
 import 'config.dart';
 import 'screens/map/map_screen.dart';
 import 'services/activity_profile_service.dart';
@@ -33,6 +34,7 @@ import 'services/shotgun_service.dart';
 import 'services/subscription_service.dart';
 import 'services/track_detector.dart';
 import 'services/track_service.dart';
+import 'services/units_service.dart';
 import 'services/weather_service.dart';
 
 void main() async {
@@ -80,6 +82,7 @@ class AtlixApp extends StatelessWidget {
             elevationService: ElevationService(),
           ),
         ),
+        BlocProvider(create: (_) => UnitsCubit(UnitsService())..load()),
         BlocProvider(create: (_) => ShooterOriginCubit()),
         BlocProvider(
           create: (_) => SubscriptionCubit(subscriptionService)..load(),

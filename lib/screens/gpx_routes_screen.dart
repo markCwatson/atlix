@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../blocs/gpx_route_cubit.dart';
+import '../blocs/units_cubit.dart';
 import '../models/gpx_route.dart';
 import '../services/gpx/gpx_files.dart';
 import '../services/gpx/gpx_parser.dart';
@@ -126,10 +127,11 @@ class _RouteTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final profile = RouteProfile.fromRoute(route);
+    final units = context.units;
     final parts = [
-      formatRouteDistance(profile.totalDistanceMeters),
+      formatRouteDistance(profile.totalDistanceMeters, units),
       if (profile.hasElevation)
-        '↑${formatRouteElevation(profile.elevationGainMeters)}',
+        '↑${formatRouteElevation(profile.elevationGainMeters, units)}',
       if (route.waypoints.isNotEmpty)
         '${route.waypoints.length} waypoint${route.waypoints.length == 1 ? '' : 's'}',
     ];

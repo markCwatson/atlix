@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
+import '../blocs/units_cubit.dart';
 import '../services/async_guard.dart';
 import '../services/offline_region_service.dart';
+import '../services/scale_bar_units.dart';
 
 /// Screen for managing offline map regions: view downloads, trigger new
 /// downloads, delete existing regions.
@@ -199,6 +201,7 @@ class _OfflineRegionsScreenState extends State<OfflineRegionsScreen> {
 
   void _onPreviewMapCreated(MapboxMap map) {
     _previewMap = map;
+    applyScaleBarUnits(map, context.units);
   }
 
   Future<void> _syncBoundsFromPreview() async {

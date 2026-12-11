@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:atlix/services/measure_controller.dart';
 import 'package:atlix/services/measure_math.dart';
+import 'package:atlix/services/units.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -87,15 +88,19 @@ void main() {
     });
   });
 
-  group('formatting', () {
-    test('distance shows metric and miles', () {
-      expect(MeasureMath.formatDistance(350), '350 m · 0.22 mi');
-      expect(MeasureMath.formatDistance(1609.344), '1.61 km · 1.00 mi');
-      expect(MeasureMath.formatDistance(0), '0 m · 0.00 mi');
+  group('formatting (via Units)', () {
+    test('distance follows the chosen system', () {
+      expect(Units.metric.distance(350, precise: true), '350 m');
+      expect(Units.metric.distance(1609.344, precise: true), '1.61 km');
+      expect(Units.metric.distance(0, precise: true), '0 m');
+      expect(Units.imperial.distance(350, precise: true), '0.22 mi');
+      expect(Units.imperial.distance(1609.344, precise: true), '1.00 mi');
+      expect(Units.imperial.distance(0, precise: true), '0 ft');
     });
 
-    test('elevation shows feet and meters', () {
-      expect(MeasureMath.formatElevation(120), '394 ft (120 m)');
+    test('elevation follows the chosen system', () {
+      expect(Units.imperial.elevation(120), '394 ft');
+      expect(Units.metric.elevation(120), '120 m');
     });
   });
 

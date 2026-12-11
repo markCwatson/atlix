@@ -22,6 +22,7 @@ import '../../blocs/solution_cubit.dart';
 import '../../blocs/subscription_cubit.dart';
 import '../../blocs/plant_cubit.dart';
 import '../../blocs/track_cubit.dart';
+import '../../blocs/units_cubit.dart';
 import '../../blocs/shooter_origin_cubit.dart';
 import '../../blocs/shotgun_pattern_cubit.dart';
 import '../../models/activity_profile.dart';
@@ -29,6 +30,8 @@ import '../../models/gpx_route.dart';
 import '../../models/hike_track.dart';
 import '../../services/gpx/route_corridor.dart';
 import '../../services/gpx/route_math.dart';
+import '../../services/scale_bar_units.dart';
+import '../../services/units.dart';
 import '../../widgets/calibrated_sigma_builder.dart';
 import '../../widgets/gpx/active_route_card.dart';
 import '../gpx_routes_screen.dart';
@@ -212,6 +215,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   StreamSubscription<HikeTrackState>? _hikeTrackSub;
   StreamSubscription<ProfileState>? _profileSub;
   StreamSubscription<ActivityProfile>? _activitySub;
+  StreamSubscription<Units>? _unitsSub;
   StreamSubscription<ShotgunPatternState>? _patternSub;
 
   // ── Back to Truck / Camp (see _backcountry.dart) ──────────────────
@@ -224,6 +228,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _initLocation();
     _initSharedWaypointLinks();
     _attachHikerTools();
+    // Keep the Mapbox scale bar in the user's units (km/m vs mi/ft).
+    _unitsSub = context.read<UnitsCubit>().stream.listen((units) {
+      final map = _mapboxMap;
+      if (mounted && map != null) applyScaleBarUnits(map, units);
+    });
     _compassSub = FlutterCompass.events?.listen((event) {
       if (mounted && event.heading != null) {
         _magnetHeading = event.heading;
@@ -352,6 +361,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _patternSub?.cancel();
     _profileSub?.cancel();
     _activitySub?.cancel();
+    _unitsSub?.cancel();
     _originSub?.cancel();
     _disposeSharedWaypointLinks();
     _bannerAd?.dispose();
@@ -564,6 +574,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   void _onMapCreated(MapboxMap map) async {
     _mapboxMap = map;
+    applyScaleBarUnits(map, context.read<UnitsCubit>().state);
     // Android draws edge-to-edge (forced on API 35+), so Mapbox's native
     // ornaments (scale bar, compass) sit under the status bar unless pushed
     // down by the top inset. iOS insets them automatically.
@@ -1554,10 +1565,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                                 final s = secs % 60;
                                 final timeStr =
                                     '$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-                                final distMi = dist * 0.000621371;
-                                final distStr = distMi >= 0.1
-                                    ? '${distMi.toStringAsFixed(1)} mi'
-                                    : '${dist.round()} m';
+                                final distStr = context.units.distance(dist);
                                 return GestureDetector(
                                   // Badge only shows during an active hike;
                                   // it never had a Pro check, so keep that.

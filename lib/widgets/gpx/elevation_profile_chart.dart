@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../blocs/units_cubit.dart';
 import '../../services/gpx/route_math.dart';
 
 /// Compact elevation-over-distance chart. Drag or tap to inspect a point;
@@ -61,6 +62,7 @@ class _ElevationProfileChartState extends State<ElevationProfileChart> {
     }
     final scrub = _scrubMeters;
     final scrubEle = scrub != null ? profile.elevationAt(scrub) : null;
+    final units = context.units;
     return LayoutBuilder(
       builder: (context, c) {
         final w = c.maxWidth;
@@ -102,8 +104,8 @@ class _ElevationProfileChartState extends State<ElevationProfileChart> {
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
-                          '${formatRouteDistance(scrub)}'
-                          '${scrubEle != null ? '  •  ${formatRouteElevation(scrubEle)}' : ''}',
+                          '${formatRouteDistance(scrub, units)}'
+                          '${scrubEle != null ? '  •  ${formatRouteElevation(scrubEle, units)}' : ''}',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 11,

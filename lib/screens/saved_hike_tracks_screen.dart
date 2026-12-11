@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../blocs/hike_track_cubit.dart';
+import '../blocs/units_cubit.dart';
 import '../models/hike_track.dart';
 import '../services/gpx/gpx_files.dart';
 
@@ -176,11 +177,11 @@ class _HikeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final distance = track.totalDistanceMiles >= 0.1
-        ? '${track.totalDistanceMiles.toStringAsFixed(1)} mi'
-        : '${track.totalDistanceMeters.round()} m';
+    final units = context.units;
+    final distance = units.distance(track.totalDistanceMeters);
     final elev =
-        '↑${track.elevationGainFeet.round()} ft  ↓${track.elevationLossFeet.round()} ft';
+        '↑${units.elevation(track.elevationGainMeters)}  '
+        '↓${units.elevation(track.elevationLossMeters)}';
     final time = _formatTime(track.startTime);
 
     return ListTile(

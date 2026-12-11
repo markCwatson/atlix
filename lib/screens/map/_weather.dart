@@ -546,9 +546,11 @@ extension _MapScreenWeather on _MapScreenState {
     if (w != _focusWeather) setState(() => _focusWeather = w);
   }
 
-  /// Compact pill: `[icon] 32°F · 11 N` (+ ✎ for manual wind).
+  /// Compact pill: `[icon] 32°F · 11 N` (+ ✎ for manual wind), in the
+  /// user's temperature and speed units (e.g. `0°C · 18 N`).
   Widget _weatherPill() {
     final w = _focusWeather;
+    final units = context.units;
     // Manual / overlay wind drives ballistics, so it wins over focus wind.
     final useBallisticWind = _windEnabled && (_windManual || w == null);
     final speed = useBallisticWind ? _windSpeedMph : w!.current.windSpeedMph;
@@ -556,8 +558,8 @@ extension _MapScreenWeather on _MapScreenState {
         ? _windBearingDeg
         : w!.current.windDirectionDeg;
     final parts = <String>[
-      if (w != null) '${w.current.temperatureF.round()}°F',
-      '${speed.round()} ${_compassLabel(dir)}${_windManual && _windEnabled ? ' ✎' : ''}',
+      if (w != null) units.temperatureFromF(w.current.temperatureF),
+      '${units.speedValueFromMph(speed).round()} ${_compassLabel(dir)}${_windManual && _windEnabled ? ' ✎' : ''}',
     ];
     return GestureDetector(
       key: const ValueKey('weather-pill'),
