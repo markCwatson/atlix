@@ -7,18 +7,23 @@ class ElevationService {
   static const _baseUrl = 'https://api.open-meteo.com/v1/elevation';
 
   /// Get elevation in meters for a single point. Returns 0 on failure.
-  Future<double> getElevationMeters(double lat, double lon) async {
+  Future<double> getElevationMeters(double lat, double lon) async =>
+      await getElevationMetersOrNull(lat, lon) ?? 0;
+
+  /// Elevation in meters for a single point, or null on failure (offline,
+  /// timeout, bad response) so callers can tell "unknown" from sea level.
+  Future<double?> getElevationMetersOrNull(double lat, double lon) async {
     try {
       final uri = Uri.parse('$_baseUrl?latitude=$lat&longitude=$lon');
       final response = await http.get(uri).timeout(const Duration(seconds: 3));
-      if (response.statusCode != 200) return 0;
+      if (response.statusCode != 200) return null;
 
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       final elevList = json['elevation'] as List<dynamic>;
-      if (elevList.isEmpty) return 0;
+      if (elevList.isEmpty) return null;
       return (elevList.first as num).toDouble();
     } catch (_) {
-      return 0;
+      return null;
     }
   }
 

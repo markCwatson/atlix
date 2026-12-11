@@ -355,6 +355,10 @@ class HikeMenuSheet extends StatelessWidget {
   /// Opens trips & packing lists; the row is hidden when null.
   final VoidCallback? onTrips;
 
+  /// Opens the map distance / elevation measuring tool (free). The option
+  /// is hidden when null.
+  final VoidCallback? onMeasure;
+
   const HikeMenuSheet({
     super.key,
     required this.isPro,
@@ -362,6 +366,7 @@ class HikeMenuSheet extends StatelessWidget {
     required this.onSaved,
     required this.onUpgrade,
     this.onTrips,
+    this.onMeasure,
   });
 
   @override
@@ -393,6 +398,14 @@ class HikeMenuSheet extends StatelessWidget {
             label: 'Trips',
             subtitle: 'Plan trips, link hikes and pack your gear',
             onTap: onTrips!,
+          ),
+        if (onMeasure != null)
+          ToolbarSheetOption(
+            icon: Icons.straighten,
+            color: Colors.teal,
+            label: 'Measure Distance',
+            subtitle: 'Tap points for distance, bearing and elevation',
+            onTap: onMeasure!,
           ),
       ],
     );
