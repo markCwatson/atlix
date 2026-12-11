@@ -1,56 +1,39 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../models/plant_result.dart';
+import 'saved_photo_store.dart';
 
 /// Persists plant identification results using Hive + local image files.
+///
+/// Records keep only the photo's file name; the full path is rebuilt from the
+/// current app directory on every load (see [SavedPhotoStore]). Results handed
+/// out by this service always carry a ready-to-use absolute `imagePath`.
 class PlantService {
   static const _boxName = 'plant_results';
   static const _listKey = 'results';
 
+  final SavedPhotoStore _photos;
+
+  PlantService({SavedPhotoStore? photos})
+    : _photos = photos ?? SavedPhotoStore.instance;
+
   Future<Box<String>> _openBox() => Hive.openBox<String>(_boxName);
 
-  /// Save a plant result. Copies the image to app documents.
+  /// Save a plant result. Copies the image into permanent storage (awaited
+  /// before anything is persisted) and stores only its file name.
   Future<PlantResult> saveResult(PlantResult result) async {
     debugPrint('[PlantService] saveResult called for id=${result.id}');
-    final appDir = await getApplicationDocumentsDirectory();
-    final plantsDir = Directory('${appDir.path}/plants');
-    if (!plantsDir.existsSync()) {
-      plantsDir.createSync(recursive: true);
-    }
+    final name = await _photos.importPhoto(result.imagePath, result.id);
 
-    // Copy image to permanent storage
-    final imgPath = result.imagePath;
-    final ext = imgPath.contains('.')
-        ? imgPath.substring(imgPath.lastIndexOf('.'))
-        : '.jpg';
-    final destPath = '${plantsDir.path}/${result.id}$ext';
-    debugPrint('[PlantService] Copying image from $imgPath to $destPath');
-    await File(result.imagePath).copy(destPath);
-
-    final saved = PlantResult(
-      id: result.id,
-      imagePath: destPath,
-      plantPart: result.plantPart,
-      predictions: result.predictions,
-      timestamp: result.timestamp,
-      imageWidth: result.imageWidth,
-      imageHeight: result.imageHeight,
-      latitude: result.latitude,
-      longitude: result.longitude,
-    );
-
-    // Persist metadata
     final results = await _loadAll();
-    results.insert(0, saved);
+    results.insert(0, result.withImagePath(await _photos.displayPath(name)));
     await _saveAll(results);
     debugPrint('[PlantService] Saved. Total results now: ${results.length}');
 
-    return saved;
+    return results.first;
   }
 
   /// Load all saved results, newest first.
@@ -58,22 +41,23 @@ class PlantService {
     return _loadAll();
   }
 
-  /// Delete a saved result by ID.
+  /// Delete a saved result by ID, together with its stored photo.
   Future<void> deleteResult(String id) async {
     final results = await _loadAll();
     final idx = results.indexWhere((r) => r.id == id);
     if (idx == -1) return;
 
-    final result = results[idx];
-
-    // Delete image file
-    final file = File(result.imagePath);
-    if (await file.exists()) {
-      await file.delete();
-    }
+    await _photos.delete(results[idx].imagePath);
 
     results.removeAt(idx);
     await _saveAll(results);
+  }
+
+  /// File names of the photos that saved records reference. Throws if the
+  /// records can't be read, so callers never clean up on a guess.
+  Future<Set<String>> referencedPhotoNames() async {
+    final results = await _loadAll();
+    return {for (final r in results) SavedPhotoStore.fileName(r.imagePath)};
   }
 
   // ── Private ────────────────────────────────────────────────────────
@@ -81,18 +65,37 @@ class PlantService {
   Future<List<PlantResult>> _loadAll() async {
     final box = await _openBox();
     final raw = box.get(_listKey);
-    debugPrint(
-      '[PlantService] _loadAll: raw=${raw == null ? 'null' : '${raw.length} chars'}',
-    );
     if (raw == null) return [];
     final list = (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
-    debugPrint('[PlantService] _loadAll: parsed ${list.length} results');
-    return list.map(PlantResult.fromJson).toList();
+    final stored = list.map(PlantResult.fromJson).toList();
+
+    // Bring every photo into permanent storage (old absolute paths, legacy
+    // folders, temp) and rebuild display paths from the current directory.
+    var changed = false;
+    final results = <PlantResult>[];
+    for (final r in stored) {
+      final adopted = await _photos.adopt(r.imagePath, r.id);
+      if (adopted != null && adopted != r.imagePath) changed = true;
+      if (adopted == null) {
+        debugPrint('[PlantService] photo missing for ${r.id}');
+      }
+      final display = await _photos.displayPath(adopted ?? r.imagePath);
+      results.add(r.withImagePath(display));
+    }
+    if (changed) await _saveAll(results);
+    return results;
   }
 
   Future<void> _saveAll(List<PlantResult> results) async {
     final box = await _openBox();
-    final json = jsonEncode(results.map((r) => r.toJson()).toList());
+    final json = jsonEncode(
+      results
+          .map(
+            (r) =>
+                r.withImagePath(SavedPhotoStore.fileName(r.imagePath)).toJson(),
+          )
+          .toList(),
+    );
     await box.put(_listKey, json);
   }
 }

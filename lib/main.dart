@@ -19,6 +19,7 @@ import 'screens/map/map_screen.dart';
 import 'services/elevation_service.dart';
 import 'services/hike_track_service.dart';
 import 'ballistics/pattern_engine.dart';
+import 'services/photo_cleanup.dart';
 import 'services/plant_classifier.dart';
 import 'services/plant_reranker.dart';
 import 'services/plant_service.dart';
@@ -36,6 +37,8 @@ void main() async {
   // Initialization order matters. Hive first (other services may need it),
   //... then ads, then subscriptions, then Mapbox token
   await Hive.initFlutter();
+  // Migrate saved-photo paths and drop photos no saved record references.
+  await cleanupOrphanPhotos();
   await MobileAds.instance.initialize();
 
   // The subscription service is created outside the widget tree and passed in
