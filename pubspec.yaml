@@ -1,7 +1,7 @@
 name: atlix
 description: 'Offline hunting map + ballistics calculator'
 publish_to: 'none'
-version: 1.0.11+15
+version: 1.0.11+16
 
 environment:
   sdk: ^3.11.3
@@ -21,7 +21,7 @@ dependencies:
   hive_flutter: ^1.1.0
   path_provider: ^2.1.5
   google_mobile_ads: ^5.3.0
-  in_app_purchase: ^3.2.0
+  in_app_purchase: ^3.3.2
   image_picker: ^1.1.2
   flutter_litert: ^4.3.0
   image: ^4.3.0
