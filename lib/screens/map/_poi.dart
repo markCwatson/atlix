@@ -321,6 +321,9 @@ extension _MapScreenPoi on _MapScreenState {
                   ),
                 ],
 
+                const SizedBox(height: 16),
+                _pinBackcountrySection(ctx, poi),
+
                 const SizedBox(height: 20),
 
                 // Action buttons
