@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
+import '../services/async_guard.dart';
 import '../services/offline_region_service.dart';
 
 /// Screen for managing offline map regions: view downloads, trigger new
@@ -81,6 +82,11 @@ class _OfflineRegionsScreenState extends State<OfflineRegionsScreen> {
   }
 
   Future<void> _startDownload() async {
+    if (_downloading) return;
+    // Close the keyboard so the progress UI is visible (on Android the IME
+    // otherwise covers the Download button and progress area).
+    FocusScope.of(context).unfocus();
+
     // Sync bounds from the preview map one last time before downloading
     await _syncBoundsFromPreview();
 
@@ -196,18 +202,28 @@ class _OfflineRegionsScreenState extends State<OfflineRegionsScreen> {
   }
 
   Future<void> _syncBoundsFromPreview() async {
-    if (_previewMap == null) return;
+    final map = _previewMap;
+    if (map == null) return;
+    // Bounded waits: if the preview map's platform calls stall, keep the
+    // last known bounds instead of leaving the Download tap hanging.
+    const wait = Duration(seconds: 3);
+    void log(Object e) => debugPrint('[OfflineDownload] Preview sync: $e');
+    final cam = await awaitOrNull(map.getCameraState(), wait, onError: log);
+    if (cam == null) return;
     try {
-      final bounds = await _previewMap!.coordinateBoundsForCamera(
-        await _previewMap!.getCameraState().then(
-          (cam) => CameraOptions(
+      final bounds = await awaitOrNull(
+        map.coordinateBoundsForCamera(
+          CameraOptions(
             center: cam.center,
             zoom: cam.zoom,
             bearing: cam.bearing,
             pitch: cam.pitch,
           ),
         ),
+        wait,
+        onError: log,
       );
+      if (bounds == null) return;
       _downloadBounds = [
         bounds.southwest.coordinates.lat.toDouble(),
         bounds.southwest.coordinates.lng.toDouble(),
