@@ -79,3 +79,65 @@ the three sets).
 | `lib/services/poi_service.dart` | Pin storage and migration |
 | `lib/services/navigation_launcher.dart` | Maps chooser and links |
 | `lib/services/pin_directions_math.dart` | Distance, bearing, coordinates |
+
+## Sharing waypoints
+
+**Share Waypoint** on the pin detail sheet opens the native iOS / Android
+share sheet with the waypoint name, a short note excerpt, the coordinates and
+a link such as:
+
+```
+https://markcwatson.dev/atlix/pin?v=1&lat=44.6488&lng=-63.5752&name=North+Stand&icon=tree_stand&notes=By+the+creek
+```
+
+If the pin has a photo we still have on disk, it is attached alongside the
+text; otherwise only the text and link are shared.
+
+- **No backend.** Everything is in the link (`lib/services/waypoint_share_codec.dart`).
+  Coordinates are rounded to 6 decimals, names are capped at 80 characters
+  and notes are shortened (with an ellipsis) so the link stays under 1,800
+  characters for SMS / iMessage.
+- **People without Atlix** open a static page on markcwatson.dev
+  (`/atlix/pin/index.html` in the markcwatson.dev repo) showing the pin on a
+  map with Open in Apple Maps, Open in Google Maps, Copy Coordinates and
+  Open in Atlix buttons.
+- **People with Atlix** open the same link straight into the app (Universal
+  Links on iOS, verified App Links on Android). `atlix://pin?...` works too
+  and is what the web page's Open in Atlix button uses.
+- **Opening a link** (cold start or while running) is handled by
+  `WaypointLinkService` (`app_links`) and `_share.dart` on the map screen: the
+  map flies to the spot with a temporary pin and the **Shared Waypoint** sheet
+  shows the name, icon, notes and coordinates with **Save Waypoint**,
+  Directions and Dismiss. Nothing is saved without tapping Save, and a pin
+  already saved at the same coordinates shows "Already in Your Waypoints".
+  Unknown icon names fall back to Location; links with missing or invalid
+  coordinates are ignored.
+
+### Platform setup
+
+- iOS: `ios/Runner/Runner.entitlements` has `applinks:markcwatson.dev`
+  (Associated Domains; automatic signing adds the capability to the App ID),
+  `Info.plist` registers the `atlix` URL scheme and sets
+  `FlutterDeepLinkingEnabled` to false so Flutter's router doesn't also try to
+  handle the link.
+- Android: `AndroidManifest.xml` has an `autoVerify` intent filter for
+  `https://markcwatson.dev/atlix/pin` and one for `atlix://pin`, and sets
+  `flutter_deeplinking_enabled` to false.
+- Website: `/.well-known/apple-app-site-association` (app ID
+  `N2YD8MQU26.dev.markcwatson.atlix`) and `/.well-known/assetlinks.json`
+  (package `dev.markcwatson.atlix`). `assetlinks.json` lists the upload key
+  SHA-256; once Play App Signing is set up, the **App signing key** SHA-256
+  from Play Console (Setup > App signing) must be added there too, or App
+  Links won't verify for Play installs.
+
+### Testing links
+
+```sh
+# Android (emulator or device)
+adb shell am start -a android.intent.action.VIEW \
+  -d "https://markcwatson.dev/atlix/pin?v=1\&lat=44.6488\&lng=-63.5752\&name=Test\&icon=buck"
+adb shell am start -a android.intent.action.VIEW -d "atlix://pin?lat=44.6488\&lng=-63.5752"
+
+# iOS simulator
+xcrun simctl openurl booted "atlix://pin?lat=44.6488&lng=-63.5752&name=Test"
+```

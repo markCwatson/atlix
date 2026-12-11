@@ -388,6 +388,15 @@ extension _MapScreenPoi on _MapScreenState {
                   },
                 ),
                 const SizedBox(height: 8),
+                Builder(
+                  builder: (anchor) => _poiActionButton(
+                    icon: Icons.ios_share,
+                    label: 'Share Waypoint',
+                    color: Colors.tealAccent,
+                    onTap: () => _sharePoi(poi, anchor),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 _poiActionButton(
                   icon: Icons.delete,
                   label: 'Delete Pin',

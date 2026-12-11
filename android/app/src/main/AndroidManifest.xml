@@ -33,6 +33,26 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Share links are handled by app_links, not Flutter's router -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
+            <!-- App Link: https://markcwatson.dev/atlix/pin?... (verified via
+                 https://markcwatson.dev/.well-known/assetlinks.json) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="markcwatson.dev" />
+                <data android:path="/atlix/pin" />
+                <data android:pathPrefix="/atlix/pin/" />
+            </intent-filter>
+            <!-- Custom scheme: atlix://pin?... (Open in Atlix on the web page) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="atlix" android:host="pin" />
+            </intent-filter>
         </activity>
         <!-- AdMob App ID (test) — replace with your real ID before release -->
         <meta-data
