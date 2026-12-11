@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 // ignore: depend_on_referenced_packages
+import 'package:in_app_purchase_android/in_app_purchase_android.dart';
+// ignore: depend_on_referenced_packages
 import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart';
 // ignore: depend_on_referenced_packages
 import 'package:in_app_purchase_storekit/store_kit_2_wrappers.dart';
@@ -10,6 +12,8 @@ import 'package:in_app_purchase_storekit/store_kit_wrappers.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../blocs/subscription_cubit.dart';
+import '../services/paywall_copy.dart';
+import '../services/store_offers.dart';
 import '../services/subscription_service.dart';
 
 /// Free trial / introductory offer details parsed from StoreKit product details.
@@ -33,7 +37,22 @@ class FreeTrialOfferInfo {
       );
     }
 
-    final price = product.price;
+    final price = recurringPriceOf(product);
+
+    // 0. Google Play: a free (price 0) pricing phase in the selected offer.
+    if (product is GooglePlayProductDetails) {
+      final phase = playFreeTrialPhase(product);
+      final label = phase == null
+          ? null
+          : trialLabelFromBillingPeriod(phase.billingPeriod);
+      if (label != null) {
+        return FreeTrialOfferInfo(
+          hasFreeTrial: true,
+          trialDuration: label,
+          localizedPrice: price,
+        );
+      }
+    }
 
     // 1. StoreKit 1 wrapper (AppStoreProductDetails)
     if (product is AppStoreProductDetails) {
@@ -158,8 +177,7 @@ class _UpgradeSheetContentState extends State<_UpgradeSheetContent> {
   // Yearly plan selected by default per user request
   String _selectedProductId = kProYearlySubscriptionId;
 
-  static const String _termsUrl =
-      'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
+  final PaywallCopy _copy = PaywallCopy.current;
   static const String _privacyUrl =
       'https://markcwatson.dev/atlix/privacy.html';
 
@@ -239,8 +257,7 @@ class _UpgradeSheetContentState extends State<_UpgradeSheetContent> {
         }
 
         // Determine currently active selected product
-        final isYearlySelected =
-            _selectedProductId == kProYearlySubscriptionId;
+        final isYearlySelected = _selectedProductId == kProYearlySubscriptionId;
         final selectedProduct =
             (isYearlySelected ? yearlyProduct : monthlyProduct) ??
             fallbackProduct;
@@ -251,8 +268,14 @@ class _UpgradeSheetContentState extends State<_UpgradeSheetContent> {
             fallbackProduct != null;
 
         final trialInfo = FreeTrialOfferInfo.fromProduct(selectedProduct);
-        final yearlyPrice = yearlyProduct?.price ?? '\$19.99';
-        final monthlyPrice = monthlyProduct?.price ?? '\$2.99';
+        final yearlyPrice =
+            (yearlyProduct == null ? null : recurringPriceOf(yearlyProduct)) ??
+            '\$19.99';
+        final monthlyPrice =
+            (monthlyProduct == null
+                ? null
+                : recurringPriceOf(monthlyProduct)) ??
+            '\$2.99';
 
         return SafeArea(
           child: SingleChildScrollView(
@@ -400,8 +423,8 @@ class _UpgradeSheetContentState extends State<_UpgradeSheetContent> {
                             trialInfo.hasFreeTrial
                                 ? 'Start ${trialInfo.trialDuration} Free Trial'
                                 : (isYearlySelected
-                                    ? 'Subscribe — $yearlyPrice / year'
-                                    : 'Subscribe — $monthlyPrice / month'),
+                                      ? 'Subscribe — $yearlyPrice / year'
+                                      : 'Subscribe — $monthlyPrice / month'),
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
@@ -413,8 +436,8 @@ class _UpgradeSheetContentState extends State<_UpgradeSheetContent> {
                     trialInfo.hasFreeTrial
                         ? '${trialInfo.trialDuration.replaceAll('-', ' ')} free, then ${isYearlySelected ? "$yearlyPrice / year" : "$monthlyPrice / month"}'
                         : (isYearlySelected
-                            ? '$yearlyPrice per year (Save 44%)'
-                            : '$monthlyPrice per month'),
+                              ? '$yearlyPrice per year (Save 44%)'
+                              : '$monthlyPrice per month'),
                     style: const TextStyle(
                       color: Colors.orangeAccent,
                       fontSize: 13,
@@ -444,8 +467,8 @@ class _UpgradeSheetContentState extends State<_UpgradeSheetContent> {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
-                          'Subscription details could not be retrieved from App Store. Check your internet connection or try again.',
+                        Text(
+                          _copy.detailsUnavailable,
                           textAlign: TextAlign.center,
                           style: TextStyle(color: Colors.white70, fontSize: 12),
                         ),
@@ -480,11 +503,11 @@ class _UpgradeSheetContentState extends State<_UpgradeSheetContent> {
 
                 // Guideline 3.1.2 disclosures dynamically adapted to selection
                 Text(
-                  isYearlySelected
-                      ? 'Atlix Pro Yearly • Auto-Renewable Subscription with Free Trial\n'
-                          'Start with a 1-week free trial. The subscription automatically renews at $yearlyPrice / year unless canceled at least 24 hours before the end of the trial period. Payment will be charged to your Apple ID account upon conclusion of the free trial. Your account will be charged for renewal within 24 hours prior to the end of each billing period. You can manage or cancel your subscriptions anytime in your App Store Account Settings.'
-                      : 'Atlix Pro Monthly • Auto-Renewable Subscription with Free Trial\n'
-                          'Start with a 1-week free trial. The subscription automatically renews at $monthlyPrice / month unless canceled at least 24 hours before the end of the trial period. Payment will be charged to your Apple ID account upon conclusion of the free trial. Your account will be charged for renewal within 24 hours prior to the end of each billing period. You can manage or cancel your subscriptions anytime in your App Store Account Settings.',
+                  _copy.disclosure(
+                    isYearly: isYearlySelected,
+                    yearlyPrice: yearlyPrice,
+                    monthlyPrice: monthlyPrice,
+                  ),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: Colors.white38,
@@ -499,11 +522,14 @@ class _UpgradeSheetContentState extends State<_UpgradeSheetContent> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     InkWell(
-                      onTap: () => _launch(_termsUrl),
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      onTap: () => _launch(_copy.termsUrl),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 2,
+                        ),
                         child: Text(
-                          'Terms of Use (EULA)',
+                          _copy.termsLabel,
                           style: TextStyle(
                             color: Colors.orangeAccent,
                             fontSize: 11,
@@ -516,7 +542,10 @@ class _UpgradeSheetContentState extends State<_UpgradeSheetContent> {
                     InkWell(
                       onTap: () => _launch(_privacyUrl),
                       child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 2,
+                        ),
                         child: Text(
                           'Privacy Policy',
                           style: TextStyle(
@@ -565,7 +594,9 @@ class _PlanCard extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: isSelected ? Colors.orange.withValues(alpha: 0.15) : Colors.grey[850],
+          color: isSelected
+              ? Colors.orange.withValues(alpha: 0.15)
+              : Colors.grey[850],
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected ? Colors.orangeAccent : Colors.white12,
@@ -591,13 +622,18 @@ class _PlanCard extends StatelessWidget {
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 15,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.w500,
                         ),
                       ),
                       if (badge != null) ...[
                         const SizedBox(width: 8),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: badgeColor ?? Colors.teal,
                             borderRadius: BorderRadius.circular(6),

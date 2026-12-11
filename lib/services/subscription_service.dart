@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 
+import 'paywall_copy.dart';
+import 'store_offers.dart';
+
 /// Manages subscription state via App Store / Google Play.
 ///
 /// Product IDs — registered in App Store Connect / Google Play Console:
@@ -69,7 +72,14 @@ class SubscriptionService {
 
   Future<void> _loadProducts() async {
     final response = await _iap.queryProductDetails(kProSubscriptionIds);
+    // Google Play returns one entry per offer for each product ID; pick the
+    // trial offer (or base plan) explicitly instead of letting the last one win.
+    final byId = <String, List<ProductDetails>>{};
     for (final p in response.productDetails) {
+      byId.putIfAbsent(p.id, () => []).add(p);
+    }
+    for (final entry in byId.entries) {
+      final p = selectOffer(entry.value);
       products[p.id] = p;
       if (p.id == kProMonthlySubscriptionId) {
         proMonthlyProduct = p;
@@ -83,9 +93,7 @@ class SubscriptionService {
   /// Initiate a purchase flow for the given [productId] (or default primary product).
   Future<bool> buy({String? productId}) async {
     if (!storeAvailable) {
-      throw StateError(
-        'App Store is currently unavailable. Please check your network connection.',
-      );
+      throw StateError(PaywallCopy.current.serviceUnavailable);
     }
 
     final targetId =
@@ -96,12 +104,10 @@ class SubscriptionService {
     final targetProduct = products[targetId] ?? proProduct;
 
     if (targetProduct == null) {
-      throw StateError(
-        'Subscription product could not be loaded from the App Store. Please try again.',
-      );
+      throw StateError(PaywallCopy.current.productNotLoaded);
     }
 
-    final param = PurchaseParam(productDetails: targetProduct);
+    final param = buildPurchaseParam(targetProduct);
     return _iap.buyNonConsumable(purchaseParam: param);
   }
 
