@@ -3,6 +3,25 @@
 Notable changes to Atlix Hunt. Build numbers are the `+N` part of the
 `pubspec.yaml` version; each one was uploaded to TestFlight.
 
+## 1.0.11 (build 15) - 2026-12-11
+
+### Activity profiles, waypoint upgrades and hiking tools
+
+- Activity Profiles: choose All, Hunting, or Hiking & Camping to tailor the
+  toolbar and tools.
+- Waypoint Photos & Editor: photo, icon and description up front, and
+  waypoint photos are never lost.
+- Waypoint Sharing: share a pin as a markcwatson.dev/atlix/pin link and
+  import shared waypoints in the app.
+- Trip & Field Journal: a per-hike field journal timeline of waypoints and AI
+  IDs, plus Trips with grouped hikes, places and packing checklists.
+- Backcountry Essentials: sun, moon and overnight weather on waypoints, a
+  Back to Truck / Camp HUD, and shareable trip plans.
+- Hiker AI & Measure: drop a pin from plant and animal IDs, poison plant
+  cautions, and a Measure Distance tool with elevation.
+- GPX Routes: import, view, export and download offline maps along GPX
+  routes, with an elevation profile, and export saved hikes as GPX.
+
 ## 1.0.11 (build 14) - 2026-12-10
 
 ### Saved identification photos no longer disappear
