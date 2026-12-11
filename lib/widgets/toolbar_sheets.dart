@@ -70,6 +70,10 @@ class ToolbarSheetOption extends StatelessWidget {
   final String? subtitle;
   final VoidCallback onTap;
 
+  /// Shows the option dimmed with a lock (a Pro feature for a free user).
+  /// [onTap] still fires so the caller can show the paywall.
+  final bool locked;
+
   const ToolbarSheetOption({
     super.key,
     required this.icon,
@@ -77,6 +81,7 @@ class ToolbarSheetOption extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.subtitle,
+    this.locked = false,
   });
 
   @override
@@ -84,22 +89,43 @@ class ToolbarSheetOption extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: ListTile(
-        leading: Icon(icon, color: color, size: 28),
-        title: Text(
-          label,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-          ),
+        leading: Icon(icon, color: locked ? Colors.white24 : color, size: 28),
+        title: Row(
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: locked ? Colors.white38 : Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (locked) ...[
+              const SizedBox(width: 6),
+              const Icon(
+                Icons.lock,
+                key: ValueKey('pro-lock'),
+                color: Colors.white38,
+                size: 14,
+              ),
+            ],
+          ],
         ),
         subtitle: subtitle == null
             ? null
             : Text(
                 subtitle!,
-                style: const TextStyle(color: Colors.white54, fontSize: 12),
+                style: TextStyle(
+                  color: locked ? Colors.white24 : Colors.white54,
+                  fontSize: 12,
+                ),
               ),
-        trailing: const Icon(Icons.chevron_right, color: Colors.white38),
+        trailing: Icon(
+          locked ? Icons.workspace_premium : Icons.chevron_right,
+          color: Colors.white38,
+        ),
         onTap: onTap,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         tileColor: Colors.grey[800],
@@ -109,11 +135,23 @@ class ToolbarSheetOption extends StatelessWidget {
 }
 
 /// AI button, first level: do a new identification or open saved ones.
+///
+/// Saved identifications are free. New identification is Pro: for a free
+/// user ([isPro] false) it is shown locked and tapping it calls [onUpgrade]
+/// instead of [onNew].
 class AiMenuSheet extends StatelessWidget {
+  final bool isPro;
   final VoidCallback onNew;
   final VoidCallback onSaved;
+  final VoidCallback onUpgrade;
 
-  const AiMenuSheet({super.key, required this.onNew, required this.onSaved});
+  const AiMenuSheet({
+    super.key,
+    required this.isPro,
+    required this.onNew,
+    required this.onSaved,
+    required this.onUpgrade,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -124,8 +162,11 @@ class AiMenuSheet extends StatelessWidget {
           icon: Icons.add_a_photo,
           color: Colors.purpleAccent,
           label: 'New Identification',
-          subtitle: 'Plant, animal photo, footprint or scat',
-          onTap: onNew,
+          subtitle: isPro
+              ? 'Plant, animal photo, footprint or scat'
+              : 'Pro: plant, animal photo, footprint or scat',
+          locked: !isPro,
+          onTap: isPro ? onNew : onUpgrade,
         ),
         ToolbarSheetOption(
           icon: Icons.bookmarks,
@@ -301,14 +342,22 @@ class SavedIdentificationsSheet extends StatelessWidget {
 }
 
 /// Hike button when no hike is active: start a new one or open saved hikes.
+///
+/// Saved hikes are free. Starting a hike is Pro: for a free user ([isPro]
+/// false) it is shown locked and tapping it calls [onUpgrade] instead of
+/// [onStart].
 class HikeMenuSheet extends StatelessWidget {
+  final bool isPro;
   final VoidCallback onStart;
   final VoidCallback onSaved;
+  final VoidCallback onUpgrade;
 
   const HikeMenuSheet({
     super.key,
+    required this.isPro,
     required this.onStart,
     required this.onSaved,
+    required this.onUpgrade,
   });
 
   @override
@@ -320,8 +369,11 @@ class HikeMenuSheet extends StatelessWidget {
           icon: Icons.play_arrow,
           color: Colors.teal,
           label: 'Start New Hike',
-          subtitle: 'GPS tracking begins in the background',
-          onTap: onStart,
+          subtitle: isPro
+              ? 'GPS tracking begins in the background'
+              : 'Pro: GPS tracking in the background',
+          locked: !isPro,
+          onTap: isPro ? onStart : onUpgrade,
         ),
         ToolbarSheetOption(
           icon: Icons.directions_walk,

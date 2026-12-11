@@ -48,14 +48,19 @@ extension _MapScreenAiId on _MapScreenState {
     );
   }
 
-  /// First level: new identification vs saved identifications.
-  void _showAiMenu(BuildContext context) {
+  /// First level: new identification (Pro) vs saved identifications (free).
+  void _showAiMenu(BuildContext context, {required bool isPro}) {
     showToolbarSheet<void>(
       context,
       builder: (ctx) => AiMenuSheet(
+        isPro: isPro,
         onNew: () {
           Navigator.pop(ctx);
           _showAiTypePicker();
+        },
+        onUpgrade: () {
+          Navigator.pop(ctx);
+          _showUpgradeSheet(context);
         },
         onSaved: () {
           Navigator.pop(ctx);
@@ -67,6 +72,10 @@ extension _MapScreenAiId on _MapScreenState {
 
   /// New identification: pick plant or one of the animal classifiers.
   void _showAiTypePicker() {
+    if (!context.read<SubscriptionCubit>().isPro) {
+      _showUpgradeSheet(context);
+      return;
+    }
     showToolbarSheet<void>(
       context,
       builder: (ctx) => AiTypeSheet(

@@ -20,7 +20,7 @@ extension _MapScreenWeather on _MapScreenState {
     _showWindSheet();
   }
 
-  /// Bottom sheet: Manual entry (free) / Now / Later / Saved (Pro).
+  /// Bottom sheet: Manual entry (free) / Now / Later (Pro) / Saved (free).
   void _showWindSheet() {
     final isPro = context.read<SubscriptionCubit>().isPro;
 
@@ -101,11 +101,17 @@ extension _MapScreenWeather on _MapScreenState {
                 ctx: ctx,
               ),
               const Divider(color: Colors.white24),
-              _proListTile(
-                isPro: isPro,
-                icon: Icons.bookmark,
-                title: 'Saved Weather Profiles',
-                subtitle: 'View, apply or delete saved weather',
+              // --- Free: saved weather profiles (free under History before) ---
+              ListTile(
+                leading: const Icon(Icons.bookmark, color: Colors.orangeAccent),
+                title: const Text(
+                  'Saved Weather Profiles',
+                  style: TextStyle(color: Colors.white),
+                ),
+                subtitle: const Text(
+                  'View, apply or delete saved weather',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
                 trailing: const Icon(
                   Icons.chevron_right,
                   color: Colors.white38,
@@ -114,7 +120,6 @@ extension _MapScreenWeather on _MapScreenState {
                   Navigator.pop(ctx);
                   _openSavedWeather();
                 },
-                ctx: ctx,
               ),
             ],
           ),

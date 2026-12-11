@@ -126,11 +126,23 @@ extension _MapScreenHiking on _MapScreenState {
     );
   }
 
-  void _handleHikeButtonTap(BuildContext context, HikeTrackState hikeState) {
+  void _handleHikeButtonTap(
+    BuildContext context,
+    HikeTrackState hikeState, {
+    required bool isPro,
+  }) {
     final cubit = context.read<HikeTrackCubit>();
 
+    // No active hike: the menu is open to everyone (Saved Hikes is free;
+    // Start New Hike is locked behind the paywall for free users).
     if (hikeState is HikeTrackIdle || hikeState is HikeTrackError) {
-      _showHikeMenu(context, cubit);
+      _showHikeMenu(context, cubit, isPro: isPro);
+      return;
+    }
+
+    // Recording/paused controls stay Pro-only, as before.
+    if (!isPro) {
+      _showUpgradeSheet(context);
       return;
     }
 
@@ -163,14 +175,27 @@ extension _MapScreenHiking on _MapScreenState {
   }
 
   /// Hike button with no active hike: start a new one or open saved hikes.
-  void _showHikeMenu(BuildContext context, HikeTrackCubit cubit) {
+  void _showHikeMenu(
+    BuildContext context,
+    HikeTrackCubit cubit, {
+    required bool isPro,
+  }) {
     showToolbarSheet<void>(
       context,
       builder: (ctx) => HikeMenuSheet(
+        isPro: isPro,
         onStart: () {
           Navigator.pop(ctx);
+          if (!this.context.read<SubscriptionCubit>().isPro) {
+            _showUpgradeSheet(this.context);
+            return;
+          }
           _stopPositionStream();
           cubit.start();
+        },
+        onUpgrade: () {
+          Navigator.pop(ctx);
+          _showUpgradeSheet(context);
         },
         onSaved: () => _openSavedHikeTracks(ctx),
       ),

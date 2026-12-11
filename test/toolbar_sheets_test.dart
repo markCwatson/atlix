@@ -33,7 +33,12 @@ void main() {
       var newTaps = 0, savedTaps = 0;
       await _open(
         tester,
-        (_) => AiMenuSheet(onNew: () => newTaps++, onSaved: () => savedTaps++),
+        (_) => AiMenuSheet(
+          isPro: true,
+          onNew: () => newTaps++,
+          onSaved: () => savedTaps++,
+          onUpgrade: () => fail('Pro user must not see the paywall'),
+        ),
       );
       expect(find.text('AI Identify'), findsOneWidget);
       expect(find.text('New Identification'), findsOneWidget);
@@ -43,6 +48,44 @@ void main() {
       await tester.tap(find.text('Saved Identifications'));
       expect(newTaps, 1);
       expect(savedTaps, 1);
+      expect(find.byKey(const ValueKey('pro-lock')), findsNothing);
+    });
+
+    testWidgets('free user reaches saved identifications, new is paywalled', (
+      tester,
+    ) async {
+      var newTaps = 0, savedTaps = 0, upgrades = 0;
+      await _open(
+        tester,
+        (_) => AiMenuSheet(
+          isPro: false,
+          onNew: () => newTaps++,
+          onSaved: () => savedTaps++,
+          onUpgrade: () => upgrades++,
+        ),
+      );
+      expect(find.text('New Identification'), findsOneWidget);
+      expect(find.text('Saved Identifications'), findsOneWidget);
+      // Only the New option carries the Pro lock.
+      expect(find.byKey(const ValueKey('pro-lock')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('New Identification'),
+            matching: find.byType(ListTile),
+          ),
+          matching: find.byKey(const ValueKey('pro-lock')),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Saved Identifications'));
+      expect(savedTaps, 1, reason: 'saved identifications are free');
+      expect(upgrades, 0);
+
+      await tester.tap(find.text('New Identification'));
+      expect(newTaps, 0, reason: 'new identification is Pro-only');
+      expect(upgrades, 1);
     });
 
     testWidgets('type picker keeps every classifier reachable', (tester) async {
@@ -111,13 +154,43 @@ void main() {
       var start = 0, saved = 0;
       await _open(
         tester,
-        (_) => HikeMenuSheet(onStart: () => start++, onSaved: () => saved++),
+        (_) => HikeMenuSheet(
+          isPro: true,
+          onStart: () => start++,
+          onSaved: () => saved++,
+          onUpgrade: () => fail('Pro user must not see the paywall'),
+        ),
       );
       expect(find.text('Hike'), findsOneWidget);
       await tester.tap(find.text('Start New Hike'));
       await tester.tap(find.text('Saved Hikes'));
       expect(start, 1);
       expect(saved, 1);
+      expect(find.byKey(const ValueKey('pro-lock')), findsNothing);
+    });
+
+    testWidgets('free user reaches saved hikes, start is paywalled', (
+      tester,
+    ) async {
+      var start = 0, saved = 0, upgrades = 0;
+      await _open(
+        tester,
+        (_) => HikeMenuSheet(
+          isPro: false,
+          onStart: () => start++,
+          onSaved: () => saved++,
+          onUpgrade: () => upgrades++,
+        ),
+      );
+      expect(find.byKey(const ValueKey('pro-lock')), findsOneWidget);
+
+      await tester.tap(find.text('Saved Hikes'));
+      expect(saved, 1, reason: 'saved hikes are free');
+      expect(upgrades, 0);
+
+      await tester.tap(find.text('Start New Hike'));
+      expect(start, 0, reason: 'starting a hike is Pro-only');
+      expect(upgrades, 1);
     });
   });
 }

@@ -1322,9 +1322,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                           return _hikeTrackButton(
                             isPro: isPro,
                             hikeState: hikeState,
-                            onTap: () => isPro
-                                ? _handleHikeButtonTap(context, hikeState)
-                                : _showUpgradeSheet(context),
+                            // Saved Hikes is free; starting/controlling a
+                            // hike is gated inside the handler.
+                            onTap: () => _handleHikeButtonTap(
+                              context,
+                              hikeState,
+                              isPro: isPro,
+                            ),
                           );
                         },
                       ),
@@ -1394,9 +1398,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                                 isBusy:
                                     plantState is PlantClassifying ||
                                     trackState is TrackDetecting,
-                                onTap: () => isPro
-                                    ? _showAiMenu(context)
-                                    : _showUpgradeSheet(context),
+                                // Saved identifications are free; New
+                                // Identification is gated in the sheet.
+                                onTap: () => _showAiMenu(context, isPro: isPro),
                               );
                             },
                           );
@@ -1675,8 +1679,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                                     ? '${distMi.toStringAsFixed(1)} mi'
                                     : '${dist.round()} m';
                                 return GestureDetector(
-                                  onTap: () =>
-                                      _handleHikeButtonTap(context, hikeState),
+                                  // Badge only shows during an active hike;
+                                  // it never had a Pro check, so keep that.
+                                  onTap: () => _handleHikeButtonTap(
+                                    context,
+                                    hikeState,
+                                    isPro: true,
+                                  ),
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 10,
