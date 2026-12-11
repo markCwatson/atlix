@@ -3,6 +3,21 @@
 Notable changes to Atlix Hunt. Build numbers are the `+N` part of the
 `pubspec.yaml` version; each one was uploaded to TestFlight.
 
+## 1.0.11 (build 13) - 2026-12-10
+
+### Toolbar reorg and Android support
+
+- One AI button replaces the Plant and Animal buttons: New Identification
+  (Plant, Animal photo, Footprint, Scat) and Saved Identifications. The
+  History button is gone; Saved Hikes live in Hike, weather profiles in Wind,
+  and Offline Maps is a new button on the right-hand tools.
+- Saved lists (identifications, hikes, weather profiles) are free for
+  everyone. New Identification and Start New Hike are Pro and show the paywall
+  to free users.
+- Android/Google Play groundwork (signing, permissions flow, Play billing
+  offers, offline download hardening). iOS behaviour and paywall text are
+  unchanged.
+
 ## 1.0.11 (build 12) - 2026-12-10
 
 ### Shotgun ballistics fixes (parity check with markcwatson.dev)
