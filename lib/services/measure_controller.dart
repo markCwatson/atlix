@@ -1,5 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 
+import '../models/gpx_route.dart';
+import 'gpx/route_math.dart';
 import 'measure_math.dart';
 
 /// Where the elevation numbers stand for the current route.
@@ -17,11 +21,21 @@ enum MeasureElevationStatus {
   unavailable,
 }
 
+/// What the tapped points are for.
+enum MeasureMode {
+  /// Quick distance / bearing / elevation read-out.
+  measure,
+
+  /// Tap-to-plan Route Builder: edit, reverse, out & back, save as a route.
+  plan,
+}
+
 /// Looks up ground elevation in meters, or null if it can't be found.
 typedef ElevationLookup = Future<double?> Function(double lat, double lon);
 
-/// State for the map measurement tool: tapped points plus their
-/// elevations, with undo and clear. Has no Mapbox dependency.
+/// State for the map measurement tool and the Plan Route builder: tapped
+/// points plus their elevations, with undo, clear, point editing, reverse
+/// and out & back. Has no Mapbox dependency.
 class MeasureController extends ChangeNotifier {
   MeasureController({ElevationLookup? elevationLookup})
     : _lookup = elevationLookup;
@@ -31,8 +45,21 @@ class MeasureController extends ChangeNotifier {
   bool _active = false;
   bool _disposed = false;
   int _nextId = 0;
+  MeasureMode _mode = MeasureMode.measure;
+  String? _tripId;
+  String? _tripName;
+  int? _selected;
 
   bool get active => _active;
+  MeasureMode get mode => _mode;
+  bool get isPlanning => _active && _mode == MeasureMode.plan;
+
+  /// Trip the planned route will be added to, if launched from a trip.
+  String? get tripId => _tripId;
+  String? get tripName => _tripName;
+
+  /// Index of the vertex picked for moving / deleting, or null.
+  int? get selectedIndex => _selected;
 
   List<MeasurePoint> get points =>
       List.unmodifiable(_entries.map((e) => e.point));
@@ -42,6 +69,7 @@ class MeasureController extends ChangeNotifier {
       List.unmodifiable(_entries.map((e) => e.elevation));
 
   bool get canUndo => _entries.isNotEmpty;
+  bool get canSave => _entries.length >= 2;
 
   double get totalMeters => MeasureMath.totalMeters(points);
 
@@ -77,10 +105,39 @@ class MeasureController extends ChangeNotifier {
   ElevationChange? get elevationChange =>
       MeasureMath.elevationChange(elevations);
 
-  /// Enters measurement mode with an empty route.
-  void start() {
+  /// The points as GPX points (elevation where known).
+  List<GpxPoint> get gpxPoints => [
+    for (final e in _entries)
+      GpxPoint(
+        lat: e.point.lat,
+        lon: e.point.lon,
+        elevationMeters: e.elevation,
+      ),
+  ];
+
+  /// Distance / elevation profile of the current points (for the chart).
+  RouteProfile get profile =>
+      RouteProfile.fromSegments([gpxPoints], thresholdMeters: 0);
+
+  /// Enters measurement (or Plan Route) mode with an empty route.
+  void start({
+    MeasureMode mode = MeasureMode.measure,
+    String? tripId,
+    String? tripName,
+  }) {
     _entries.clear();
     _active = true;
+    _mode = mode;
+    _tripId = tripId;
+    _tripName = tripName;
+    _selected = null;
+    _notify();
+  }
+
+  /// Turns the current measurement into a route plan, keeping the points.
+  void switchToPlan() {
+    if (!_active || _mode == MeasureMode.plan) return;
+    _mode = MeasureMode.plan;
     _notify();
   }
 
@@ -88,6 +145,10 @@ class MeasureController extends ChangeNotifier {
   void stop() {
     _entries.clear();
     _active = false;
+    _mode = MeasureMode.measure;
+    _tripId = null;
+    _tripName = null;
+    _selected = null;
     _notify();
   }
 
@@ -96,6 +157,7 @@ class MeasureController extends ChangeNotifier {
     if (!_active) return;
     final entry = _Entry(_nextId++, MeasurePoint(lat, lon));
     _entries.add(entry);
+    _selected = null;
     _notify();
     _fetchElevation(entry);
   }
@@ -104,6 +166,7 @@ class MeasureController extends ChangeNotifier {
   void undo() {
     if (_entries.isEmpty) return;
     _entries.removeLast();
+    _selected = null;
     _notify();
   }
 
@@ -111,8 +174,111 @@ class MeasureController extends ChangeNotifier {
   void clear() {
     if (_entries.isEmpty) return;
     _entries.clear();
+    _selected = null;
     _notify();
   }
+
+  /// Picks a vertex for moving / deleting (null deselects).
+  void select(int? index) {
+    final next = (index != null && index >= 0 && index < _entries.length)
+        ? index
+        : null;
+    if (next == _selected) return;
+    _selected = next;
+    _notify();
+  }
+
+  /// Moves vertex [index] and re-looks-up its elevation.
+  void movePoint(int index, double lat, double lon) {
+    if (index < 0 || index >= _entries.length) return;
+    final entry = _Entry(_nextId++, MeasurePoint(lat, lon));
+    _entries[index] = entry;
+    _selected = null;
+    _notify();
+    _fetchElevation(entry);
+  }
+
+  /// Deletes vertex [index].
+  void removePoint(int index) {
+    if (index < 0 || index >= _entries.length) return;
+    _entries.removeAt(index);
+    _selected = null;
+    _notify();
+  }
+
+  /// Reverses the route direction (elevations travel with their points).
+  void reverse() {
+    if (_entries.length < 2) return;
+    final reversed = _entries.reversed.toList();
+    _entries
+      ..clear()
+      ..addAll(reversed);
+    _selected = null;
+    _notify();
+  }
+
+  /// Out & back: appends the route in reverse so it returns to the start.
+  void outAndBack() {
+    if (_entries.length < 2) return;
+    final back = [for (final e in _entries.reversed.skip(1)) e.copy(_nextId++)];
+    _entries.addAll(back);
+    _selected = null;
+    _notify();
+    for (final e in back) {
+      if (e.elevation == null && !e.failed) _fetchElevation(e);
+    }
+  }
+
+  /// Index of the vertex closest to (lat, lon) within [maxMeters], or null.
+  int? nearestPointIndex(double lat, double lon, {required double maxMeters}) {
+    int? best;
+    var bestD = double.infinity;
+    final p = MeasurePoint(lat, lon);
+    for (var i = 0; i < _entries.length; i++) {
+      final d = MeasureMath.distanceMeters(p, _entries[i].point);
+      if (d <= maxMeters && d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  /// The planned route as a [GpxRoute] (one segment), ready to save with
+  /// the normal route storage.
+  GpxRoute toGpxRoute({
+    required String id,
+    required String name,
+    required DateTime now,
+  }) {
+    final trimmed = name.trim();
+    return GpxRoute(
+      id: id,
+      name: trimmed.isEmpty
+          ? defaultRouteName(now, tripName: _tripName)
+          : trimmed,
+      description: 'Planned in Atlix',
+      segments: [gpxPoints],
+      importedAt: now,
+    );
+  }
+
+  /// "Elk camp route" for a trip, else "Route Dec 11".
+  static String defaultRouteName(DateTime now, {String? tripName}) {
+    if (tripName != null && tripName.trim().isNotEmpty) {
+      return '${tripName.trim()} route';
+    }
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', //
+    ];
+    return 'Route ${months[now.month - 1]} ${now.day}';
+  }
+
+  /// Ground meters per logical screen pixel at [zoom] (Mapbox 512 px tiles),
+  /// used to turn a finger-sized tap radius into meters.
+  static double metersPerPixel(double lat, double zoom) =>
+      78271.517 * math.cos(lat * math.pi / 180) / math.pow(2, zoom);
 
   Future<void> _fetchElevation(_Entry entry) async {
     final lookup = _lookup;
@@ -155,4 +321,8 @@ class _Entry {
   bool failed = false;
 
   _Entry(this.id, this.point);
+
+  _Entry copy(int newId) => _Entry(newId, point)
+    ..elevation = elevation
+    ..failed = failed;
 }

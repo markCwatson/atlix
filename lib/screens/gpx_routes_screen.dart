@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../blocs/gpx_route_cubit.dart';
+import '../blocs/trip_session_cubit.dart';
 import '../blocs/units_cubit.dart';
 import '../models/gpx_route.dart';
 import '../services/gpx/gpx_files.dart';
@@ -20,6 +21,13 @@ class GpxRoutesScreen extends StatelessWidget {
         backgroundColor: Colors.grey[900],
         title: const Text('Routes'),
         actions: [
+          if (_session(context) != null)
+            IconButton(
+              key: const ValueKey('routes-plan'),
+              tooltip: 'Plan a route on the map',
+              icon: const Icon(Icons.edit_road),
+              onPressed: () => _toMap(context, TripMapAction.planRoute),
+            ),
           IconButton(
             tooltip: 'Import GPX',
             icon: const Icon(Icons.file_open_outlined),
@@ -51,6 +59,14 @@ class GpxRoutesScreen extends StatelessWidget {
                     icon: const Icon(Icons.file_open_outlined),
                     label: const Text('Import GPX'),
                   ),
+                  if (_session(context) != null) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => _toMap(context, TripMapAction.planRoute),
+                      icon: const Icon(Icons.edit_road),
+                      label: const Text('Plan a route on the map'),
+                    ),
+                  ],
                 ],
               ),
             );
@@ -74,6 +90,22 @@ class GpxRoutesScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+TripSessionCubit? _session(BuildContext context) {
+  try {
+    return context.read<TripSessionCubit>();
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Hands [action] to the map (Plan Route / Follow Route) and returns to it.
+void _toMap(BuildContext context, TripMapAction action, {String? routeId}) {
+  final session = _session(context);
+  if (session == null) return;
+  session.request(action, routeId: routeId);
+  Navigator.of(context).popUntil((r) => r.isFirst);
 }
 
 /// Pick a GPX file and import it as the active route. Shows a snackbar for
@@ -111,7 +143,7 @@ Future<bool> importGpxRoute(BuildContext context) async {
   return false;
 }
 
-enum _RouteAction { show, export, download, rename, delete }
+enum _RouteAction { follow, show, export, download, rename, delete }
 
 class _RouteTile extends StatelessWidget {
   final GpxRoute route;
@@ -166,18 +198,32 @@ class _RouteTile extends StatelessWidget {
         builder: (btnContext) => PopupMenuButton<_RouteAction>(
           icon: const Icon(Icons.more_vert, color: Colors.white54),
           onSelected: (a) => _onAction(btnContext, a),
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: _RouteAction.show, child: Text('Show on map')),
-            PopupMenuItem(
+          itemBuilder: (_) => [
+            if (_session(context) != null)
+              const PopupMenuItem(
+                value: _RouteAction.follow,
+                child: Text('Follow route'),
+              ),
+            const PopupMenuItem(
+              value: _RouteAction.show,
+              child: Text('Show on map'),
+            ),
+            const PopupMenuItem(
               value: _RouteAction.export,
               child: Text('Export GPX'),
             ),
-            PopupMenuItem(
+            const PopupMenuItem(
               value: _RouteAction.download,
               child: Text('Download offline map'),
             ),
-            PopupMenuItem(value: _RouteAction.rename, child: Text('Rename')),
-            PopupMenuItem(value: _RouteAction.delete, child: Text('Delete')),
+            const PopupMenuItem(
+              value: _RouteAction.rename,
+              child: Text('Rename'),
+            ),
+            const PopupMenuItem(
+              value: _RouteAction.delete,
+              child: Text('Delete'),
+            ),
           ],
         ),
       ),
@@ -187,6 +233,8 @@ class _RouteTile extends StatelessWidget {
   Future<void> _onAction(BuildContext context, _RouteAction action) async {
     final cubit = context.read<GpxRouteCubit>();
     switch (action) {
+      case _RouteAction.follow:
+        _toMap(context, TripMapAction.start, routeId: route.id);
       case _RouteAction.show:
         onTap();
       case _RouteAction.export:

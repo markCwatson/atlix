@@ -27,10 +27,18 @@ extension _MapScreenPoi on _MapScreenState {
 
   /// Opens the Add Waypoint sheet for a tapped map point. A preview pin is
   /// shown on the map (and follows the chosen type) while the sheet is open.
-  Future<void> _showPoiTypePicker(double lat, double lon) async {
+  Future<void> _showPoiTypePicker(
+    double lat,
+    double lon, {
+    String? forTripId,
+  }) async {
     final map = _mapboxMap;
     final recents = WaypointRecentsService();
     final recentIds = await recents.load();
+    final trips = await _tripOptions();
+    if (!mounted) return;
+    final defaultTrip =
+        forTripId ?? context.read<TripSessionCubit>().state.session?.tripId;
     if (!mounted) return;
 
     final geometry = Point(coordinates: Position(lon, lat));
@@ -71,6 +79,8 @@ extension _MapScreenPoi on _MapScreenState {
       longitude: lon,
       userLatitude: _effectiveLat,
       userLongitude: _effectiveLon,
+      trips: trips,
+      initialTripIds: {?defaultTrip},
       onTypeChanged: (type) {
         final pin = preview;
         if (pin == null) return;
@@ -95,7 +105,7 @@ extension _MapScreenPoi on _MapScreenState {
     if (result == null) return;
 
     await recents.markUsed(result.typeId);
-    await _dropPoiPin(
+    final poi = await _dropPoiPin(
       result.typeId,
       lat,
       lon,
@@ -103,12 +113,30 @@ extension _MapScreenPoi on _MapScreenState {
       note: result.note,
       tempPhotoPath: result.newPhotoPath,
     );
+    final tripIds = result.tripIds;
+    if (tripIds != null && tripIds.isNotEmpty && mounted) {
+      await context.read<TripSessionCubit>().setWaypointTrips(poi.id, tripIds);
+    }
+  }
+
+  /// Trips offered in the waypoint sheet's "Add to trip" row.
+  Future<List<WaypointTripOption>> _tripOptions() async {
+    try {
+      final trips = await context.read<TripSessionCubit>().trips.loadAll();
+      return [for (final t in trips) WaypointTripOption(t.id, t.name)];
+    } catch (_) {
+      return const [];
+    }
   }
 
   /// Edit a saved waypoint's name and type with the same sheet.
   Future<void> _editWaypoint(Poi poi) async {
     final recents = WaypointRecentsService();
     final recentIds = await recents.load();
+    final trips = await _tripOptions();
+    if (!mounted) return;
+    final session = context.read<TripSessionCubit>();
+    final inTrips = await session.trips.tripsForWaypoint(poi.id);
     if (!mounted) return;
     final result = await WaypointEditorSheet.show(
       context,
@@ -122,9 +150,13 @@ extension _MapScreenPoi on _MapScreenState {
       userLongitude: _effectiveLon,
       initialNote: poi.note,
       initialPhotoPath: poi.photoPath,
+      trips: trips,
+      initialTripIds: inTrips,
     );
     if (result == null) return;
     await recents.markUsed(result.typeId);
+    final tripIds = result.tripIds;
+    if (tripIds != null) await session.setWaypointTrips(poi.id, tripIds);
     final edited = poi.copyWith(
       name: result.name,
       typeId: result.typeId,
@@ -174,7 +206,7 @@ extension _MapScreenPoi on _MapScreenState {
     );
   }
 
-  Future<void> _dropPoiPin(
+  Future<Poi> _dropPoiPin(
     String typeId,
     double lat,
     double lon, {
@@ -205,6 +237,7 @@ extension _MapScreenPoi on _MapScreenState {
 
     await _poiService.save(poi);
     await _addPoiAnnotation(poi);
+    return poi;
   }
 
   Future<void> _addPoiAnnotation(Poi poi) async {

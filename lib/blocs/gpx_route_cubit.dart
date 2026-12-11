@@ -172,6 +172,23 @@ class GpxRouteCubit extends Cubit<GpxRouteState> {
     return route;
   }
 
+  /// Save a route built in the app (e.g. the Plan Route tool) and, by
+  /// default, make it the active, visible route. Goes through the same
+  /// storage as imports, so offline downloads, the route card and GPX export
+  /// work unchanged.
+  Future<GpxRoute> saveRoute(GpxRoute route, {bool activate = true}) async {
+    await _service.save(route);
+    if (activate) await _service.saveActiveId(route.id);
+    emit(
+      state.copyWith(
+        routes: [route, ...state.routes.where((r) => r.id != route.id)],
+        activeRouteId: activate ? () => route.id : null,
+        visible: activate ? true : null,
+      ),
+    );
+    return route;
+  }
+
   Future<void> activate(String id) async {
     if (!state.routes.any((r) => r.id == id)) return;
     await _service.saveActiveId(id);

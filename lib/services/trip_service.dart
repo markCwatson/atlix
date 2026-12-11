@@ -93,6 +93,35 @@ class TripService {
       update(tripId, (t) => t.withWaypoint(poiId));
   Future<Trip?> detachWaypoint(String tripId, String poiId) =>
       update(tripId, (t) => t.withoutWaypoint(poiId));
+  Future<Trip?> attachRoute(String tripId, String routeId) =>
+      update(tripId, (t) => t.withRoute(routeId));
+  Future<Trip?> detachRoute(String tripId, String routeId) =>
+      update(tripId, (t) => t.withoutRoute(routeId));
+
+  /// Ids of the trips that include waypoint [poiId].
+  Future<Set<String>> tripsForWaypoint(String poiId) async => {
+    for (final t in await _loadAll())
+      if (t.waypointIds.contains(poiId)) t.id,
+  };
+
+  /// Makes waypoint [poiId] belong to exactly [tripIds]: attaches it to
+  /// those trips and detaches it from every other trip.
+  Future<void> setWaypointTrips(String poiId, Set<String> tripIds) async {
+    final all = await _loadAll();
+    var changed = false;
+    for (var i = 0; i < all.length; i++) {
+      final t = all[i];
+      final next = tripIds.contains(t.id)
+          ? t.withWaypoint(poiId)
+          : t.withoutWaypoint(poiId);
+      if (next != t) {
+        all[i] = next;
+        changed = true;
+      }
+    }
+    if (changed) await _saveAll(all);
+  }
+
   Future<Trip?> attachRegion(String tripId, String name) =>
       update(tripId, (t) => t.withRegion(name));
   Future<Trip?> detachRegion(String tripId, String name) =>

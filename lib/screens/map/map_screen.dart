@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_compass/flutter_compass.dart';
 import 'package:geolocator/geolocator.dart' as geo;
@@ -12,6 +13,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart'
     hide Size, ImageSource;
+import 'package:uuid/uuid.dart';
 
 import '../../config.dart';
 import '../../blocs/activity_profile_cubit.dart';
@@ -22,6 +24,11 @@ import '../../blocs/solution_cubit.dart';
 import '../../blocs/subscription_cubit.dart';
 import '../../blocs/plant_cubit.dart';
 import '../../blocs/track_cubit.dart';
+import '../../blocs/trip_session_cubit.dart';
+import '../../models/trip.dart';
+import '../../services/hike_track_service.dart';
+import '../../widgets/trip/route_builder_panel.dart';
+import '../../widgets/trip/trip_hud.dart';
 import '../../blocs/units_cubit.dart';
 import '../../blocs/shooter_origin_cubit.dart';
 import '../../blocs/shotgun_pattern_cubit.dart';
@@ -115,6 +122,7 @@ part '_activity_profile.dart';
 part '_hiker_tools.dart';
 part '_gpx_route.dart';
 part '_shooter_origin.dart';
+part '_trip.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -228,6 +236,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _initLocation();
     _initSharedWaypointLinks();
     _attachHikerTools();
+    _attachTripTools();
     // Keep the Mapbox scale bar in the user's units (km/m vs mi/ft).
     _unitsSub = context.read<UnitsCubit>().stream.listen((units) {
       final map = _mapboxMap;
@@ -299,6 +308,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Listen for hike track state changes to update the path on the map
     _hikeTrackSub = context.read<HikeTrackCubit>().stream.listen((state) {
       if (!mounted) return;
+      _onTripHikeState(state);
       if (state is HikeTrackRecording) {
         _stopPositionStream();
         if (state.points.isNotEmpty) {
@@ -367,6 +377,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _bannerAd?.dispose();
     _backToCamp.close();
     _disposeHikerTools();
+    _disposeTripTools();
     super.dispose();
   }
 
@@ -420,6 +431,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             _userLat = pos.latitude;
             _userLon = pos.longitude;
             _maybeLandPrefetchOnMove(pos.latitude, pos.longitude);
+            _reportTripPosition();
             // First position from stream → mark ready & fly
             if (!_locationReady) {
               setState(() => _locationReady = true);
@@ -810,6 +822,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Intercept tap for wind location picking
     if (_windPickLocation) {
       _handleWindLocationPick(lat, lon);
+      return;
+    }
+
+    // Placing a waypoint for a trip (Trip Detail → Add waypoint on map)
+    if (_tripLayer.pickWaypoint) {
+      _handleTripWaypointPick(lat, lon);
+      return;
+    }
+
+    // Plan Route: add / select / move route vertices
+    if (_hikerTools.measure.isPlanning) {
+      _handleRouteBuilderTap(lat, lon);
       return;
     }
 
@@ -1471,6 +1495,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
                 // Distance / elevation measuring read-out
                 _measureOverlay(context),
+
+                // Trip pick banner, "Show on map" badge, HUD + off-route
+                ..._tripOverlayWidgets(context),
 
                 // Wind / weather location-pick mode banner
                 if (_windPickLocation || _weatherPickLocation)

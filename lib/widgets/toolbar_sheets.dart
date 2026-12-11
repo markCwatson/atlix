@@ -362,6 +362,9 @@ class HikeMenuSheet extends StatelessWidget {
   /// Opens imported GPX routes; the option is hidden when null.
   final VoidCallback? onRoutes;
 
+  /// Opens the tap-to-plan Route Builder (free); hidden when null.
+  final VoidCallback? onPlanRoute;
+
   const HikeMenuSheet({
     super.key,
     required this.isPro,
@@ -371,6 +374,7 @@ class HikeMenuSheet extends StatelessWidget {
     this.onTrips,
     this.onMeasure,
     this.onRoutes,
+    this.onPlanRoute,
   });
 
   @override
@@ -402,6 +406,14 @@ class HikeMenuSheet extends StatelessWidget {
             label: 'Trips',
             subtitle: 'Plan trips, link hikes and pack your gear',
             onTap: onTrips!,
+          ),
+        if (onPlanRoute != null)
+          ToolbarSheetOption(
+            icon: Icons.edit_road,
+            color: Colors.amberAccent,
+            label: 'Plan Route',
+            subtitle: 'Tap the map to draw a route, then save and follow it',
+            onTap: onPlanRoute!,
           ),
         if (onMeasure != null)
           ToolbarSheetOption(

@@ -26,13 +26,24 @@ class WaypointEditResult {
   /// True when the user removed the waypoint's existing photo.
   final bool removePhoto;
 
+  /// Trips the waypoint should belong to, or null when no trips were offered.
+  final Set<String>? tripIds;
+
   const WaypointEditResult({
     required this.name,
     required this.typeId,
     this.note,
     this.newPhotoPath,
     this.removePhoto = false,
+    this.tripIds,
   });
+}
+
+/// A trip offered in the waypoint sheet's "Add to trip" row.
+class WaypointTripOption {
+  final String id;
+  final String name;
+  const WaypointTripOption(this.id, this.name);
 }
 
 /// Picks a photo from [source]; returns the temporary file path or null.
@@ -158,6 +169,11 @@ class WaypointEditorSheet extends StatefulWidget {
   /// Camera / library picker (injectable for tests).
   final WaypointPhotoPicker pickPhoto;
 
+  /// Trips for the "Add to trip" chips (hidden when empty) and the ones
+  /// selected initially.
+  final List<WaypointTripOption> trips;
+  final Set<String> initialTripIds;
+
   const WaypointEditorSheet({
     super.key,
     required this.initialName,
@@ -173,6 +189,8 @@ class WaypointEditorSheet extends StatefulWidget {
     this.initialNote,
     this.initialPhotoPath,
     this.pickPhoto = _defaultPickPhoto,
+    this.trips = const [],
+    this.initialTripIds = const {},
   });
 
   static const double topBarHeight = 56;
@@ -201,6 +219,8 @@ class WaypointEditorSheet extends StatefulWidget {
     String? initialNote,
     String? initialPhotoPath,
     WaypointPhotoPicker? pickPhoto,
+    List<WaypointTripOption> trips = const [],
+    Set<String> initialTripIds = const {},
   }) {
     return showGeneralDialog<WaypointEditResult>(
       context: context,
@@ -223,6 +243,8 @@ class WaypointEditorSheet extends StatefulWidget {
         initialNote: initialNote,
         initialPhotoPath: initialPhotoPath,
         pickPhoto: pickPhoto ?? _defaultPickPhoto,
+        trips: trips,
+        initialTripIds: initialTripIds,
       ),
     );
   }
@@ -250,6 +272,7 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
   late String _typeId = widget.initialTypeId;
   bool _expanded = false;
   String _query = '';
+  late final Set<String> _tripIds = {...widget.initialTripIds};
 
   @override
   void dispose() {
@@ -316,7 +339,38 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
             _photoChanged &&
             _photoPath == null &&
             widget.initialPhotoPath != null,
+        tripIds: widget.trips.isEmpty ? null : {..._tripIds},
       ),
+    );
+  }
+
+  Widget _tripSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Add to trip', style: _sectionTitle),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final t in widget.trips)
+              FilterChip(
+                key: ValueKey('waypoint-trip-${t.id}'),
+                label: Text(t.name),
+                selected: _tripIds.contains(t.id),
+                selectedColor: kWaypointAccent.withAlpha(120),
+                onSelected: (v) => setState(() {
+                  if (v) {
+                    _tripIds.add(t.id);
+                  } else {
+                    _tripIds.remove(t.id);
+                  }
+                }),
+              ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -501,6 +555,11 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                 sliver: SliverToBoxAdapter(child: _noteField()),
               ),
+              if (widget.trips.isNotEmpty)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  sliver: SliverToBoxAdapter(child: _tripSection()),
+                ),
               const SliverToBoxAdapter(child: SizedBox(height: 12)),
             ],
           ),

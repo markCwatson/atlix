@@ -191,7 +191,10 @@ extension _MapScreenHiking on _MapScreenState {
             return;
           }
           _stopPositionStream();
-          _startHikeWithPermissions(cubit);
+          _startHikeWithPermissions(
+            cubit,
+            tripId: this.context.read<TripSessionCubit>().state.session?.tripId,
+          );
         },
         onUpgrade: () {
           Navigator.pop(ctx);
@@ -204,6 +207,10 @@ extension _MapScreenHiking on _MapScreenState {
           _startMeasureMode();
         },
         onRoutes: () => _openGpxRoutes(ctx),
+        onPlanRoute: () {
+          Navigator.pop(ctx);
+          _startPlanRoute();
+        },
       ),
     );
   }
@@ -211,14 +218,17 @@ extension _MapScreenHiking on _MapScreenState {
   /// iOS asks for "Always" location inside [HikeTrackCubit.start]. On Android
   /// the equivalent (notifications, foreground then background location, with
   /// the Play-required disclosure) has to run here, where there is a context.
-  Future<void> _startHikeWithPermissions(HikeTrackCubit cubit) async {
+  Future<void> _startHikeWithPermissions(
+    HikeTrackCubit cubit, {
+    String? tripId,
+  }) async {
     if (Platform.isAndroid) {
       await AndroidHikePermissionFlow(
         gateway: const PermissionHandlerHikeGateway(),
         showDisclosure: _showBackgroundLocationDisclosure,
       ).run();
     }
-    await cubit.start();
+    await cubit.start(tripId: tripId);
   }
 
   Future<bool> _showBackgroundLocationDisclosure() async {

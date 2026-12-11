@@ -17,6 +17,7 @@ import 'blocs/shotgun_pattern_cubit.dart';
 import 'blocs/solution_cubit.dart';
 import 'blocs/subscription_cubit.dart';
 import 'blocs/track_cubit.dart';
+import 'blocs/trip_session_cubit.dart';
 import 'blocs/units_cubit.dart';
 import 'config.dart';
 import 'screens/map/map_screen.dart';
@@ -34,6 +35,7 @@ import 'services/shotgun_service.dart';
 import 'services/subscription_service.dart';
 import 'services/track_detector.dart';
 import 'services/track_service.dart';
+import 'services/trip_service.dart';
 import 'services/units_service.dart';
 import 'services/weather_service.dart';
 
@@ -99,8 +101,12 @@ class AtlixApp extends StatelessWidget {
           ),
         ),
         BlocProvider(
-          create: (_) => HikeTrackCubit(service: HikeTrackService()),
+          create: (_) => HikeTrackCubit(
+            service: HikeTrackService(),
+            tripService: TripService(),
+          ),
         ),
+        BlocProvider(create: (_) => TripSessionCubit(trips: TripService())),
         BlocProvider(
           create: (_) => GpxRouteCubit(service: GpxRouteService())..load(),
         ),

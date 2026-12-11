@@ -11,6 +11,74 @@ import 'package:uuid/uuid.dart';
 import '../ballistics/conversions.dart';
 import '../models/hike_track.dart';
 import '../services/hike_track_service.dart';
+import '../services/trip_service.dart';
+
+/// Where [HikeTrackCubit] gets GPS fixes (swappable in tests).
+abstract class HikeLocationSource {
+  /// Checks services / permissions; returns an error message, or null.
+  Future<String?> ensureReady();
+
+  /// Background-capable position stream.
+  Stream<Position> positions();
+}
+
+/// The real device GPS via geolocator.
+class GeolocatorHikeLocationSource implements HikeLocationSource {
+  const GeolocatorHikeLocationSource();
+
+  @override
+  Future<String?> ensureReady() async {
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      return 'Location services are disabled on this device. Please enable Location in Settings.';
+    }
+    LocationPermission permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      return 'Location permission is required to record hike paths. Please allow location access in Settings.';
+    }
+    // On iOS, request Always permission if possible. Even if the user stays
+    // on "While Using", background location works with the indicator.
+    if (Platform.isIOS && permission != LocationPermission.always) {
+      try {
+        await perm.Permission.locationAlways.request();
+      } catch (e) {
+        debugPrint('[HikeTrackCubit] Always permission request note: $e');
+      }
+    }
+    return null;
+  }
+
+  @override
+  Stream<Position> positions() {
+    final LocationSettings settings;
+    if (Platform.isAndroid) {
+      settings = AndroidSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 2,
+        forceLocationManager: false,
+        foregroundNotificationConfig: const ForegroundNotificationConfig(
+          notificationTitle: 'Atlix Outdoors — Tracking Hike',
+          notificationText: 'Recording your path in the background',
+          enableWakeLock: true,
+        ),
+      );
+    } else {
+      settings = AppleSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 2,
+        activityType: ActivityType.fitness,
+        allowBackgroundLocationUpdates: true,
+        showBackgroundLocationIndicator: true,
+        pauseLocationUpdatesAutomatically: false,
+      );
+    }
+    return Geolocator.getPositionStream(locationSettings: settings);
+  }
+}
 
 // ── States ──────────────────────────────────────────────────────────────
 
@@ -76,9 +144,12 @@ class HikeTrackPaused extends HikeTrackState {
 
 class HikeTrackStopped extends HikeTrackState {
   final HikeTrack track;
-  const HikeTrackStopped(this.track);
+
+  /// Trip the hike will be attached to when saved (Start Trip), or null.
+  final String? tripId;
+  const HikeTrackStopped(this.track, {this.tripId});
   @override
-  List<Object?> get props => [track];
+  List<Object?> get props => [track, tripId];
 }
 
 class HikeTrackViewing extends HikeTrackState {
@@ -132,9 +203,27 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
   /// Timer that fires every second to update the displayed duration.
   Timer? _durationTimer;
 
-  HikeTrackCubit({required HikeTrackService service})
-    : _service = service,
-      super(const HikeTrackIdle());
+  /// Trip the recording belongs to (Start Trip); the saved hike is attached
+  /// to it automatically.
+  String? _tripId;
+
+  final TripService? _tripService;
+  final HikeLocationSource _location;
+
+  HikeTrackCubit({
+    required HikeTrackService service,
+    TripService? tripService,
+    HikeLocationSource location = const GeolocatorHikeLocationSource(),
+  }) : _service = service,
+       _tripService = tripService,
+       _location = location,
+       super(const HikeTrackIdle());
+
+  /// Trip linked to the current recording, else null.
+  String? get linkedTripId => _tripId;
+
+  /// Link (or unlink) the hike being recorded to a trip.
+  void linkToTrip(String? tripId) => _tripId = tripId;
 
   // ── Public API ──────────────────────────────────────────────────────
 
@@ -146,43 +235,15 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
 
   /// Start recording a hike. Requests location permissions,
   /// then begins a background-capable GPS stream.
-  Future<void> start() async {
+  Future<void> start({String? tripId}) async {
     try {
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        emit(
-          const HikeTrackError(
-            'Location services are disabled on this device. Please enable Location in Settings.',
-          ),
-        );
+      final error = await _location.ensureReady();
+      if (error != null) {
+        emit(HikeTrackError(error));
         return;
       }
 
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        emit(
-          const HikeTrackError(
-            'Location permission is required to record hike paths. Please allow location access in Settings.',
-          ),
-        );
-        return;
-      }
-
-      // On iOS, request Always permission if possible.
-      // Even if user stays on "While Using", AppleSettings allows background location
-      // with showBackgroundLocationIndicator: true.
-      if (Platform.isIOS && permission != LocationPermission.always) {
-        try {
-          await perm.Permission.locationAlways.request();
-        } catch (e) {
-          debugPrint('[HikeTrackCubit] Always permission request note: $e');
-        }
-      }
-
+      _tripId = tripId;
       _points.clear();
       _distanceMeters = 0;
       _elevGainMeters = 0;
@@ -262,7 +323,7 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
       elevationLossMeters: _elevLossMeters,
     );
 
-    emit(HikeTrackStopped(track));
+    emit(HikeTrackStopped(track, tripId: _tripId));
   }
 
   /// Persist the stopped track with a user-provided name.
@@ -284,6 +345,9 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
 
     await _service.clearInProgress();
     await _service.save(track);
+    final tripId = current.tripId;
+    if (tripId != null) await _tripService?.attachHike(tripId, track.id);
+    _tripId = null;
     emit(const HikeTrackIdle());
   }
 
@@ -295,6 +359,7 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
     _durationTimer?.cancel();
     _durationTimer = null;
     _points.clear();
+    _tripId = null;
     emit(const HikeTrackIdle());
   }
 
@@ -338,35 +403,10 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
     // Allow any pending stream cancel to fully clear in geolocator_apple
     await Future.delayed(const Duration(milliseconds: 50));
 
-    final LocationSettings settings;
-    if (Platform.isAndroid) {
-      settings = AndroidSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 2,
-        forceLocationManager: false,
-        foregroundNotificationConfig: const ForegroundNotificationConfig(
-          notificationTitle: 'Atlix Outdoors — Tracking Hike',
-          notificationText: 'Recording your path in the background',
-          enableWakeLock: true,
-        ),
-      );
-    } else {
-      // iOS
-      settings = AppleSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 2,
-        activityType: ActivityType.fitness,
-        allowBackgroundLocationUpdates: true,
-        showBackgroundLocationIndicator: true,
-        pauseLocationUpdatesAutomatically: false,
-      );
-    }
-
-    _positionSub = Geolocator.getPositionStream(locationSettings: settings)
-        .listen(
-          _onPosition,
-          onError: (e) => debugPrint('[HikeTrackCubit] position error: $e'),
-        );
+    _positionSub = _location.positions().listen(
+      _onPosition,
+      onError: (e) => debugPrint('[HikeTrackCubit] position error: $e'),
+    );
   }
 
   void _onPosition(Position pos) {

@@ -1,0 +1,300 @@
+import 'package:equatable/equatable.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../models/trip.dart';
+import '../services/gpx/route_math.dart';
+import '../services/off_route_alert.dart';
+import '../services/pin_directions_math.dart';
+import '../services/trip_service.dart';
+
+/// What Trip Detail / Routes asked the map to do.
+enum TripMapAction { placeWaypoint, planRoute, start }
+
+/// A one-shot request for the map screen (consumed once handled).
+class TripMapRequest extends Equatable {
+  final TripMapAction action;
+  final String? tripId;
+  final String? tripName;
+  final String? routeId;
+  final int seq;
+
+  const TripMapRequest({
+    required this.action,
+    required this.seq,
+    this.tripId,
+    this.tripName,
+    this.routeId,
+  });
+
+  @override
+  List<Object?> get props => [action, tripId, tripName, routeId, seq];
+}
+
+/// A trip waypoint the HUD can point to.
+class TripWaypointRef {
+  final String id;
+  final String name;
+  final double lat;
+  final double lon;
+  const TripWaypointRef(this.id, this.name, this.lat, this.lon);
+}
+
+/// Where the HUD is pointing: next trip waypoint, route end or trailhead.
+class TripHudTarget extends Equatable {
+  final String label;
+  final double distanceMeters;
+  final double bearingDegrees;
+  const TripHudTarget(this.label, this.distanceMeters, this.bearingDegrees);
+
+  @override
+  List<Object?> get props => [label, distanceMeters, bearingDegrees];
+}
+
+/// A trip (or a bare route) being followed right now.
+class ActiveTripSession extends Equatable {
+  /// Null when following a route that isn't part of a trip.
+  final String? tripId;
+  final String name;
+  final String? routeId;
+  final DateTime startedAt;
+  final Set<String> visitedWaypointIds;
+  final RouteProgress? progress;
+  final TripHudTarget? target;
+
+  const ActiveTripSession({
+    required this.name,
+    required this.startedAt,
+    this.tripId,
+    this.routeId,
+    this.visitedWaypointIds = const {},
+    this.progress,
+    this.target,
+  });
+
+  ActiveTripSession copyWith({
+    Set<String>? visitedWaypointIds,
+    RouteProgress? Function()? progress,
+    TripHudTarget? Function()? target,
+  }) => ActiveTripSession(
+    tripId: tripId,
+    name: name,
+    routeId: routeId,
+    startedAt: startedAt,
+    visitedWaypointIds: visitedWaypointIds ?? this.visitedWaypointIds,
+    progress: progress != null ? progress() : this.progress,
+    target: target != null ? target() : this.target,
+  );
+
+  @override
+  List<Object?> get props => [
+    tripId,
+    name,
+    routeId,
+    startedAt,
+    visitedWaypointIds,
+    progress?.distanceAlongMeters,
+    progress?.offRouteMeters,
+    target,
+  ];
+}
+
+class TripSessionState extends Equatable {
+  /// Trip shown on the map ("Show on map").
+  final Trip? shownTrip;
+  final TripMapRequest? request;
+  final ActiveTripSession? session;
+  final OffRouteStatus offRoute;
+
+  const TripSessionState({
+    this.shownTrip,
+    this.request,
+    this.session,
+    this.offRoute = OffRouteStatus.idle,
+  });
+
+  TripSessionState copyWith({
+    Trip? Function()? shownTrip,
+    TripMapRequest? Function()? request,
+    ActiveTripSession? Function()? session,
+    OffRouteStatus? offRoute,
+  }) => TripSessionState(
+    shownTrip: shownTrip != null ? shownTrip() : this.shownTrip,
+    request: request != null ? request() : this.request,
+    session: session != null ? session() : this.session,
+    offRoute: offRoute ?? this.offRoute,
+  );
+
+  @override
+  List<Object?> get props => [shownTrip, request, session, offRoute];
+}
+
+/// Connects trips to the map: which trip is shown, one-shot requests from
+/// Trip Detail (place waypoint, plan route, start), the active Start Trip /
+/// Follow Route session with its HUD numbers, and the off-route alert.
+class TripSessionCubit extends Cubit<TripSessionState> {
+  final TripService _trips;
+  final OffRouteDetector _detector;
+  int _seq = 0;
+
+  /// A waypoint within this distance counts as reached.
+  static const visitRadiusMeters = 30.0;
+
+  TripSessionCubit({TripService? trips, OffRouteDetector? detector})
+    : _trips = trips ?? TripService(),
+      _detector = detector ?? const OffRouteDetector(),
+      super(const TripSessionState());
+
+  TripService get trips => _trips;
+
+  // ── Show on map ──────────────────────────────────────────────────────
+
+  Future<void> showOnMap(String tripId) async {
+    final trip = await _trips.load(tripId);
+    if (isClosed) return;
+    emit(state.copyWith(shownTrip: () => trip));
+  }
+
+  void hideFromMap() => emit(state.copyWith(shownTrip: () => null));
+
+  bool isShown(String tripId) => state.shownTrip?.id == tripId;
+
+  /// Reload the shown trip after its links changed.
+  Future<void> refresh() async {
+    final id = state.shownTrip?.id;
+    if (id == null) return;
+    final trip = await _trips.load(id);
+    if (isClosed) return;
+    emit(state.copyWith(shownTrip: () => trip));
+  }
+
+  // ── Requests for the map ─────────────────────────────────────────────
+
+  TripMapRequest request(TripMapAction action, {Trip? trip, String? routeId}) {
+    final r = TripMapRequest(
+      action: action,
+      seq: ++_seq,
+      tripId: trip?.id,
+      tripName: trip?.name,
+      routeId: routeId,
+    );
+    emit(state.copyWith(request: () => r));
+    return r;
+  }
+
+  void consumeRequest(int seq) {
+    if (state.request?.seq != seq) return;
+    emit(state.copyWith(request: () => null));
+  }
+
+  // ── Links (keep the shown trip fresh) ────────────────────────────────
+
+  Future<void> attachRoute(String tripId, String routeId) async {
+    await _trips.attachRoute(tripId, routeId);
+    await refresh();
+  }
+
+  Future<void> attachWaypoint(String tripId, String poiId) async {
+    await _trips.attachWaypoint(tripId, poiId);
+    await refresh();
+  }
+
+  Future<void> setWaypointTrips(String poiId, Set<String> tripIds) async {
+    await _trips.setWaypointTrips(poiId, tripIds);
+    await refresh();
+  }
+
+  // ── Start Trip / Follow Route ────────────────────────────────────────
+
+  void beginSession({
+    required String name,
+    String? tripId,
+    String? routeId,
+    DateTime? now,
+  }) {
+    emit(
+      state.copyWith(
+        session: () => ActiveTripSession(
+          tripId: tripId,
+          name: name,
+          routeId: routeId,
+          startedAt: now ?? DateTime.now(),
+        ),
+        offRoute: OffRouteStatus.idle,
+      ),
+    );
+  }
+
+  void endSession() =>
+      emit(state.copyWith(session: () => null, offRoute: OffRouteStatus.idle));
+
+  /// Feed one GPS fix while a session is active: updates route progress,
+  /// the off-route alert, reached waypoints and the HUD's next target.
+  void reportPosition(
+    double lat,
+    double lon, {
+    RouteProfile? route,
+    List<TripWaypointRef> waypoints = const [],
+    ({double lat, double lon})? trailhead,
+    DateTime? now,
+  }) {
+    final s = state.session;
+    if (s == null) return;
+    final t = now ?? DateTime.now();
+    final progress = route?.progressAt(lat, lon);
+    final visited = {...s.visitedWaypointIds};
+    for (final w in waypoints) {
+      final yd = PinDirectionsMath.distanceYards(lat, lon, w.lat, w.lon);
+      if (yd * 0.9144 <= visitRadiusMeters) visited.add(w.id);
+    }
+    final target = nextTarget(
+      lat,
+      lon,
+      route: route,
+      waypoints: waypoints,
+      visited: visited,
+      trailhead: trailhead,
+    );
+    final offRoute = progress == null
+        ? state.offRoute
+        : _detector.step(state.offRoute, progress.offRouteMeters, t);
+    emit(
+      state.copyWith(
+        session: () => s.copyWith(
+          visitedWaypointIds: visited,
+          progress: () => progress,
+          target: () => target,
+        ),
+        offRoute: offRoute,
+      ),
+    );
+  }
+
+  void muteOffRoute() =>
+      emit(state.copyWith(offRoute: _detector.mute(state.offRoute)));
+
+  /// Next trip waypoint (in trip order) not yet reached, else the route
+  /// end, else the trailhead (where the hike started).
+  static TripHudTarget? nextTarget(
+    double lat,
+    double lon, {
+    RouteProfile? route,
+    List<TripWaypointRef> waypoints = const [],
+    Set<String> visited = const {},
+    ({double lat, double lon})? trailhead,
+  }) {
+    TripHudTarget to(String label, double tLat, double tLon) => TripHudTarget(
+      label,
+      PinDirectionsMath.distanceYards(lat, lon, tLat, tLon) * 0.9144,
+      PinDirectionsMath.bearingDegrees(lat, lon, tLat, tLon),
+    );
+    for (final w in waypoints) {
+      if (!visited.contains(w.id)) return to(w.name, w.lat, w.lon);
+    }
+    if (route != null && route.points.isNotEmpty) {
+      final end = route.points.last;
+      return to('Route end', end.lat, end.lon);
+    }
+    if (trailhead != null) return to('Trailhead', trailhead.lat, trailhead.lon);
+    return null;
+  }
+}

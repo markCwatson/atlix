@@ -71,15 +71,19 @@ extension _MapScreenHikerTools on _MapScreenState {
     return ListenableBuilder(
       listenable: _hikerTools.measure,
       builder: (context, _) {
-        if (!_hikerTools.measure.active) return const SizedBox.shrink();
+        final m = _hikerTools.measure;
+        if (!m.active) return const SizedBox.shrink();
         return Positioned(
           top: MediaQuery.of(context).padding.top + 82,
           left: 12,
           right: 12,
-          child: MeasurePanel(
-            controller: _hikerTools.measure,
-            onClose: _stopMeasureMode,
-          ),
+          child: m.isPlanning
+              ? RouteBuilderPanel(
+                  controller: m,
+                  onSave: _saveBuiltRoute,
+                  onClose: _stopMeasureMode,
+                )
+              : MeasurePanel(controller: m, onClose: _stopMeasureMode),
         );
       },
     );
@@ -100,7 +104,11 @@ extension _MapScreenHikerTools on _MapScreenState {
       do {
         tools._dirty = false;
         final points = tools.measure.points;
-        final key = points.map((p) => '${p.lat},${p.lon}').join(';');
+        final planning = tools.measure.isPlanning;
+        final selected = tools.measure.selectedIndex;
+        final key =
+            '${planning ? 'plan' : 'measure'}|$selected|'
+            '${points.map((p) => '${p.lat},${p.lon}').join(';')}';
         if (key == tools._drawnKey) continue;
         tools.lineManager ??= await map.annotations
             .createPolylineAnnotationManager();
@@ -114,19 +122,24 @@ extension _MapScreenHikerTools on _MapScreenState {
               geometry: LineString(
                 coordinates: [for (final p in points) Position(p.lon, p.lat)],
               ),
-              lineColor: Colors.tealAccent.toARGB32(),
+              lineColor: (planning ? Colors.amberAccent : Colors.tealAccent)
+                  .toARGB32(),
               lineWidth: 4.0,
             ),
           );
         }
         if (points.isNotEmpty) {
           await tools.dotManager!.createMulti([
-            for (final p in points)
+            for (var i = 0; i < points.length; i++)
               CircleAnnotationOptions(
-                geometry: Point(coordinates: Position(p.lon, p.lat)),
-                circleRadius: 6.0,
-                circleColor: Colors.white.toARGB32(),
-                circleStrokeColor: Colors.teal.toARGB32(),
+                geometry: Point(
+                  coordinates: Position(points[i].lon, points[i].lat),
+                ),
+                circleRadius: i == selected ? 10.0 : 6.0,
+                circleColor: (i == selected ? Colors.orange : Colors.white)
+                    .toARGB32(),
+                circleStrokeColor: (planning ? Colors.amber : Colors.teal)
+                    .toARGB32(),
                 circleStrokeWidth: 2.5,
               ),
           ]);

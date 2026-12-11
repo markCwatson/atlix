@@ -132,6 +132,10 @@ class Trip extends Equatable {
   final String notes;
   final List<String> hikeIds;
   final List<String> waypointIds;
+
+  /// Planned routes ([GpxRoute] ids) owned by this trip; the first is the
+  /// primary route that Start Trip follows.
+  final List<String> routeIds;
   final List<String> offlineRegionNames;
   final List<PackingItem> packingList;
 
@@ -143,6 +147,7 @@ class Trip extends Equatable {
     this.notes = '',
     this.hikeIds = const [],
     this.waypointIds = const [],
+    this.routeIds = const [],
     this.offlineRegionNames = const [],
     this.packingList = const [],
   });
@@ -161,6 +166,7 @@ class Trip extends Equatable {
     String? notes,
     List<String>? hikeIds,
     List<String>? waypointIds,
+    List<String>? routeIds,
     List<String>? offlineRegionNames,
     List<PackingItem>? packingList,
   }) => Trip(
@@ -171,6 +177,7 @@ class Trip extends Equatable {
     notes: notes ?? this.notes,
     hikeIds: hikeIds ?? this.hikeIds,
     waypointIds: waypointIds ?? this.waypointIds,
+    routeIds: routeIds ?? this.routeIds,
     offlineRegionNames: offlineRegionNames ?? this.offlineRegionNames,
     packingList: packingList ?? this.packingList,
   );
@@ -227,6 +234,8 @@ class Trip extends Equatable {
   Trip withWaypoint(String id) => copyWith(waypointIds: _with(waypointIds, id));
   Trip withoutWaypoint(String id) =>
       copyWith(waypointIds: _without(waypointIds, id));
+  Trip withRoute(String id) => copyWith(routeIds: _with(routeIds, id));
+  Trip withoutRoute(String id) => copyWith(routeIds: _without(routeIds, id));
   Trip withRegion(String name) {
     final n = name.trim();
     if (n.isEmpty) return this;
@@ -244,6 +253,7 @@ class Trip extends Equatable {
     'notes': notes,
     'hikeIds': hikeIds,
     'waypointIds': waypointIds,
+    'routeIds': routeIds,
     'offlineRegionNames': offlineRegionNames,
     'packingList': packingList.map((i) => i.toJson()).toList(),
   };
@@ -261,6 +271,7 @@ class Trip extends Equatable {
       notes: json['notes'] as String? ?? '',
       hikeIds: strings('hikeIds'),
       waypointIds: strings('waypointIds'),
+      routeIds: strings('routeIds'),
       offlineRegionNames: strings('offlineRegionNames'),
       packingList:
           (json['packingList'] as List?)
@@ -279,6 +290,7 @@ class Trip extends Equatable {
     notes,
     hikeIds,
     waypointIds,
+    routeIds,
     offlineRegionNames,
     packingList,
   ];

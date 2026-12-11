@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../blocs/trip_session_cubit.dart';
+import '../models/gpx_route.dart';
 import '../models/hike_track.dart';
 import '../models/poi.dart';
 import '../models/trip.dart';
+import '../services/gpx/gpx_route_service.dart';
 import '../services/hike_track_service.dart';
 import '../services/offline_region_service.dart';
 import '../services/poi_service.dart';
@@ -14,18 +18,23 @@ class TripLinkSources {
   final Future<List<HikeTrack>> Function() hikes;
   final Future<List<Poi>> Function() waypoints;
   final Future<List<String>> Function() offlineRegions;
+  final Future<List<GpxRoute>> Function() routes;
 
   const TripLinkSources({
     required this.hikes,
     required this.waypoints,
     required this.offlineRegions,
+    this.routes = _noRoutes,
   });
+
+  static Future<List<GpxRoute>> _noRoutes() async => const [];
 
   factory TripLinkSources.device() => TripLinkSources(
     hikes: () => HikeTrackService().loadAll(),
     waypoints: () => PoiService().loadAll(),
     offlineRegions: () async =>
         (await OfflineRegionService().listRegions()).map((r) => r.id).toList(),
+    routes: () => GpxRouteService().loadAll(),
   );
 }
 
@@ -56,6 +65,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
   bool _missing = false;
   List<HikeTrack> _hikes = const [];
   List<Poi> _pois = const [];
+  List<GpxRoute> _routes = const [];
 
   @override
   void initState() {
@@ -73,8 +83,10 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
     final trip = await _service.load(widget.tripId);
     final hikes = await _safe(_sources.hikes);
     final pois = await _safe(_sources.waypoints);
+    final routes = await _safe(_sources.routes);
     if (!mounted) return;
     setState(() {
+      _routes = routes;
       _trip = trip;
       _missing = trip == null;
       _hikes = hikes;
@@ -93,6 +105,119 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
   Future<void> _apply(Future<Trip?> Function() change) async {
     final updated = await change();
     if (mounted && updated != null) setState(() => _trip = updated);
+  }
+
+  // ── Map actions ─────────────────────────────────────────────────────
+
+  TripSessionCubit? get _session {
+    try {
+      return context.read<TripSessionCubit>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Hands [action] to the map and returns to it.
+  void _toMap(TripMapAction action) {
+    final session = _session;
+    final trip = _trip;
+    if (session == null || trip == null) return;
+    session.request(action, trip: trip);
+    Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  Future<void> _toggleShown(bool show) async {
+    final session = _session;
+    final trip = _trip;
+    if (session == null || trip == null) return;
+    if (show) {
+      await session.showOnMap(trip.id);
+    } else {
+      session.hideFromMap();
+    }
+    if (mounted) setState(() {});
+  }
+
+  Widget _mapActions(Trip trip) {
+    final session = _session;
+    if (session == null) return const SizedBox.shrink();
+    final shown = session.isShown(trip.id);
+    return Material(
+      color: Colors.grey[850],
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FilledButton.icon(
+              key: const ValueKey('trip-start'),
+              style: FilledButton.styleFrom(backgroundColor: Colors.teal),
+              onPressed: () => _toMap(TripMapAction.start),
+              icon: const Icon(Icons.play_arrow),
+              label: Text(
+                trip.routeIds.isEmpty
+                    ? 'Start Trip'
+                    : 'Start Trip · Follow Route',
+              ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: TextButton.icon(
+                    key: const ValueKey('trip-add-waypoint'),
+                    onPressed: () => _toMap(TripMapAction.placeWaypoint),
+                    icon: const Icon(Icons.add_location_alt_outlined, size: 18),
+                    label: const Text('Add waypoint on map'),
+                  ),
+                ),
+                Expanded(
+                  child: TextButton.icon(
+                    key: const ValueKey('trip-plan-route'),
+                    onPressed: () => _toMap(TripMapAction.planRoute),
+                    icon: const Icon(Icons.edit_road, size: 18),
+                    label: const Text('Plan route'),
+                  ),
+                ),
+              ],
+            ),
+            SwitchListTile(
+              key: const ValueKey('trip-show-on-map'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              activeThumbColor: Colors.tealAccent,
+              title: const Text(
+                'Show on map',
+                style: TextStyle(color: Colors.white),
+              ),
+              subtitle: const Text(
+                "Highlight this trip's waypoints, routes and hikes",
+                style: TextStyle(color: Colors.white38, fontSize: 12),
+              ),
+              value: shown,
+              onChanged: _toggleShown,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickRoutes() async {
+    final picked = await _pickMany(
+      title: 'Routes',
+      options: [
+        for (final r in _routes) (id: r.id, label: r.name, detail: null),
+      ],
+      selected: _trip!.routeIds.toSet(),
+      emptyText: 'No routes yet. Use Plan route or import a GPX file.',
+    );
+    if (picked == null) return;
+    await _apply(
+      () => _service.update(
+        widget.tripId,
+        (t) => t.copyWith(routeIds: _ordered(t.routeIds, picked)),
+      ),
+    );
   }
 
   // ── Actions ─────────────────────────────────────────────────────────
@@ -400,6 +525,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
             : Column(
                 children: [
                   _Header(trip: trip),
+                  _mapActions(trip),
                   Expanded(
                     child: TabBarView(
                       children: [_packingTab(trip), _placesTab(trip)],
@@ -518,6 +644,8 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
     // Records deleted since they were linked are simply not shown.
     final hikes = trip.hikeIds.where(hikesById.containsKey).toList();
     final pois = trip.waypointIds.where(poisById.containsKey).toList();
+    final routesById = {for (final r in _routes) r.id: r};
+    final routes = trip.routeIds.where(routesById.containsKey).toList();
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
@@ -547,6 +675,20 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                 detail: poisById[id]!.waypointType.label,
                 onRemove: () =>
                     _apply(() => _service.detachWaypoint(widget.tripId, id)),
+              ),
+          ],
+        ),
+        _LinkSection(
+          title: 'Routes',
+          icon: Icons.route,
+          onEdit: _pickRoutes,
+          rows: [
+            for (final id in routes)
+              _LinkRow(
+                label: routesById[id]!.name,
+                detail: id == routes.first ? 'Primary route' : null,
+                onRemove: () =>
+                    _apply(() => _service.detachRoute(widget.tripId, id)),
               ),
           ],
         ),
