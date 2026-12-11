@@ -196,7 +196,7 @@ extension _MapScreenHiking on _MapScreenState {
                 onTap: () {
                   Navigator.pop(ctx);
                   _stopPositionStream();
-                  cubit.start();
+                  _startHikeWithPermissions(cubit);
                 },
               ),
               const SizedBox(height: 8),
@@ -211,6 +211,49 @@ extension _MapScreenHiking on _MapScreenState {
         ),
       ),
     );
+  }
+
+  /// iOS asks for "Always" location inside [HikeTrackCubit.start]. On Android
+  /// the equivalent (notifications, foreground then background location, with
+  /// the Play-required disclosure) has to run here, where there is a context.
+  Future<void> _startHikeWithPermissions(HikeTrackCubit cubit) async {
+    if (Platform.isAndroid) {
+      await AndroidHikePermissionFlow(
+        gateway: const PermissionHandlerHikeGateway(),
+        showDisclosure: _showBackgroundLocationDisclosure,
+      ).run();
+    }
+    await cubit.start();
+  }
+
+  Future<bool> _showBackgroundLocationDisclosure() async {
+    if (!mounted) return false;
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dCtx) => AlertDialog(
+        backgroundColor: Colors.grey[900],
+        title: const Text(
+          kBackgroundLocationDisclosureTitle,
+          style: TextStyle(color: Colors.white),
+        ),
+        content: const Text(
+          kBackgroundLocationDisclosureBody,
+          style: TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, false),
+            child: const Text('Not now'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    return ok ?? false;
   }
 
   void _showHikeControlSheet(

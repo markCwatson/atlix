@@ -39,6 +39,7 @@ import '../../models/wind_data.dart';
 import '../../services/ad_service.dart';
 import '../../widgets/upgrade_sheet.dart';
 import '../../services/line_service.dart';
+import '../../services/hike_permissions.dart';
 import '../../services/poi_service.dart';
 import '../../services/waypoint_recents_service.dart';
 import 'waypoint_editor_sheet.dart';
