@@ -359,6 +359,9 @@ class HikeMenuSheet extends StatelessWidget {
   /// is hidden when null.
   final VoidCallback? onMeasure;
 
+  /// Opens imported GPX routes; the option is hidden when null.
+  final VoidCallback? onRoutes;
+
   const HikeMenuSheet({
     super.key,
     required this.isPro,
@@ -367,6 +370,7 @@ class HikeMenuSheet extends StatelessWidget {
     required this.onUpgrade,
     this.onTrips,
     this.onMeasure,
+    this.onRoutes,
   });
 
   @override
@@ -406,6 +410,14 @@ class HikeMenuSheet extends StatelessWidget {
             label: 'Measure Distance',
             subtitle: 'Tap points for distance, bearing and elevation',
             onTap: onMeasure!,
+          ),
+        if (onRoutes != null)
+          ToolbarSheetOption(
+            icon: Icons.route,
+            color: Colors.deepOrangeAccent,
+            label: 'Routes (GPX)',
+            subtitle: 'Import, follow and download a GPX route',
+            onTap: onRoutes!,
           ),
       ],
     );

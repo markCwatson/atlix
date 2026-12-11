@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' show pi;
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -15,6 +16,7 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart'
 
 import '../../config.dart';
 import '../../blocs/activity_profile_cubit.dart';
+import '../../blocs/gpx_route_cubit.dart';
 import '../../blocs/hike_track_cubit.dart';
 import '../../blocs/profile_cubit.dart';
 import '../../blocs/solution_cubit.dart';
@@ -23,7 +25,12 @@ import '../../blocs/plant_cubit.dart';
 import '../../blocs/track_cubit.dart';
 import '../../blocs/shotgun_pattern_cubit.dart';
 import '../../models/activity_profile.dart';
+import '../../models/gpx_route.dart';
 import '../../models/hike_track.dart';
+import '../../services/gpx/route_corridor.dart';
+import '../../services/gpx/route_math.dart';
+import '../../widgets/gpx/active_route_card.dart';
+import '../gpx_routes_screen.dart';
 import '../../models/pattern_result.dart';
 import '../../models/plant_result.dart';
 import '../../models/poi.dart';
@@ -97,6 +104,7 @@ part '_backcountry.dart';
 part '_terrain.dart';
 part '_activity_profile.dart';
 part '_hiker_tools.dart';
+part '_gpx_route.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -633,6 +641,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (ps is ProfileLoaded) {
       await _loadSavedLines(profileId: ps.profile.id);
     }
+
+    // Draw the active GPX route, if any.
+    if (mounted) _syncGpxRoute(context.read<GpxRouteCubit>().state);
   }
 
   Future<void> _registerOverrideLocationIcon() async {
@@ -1870,6 +1881,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     ],
                   ),
                 ),
+
+                // Active GPX route card (between the toolbars)
+                _gpxRouteCard(),
 
                 // Elevation exaggeration slider (3D mode only)
                 if (_is3DEnabled)

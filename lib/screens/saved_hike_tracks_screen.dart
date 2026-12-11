@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../blocs/hike_track_cubit.dart';
 import '../models/hike_track.dart';
+import '../services/gpx/gpx_files.dart';
 
 /// Shows a list of saved hike tracks.
 class SavedHikeTracksScreen extends StatefulWidget {
@@ -205,9 +206,21 @@ class _HikeTile extends StatelessWidget {
         style: const TextStyle(color: Colors.white54, fontSize: 12),
       ),
       isThreeLine: true,
-      trailing: IconButton(
-        icon: const Icon(Icons.delete_outline, color: Colors.white38),
-        onPressed: onDelete,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Builder(
+            builder: (btnContext) => IconButton(
+              tooltip: 'Export GPX',
+              icon: const Icon(Icons.ios_share, color: Colors.white38),
+              onPressed: () => GpxFiles.shareHike(btnContext, track),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.delete_outline, color: Colors.white38),
+            onPressed: onDelete,
+          ),
+        ],
       ),
       onTap: onTap,
     );

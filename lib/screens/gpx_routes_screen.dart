@@ -1,0 +1,267 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../blocs/gpx_route_cubit.dart';
+import '../models/gpx_route.dart';
+import '../services/gpx/gpx_files.dart';
+import '../services/gpx/gpx_parser.dart';
+import '../services/gpx/route_math.dart';
+
+/// Imported GPX routes: import, show on map, export, download, delete.
+class GpxRoutesScreen extends StatelessWidget {
+  const GpxRoutesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.grey[900],
+      appBar: AppBar(
+        backgroundColor: Colors.grey[900],
+        title: const Text('Routes'),
+        actions: [
+          IconButton(
+            tooltip: 'Import GPX',
+            icon: const Icon(Icons.file_open_outlined),
+            onPressed: () => importGpxRoute(context),
+          ),
+        ],
+      ),
+      body: BlocBuilder<GpxRouteCubit, GpxRouteState>(
+        builder: (context, state) {
+          if (state.routes.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.route, color: Colors.white24, size: 48),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'No routes yet',
+                    style: TextStyle(color: Colors.white54, fontSize: 16),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Import a .gpx track or route to follow it on the map',
+                    style: TextStyle(color: Colors.white38, fontSize: 13),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: () => importGpxRoute(context),
+                    icon: const Icon(Icons.file_open_outlined),
+                    label: const Text('Import GPX'),
+                  ),
+                ],
+              ),
+            );
+          }
+          return ListView.builder(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            itemCount: state.routes.length,
+            itemBuilder: (context, i) {
+              final route = state.routes[i];
+              return _RouteTile(
+                route: route,
+                active: route.id == state.activeRouteId,
+                onTap: () {
+                  context.read<GpxRouteCubit>().activate(route.id);
+                  Navigator.of(context).pop();
+                },
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Pick a GPX file and import it as the active route. Shows a snackbar for
+/// the result. Returns true when a route was imported.
+Future<bool> importGpxRoute(BuildContext context) async {
+  final cubit = context.read<GpxRouteCubit>();
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final picked = await GpxFiles.pick();
+    if (picked == null) return false;
+    final route = await cubit.importGpx(
+      picked.text,
+      fallbackName: picked.fallbackName,
+    );
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('Imported "${route.name}"'),
+        backgroundColor: Colors.teal,
+      ),
+    );
+    return true;
+  } on GpxFormatException catch (e) {
+    messenger.showSnackBar(
+      SnackBar(content: Text(e.message), backgroundColor: Colors.red[700]),
+    );
+  } catch (e) {
+    debugPrint('[GpxImport] $e');
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Text('Could not import that file.'),
+        backgroundColor: Colors.red[700],
+      ),
+    );
+  }
+  return false;
+}
+
+enum _RouteAction { show, export, download, rename, delete }
+
+class _RouteTile extends StatelessWidget {
+  final GpxRoute route;
+  final bool active;
+  final VoidCallback onTap;
+
+  const _RouteTile({
+    required this.route,
+    required this.active,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = RouteProfile.fromRoute(route);
+    final parts = [
+      formatRouteDistance(profile.totalDistanceMeters),
+      if (profile.hasElevation)
+        '↑${formatRouteElevation(profile.elevationGainMeters)}',
+      if (route.waypoints.isNotEmpty)
+        '${route.waypoints.length} waypoint${route.waypoints.length == 1 ? '' : 's'}',
+    ];
+    return ListTile(
+      leading: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: Colors.deepOrangeAccent.withAlpha(40),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Icon(
+          active ? Icons.near_me : Icons.route,
+          color: Colors.deepOrangeAccent,
+        ),
+      ),
+      title: Text(
+        route.name,
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w500,
+        ),
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        '${parts.join('  •  ')}${active ? '\nOn the map' : ''}',
+        style: const TextStyle(color: Colors.white54, fontSize: 12),
+      ),
+      isThreeLine: active,
+      onTap: onTap,
+      trailing: Builder(
+        builder: (btnContext) => PopupMenuButton<_RouteAction>(
+          icon: const Icon(Icons.more_vert, color: Colors.white54),
+          onSelected: (a) => _onAction(btnContext, a),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: _RouteAction.show, child: Text('Show on map')),
+            PopupMenuItem(
+              value: _RouteAction.export,
+              child: Text('Export GPX'),
+            ),
+            PopupMenuItem(
+              value: _RouteAction.download,
+              child: Text('Download offline map'),
+            ),
+            PopupMenuItem(value: _RouteAction.rename, child: Text('Rename')),
+            PopupMenuItem(value: _RouteAction.delete, child: Text('Delete')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _onAction(BuildContext context, _RouteAction action) async {
+    final cubit = context.read<GpxRouteCubit>();
+    switch (action) {
+      case _RouteAction.show:
+        onTap();
+      case _RouteAction.export:
+        await GpxFiles.shareRoute(context, route);
+      case _RouteAction.download:
+        await cubit.activate(route.id);
+        if (context.mounted) Navigator.of(context).pop();
+        await cubit.downloadOffline(route.id);
+      case _RouteAction.rename:
+        final name = await _askName(context, route.name);
+        if (name != null) await cubit.rename(route.id, name);
+      case _RouteAction.delete:
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: Colors.grey[850],
+            title: const Text(
+              'Delete Route?',
+              style: TextStyle(color: Colors.white),
+            ),
+            content: Text(
+              'Remove "${route.name}" from Atlix. Offline maps you '
+              'downloaded stay in Offline Maps.',
+              style: const TextStyle(color: Colors.white70),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text(
+                  'Cancel',
+                  style: TextStyle(color: Colors.white54),
+                ),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text(
+                  'Delete',
+                  style: TextStyle(color: Colors.red),
+                ),
+              ),
+            ],
+          ),
+        );
+        if (ok == true) await cubit.delete(route.id);
+    }
+  }
+
+  Future<String?> _askName(BuildContext context, String current) {
+    final controller = TextEditingController(text: current);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.grey[850],
+        title: const Text(
+          'Rename Route',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          style: const TextStyle(color: Colors.white),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: Colors.white54),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, controller.text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+}

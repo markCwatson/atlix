@@ -203,6 +203,7 @@ extension _MapScreenHiking on _MapScreenState {
           Navigator.pop(ctx);
           _startMeasureMode();
         },
+        onRoutes: () => _openGpxRoutes(ctx),
       ),
     );
   }

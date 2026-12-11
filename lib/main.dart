@@ -8,6 +8,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
 import 'blocs/activity_profile_cubit.dart';
+import 'blocs/gpx_route_cubit.dart';
 import 'blocs/hike_track_cubit.dart';
 import 'blocs/plant_cubit.dart';
 import 'blocs/profile_cubit.dart';
@@ -19,6 +20,7 @@ import 'config.dart';
 import 'screens/map/map_screen.dart';
 import 'services/activity_profile_service.dart';
 import 'services/elevation_service.dart';
+import 'services/gpx/gpx_route_service.dart';
 import 'services/hike_track_service.dart';
 import 'ballistics/pattern_engine.dart';
 import 'services/photo_cleanup.dart';
@@ -93,6 +95,9 @@ class AtlixApp extends StatelessWidget {
         ),
         BlocProvider(
           create: (_) => HikeTrackCubit(service: HikeTrackService()),
+        ),
+        BlocProvider(
+          create: (_) => GpxRouteCubit(service: GpxRouteService())..load(),
         ),
         BlocProvider(
           create: (_) => ShotgunPatternCubit(
