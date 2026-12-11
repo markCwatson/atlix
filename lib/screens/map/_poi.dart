@@ -95,7 +95,14 @@ extension _MapScreenPoi on _MapScreenState {
     if (result == null) return;
 
     await recents.markUsed(result.typeId);
-    await _dropPoiPin(result.typeId, lat, lon, name: result.name);
+    await _dropPoiPin(
+      result.typeId,
+      lat,
+      lon,
+      name: result.name,
+      note: result.note,
+      tempPhotoPath: result.newPhotoPath,
+    );
   }
 
   /// Edit a saved waypoint's name and type with the same sheet.
@@ -113,12 +120,23 @@ extension _MapScreenPoi on _MapScreenState {
       longitude: poi.longitude,
       userLatitude: _effectiveLat,
       userLongitude: _effectiveLon,
+      initialNote: poi.note,
+      initialPhotoPath: poi.photoPath,
     );
     if (result == null) return;
     await recents.markUsed(result.typeId);
-    await _poiService.update(
-      poi.copyWith(name: result.name, typeId: result.typeId),
+    final edited = poi.copyWith(
+      name: result.name,
+      typeId: result.typeId,
+      note: result.note,
+      clearNote: result.note == null,
     );
+    if (result.newPhotoPath != null || result.removePhoto) {
+      // Saves the new photo first, then deletes the old stored copy.
+      await _poiService.replacePhoto(edited, result.newPhotoPath);
+    } else {
+      await _poiService.update(edited);
+    }
     _refreshPoiAnnotations();
   }
 
@@ -299,6 +317,10 @@ extension _MapScreenPoi on _MapScreenState {
                         height: 200,
                         width: double.infinity,
                         fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const SizedBox(
+                          height: 200,
+                          child: MissingPhotoPlaceholder(),
+                        ),
                       ),
                     ),
                   ),
@@ -469,14 +491,8 @@ extension _MapScreenPoi on _MapScreenState {
     );
     if (xFile == null) return;
 
-    // Delete old photo if replacing
-    if (poi.photoPath != null) {
-      await _poiService.deletePhoto(poi.photoPath);
-    }
-
-    final photoPath = await _poiService.savePhoto(xFile.path, poi.id);
-    final updated = poi.copyWith(photoPath: photoPath);
-    await _poiService.update(updated);
+    // Saves the new photo first, then deletes the old stored copy.
+    await _poiService.replacePhoto(poi, xFile.path);
     _refreshPoiAnnotations();
   }
 
@@ -501,7 +517,12 @@ extension _MapScreenPoi on _MapScreenState {
             iconTheme: const IconThemeData(color: Colors.white),
           ),
           body: Center(
-            child: InteractiveViewer(child: Image.file(File(photoPath))),
+            child: InteractiveViewer(
+              child: Image.file(
+                File(photoPath),
+                errorBuilder: (_, _, _) => const MissingPhotoPlaceholder(),
+              ),
+            ),
           ),
         ),
       ),

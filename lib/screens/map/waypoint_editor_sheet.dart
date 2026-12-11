@@ -1,16 +1,49 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../models/waypoint_types.dart';
 import '../../services/navigation_launcher.dart';
 import '../../services/pin_directions_math.dart';
+import '../../widgets/missing_photo_placeholder.dart';
 import 'waypoint_pin_renderer.dart' show kWaypointAccent;
 
-/// Name and type chosen in the Add / Edit Waypoint sheet.
+/// What the user chose in the Add / Edit Waypoint sheet.
 class WaypointEditResult {
   final String name;
   final String typeId;
-  const WaypointEditResult({required this.name, required this.typeId});
+
+  /// Description, or null when left empty.
+  final String? note;
+
+  /// A newly picked photo (temporary file from the camera or library) to
+  /// attach, or null when the photo was not changed.
+  final String? newPhotoPath;
+
+  /// True when the user removed the waypoint's existing photo.
+  final bool removePhoto;
+
+  const WaypointEditResult({
+    required this.name,
+    required this.typeId,
+    this.note,
+    this.newPhotoPath,
+    this.removePhoto = false,
+  });
+}
+
+/// Picks a photo from [source]; returns the temporary file path or null.
+typedef WaypointPhotoPicker = Future<String?> Function(ImageSource source);
+
+Future<String?> _defaultPickPhoto(ImageSource source) async {
+  final x = await ImagePicker().pickImage(
+    source: source,
+    maxWidth: 1920,
+    imageQuality: 85,
+  );
+  return x?.path;
 }
 
 /// White glyph (selected) or light glyph (unselected) for a waypoint type.
@@ -117,6 +150,13 @@ class WaypointEditorSheet extends StatefulWidget {
   final double? userLatitude;
   final double? userLongitude;
 
+  /// Existing description and photo (absolute path) when editing.
+  final String? initialNote;
+  final String? initialPhotoPath;
+
+  /// Camera / library picker (injectable for tests).
+  final WaypointPhotoPicker pickPhoto;
+
   const WaypointEditorSheet({
     super.key,
     required this.initialName,
@@ -129,10 +169,13 @@ class WaypointEditorSheet extends StatefulWidget {
     this.longitude,
     this.userLatitude,
     this.userLongitude,
+    this.initialNote,
+    this.initialPhotoPath,
+    this.pickPhoto = _defaultPickPhoto,
   });
 
   static const double topBarHeight = 56;
-  static const double _collapsedContent = 410;
+  static const double _collapsedContent = 600;
 
   /// Height of the collapsed sheet, so callers can pad the map camera.
   static double collapsedHeight(BuildContext context) =>
@@ -154,6 +197,9 @@ class WaypointEditorSheet extends StatefulWidget {
     double? longitude,
     double? userLatitude,
     double? userLongitude,
+    String? initialNote,
+    String? initialPhotoPath,
+    WaypointPhotoPicker? pickPhoto,
   }) {
     return showGeneralDialog<WaypointEditResult>(
       context: context,
@@ -173,6 +219,9 @@ class WaypointEditorSheet extends StatefulWidget {
         longitude: longitude,
         userLatitude: userLatitude,
         userLongitude: userLongitude,
+        initialNote: initialNote,
+        initialPhotoPath: initialPhotoPath,
+        pickPhoto: pickPhoto ?? _defaultPickPhoto,
       ),
     );
   }
@@ -189,6 +238,13 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
     text: widget.initialName,
   );
   final TextEditingController _search = TextEditingController();
+  late final TextEditingController _note = TextEditingController(
+    text: widget.initialNote ?? '',
+  );
+
+  /// Photo shown in the sheet: the existing one, or a newly picked one.
+  late String? _photoPath = widget.initialPhotoPath;
+  bool _photoChanged = false;
   final FocusNode _nameFocus = FocusNode();
   late String _typeId = widget.initialTypeId;
   bool _expanded = false;
@@ -198,6 +254,7 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
   void dispose() {
     _name.dispose();
     _search.dispose();
+    _note.dispose();
     _nameFocus.dispose();
     super.dispose();
   }
@@ -247,12 +304,65 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
 
   void _save() {
     final text = _name.text.trim();
+    final note = _note.text.trim();
     Navigator.of(context).pop(
       WaypointEditResult(
         name: text.isEmpty ? WaypointTypes.defaultName(DateTime.now()) : text,
         typeId: _typeId,
+        note: note.isEmpty ? null : note,
+        newPhotoPath: _photoChanged ? _photoPath : null,
+        removePhoto:
+            _photoChanged &&
+            _photoPath == null &&
+            widget.initialPhotoPath != null,
       ),
     );
+  }
+
+  Future<void> _pick(ImageSource source) async {
+    FocusScope.of(context).unfocus();
+    final path = await widget.pickPhoto(source);
+    if (path == null || !mounted) return;
+    setState(() {
+      _photoPath = path;
+      _photoChanged = true;
+    });
+  }
+
+  /// Minimal Camera / Library chooser for replacing an attached photo.
+  Future<void> _changePhoto() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: const Color(0xFF2C2C2E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Camera'),
+              onTap: () => Navigator.pop(c, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Library'),
+              onTap: () => Navigator.pop(c, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source != null) await _pick(source);
+  }
+
+  void _removePhoto() {
+    setState(() {
+      _photoPath = null;
+      _photoChanged = true;
+    });
   }
 
   /// Recently used types; a selected type that is not in the list is shown
@@ -382,6 +492,14 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
                 sliver: SliverToBoxAdapter(child: _recentRowWidget()),
               ),
               if (_expanded) ..._expandedSlivers(results),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                sliver: SliverToBoxAdapter(child: _photoSection()),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                sliver: SliverToBoxAdapter(child: _noteField()),
+              ),
               const SliverToBoxAdapter(child: SizedBox(height: 12)),
             ],
           ),
@@ -505,26 +623,183 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
     );
   }
 
-  Widget _typeHeader() {
+  static const _sectionTitle = TextStyle(
+    color: Colors.white70,
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+  );
+
+  /// Photo: a prominent Camera / Library card when empty, otherwise a preview
+  /// with Replace and Remove.
+  Widget _photoSection() {
+    final path = _photoPath;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Type',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
+        const Text('Add a Photo', style: _sectionTitle),
+        const SizedBox(height: 10),
+        if (path == null)
+          Row(
+            key: const ValueKey('waypoint-photo-empty'),
+            children: [
+              Expanded(
+                child: _photoButton(
+                  icon: Icons.photo_camera_outlined,
+                  label: 'Camera',
+                  onTap: () => _pick(ImageSource.camera),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _photoButton(
+                  icon: Icons.photo_library_outlined,
+                  label: 'Library',
+                  onTap: () => _pick(ImageSource.gallery),
+                ),
+              ),
+            ],
+          )
+        else
+          ClipRRect(
+            key: const ValueKey('waypoint-photo-preview'),
+            borderRadius: BorderRadius.circular(14),
+            child: SizedBox(
+              height: 170,
+              width: double.infinity,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Image.file(
+                    File(path),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const MissingPhotoPlaceholder(),
+                  ),
+                  Positioned(
+                    right: 8,
+                    bottom: 8,
+                    child: Row(
+                      children: [
+                        _overlayButton(
+                          icon: Icons.swap_horiz,
+                          label: 'Change',
+                          onTap: _changePhoto,
+                        ),
+                        const SizedBox(width: 8),
+                        _overlayButton(
+                          icon: Icons.delete_outline,
+                          label: 'Remove',
+                          onTap: _removePhoto,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _photoButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return SizedBox(
+      height: 76,
+      child: ElevatedButton(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color(0xFF2C2C2E),
+          foregroundColor: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
           ),
         ),
-        const SizedBox(height: 8),
-        const Divider(height: 1, color: Colors.white12),
-        const SizedBox(height: 12),
-        const Text(
-          'Recently Used',
-          style: TextStyle(color: Colors.white54, fontSize: 13),
+        onPressed: onTap,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 28, color: kWaypointAccent),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _overlayButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.black.withValues(alpha: 0.65),
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: Colors.white),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _noteField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Description', style: _sectionTitle),
+        const SizedBox(height: 10),
+        TextField(
+          key: const ValueKey('waypoint-note'),
+          controller: _note,
+          minLines: 2,
+          maxLines: 5,
+          textCapitalization: TextCapitalization.sentences,
+          cursorColor: kWaypointAccent,
+          style: const TextStyle(color: Colors.white, fontSize: 16),
+          decoration: InputDecoration(
+            hintText: "What's here? e.g. fresh rub, trail camera, stand",
+            hintStyle: const TextStyle(color: Colors.white38),
+            filled: true,
+            fillColor: const Color(0xFF2C2C2E),
+            contentPadding: const EdgeInsets.all(14),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: kWaypointAccent, width: 1.5),
+            ),
+          ),
         ),
       ],
+    );
+  }
+
+  Widget _typeHeader() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [const Text('Icon', style: _sectionTitle)],
     );
   }
 

@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
-/// Permanent storage for the photos behind saved identifications.
+/// Permanent storage for user photos: saved identifications ([instance]) and
+/// waypoint photos ([waypoints]).
 ///
 /// Records store only a file name (e.g. `3f2c….jpg`). The photo lives in
 /// `<app documents>/identification_photos/`, and the full path is rebuilt from
@@ -16,11 +17,21 @@ import 'package:path_provider/path_provider.dart';
 /// back after a restore with no pictures. The copy is independent of the
 /// user's Photos library; it is removed only when the identification is deleted.
 class SavedPhotoStore {
-  /// Folder inside the documents directory.
+  /// Folder for saved identification photos.
   static const folderName = 'identification_photos';
 
-  /// Folders earlier builds saved photos into (documents-relative).
+  /// Folders earlier builds saved identification photos into.
   static const legacyFolders = ['plants', 'tracks'];
+
+  /// Folder for waypoint (POI) photos, and the one earlier builds used.
+  static const waypointFolderName = 'waypoint_photos';
+  static const waypointLegacyFolders = ['pois'];
+
+  /// This store's folder inside the documents directory.
+  final String folder;
+
+  /// Documents-relative folders older builds used for the same photos.
+  final List<String> legacy;
 
   final Future<Directory> Function() _documentsDir;
   final Future<Directory> Function() _tempDir;
@@ -28,11 +39,19 @@ class SavedPhotoStore {
   SavedPhotoStore({
     Future<Directory> Function()? documentsDir,
     Future<Directory> Function()? tempDir,
+    this.folder = folderName,
+    this.legacy = legacyFolders,
   }) : _documentsDir = documentsDir ?? getApplicationDocumentsDirectory,
        _tempDir = tempDir ?? getTemporaryDirectory;
 
-  /// Shared instance used by the app.
+  /// Shared store for saved identification photos.
   static final SavedPhotoStore instance = SavedPhotoStore();
+
+  /// Shared store for waypoint photos.
+  static final SavedPhotoStore waypoints = SavedPhotoStore(
+    folder: waypointFolderName,
+    legacy: waypointLegacyFolders,
+  );
 
   /// The last path component of [path] (handles `/` and `\`).
   static String fileName(String path) {
@@ -46,7 +65,7 @@ class SavedPhotoStore {
 
   Future<Directory> photosDir({bool create = false}) async {
     final docs = await _documentsDir();
-    final dir = Directory('${docs.path}/$folderName');
+    final dir = Directory('${docs.path}/$folder');
     if (create && !dir.existsSync()) dir.createSync(recursive: true);
     return dir;
   }
@@ -152,8 +171,8 @@ class SavedPhotoStore {
   Future<int> deleteOrphans(Set<String> referenced) async {
     final docs = await _documentsDir();
     var removed = 0;
-    for (final folder in [folderName, ...legacyFolders]) {
-      final dir = Directory('${docs.path}/$folder');
+    for (final f in [folder, ...legacy]) {
+      final dir = Directory('${docs.path}/$f');
       if (!await dir.exists()) continue;
       await for (final e in dir.list(followLinks: false)) {
         if (e is! File) continue;
@@ -169,7 +188,7 @@ class SavedPhotoStore {
 
   Future<List<File>> _legacyCandidates(String name) async {
     final docs = await _documentsDir();
-    return [for (final f in legacyFolders) File('${docs.path}/$f/$name')];
+    return [for (final f in legacy) File('${docs.path}/$f/$name')];
   }
 
   static String _extensionOf(String path) {

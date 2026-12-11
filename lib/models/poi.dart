@@ -70,6 +70,7 @@ class Poi extends Equatable {
     String? note,
     String? photoPath,
     bool clearPhoto = false,
+    bool clearNote = false,
   }) => Poi(
     id: id,
     typeId: typeId ?? this.typeId,
@@ -77,7 +78,7 @@ class Poi extends Equatable {
     latitude: latitude,
     longitude: longitude,
     timestamp: timestamp,
-    note: note ?? this.note,
+    note: clearNote ? null : (note ?? this.note),
     photoPath: clearPhoto ? null : (photoPath ?? this.photoPath),
   );
 
