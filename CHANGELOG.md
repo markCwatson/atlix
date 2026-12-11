@@ -3,6 +3,21 @@
 Notable changes to Atlix Hunt. Build numbers are the `+N` part of the
 `pubspec.yaml` version; each one was uploaded to TestFlight.
 
+## 1.0.11 (build 14) - 2026-12-10
+
+### Saved identification photos no longer disappear
+
+- Saved plant, animal, footprint and scat photos could stop showing after an
+  app update, because records stored an absolute path that changes when iOS
+  moves the app container. Photos are now kept in the app's own
+  `identification_photos` folder and records store only the file name.
+- Existing saved identifications are migrated automatically on first launch
+  (photos are found by file name and moved into the new folder).
+- Deleting an identification (or Delete All) deletes its stored photo copy;
+  stray photos nobody references are cleaned up at startup.
+- If a photo is truly gone, the detail screen shows a "Photo no longer
+  available" placeholder instead of a blank image.
+
 ## 1.0.11 (build 13) - 2026-12-10
 
 ### Toolbar reorg and Android support
