@@ -14,6 +14,7 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart'
     hide Size, ImageSource;
 
 import '../../config.dart';
+import '../../blocs/activity_profile_cubit.dart';
 import '../../blocs/hike_track_cubit.dart';
 import '../../blocs/profile_cubit.dart';
 import '../../blocs/solution_cubit.dart';
@@ -21,6 +22,7 @@ import '../../blocs/subscription_cubit.dart';
 import '../../blocs/plant_cubit.dart';
 import '../../blocs/track_cubit.dart';
 import '../../blocs/shotgun_pattern_cubit.dart';
+import '../../models/activity_profile.dart';
 import '../../models/hike_track.dart';
 import '../../models/pattern_result.dart';
 import '../../models/plant_result.dart';
@@ -55,6 +57,7 @@ import '../../widgets/pattern_card.dart';
 import '../../widgets/pellet_spray_overlay.dart';
 import '../../widgets/solution_card.dart';
 import '../../widgets/spread_cone_overlay.dart';
+import '../../widgets/settings_sheet.dart';
 import '../../widgets/toolbar_sheets.dart';
 import '../../widgets/wind_overlay.dart';
 import '../plant_result_screen.dart';
@@ -79,6 +82,7 @@ part '_poi.dart';
 part '_land_overlay.dart';
 part '_setback_overlay.dart';
 part '_terrain.dart';
+part '_activity_profile.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -163,6 +167,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool _hikeTrackLayerReady = false; // true once GeoJSON source + layers exist
   StreamSubscription<HikeTrackState>? _hikeTrackSub;
   StreamSubscription<ProfileState>? _profileSub;
+  StreamSubscription<ActivityProfile>? _activitySub;
   StreamSubscription<ShotgunPatternState>? _patternSub;
 
   @override
@@ -200,7 +205,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     String? lastProfileId;
     _profileSub = context.read<ProfileCubit>().stream.listen((state) {
       if (!mounted || _mapboxMap == null) return;
-      if (state is ProfileLoaded) {
+      if (state is ProfileLoaded && _activityProfile.showBallistics) {
         _adjustZoomForProfile(state.profile);
         // Only clear & reload lines when switching to a different profile.
         if (state.profile.id != lastProfileId) {
@@ -209,6 +214,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           _loadSavedLines(profileId: state.profile.id);
         }
       }
+    });
+    // Hide/restore hunting-only tools when the Activity Profile changes.
+    var lastActivity = context.read<ActivityProfileCubit>().state;
+    _activitySub = context.read<ActivityProfileCubit>().stream.listen((next) {
+      final previous = lastActivity;
+      lastActivity = next;
+      _onActivityProfileChanged(previous, next);
     });
     // Keep _linePatterns in sync when pattern result screen re-predicts.
     _patternSub = context.read<ShotgunPatternCubit>().stream.listen((state) {
@@ -284,6 +296,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _hikeTrackSub?.cancel();
     _patternSub?.cancel();
     _profileSub?.cancel();
+    _activitySub?.cancel();
     _bannerAd?.dispose();
     super.dispose();
   }
@@ -676,6 +689,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final lat = point.coordinates.lat.toDouble();
     final lon = point.coordinates.lng.toDouble();
 
+    // Ballistics hidden (Hiking & Camping): long-press drops a waypoint.
+    if (!_activityProfile.showBallistics) {
+      _showPoiTypePicker(lat, lon);
+      return;
+    }
+
     // Check we have a profile
     final profileState = context.read<ProfileCubit>().state;
     if (profileState is! ProfileLoaded) {
@@ -975,6 +994,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _loadSavedLines({required String profileId}) async {
+    if (!_activityProfile.showBallistics) return;
     final allLines = await _lineService.loadAll();
     final lines = allLines.where((l) => l.profileId == profileId).toList();
     // Load all profiles so we can look up shotgun setups by ID
@@ -1236,6 +1256,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   left: 12,
                   child: BlocBuilder<ProfileCubit, ProfileState>(
                     builder: (context, state) {
+                      // Weapon profile is a ballistics tool.
+                      if (!_activityProfile.showBallistics) {
+                        return const SizedBox.shrink();
+                      }
                       final hasProfile = state is ProfileLoaded;
                       final maxW = MediaQuery.sizeOf(context).width * 0.42;
                       return GestureDetector(
@@ -1315,10 +1339,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                           final isPro = context
                               .watch<SubscriptionCubit>()
                               .isPro;
+                          if (!_activityProfile.showSetback) {
+                            return const SizedBox.shrink();
+                          }
                           return _setbackOverlayButton(isPro: isPro);
                         },
                       ),
-                      const SizedBox(height: 8),
+                      if (_activityProfile.showSetback)
+                        const SizedBox(height: 8),
                       // Weather / Wind
                       _windButton(),
                       const SizedBox(height: 8),
@@ -1458,7 +1486,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 // Shotgun lethal range circle (always visible with shotgun profile)
                 BlocBuilder<ProfileCubit, ProfileState>(
                   builder: (context, profileState) {
-                    if (profileState is ProfileLoaded &&
+                    if (_activityProfile.showBallistics &&
+                        profileState is ProfileLoaded &&
                         profileState.profile is ShotgunSetup &&
                         _effectiveLat != null &&
                         _mapboxMap != null) {
@@ -1787,6 +1816,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   bottom: MediaQuery.of(context).padding.bottom + 5,
                   child: Column(
                     children: [
+                      _settingsButton(),
+                      const SizedBox(height: 8),
                       _offlineMapsButton(),
                       const SizedBox(height: 8),
                       _terrainButton(),
@@ -1810,8 +1841,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         MediaQuery.of(context).padding.bottom +
                         5 +
                         // offset above the right sidebar buttons:
-                        // 6 buttons × 44px + 5 gaps × 8px = 304px
-                        304 +
+                        // 7 buttons × 44px + 6 gaps × 8px = 356px
+                        356 +
                         12,
                     child: _exaggerationSlider(),
                   ),

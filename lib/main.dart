@@ -7,6 +7,7 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
+import 'blocs/activity_profile_cubit.dart';
 import 'blocs/hike_track_cubit.dart';
 import 'blocs/plant_cubit.dart';
 import 'blocs/profile_cubit.dart';
@@ -16,6 +17,7 @@ import 'blocs/subscription_cubit.dart';
 import 'blocs/track_cubit.dart';
 import 'config.dart';
 import 'screens/map/map_screen.dart';
+import 'services/activity_profile_service.dart';
 import 'services/elevation_service.dart';
 import 'services/hike_track_service.dart';
 import 'ballistics/pattern_engine.dart';
@@ -66,6 +68,9 @@ class AtlixApp extends StatelessWidget {
       providers: [
         // note: Each cubit is created lazily (only when first accessed)
         BlocProvider(create: (_) => ProfileCubit(ProfileService())..load()),
+        BlocProvider(
+          create: (_) => ActivityProfileCubit(ActivityProfileService())..load(),
+        ),
         BlocProvider(
           create: (_) => SolutionCubit(
             weatherService: WeatherService(),
