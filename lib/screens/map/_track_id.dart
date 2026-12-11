@@ -15,6 +15,7 @@ extension _MapScreenTrackId on _MapScreenState {
       source: source,
       latitude: _effectiveLat,
       longitude: _effectiveLon,
+      hikeId: context.read<HikeTrackCubit>().activeHikeId,
     );
   }
 

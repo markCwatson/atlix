@@ -165,6 +165,7 @@ extension _MapScreenPoi on _MapScreenState {
     String? tempPhotoPath,
   }) async {
     final id = DateTime.now().millisecondsSinceEpoch.toString();
+    final hikeId = context.read<HikeTrackCubit>().activeHikeId;
 
     // Copy photo to permanent storage if provided
     String? photoPath;
@@ -181,6 +182,7 @@ extension _MapScreenPoi on _MapScreenState {
       timestamp: DateTime.now(),
       note: note,
       photoPath: photoPath,
+      hikeId: hikeId,
     );
 
     await _poiService.save(poi);

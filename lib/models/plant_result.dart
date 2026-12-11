@@ -154,6 +154,10 @@ class PlantResult extends Equatable {
   final double? latitude;
   final double? longitude;
 
+  /// Id of the hike that was recording when this was identified (null when
+  /// no hike was active and for results saved before this field).
+  final String? hikeId;
+
   /// Original image dimensions.
   final int imageWidth;
   final int imageHeight;
@@ -168,6 +172,7 @@ class PlantResult extends Equatable {
     required this.imageHeight,
     this.latitude,
     this.longitude,
+    this.hikeId,
   });
 
   /// Copy of this result pointing at a different image.
@@ -181,6 +186,7 @@ class PlantResult extends Equatable {
     imageHeight: imageHeight,
     latitude: latitude,
     longitude: longitude,
+    hikeId: hikeId,
   );
 
   /// The top prediction by display score, or null if none.
@@ -233,6 +239,7 @@ class PlantResult extends Equatable {
     'imageHeight': imageHeight,
     'latitude': latitude,
     'longitude': longitude,
+    if (hikeId != null) 'hikeId': hikeId,
   };
 
   factory PlantResult.fromJson(Map<String, dynamic> json) => PlantResult(
@@ -247,6 +254,7 @@ class PlantResult extends Equatable {
     imageHeight: json['imageHeight'] as int,
     latitude: (json['latitude'] as num?)?.toDouble(),
     longitude: (json['longitude'] as num?)?.toDouble(),
+    hikeId: json['hikeId'] as String?,
   );
 
   @override

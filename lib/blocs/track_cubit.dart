@@ -66,6 +66,7 @@ class TrackCubit extends Cubit<TrackState> {
     ImageSource source = ImageSource.camera,
     double? latitude,
     double? longitude,
+    String? hikeId,
   }) async {
     try {
       final photo = await _picker.pickImage(
@@ -106,6 +107,7 @@ class TrackCubit extends Cubit<TrackState> {
         imageHeight: decoded.height,
         latitude: latitude,
         longitude: longitude,
+        hikeId: hikeId,
       );
 
       debugPrint(

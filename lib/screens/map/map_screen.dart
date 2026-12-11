@@ -60,6 +60,7 @@ import '../../widgets/wind_overlay.dart';
 import '../plant_result_screen.dart';
 import '../pattern_result_screen.dart';
 import '../hike_summary_screen.dart';
+import '../trips_screen.dart';
 import '../profile_list_screen.dart';
 import '../saved_hike_tracks_screen.dart';
 import '../saved_plants_screen.dart';
