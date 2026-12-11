@@ -51,6 +51,7 @@ import '../../ballistics/shotgun_ballistics.dart';
 import '../../widgets/bullet_arc_overlay.dart';
 import '../../widgets/compass_overlay.dart';
 import '../../widgets/lethal_range_overlay.dart';
+import '../../widgets/missing_photo_placeholder.dart';
 import '../../widgets/pattern_card.dart';
 import '../../widgets/pellet_spray_overlay.dart';
 import '../../widgets/solution_card.dart';

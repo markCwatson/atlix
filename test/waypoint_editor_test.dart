@@ -122,7 +122,8 @@ void main() {
     expect(find.text('Moose'), findsOneWidget);
     expect(find.text('Antelope'), findsNothing);
 
-    await tester.enterText(find.byType(TextField).last, 'zzzz');
+    // Fields: name, search, description.
+    await tester.enterText(find.byType(TextField).at(1), 'zzzz');
     await tester.pumpAndSettle();
     expect(find.text('No matching types'), findsOneWidget);
 
