@@ -1,18 +1,33 @@
-import 'dart:math';
 import 'dart:ui';
 
 import 'package:equatable/equatable.dart';
 
+import '../ballistics/calibration_math.dart';
+
+/// Metrics from one calibration photo. All derived values come from
+/// [CalibrationMath.fit] so the calibrator and the manual pellet editor
+/// always agree.
 class CalibrationSession extends Equatable {
   final double distanceYards;
   final double sheetSizeInches;
+  final int expectedPelletCount;
   final int detectedPelletCount;
+
+  /// Truncation-aware σ estimate of the pattern (inches).
+  final double measuredSigmaInches;
+
+  /// R50/R75 about the pattern centre, ranked against the whole load
+  /// (0 when that radius isn't observable on the sheet).
   final double measuredR50Inches;
   final double measuredR75Inches;
   final int pelletsIn10Circle;
   final int pelletsIn20Circle;
+
+  /// Pattern centre relative to the aim point (sheet centre), inches.
   final double poiOffsetXInches;
   final double poiOffsetYInches;
+
+  /// Predicted fraction of the load that missed the sheet.
   final double clippingLikelihood;
   final double sessionConfidence;
   final DateTime timestamp;
@@ -21,7 +36,9 @@ class CalibrationSession extends Equatable {
   const CalibrationSession({
     required this.distanceYards,
     this.sheetSizeInches = 24.0,
+    this.expectedPelletCount = 0,
     required this.detectedPelletCount,
+    this.measuredSigmaInches = 0,
     required this.measuredR50Inches,
     required this.measuredR75Inches,
     required this.pelletsIn10Circle,
@@ -34,86 +51,57 @@ class CalibrationSession extends Equatable {
     required this.pelletCoordinates,
   });
 
+  /// Build a session from raw pellet positions.
+  factory CalibrationSession.fromPellets({
+    required List<Offset> pellets,
+    required int expectedPelletCount,
+    required double sheetSizeInches,
+    required double distanceYards,
+    DateTime? timestamp,
+  }) {
+    final fit = CalibrationMath.fit(
+      pellets: pellets,
+      expectedPelletCount: expectedPelletCount,
+      sheetSizeInches: sheetSizeInches,
+    );
+    final c = fit.center;
+    return CalibrationSession(
+      distanceYards: distanceYards,
+      sheetSizeInches: sheetSizeInches,
+      expectedPelletCount: expectedPelletCount,
+      detectedPelletCount: pellets.length,
+      measuredSigmaInches: fit.sigmaInches,
+      measuredR50Inches: fit.r50Inches,
+      measuredR75Inches: fit.r75Inches,
+      pelletsIn10Circle: pellets.where((p) => (p - c).distance <= 5).length,
+      pelletsIn20Circle: pellets.where((p) => (p - c).distance <= 10).length,
+      poiOffsetXInches: pellets.isEmpty ? 0 : c.dx,
+      poiOffsetYInches: pellets.isEmpty ? 0 : c.dy,
+      clippingLikelihood: pellets.isEmpty ? 0 : fit.offSheetFraction,
+      sessionConfidence: fit.confidence,
+      timestamp: timestamp ?? DateTime.now(),
+      pelletCoordinates: List.unmodifiable(pellets),
+    );
+  }
+
   /// Build a new session with the given [pellets], recomputing all metrics.
   CalibrationSession copyWithPellets(
     List<Offset> pellets,
     int expectedPelletCount,
-  ) {
-    if (pellets.isEmpty) {
-      return CalibrationSession(
-        distanceYards: distanceYards,
-        sheetSizeInches: sheetSizeInches,
-        detectedPelletCount: 0,
-        measuredR50Inches: 0,
-        measuredR75Inches: 0,
-        pelletsIn10Circle: 0,
-        pelletsIn20Circle: 0,
-        poiOffsetXInches: 0,
-        poiOffsetYInches: 0,
-        clippingLikelihood: 0,
-        sessionConfidence: 0,
-        timestamp: timestamp,
-        pelletCoordinates: const [],
-      );
-    }
-
-    final meanX =
-        pellets.map((p) => p.dx).reduce((a, b) => a + b) / pellets.length;
-    final meanY =
-        pellets.map((p) => p.dy).reduce((a, b) => a + b) / pellets.length;
-
-    final distances =
-        pellets
-            .map((p) => sqrt(pow(p.dx - meanX, 2) + pow(p.dy - meanY, 2)))
-            .toList()
-          ..sort();
-
-    final i50 = (distances.length * 0.50).ceil().clamp(1, distances.length) - 1;
-    final r50 = distances[i50];
-
-    final i75 = (distances.length * 0.75).ceil().clamp(1, distances.length) - 1;
-    final r75 = distances[i75];
-
-    final in10 = pellets
-        .where((p) => sqrt(pow(p.dx - meanX, 2) + pow(p.dy - meanY, 2)) <= 5.0)
-        .length;
-    final in20 = pellets
-        .where((p) => sqrt(pow(p.dx - meanX, 2) + pow(p.dy - meanY, 2)) <= 10.0)
-        .length;
-
-    final halfSheet = sheetSizeInches / 2;
-    final nearEdge = pellets
-        .where(
-          (p) =>
-              p.dx.abs() > (halfSheet - 1.0) || p.dy.abs() > (halfSheet - 1.0),
-        )
-        .length;
-    final clipping = (nearEdge / pellets.length).clamp(0.0, 1.0);
-
-    final countRatio = (pellets.length / expectedPelletCount).clamp(0.0, 1.0);
-    final confidence = (countRatio * (1.0 - clipping * 0.5)).clamp(0.0, 1.0);
-
-    return CalibrationSession(
-      distanceYards: distanceYards,
-      sheetSizeInches: sheetSizeInches,
-      detectedPelletCount: pellets.length,
-      measuredR50Inches: r50,
-      measuredR75Inches: r75,
-      pelletsIn10Circle: in10,
-      pelletsIn20Circle: in20,
-      poiOffsetXInches: meanX,
-      poiOffsetYInches: meanY,
-      clippingLikelihood: clipping,
-      sessionConfidence: confidence,
-      timestamp: timestamp,
-      pelletCoordinates: pellets,
-    );
-  }
+  ) => CalibrationSession.fromPellets(
+    pellets: pellets,
+    expectedPelletCount: expectedPelletCount,
+    sheetSizeInches: sheetSizeInches,
+    distanceYards: distanceYards,
+    timestamp: timestamp,
+  );
 
   Map<String, dynamic> toJson() => {
     'distanceYards': distanceYards,
     'sheetSizeInches': sheetSizeInches,
+    'expectedPelletCount': expectedPelletCount,
     'detectedPelletCount': detectedPelletCount,
+    'measuredSigmaInches': measuredSigmaInches,
     'measuredR50Inches': measuredR50Inches,
     'measuredR75Inches': measuredR75Inches,
     'pelletsIn10Circle': pelletsIn10Circle,
@@ -126,23 +114,32 @@ class CalibrationSession extends Equatable {
     'pelletCoordinates': pelletCoordinates.map((o) => [o.dx, o.dy]).toList(),
   };
 
+  static double _d(Object? v) => v is num ? v.toDouble() : 0.0;
+
+  /// Tolerant of legacy sessions (no σ / expected count stored); callers can
+  /// recompute via [copyWithPellets] once the load's pellet count is known.
   factory CalibrationSession.fromJson(Map<String, dynamic> json) {
-    final coords = (json['pelletCoordinates'] as List)
+    final coords = ((json['pelletCoordinates'] as List?) ?? const [])
         .map((e) => Offset((e[0] as num).toDouble(), (e[1] as num).toDouble()))
         .toList();
     return CalibrationSession(
-      distanceYards: (json['distanceYards'] as num).toDouble(),
+      distanceYards: (json['distanceYards'] as num?)?.toDouble() ?? 20.0,
       sheetSizeInches: (json['sheetSizeInches'] as num?)?.toDouble() ?? 24.0,
-      detectedPelletCount: (json['detectedPelletCount'] as num).toInt(),
-      measuredR50Inches: (json['measuredR50Inches'] as num).toDouble(),
-      measuredR75Inches: (json['measuredR75Inches'] as num).toDouble(),
-      pelletsIn10Circle: (json['pelletsIn10Circle'] as num).toInt(),
-      pelletsIn20Circle: (json['pelletsIn20Circle'] as num).toInt(),
-      poiOffsetXInches: (json['poiOffsetXInches'] as num).toDouble(),
-      poiOffsetYInches: (json['poiOffsetYInches'] as num).toDouble(),
-      clippingLikelihood: (json['clippingLikelihood'] as num).toDouble(),
-      sessionConfidence: (json['sessionConfidence'] as num).toDouble(),
-      timestamp: DateTime.parse(json['timestamp'] as String),
+      expectedPelletCount: (json['expectedPelletCount'] as num?)?.toInt() ?? 0,
+      detectedPelletCount:
+          (json['detectedPelletCount'] as num?)?.toInt() ?? coords.length,
+      measuredSigmaInches: _d(json['measuredSigmaInches']),
+      measuredR50Inches: _d(json['measuredR50Inches']),
+      measuredR75Inches: _d(json['measuredR75Inches']),
+      pelletsIn10Circle: (json['pelletsIn10Circle'] as num?)?.toInt() ?? 0,
+      pelletsIn20Circle: (json['pelletsIn20Circle'] as num?)?.toInt() ?? 0,
+      poiOffsetXInches: _d(json['poiOffsetXInches']),
+      poiOffsetYInches: _d(json['poiOffsetYInches']),
+      clippingLikelihood: _d(json['clippingLikelihood']),
+      sessionConfidence: _d(json['sessionConfidence']),
+      timestamp:
+          DateTime.tryParse(json['timestamp'] as String? ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0),
       pelletCoordinates: coords,
     );
   }
@@ -151,7 +148,9 @@ class CalibrationSession extends Equatable {
   List<Object?> get props => [
     distanceYards,
     sheetSizeInches,
+    expectedPelletCount,
     detectedPelletCount,
+    measuredSigmaInches,
     measuredR50Inches,
     measuredR75Inches,
     pelletsIn10Circle,

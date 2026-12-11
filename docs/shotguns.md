@@ -8,8 +8,8 @@ Users can create shotgun profiles alongside rifle profiles. Select a shotgun set
 2. **Predict** — Long-press the map to drop a pin. The app computes haversine distance from your GPS position to the pin and displays the predicted pattern at that range.
 3. **Visualise** — A full-screen pattern view shows concentric circles (spread edge, R75, R50, 20" and 10" reference circles) with simulated pellet dots, plus metric pills (spread diameter, R50, R75, pellets in 10"/20" circles).
 4. **Adjust distance** — A slider (5–60 yds) lets you explore different ranges; the pattern updates live.
-5. **Calibrate (Pro)** — Tap "Calibrate from Photo", follow the on-screen instructions, take a photo of your shot pattern on any square target (any size, any color, at any distance), then specify the target size and shooting distance. The app analyses the photo on-device and shows detections overlaid on the actual rectified image. A before/after comparison lets you accept or discard the calibration.
-6. **Improve over time** — Each accepted calibration is blended into the setup's stored record using an exponential moving average weighted by session confidence, progressively refining predictions.
+5. **Calibrate (Pro)** — Open a *saved* shotgun profile and tap "Calibrate from Photo". The setup sheet suggests a choke-smart distance (20 yds buckshot; 25 yds Cylinder/Skeet/IC; 30 yds Modified/IM; 35 yds Full; 40 yds Extra Full) that you can change (15–50 yds), and warns when the predicted pattern would badly overflow the sheet (step closer or use a larger sheet). Aim at the sheet centre, shoot, photograph the target and the app analyses it on-device, showing detections over the rectified image with a before/after comparison to accept or discard.
+6. **Improve over time** — Each accepted photo is blended into the profile's record as a confidence-weighted mean (Σwᵢmᵢ / Σwᵢ); aggregate confidence is 1 − e^(−Σwᵢ), bounded in [0, 1]. Calibration is locked to one profile (`cal_<profileId>`), stamped with a load/choke fingerprint (gauge, choke, shot material/size, pellet count, wad, spread class, load name). Changing any of those prompts you to clear the calibration or keep it marked stale; deleting a profile deletes its calibration.
 
 ## Free vs Pro
 
@@ -41,7 +41,7 @@ $$\sigma_{40} = \frac{15}{\sqrt{-2\ln(1-PE)}}$$
 
 2. **Apply modifiers**: $\sigma_{40_{adj}} = \sigma_{40} \times \text{gauge} \times \text{hardness} \times \text{wad} \times \text{ammo}$
 3. **Scale to distance**: $\sigma = \sigma_{40_{adj}} \times \frac{d}{40}$
-4. **Apply calibration**: $\sigma_{final} = \sigma \times \text{calDiamMod} \times \text{calSigMod}$
+4. **Apply calibration**: $\sigma_{final} = \sigma \times \text{sigmaMultiplier}$; POI offset is stored angularly (inches per yard) so $\text{POI}(d) = \text{poiPerYard} \times d$
 5. **Derive metrics** from σ_final:
    - R50 = $\sigma\sqrt{\ln 4}$, &ensp; R75 = $\sigma\sqrt{2\ln 4}$ = R50 × √2
    - Pellets in circle of radius r = $N \times (1 - e^{-r^2/2\sigma^2})$
@@ -78,9 +78,19 @@ Photo calibration uses `opencv_dart` (dartcv4) to analyse patterning-board photo
 2. **Page detection** — Grayscale → Gaussian blur → adaptive threshold → `findContours` (external) → `approxPolyDP` to find the largest quadrilateral (≥5% of image area). Automatically adapts detection for light or dark targets.
 3. **Perspective rectification** — `getPerspectiveTransform` + `warpPerspective` to a 720×720 px square (px/inch scales to target size).
 4. **Pellet detection** — Invert → Otsu threshold → morphological open (elliptical kernel) → `connectedComponentsWithStats` → filter by area (4–250 px²).
-5. **Metrics** — Centroid (POI offset), radial sort for R50/R75, pellets in 10"/20" circles, edge clipping likelihood, confidence score.
+5. **Metrics** — Truncation-aware σ fit (below), truncation-corrected POI, pellets in 10"/20" circles, predicted off-sheet fraction, confidence score.
 6. **Display** — Detected pellet positions are overlaid on the actual rectified photo image for visual verification. Users can tap to add or remove detections.
-7. **Blending** — New session is merged into the stored `CalibrationRecord` via exponential moving average weighted by session confidence.
+7. **Blending** — New session is merged into the profile's `CalibrationRecord` as a confidence-weighted mean (stale or legacy records are replaced, not mixed).
+
+### Calibration maths
+
+A 24" sheet at 30–40 yds misses many pellets, so radial quantiles of the *detected* pellets collapse (the old dual-ratio maths also compared R75 against the 99 % spread and shrank every pattern by ~45 %+). Instead, around the pattern centre we take the largest circle of radius R that fits on the sheet and count the fraction of the **whole load** inside it:
+
+$$f = N_{inside} / N_{load} = 1 - e^{-R^2/2\sigma^2} \Rightarrow \sigma = R / \sqrt{-2\ln(1-f)}$$
+
+`f` is clamped away from 0 and 1. When f ≥ 0.9 (tight pattern, nearly all on paper) the estimate is blended with R50/1.1774 and R75/1.6651. `sigmaMultiplier = σ_measured / σ_model(distance)`, clamped to [0.5, 2.0]. Monte Carlo tests (Cylinder → Extra Full, 20–40 yds, 24" sheet) recover 1.00 ± 0.06, and 0.8× / 1.3× guns are recovered accurately. Confidence = statistical precision × detected-vs-predicted-on-sheet count agreement, so wide patterns aren't penalised for pellets that missed the paper. Legacy (v1) records are never applied; they are rebuilt from stored photo sessions when possible.
+
+The calibrated σ multiplier also feeds the effective-range calculation and the map's lethal-range circle.
 
 ## Effective Range
 
@@ -141,7 +151,9 @@ Both binary searches converge to within 0.5 yards over a 0–300 yard domain.
 | Component          | File                                           | Role                                                                                      |
 | ------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | Model              | `lib/models/shotgun_setup.dart`                | ShotgunSetup + enums (Gauge, ChokeType, ShotCategory, ShotSize, WadType, AmmoSpreadClass) |
-| Calibration data   | `lib/models/calibration_record.dart`           | Stored calibration multipliers per setup                                                  |
+| Calibration data   | `lib/models/calibration_record.dart`           | Per-profile σ multiplier, angular POI, weights, load/choke fingerprint                    |
+| Calibration maths  | `lib/ballistics/calibration_math.dart`         | Truncation-aware σ fit, POI, confidence, distance defaults                                |
+| Blending           | `lib/services/calibration_blender.dart`        | Confidence-weighted blend + legacy rebuild                                                |
 | Session data       | `lib/models/calibration_session.dart`          | Single photo analysis output (metrics + pellet coordinates)                               |
 | Result data        | `lib/models/pattern_result.dart`               | Prediction output (spread, R50, R75, pellet counts, POI)                                  |
 | Engine             | `lib/ballistics/pattern_engine.dart`           | PE-anchored Rayleigh distribution prediction                                              |

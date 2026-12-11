@@ -2,7 +2,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
 
 import '../models/weapon_profile.dart';
+import '../models/shotgun_setup.dart';
 import '../services/profile_service.dart';
+import '../services/shotgun_service.dart';
 
 // --- States ---
 
@@ -37,8 +39,18 @@ class ProfileEmpty extends ProfileState {
 
 class ProfileCubit extends Cubit<ProfileState> {
   final ProfileService _service;
+  final ShotgunService _shotgunService;
 
-  ProfileCubit(this._service) : super(const ProfileInitial());
+  ProfileCubit(this._service, {ShotgunService? shotgunService})
+    : _shotgunService = shotgunService ?? ShotgunService(),
+      super(const ProfileInitial());
+
+  /// Calibration belongs to exactly one shotgun profile — remove it with it.
+  Future<void> _cascadeDelete(WeaponProfile? removed) async {
+    if (removed is ShotgunSetup) {
+      await _shotgunService.deleteCalibration(removed.id);
+    }
+  }
 
   Future<void> load() async {
     final profiles = await _service.loadProfiles();
@@ -57,8 +69,10 @@ class ProfileCubit extends Cubit<ProfileState> {
     );
   }
 
-  Future<void> save(WeaponProfile profile) async {
-    await _service.saveProfile(profile);
+  /// Save an edited profile back to its own slot (matched by id, then by
+  /// [index]); never overwrites a different (e.g. the active) profile.
+  Future<void> save(WeaponProfile profile, {int? index}) async {
+    await _service.saveProfile(profile, index: index);
     await load(); // reload full list
   }
 
@@ -81,18 +95,23 @@ class ProfileCubit extends Cubit<ProfileState> {
   Future<void> deleteAt(int index) async {
     final profiles = await _service.loadProfiles();
     if (index < 0 || index >= profiles.length) return;
-    profiles.removeAt(index);
+    final active = await _service.loadActiveIndex();
+    final removed = profiles.removeAt(index);
     await _service.saveProfiles(profiles);
+    await _cascadeDelete(removed);
     if (profiles.isEmpty) {
       emit(const ProfileEmpty());
     } else {
-      await _service.saveActiveIndex(0);
+      // Keep the same profile active when another one is deleted.
+      final next = index < active ? active - 1 : (index == active ? 0 : active);
+      await _service.saveActiveIndex(next.clamp(0, profiles.length - 1));
       await load();
     }
   }
 
   Future<void> delete() async {
-    await _service.deleteProfile();
+    final removed = await _service.deleteProfile();
+    await _cascadeDelete(removed);
     await load();
     final profiles = await _service.loadProfiles();
     if (profiles.isEmpty) {

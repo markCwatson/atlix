@@ -54,18 +54,21 @@ class ProfileService {
 
   // ── Legacy single-profile API (still used by free tier) ────────────
 
-  /// Save the active profile (convenience — overwrites active index).
-  Future<void> saveProfile(WeaponProfile profile) async {
+  /// Save [profile] back to its own slot.
+  ///
+  /// Matches by profile id first (so editing a non-active profile never
+  /// overwrites the active one), then by [index] when given, and only falls
+  /// back to the active slot for legacy callers with an unknown id. A
+  /// profile whose id isn't stored yet is appended.
+  Future<void> saveProfile(WeaponProfile profile, {int? index}) async {
     final profiles = await loadProfiles();
-    if (profiles.isEmpty) {
-      profiles.add(profile);
+    final byId = profiles.indexWhere((p) => p.id == profile.id);
+    if (byId >= 0) {
+      profiles[byId] = profile;
+    } else if (index != null && index >= 0 && index < profiles.length) {
+      profiles[index] = profile;
     } else {
-      final idx = await loadActiveIndex();
-      if (idx < profiles.length) {
-        profiles[idx] = profile;
-      } else {
-        profiles.add(profile);
-      }
+      profiles.add(profile);
     }
     await saveProfiles(profiles);
   }
@@ -78,17 +81,20 @@ class ProfileService {
     return idx < profiles.length ? profiles[idx] : profiles.first;
   }
 
-  /// Delete the active profile.
-  Future<void> deleteProfile() async {
+  /// Delete the active profile. Returns the removed profile (if any) so
+  /// callers can cascade-delete its calibration.
+  Future<WeaponProfile?> deleteProfile() async {
     final profiles = await loadProfiles();
-    if (profiles.isEmpty) return;
+    if (profiles.isEmpty) return null;
     final idx = await loadActiveIndex();
+    WeaponProfile? removed;
     if (idx < profiles.length) {
-      profiles.removeAt(idx);
+      removed = profiles.removeAt(idx);
     }
     await saveProfiles(profiles);
     if (profiles.isNotEmpty) {
       await saveActiveIndex(0);
     }
+    return removed;
   }
 }

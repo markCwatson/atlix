@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' show Offset;
 
@@ -317,68 +316,13 @@ class PatternCalibrator {
     double distanceYards,
   ) {
     if (pellets.isEmpty) throw StateError('No pellet impacts detected');
-
-    // POI offset: centroid of all detected pellets
-    final meanX =
-        pellets.map((p) => p.dx).reduce((a, b) => a + b) / pellets.length;
-    final meanY =
-        pellets.map((p) => p.dy).reduce((a, b) => a + b) / pellets.length;
-
-    // Distances from centroid
-    final distances =
-        pellets
-            .map((p) => sqrt(pow(p.dx - meanX, 2) + pow(p.dy - meanY, 2)))
-            .toList()
-          ..sort();
-
-    // R50: radius containing 50% of pellets
-    final i50 = (distances.length * 0.50).ceil().clamp(1, distances.length) - 1;
-    final r50 = distances[i50];
-
-    // R75: radius containing 75% of pellets
-    final i75 = (distances.length * 0.75).ceil().clamp(1, distances.length) - 1;
-    final r75 = distances[i75];
-
-    // Pellets in 10" and 20" circles (from centroid)
-    final in10 = pellets.where((p) {
-      final d = sqrt(pow(p.dx - meanX, 2) + pow(p.dy - meanY, 2));
-      return d <= 5.0;
-    }).length;
-    final in20 = pellets.where((p) {
-      final d = sqrt(pow(p.dx - meanX, 2) + pow(p.dy - meanY, 2));
-      return d <= 10.0;
-    }).length;
-
-    // Clipping: pellets within 1" of any page edge
-    final edgeMargin = 1.0;
-    final halfSheet = sheetSizeInches / 2;
-    final nearEdge = pellets.where((p) {
-      return p.dx.abs() > (halfSheet - edgeMargin) ||
-          p.dy.abs() > (halfSheet - edgeMargin);
-    }).length;
-    final clippingLikelihood = pellets.isEmpty
-        ? 0.0
-        : (nearEdge / pellets.length).clamp(0.0, 1.0);
-
-    // Confidence scoring
-    final countRatio = (pellets.length / expectedPelletCount).clamp(0.0, 1.0);
-    final clippingPenalty = 1.0 - clippingLikelihood * 0.5;
-    final confidence = (countRatio * clippingPenalty).clamp(0.0, 1.0);
-
-    return CalibrationSession(
-      distanceYards: distanceYards,
+    // Truncation-aware fit (see CalibrationMath): pellets that missed the
+    // paper are accounted for via the whole-load pellet count.
+    return CalibrationSession.fromPellets(
+      pellets: pellets,
+      expectedPelletCount: expectedPelletCount,
       sheetSizeInches: sheetSizeInches,
-      detectedPelletCount: pellets.length,
-      measuredR50Inches: r50,
-      measuredR75Inches: r75,
-      pelletsIn10Circle: in10,
-      pelletsIn20Circle: in20,
-      poiOffsetXInches: meanX,
-      poiOffsetYInches: meanY,
-      clippingLikelihood: clippingLikelihood,
-      sessionConfidence: confidence,
-      timestamp: DateTime.now(),
-      pelletCoordinates: pellets,
+      distanceYards: distanceYards,
     );
   }
 }

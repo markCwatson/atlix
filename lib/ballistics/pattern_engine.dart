@@ -48,33 +48,34 @@ class PatternEngine {
     return 15.0 / sqrt(-2.0 * log(1.0 - pe));
   }
 
+  /// Uncalibrated model σ (inches, per axis) at [distanceYards].
+  static double modelSigmaInches(ShotgunSetup setup, double distanceYards) {
+    final pe = _patternEfficiency[setup.chokeType]!;
+    final sigma40 =
+        _sigma40FromPE(pe) *
+        _gaugeModifier[setup.gauge]! *
+        _hardnessModifier[setup.shotCategory]! *
+        setup.wadType.spreadModifier *
+        setup.ammoSpreadClass.sigmaMultiplier;
+    return sigma40 * (distanceYards / 40.0);
+  }
+
   /// Predict a pattern at the given distance.
   ///
-  /// If [calibration] is provided, its multipliers adjust the base model.
+  /// If [calibration] is provided, its σ multiplier scales the model and its
+  /// angular POI offset is applied at [distanceYards]. Legacy (v1) records
+  /// are ignored because their multipliers came from broken maths.
   PatternResult predict({
     required ShotgunSetup setup,
     required double distanceYards,
     CalibrationRecord? calibration,
   }) {
-    // 1. Look up PE for choke → derive σ₄₀
     final pe = _patternEfficiency[setup.chokeType]!;
-    final sigma40 = _sigma40FromPE(pe);
-
-    // 2. Apply modifiers: gauge, hardness, wad, ammo class
-    final gaugeMod = _gaugeModifier[setup.gauge]!;
-    final hardnessMod = _hardnessModifier[setup.shotCategory]!;
-    final wadMod = setup.wadType.spreadModifier;
-    final ammoMod = setup.ammoSpreadClass.sigmaMultiplier;
-
-    final sigma40Adj = sigma40 * gaugeMod * hardnessMod * wadMod * ammoMod;
-
-    // 3. Scale to distance (linear)
-    final sigma = sigma40Adj * (distanceYards / 40.0);
-
-    // 4. Apply calibration
-    final calDiamMod = calibration?.diameterMultiplier ?? 1.0;
-    final calSigMod = calibration?.sigmaMultiplier ?? 1.0;
-    final sigmaFinal = sigma * calDiamMod * calSigMod;
+    final cal = (calibration != null && !calibration.isLegacy)
+        ? calibration
+        : null;
+    final sigmaMult = cal?.sigmaMultiplier ?? 1.0;
+    final sigmaFinal = modelSigmaInches(setup, distanceYards) * sigmaMult;
 
     // 5. Derive everything from σ_final
     // R50: CDF(R50) = 0.5 → R50 = σ √(ln 4)
@@ -99,8 +100,8 @@ class PatternEngine {
       return (pellets * p).round();
     }
 
-    final poiX = calibration?.poiOffsetXInches ?? 0.0;
-    final poiY = calibration?.poiOffsetYInches ?? 0.0;
+    final poiX = cal?.poiXAt(distanceYards) ?? 0.0;
+    final poiY = cal?.poiYAt(distanceYards) ?? 0.0;
 
     return PatternResult(
       distanceYards: distanceYards,
@@ -111,9 +112,11 @@ class PatternEngine {
       pelletsIn20Circle: pelletsInCircle(10.0), // 20" diameter = 10" radius
       poiOffsetXInches: poiX,
       poiOffsetYInches: poiY,
-      isCalibrated: calibration != null,
+      isCalibrated: cal != null,
       totalPellets: pellets,
       patternEfficiency: pe,
+      sigmaMultiplier: sigmaMult,
+      calibrationStale: cal?.isStaleFor(setup.calibrationFingerprint) ?? false,
     );
   }
 }

@@ -228,6 +228,19 @@ class ShotgunSetup extends WeaponProfile {
     ammoSpreadClass: AmmoSpreadClass.standard,
   );
 
+  /// Fingerprint of everything that changes how this gun/load patterns.
+  /// Stored in the calibration record; a mismatch marks it stale.
+  String get calibrationFingerprint => [
+    gauge.name,
+    chokeType.name,
+    shotCategory.name,
+    shotSize.name,
+    pelletCount,
+    wadType.name,
+    ammoSpreadClass.name,
+    loadName.trim().toLowerCase(),
+  ].join('|');
+
   @override
   WeaponType get weaponType => WeaponType.shotgun;
 

@@ -336,11 +336,17 @@ class _CalibrationResultScreenState extends State<CalibrationResultScreen> {
                                   'Confidence',
                                   '${(_session.sessionConfidence * 100).round()}%',
                                 ),
+                                _pill(
+                                  'Spread ×',
+                                  _after.sigmaMultiplier.toStringAsFixed(2),
+                                ),
                                 if (_session.clippingLikelihood > 0.05)
+                                  // Expected for wide patterns and accounted
+                                  // for in the fit — informational only.
                                   _pill(
-                                    'Clipping',
-                                    '${(_session.clippingLikelihood * 100).round()}%',
-                                    color: Colors.red,
+                                    'Off sheet',
+                                    '~${(_session.clippingLikelihood * 100).round()}%',
+                                    color: Colors.amber,
                                   ),
                                 if (_edited)
                                   _pill('Edited', 'Yes', color: Colors.amber),
@@ -409,15 +415,18 @@ class _CalibrationResultScreenState extends State<CalibrationResultScreen> {
                                 backgroundColor: Colors.green,
                                 foregroundColor: Colors.white,
                               ),
-                              onPressed: () {
-                                context
+                              onPressed: () async {
+                                final nav = Navigator.of(context);
+                                // Persist before popping so callers reload
+                                // the saved record, not a stale one.
+                                await context
                                     .read<ShotgunPatternCubit>()
                                     .acceptCalibration(
                                       session: _session,
                                       setup: widget.setup,
                                       distanceYards: widget.distanceYards,
                                     );
-                                Navigator.of(context).pop(true);
+                                if (mounted) nav.pop(true);
                               },
                             ),
                           ),

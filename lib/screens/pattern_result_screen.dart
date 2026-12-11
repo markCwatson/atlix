@@ -10,6 +10,7 @@ import '../blocs/shotgun_pattern_cubit.dart';
 import '../blocs/subscription_cubit.dart';
 import '../models/pattern_result.dart';
 import '../models/shotgun_setup.dart';
+import '../widgets/calibration_setup_sheet.dart';
 import '../widgets/pattern_painter.dart';
 import 'calibration_result_screen.dart';
 
@@ -257,21 +258,28 @@ class _PatternResultScreenState extends State<PatternResultScreen> {
           if (state is PatternReady) {
             setState(() => _result = state.result);
           } else if (state is CalibrationReady) {
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => BlocProvider.value(
-                  value: context.read<ShotgunPatternCubit>(),
-                  child: CalibrationResultScreen(
-                    session: state.session,
-                    before: state.before,
-                    after: state.after,
-                    setup: state.setup,
-                    distanceYards: _distanceYards,
-                    rectifiedImageBytes: state.rectifiedImage,
+            final cubit = context.read<ShotgunPatternCubit>();
+            Navigator.of(context)
+                .push<bool>(
+                  MaterialPageRoute(
+                    builder: (_) => BlocProvider.value(
+                      value: context.read<ShotgunPatternCubit>(),
+                      child: CalibrationResultScreen(
+                        session: state.session,
+                        before: state.before,
+                        after: state.after,
+                        setup: state.setup,
+                        distanceYards: state.session.distanceYards,
+                        rectifiedImageBytes: state.rectifiedImage,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            );
+                )
+                .then((accepted) {
+                  // Accept restores the on-screen pattern itself; anything else
+                  // (Discard / back) must leave the calibration flow too.
+                  if (accepted != true) cubit.cancelCalibration();
+                });
           } else if (state is CalibrationError) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -460,12 +468,16 @@ class _PatternResultScreenState extends State<PatternResultScreen> {
                               ),
                               const Spacer(),
                               _badge(
-                                result.isCalibrated
-                                    ? 'CALIBRATED'
-                                    : 'ESTIMATED',
-                                result.isCalibrated
-                                    ? Colors.green
-                                    : Colors.amber,
+                                !result.isCalibrated
+                                    ? 'ESTIMATED'
+                                    : result.calibrationStale
+                                    ? 'CALIBRATION STALE'
+                                    : 'CALIBRATED',
+                                !result.isCalibrated
+                                    ? Colors.amber
+                                    : result.calibrationStale
+                                    ? Colors.orange
+                                    : Colors.green,
                               ),
                             ],
                           ),
@@ -680,15 +692,7 @@ class _CalibrateButton extends StatelessWidget {
 
   Future<void> _pickAndAnalyze(BuildContext context) async {
     // Show target setup sheet — returns config or null
-    final config = await showModalBottomSheet<_CalibrationConfig>(
-      context: context,
-      backgroundColor: Colors.grey[850],
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      isScrollControlled: true,
-      builder: (_) => const _CalibrationSetup(),
-    );
+    final config = await CalibrationSetupSheet.show(context, setup);
     if (config == null || !context.mounted) return;
 
     final picker = ImagePicker();
@@ -752,200 +756,6 @@ class _CalibrateButton extends StatelessWidget {
                 ),
               );
             },
-    );
-  }
-}
-
-class _CalibrationConfig {
-  final ImageSource source;
-  final double sheetSizeInches;
-  final double distanceYards;
-  const _CalibrationConfig({
-    required this.source,
-    required this.sheetSizeInches,
-    required this.distanceYards,
-  });
-}
-
-class _CalibrationSetup extends StatefulWidget {
-  const _CalibrationSetup();
-
-  @override
-  State<_CalibrationSetup> createState() => _CalibrationSetupState();
-}
-
-class _CalibrationSetupState extends State<_CalibrationSetup> {
-  final _sizeCtrl = TextEditingController(text: '24');
-  final _distCtrl = TextEditingController(text: '20');
-
-  @override
-  void dispose() {
-    _sizeCtrl.dispose();
-    _distCtrl.dispose();
-    super.dispose();
-  }
-
-  _CalibrationConfig? _buildConfig(ImageSource source) {
-    final size = double.tryParse(_sizeCtrl.text);
-    final dist = double.tryParse(_distCtrl.text);
-    if (size == null || size <= 0 || dist == null || dist <= 0) return null;
-    return _CalibrationConfig(
-      source: source,
-      sheetSizeInches: size,
-      distanceYards: dist,
-    );
-  }
-
-  void _showInstructions(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (_) => Dialog(
-        backgroundColor: Colors.grey[900],
-        insetPadding: const EdgeInsets.all(16),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: InteractiveViewer(
-            child: Image.asset(
-              'assets/images/instructions.jpg',
-              fit: BoxFit.contain,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        20 + MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Center(
-            child: Text(
-              'Calibration Setup',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          GestureDetector(
-            onTap: () => _showInstructions(context),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Image.asset(
-                'assets/images/instructions.jpg',
-                height: 160,
-                width: double.infinity,
-                fit: BoxFit.cover,
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Center(
-            child: Text(
-              'Tap image for full instructions',
-              style: TextStyle(color: Colors.white38, fontSize: 11),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _sizeCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'Target size (inches)',
-                    labelStyle: TextStyle(color: Colors.white54, fontSize: 13),
-                    enabledBorder: UnderlineInputBorder(
-                      borderSide: BorderSide(color: Colors.white24),
-                    ),
-                    focusedBorder: UnderlineInputBorder(
-                      borderSide: BorderSide(color: Colors.orangeAccent),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: TextField(
-                  controller: _distCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    labelText: 'Distance (yards)',
-                    labelStyle: TextStyle(color: Colors.white54, fontSize: 13),
-                    enabledBorder: UnderlineInputBorder(
-                      borderSide: BorderSide(color: Colors.white24),
-                    ),
-                    focusedBorder: UnderlineInputBorder(
-                      borderSide: BorderSide(color: Colors.orangeAccent),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Enter the side length of your square target and the distance '
-            'you shot from. Any target colour works.',
-            style: TextStyle(color: Colors.white38, fontSize: 12),
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.photo_library, size: 18),
-                  label: const Text('Photos'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white70,
-                    side: const BorderSide(color: Colors.white24),
-                  ),
-                  onPressed: () {
-                    final cfg = _buildConfig(ImageSource.gallery);
-                    if (cfg != null) Navigator.of(context).pop(cfg);
-                  },
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 2,
-                child: ElevatedButton.icon(
-                  icon: const Icon(Icons.camera_alt, size: 18),
-                  label: const Text('Take Photo'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.orangeAccent,
-                    foregroundColor: Colors.black,
-                  ),
-                  onPressed: () {
-                    final cfg = _buildConfig(ImageSource.camera);
-                    if (cfg != null) Navigator.of(context).pop(cfg);
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-        ],
-      ),
     );
   }
 }

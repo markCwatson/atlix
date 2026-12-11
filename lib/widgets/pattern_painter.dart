@@ -101,7 +101,19 @@ class PatternPainter extends CustomPainter {
 
     final margin = 24.0;
     final availableRadius = (min(size.width, size.height) / 2) - margin;
-    final scale = availableRadius / spreadRadius; // pixels per inch
+    final poiMag = sqrt(
+      result.poiOffsetXInches * result.poiOffsetXInches +
+          result.poiOffsetYInches * result.poiOffsetYInches,
+    );
+    // pixels per inch — leave room so a calibrated POI shift stays on screen
+    final scale = availableRadius / (spreadRadius + poiMag);
+    // The pattern (rings + pellets) is centred on the calibrated POI; the
+    // aim point stays at the canvas centre.
+    final aim = center;
+    final patternCenter = Offset(
+      aim.dx + result.poiOffsetXInches * scale,
+      aim.dy - result.poiOffsetYInches * scale, // Y inverted for screen
+    );
 
     // ── Draw reference circles ──
 
@@ -109,14 +121,14 @@ class PatternPainter extends CustomPainter {
     if (visibleCircles.contains(PatternCircle.spread)) {
       _drawCircle(
         canvas,
-        center,
+        patternCenter,
         spreadRadius * scale,
         Colors.red.withValues(alpha: 0.3),
         strokeWidth: 1.5,
       );
       _drawLabel(
         canvas,
-        center,
+        patternCenter,
         spreadRadius * scale,
         '${result.spreadDiameterInches.toStringAsFixed(1)}" spread',
         Colors.red.withValues(alpha: 0.7),
@@ -127,13 +139,13 @@ class PatternPainter extends CustomPainter {
     if (visibleCircles.contains(PatternCircle.r75)) {
       _drawCircle(
         canvas,
-        center,
+        patternCenter,
         result.r75Inches * scale,
         Colors.amber.withValues(alpha: 0.4),
       );
       _drawLabel(
         canvas,
-        center,
+        patternCenter,
         result.r75Inches * scale,
         'R75 ${result.r75Inches.toStringAsFixed(1)}"',
         Colors.amber.withValues(alpha: 0.7),
@@ -144,13 +156,13 @@ class PatternPainter extends CustomPainter {
     if (visibleCircles.contains(PatternCircle.r50)) {
       _drawCircle(
         canvas,
-        center,
+        patternCenter,
         result.r50Inches * scale,
         Colors.green.withValues(alpha: 0.5),
       );
       _drawLabel(
         canvas,
-        center,
+        patternCenter,
         result.r50Inches * scale,
         'R50 ${result.r50Inches.toStringAsFixed(1)}"',
         Colors.green.withValues(alpha: 0.8),
@@ -163,12 +175,12 @@ class PatternPainter extends CustomPainter {
         visibleCircles.contains(PatternCircle.ref20)) {
       _drawCircle(
         canvas,
-        center,
+        patternCenter,
         r20px,
         Colors.white.withValues(alpha: 0.15),
         dashed: true,
       );
-      _drawLabel(canvas, center, r20px, '20"', Colors.white38);
+      _drawLabel(canvas, patternCenter, r20px, '20"', Colors.white38);
     }
 
     // 10" reference circle
@@ -177,20 +189,37 @@ class PatternPainter extends CustomPainter {
         visibleCircles.contains(PatternCircle.ref10)) {
       _drawCircle(
         canvas,
-        center,
+        patternCenter,
         r10px,
         Colors.white.withValues(alpha: 0.2),
         dashed: true,
       );
-      _drawLabel(canvas, center, r10px, '10"', Colors.white38);
+      _drawLabel(canvas, patternCenter, r10px, '10"', Colors.white38);
     }
 
     // ── POI offset crosshair ──
-    final poiCenter = Offset(
-      center.dx + result.poiOffsetXInches * scale,
-      center.dy - result.poiOffsetYInches * scale, // Y inverted for screen
-    );
+    final poiCenter = patternCenter;
     final crossSize = 8.0;
+    if (poiMag > 0.1) {
+      // Offset vector from aim point to the calibrated point of impact.
+      final vecPaint = Paint()
+        ..color = Colors.orangeAccent.withValues(alpha: 0.8)
+        ..strokeWidth = 1.5;
+      canvas.drawLine(aim, poiCenter, vecPaint);
+      final x = result.poiOffsetXInches;
+      final y = result.poiOffsetYInches;
+      final label =
+          'POI ${x.abs().toStringAsFixed(1)}" ${x >= 0 ? 'R' : 'L'}, '
+          '${y.abs().toStringAsFixed(1)}" ${y >= 0 ? 'high' : 'low'}';
+      final tp = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: const TextStyle(color: Colors.orangeAccent, fontSize: 10),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, poiCenter.translate(crossSize + 2, crossSize + 2));
+    }
     final crossPaint = Paint()
       ..color = Colors.orangeAccent
       ..strokeWidth = 2.0;

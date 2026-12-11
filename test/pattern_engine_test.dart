@@ -405,10 +405,9 @@ void main() {
   group('Calibration multipliers', () {
     const cal = CalibrationRecord(
       setupId: 'Test 12ga Mod',
-      diameterMultiplier: 1.2,
-      sigmaMultiplier: 1.1,
-      poiOffsetXInches: 0.5,
-      poiOffsetYInches: -0.3,
+      sigmaMultiplier: 1.2 * 1.1,
+      poiXInchesPerYard: 0.5 / 20,
+      poiYInchesPerYard: -0.3 / 20,
       sampleCount: 3,
       aggregateConfidence: 0.85,
     );
@@ -429,7 +428,7 @@ void main() {
         distanceYards: 20,
         calibration: cal,
       );
-      // In the PE model, σ_final = σ × calDiamMod × calSigMod
+      // In the PE model, σ_final = σ × sigmaMultiplier
       // R50 = σ_final × √(ln4), so R50_cal / R50_uncal = 1.2 × 1.1
       expect(caled.r50Inches / uncal.r50Inches, closeTo(1.2 * 1.1, 0.001));
     });
@@ -448,23 +447,27 @@ void main() {
       );
     });
 
-    test('POI offset is passed through from calibration', () {
+    test('POI offset is angular (scales linearly with distance)', () {
       final r = engine.predict(
         setup: _default12ga,
         distanceYards: 20,
         calibration: cal,
       );
-      expect(r.poiOffsetXInches, equals(0.5));
-      expect(r.poiOffsetYInches, equals(-0.3));
+      expect(r.poiOffsetXInches, closeTo(0.5, 1e-9));
+      expect(r.poiOffsetYInches, closeTo(-0.3, 1e-9));
+      final r40 = engine.predict(
+        setup: _default12ga,
+        distanceYards: 40,
+        calibration: cal,
+      );
+      expect(r40.poiOffsetXInches, closeTo(1.0, 1e-9));
+      expect(r40.poiOffsetYInches, closeTo(-0.6, 1e-9));
     });
 
     test('identity calibration (1.0, 1.0) matches uncalibrated exactly', () {
       const identity = CalibrationRecord(
         setupId: 'Test 12ga Mod',
-        diameterMultiplier: 1.0,
         sigmaMultiplier: 1.0,
-        poiOffsetXInches: 0.0,
-        poiOffsetYInches: 0.0,
         sampleCount: 1,
         aggregateConfidence: 0.5,
       );
@@ -555,10 +558,10 @@ void main() {
     test('round-trip without optional fields', () {
       const rec = CalibrationRecord(
         setupId: 'test',
-        diameterMultiplier: 1.1,
         sigmaMultiplier: 0.95,
-        poiOffsetXInches: 0.3,
-        poiOffsetYInches: -0.2,
+        poiXInchesPerYard: 0.012,
+        poiYInchesPerYard: -0.008,
+        fingerprint: 'g12|modified',
         sampleCount: 2,
         aggregateConfidence: 0.7,
       );
@@ -569,10 +572,7 @@ void main() {
     test('round-trip with ellipse fields', () {
       const rec = CalibrationRecord(
         setupId: 'test',
-        diameterMultiplier: 1.0,
         sigmaMultiplier: 1.0,
-        poiOffsetXInches: 0.0,
-        poiOffsetYInches: 0.0,
         sampleCount: 1,
         aggregateConfidence: 0.5,
         ellipseRatio: 1.3,

@@ -244,8 +244,9 @@ class ShotgunBallistics {
   static double _pInVital(
     ShotgunSetup setup,
     double distanceYards,
-    double diameterInches,
-  ) {
+    double diameterInches, [
+    double sigmaMultiplier = 1.0,
+  ]) {
     final pe = _patternEfficiency[setup.chokeType]!;
     // σ₄₀ = 15 / √(−2 ln(1 − PE))
     final sigma40 = 15.0 / sqrt(-2.0 * log(1.0 - pe));
@@ -261,6 +262,7 @@ class ShotgunBallistics {
         hardnessMod *
         wadMod *
         ammoMod *
+        sigmaMultiplier *
         (distanceYards / 40.0);
     if (sigma <= 0) return 1.0;
 
@@ -279,7 +281,15 @@ class ShotgunBallistics {
   /// If either constraint can't be met even at [minEffectiveYards], the result
   /// is 0 (never the energy-limited range alone). Uses binary search (within
   /// 0.5 yards).
-  static double effectiveRangeYards(ShotgunSetup setup, [WeatherData? weather]) {
+  ///
+  /// [sigmaMultiplier] is the profile's calibrated σ multiplier
+  /// (`CalibrationRecord.sigmaMultiplier`): a tighter real pattern (< 1)
+  /// extends the range, a wider one (> 1) shortens it.
+  static double effectiveRangeYards(
+    ShotgunSetup setup, [
+    WeatherData? weather,
+    double sigmaMultiplier = 1.0,
+  ]) {
     final target = setup.gameTarget;
     final energyThreshold = target.minPelletEnergyFtLbs;
     final vitalDiameter = target.vitalDiameterInches;
@@ -307,7 +317,7 @@ class ShotgunBallistics {
     bool qualifies(double d) {
       final ePellet = energyAtDistance(setup, d, weather);
       final kMin = (ePellet > 0) ? (vitalEnergy / ePellet).ceil() : n + 1;
-      final p = _pInVital(setup, d, vitalDiameter);
+      final p = _pInVital(setup, d, vitalDiameter, sigmaMultiplier);
       return _binomialSurvival(n, p, kMin) >= confidence;
     }
 

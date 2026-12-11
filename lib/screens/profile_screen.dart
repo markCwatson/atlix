@@ -12,6 +12,7 @@ import '../models/rifle_profile.dart';
 import '../models/shotgun_setup.dart';
 import '../models/weapon_profile.dart';
 import '../services/shotgun_service.dart';
+import '../widgets/calibration_setup_sheet.dart';
 import 'calibration_result_screen.dart';
 
 /// The two-class pattern:
@@ -105,6 +106,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       // Init shotgun controllers to defaults (unused but must exist)
       _initShotgunControllers(ShotgunSetup.default12gaMod());
     }
+    // Re-evaluate "can calibrate" when load text fields change.
+    _loadName.addListener(_onLoadTextChanged);
+    _pelletCount.addListener(_onLoadTextChanged);
+  }
+
+  void _onLoadTextChanged() {
+    if (mounted) setState(() {});
   }
 
   void _initRifleControllers(RifleProfile p) {
@@ -164,8 +172,111 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return RifleProfile.default308();
   }
 
+  /// The saved shotgun profile being edited (null for a new profile).
+  ShotgunSetup? get _savedShotgun {
+    final e = widget.editProfile;
+    return e is ShotgunSetup ? e : null;
+  }
+
+  /// Shotgun built from the current (possibly unsaved) form values.
+  ShotgunSetup _formShotgun() => ShotgunSetup(
+    id: widget.editProfile?.id,
+    name: _name.text.trim(),
+    gauge: _gauge,
+    barrelLengthInches: double.tryParse(_sgBarrelLength.text) ?? 28,
+    chokeType: _chokeType,
+    loadName: _loadName.text.trim(),
+    shotCategory: _shotCategory,
+    shotSize: _shotSize,
+    pelletCount: int.tryParse(_pelletCount.text) ?? 0,
+    muzzleVelocityFps: double.tryParse(_sgMuzzleVelocity.text) ?? 1300,
+    wadType: _wadType,
+    ammoSpreadClass: _ammoSpreadClass,
+    gameTarget: _gameTarget,
+  );
+
+  /// Calibration needs a saved profile whose load/choke matches the form,
+  /// so a photo can never be attached to an unsaved id or the wrong load.
+  bool get _canCalibrate {
+    final saved = _savedShotgun;
+    return saved != null &&
+        saved.calibrationFingerprint == _formShotgun().calibrationFingerprint;
+  }
+
+  String? get _calibrateHint {
+    if (_savedShotgun == null) {
+      return 'Save this shotgun profile first to calibrate.';
+    }
+    if (!_canCalibrate) {
+      return 'Save your load/choke changes first to calibrate.';
+    }
+    return null;
+  }
+
+  bool get _calibrationStale {
+    final rec = _calibrationRecord;
+    final saved = _savedShotgun;
+    return rec != null &&
+        saved != null &&
+        rec.isStaleFor(saved.calibrationFingerprint);
+  }
+
+  /// When a calibrated profile's load/choke changes, ask what to do with the
+  /// old calibration. Returns false to abort the save.
+  Future<bool> _resolveCalibrationOnLoadChange(ShotgunSetup next) async {
+    final saved = _savedShotgun;
+    final rec = _calibrationRecord;
+    if (saved == null || rec == null) return true;
+    if (saved.calibrationFingerprint == next.calibrationFingerprint) {
+      return true;
+    }
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.grey[900],
+        title: const Text(
+          'Load or choke changed',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: const Text(
+          'This profile\'s calibration was measured with the previous '
+          'load/choke. Clear it and re-calibrate, or keep it (it will be '
+          'marked stale)?',
+          style: TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'cancel'),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'keep'),
+            child: const Text('Keep (stale)'),
+          ),
+          TextButton(
+            key: const Key('clear-stale-calibration'),
+            onPressed: () => Navigator.pop(ctx, 'clear'),
+            child: const Text(
+              'Clear calibration',
+              style: TextStyle(color: Colors.red),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || choice == 'cancel') return false;
+    if (choice == 'clear') {
+      await ShotgunService().deleteCalibration(saved.id);
+      if (mounted) setState(() => _calibrationRecord = null);
+    }
+    return true;
+  }
+
   Future<void> _loadExistingCalibration(String setupId) async {
-    final record = await ShotgunService().loadCalibration(setupId);
+    final saved = _savedShotgun;
+    final record = saved != null && saved.id == setupId
+        ? await ShotgunService().loadCalibrationFor(saved)
+        : await ShotgunService().loadCalibration(setupId);
     if (mounted && record != null) {
       setState(() => _calibrationRecord = record);
     }
@@ -183,160 +294,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
 
-    // Show target setup sheet with size/distance fields
-    final sizeCtrl = TextEditingController(text: '24');
-    final distCtrl = TextEditingController(text: '20');
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      backgroundColor: Colors.grey[850],
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          20 + MediaQuery.of(ctx).viewInsets.bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Calibration Photo',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 12),
-            GestureDetector(
-              onTap: () {
-                showDialog(
-                  context: ctx,
-                  builder: (_) => Dialog(
-                    backgroundColor: Colors.grey[900],
-                    insetPadding: const EdgeInsets.all(16),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: InteractiveViewer(
-                        child: Image.asset(
-                          'assets/images/instructions.jpg',
-                          fit: BoxFit.contain,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.asset(
-                  'assets/images/instructions.jpg',
-                  height: 160,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Tap image for full instructions',
-              style: TextStyle(color: Colors.white38, fontSize: 11),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: sizeCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(
-                      labelText: 'Target size (inches)',
-                      labelStyle: TextStyle(
-                        color: Colors.white54,
-                        fontSize: 13,
-                      ),
-                      enabledBorder: UnderlineInputBorder(
-                        borderSide: BorderSide(color: Colors.white24),
-                      ),
-                      focusedBorder: UnderlineInputBorder(
-                        borderSide: BorderSide(color: Colors.orangeAccent),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: TextField(
-                    controller: distCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(
-                      labelText: 'Distance (yards)',
-                      labelStyle: TextStyle(
-                        color: Colors.white54,
-                        fontSize: 13,
-                      ),
-                      enabledBorder: UnderlineInputBorder(
-                        borderSide: BorderSide(color: Colors.white24),
-                      ),
-                      focusedBorder: UnderlineInputBorder(
-                        borderSide: BorderSide(color: Colors.orangeAccent),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.photo_library, size: 18),
-                    label: const Text('Photos'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white70,
-                      side: const BorderSide(color: Colors.white24),
-                    ),
-                    onPressed: () => Navigator.of(ctx).pop(ImageSource.gallery),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 2,
-                  child: ElevatedButton.icon(
-                    icon: const Icon(Icons.camera_alt, size: 18),
-                    label: const Text('Take Photo'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.orangeAccent,
-                      foregroundColor: Colors.black,
-                    ),
-                    onPressed: () => Navigator.of(ctx).pop(ImageSource.camera),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-    if (source == null || !mounted) return;
+    // Calibration is locked to the *saved* profile: it is keyed by that
+    // profile's id and stamped with its load/choke fingerprint.
+    final saved = _savedShotgun;
+    if (saved == null || !_canCalibrate) return;
 
-    final sheetSize = double.tryParse(sizeCtrl.text) ?? 24.0;
-    final calibDist = double.tryParse(distCtrl.text) ?? 20.0;
-    sizeCtrl.dispose();
-    distCtrl.dispose();
+    final config = await CalibrationSetupSheet.show(context, saved);
+    if (config == null || !mounted) return;
+    final source = config.source;
+    final sheetSize = config.sheetSizeInches;
+    final calibDist = config.distanceYards;
 
     final picker = ImagePicker();
     final xFile = await picker.pickImage(
@@ -349,26 +316,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     setState(() => _calibrating = true);
 
-    final pelletCount = int.tryParse(_pelletCount.text) ?? 9;
-    final setupName = _name.text.trim();
     final cubit = context.read<ShotgunPatternCubit>();
-
-    // Build a temporary setup for analysis
-    final setup = ShotgunSetup(
-      id: widget.editProfile?.id,
-      name: setupName,
-      gauge: _gauge,
-      barrelLengthInches: double.tryParse(_sgBarrelLength.text) ?? 28,
-      chokeType: _chokeType,
-      loadName: _loadName.text.trim(),
-      shotCategory: _shotCategory,
-      shotSize: _shotSize,
-      pelletCount: pelletCount,
-      muzzleVelocityFps: double.tryParse(_sgMuzzleVelocity.text) ?? 1300,
-      wadType: _wadType,
-      ammoSpreadClass: _ammoSpreadClass,
-      gameTarget: _gameTarget,
-    );
+    final setup = saved;
 
     await cubit.analyzePhoto(
       imageFile: File(xFile.path),
@@ -397,10 +346,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
       );
-      if (accepted == true && mounted) {
-        await _loadExistingCalibration(setup.id);
+      if (accepted == true) {
+        if (mounted) await _loadExistingCalibration(setup.id);
+      } else {
+        await cubit.cancelCalibration();
       }
     } else if (state is CalibrationError) {
+      await cubit.cancelCalibration();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(state.message), backgroundColor: Colors.red),
@@ -446,11 +398,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
     }
 
+    if (profile is ShotgunSetup &&
+        !await _resolveCalibrationOnLoadChange(profile)) {
+      return;
+    }
+    if (!mounted) return;
     final cubit = context.read<ProfileCubit>();
     if (widget.editProfile != null) {
-      cubit.save(profile);
+      // Save back to *this* profile (by id / index), never the active slot.
+      await cubit.save(profile, index: widget.editIndex);
     } else {
-      cubit.add(profile);
+      await cubit.add(profile);
     }
     if (mounted) Navigator.of(context).pop();
   }
@@ -682,16 +640,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Calibrated',
+                    Text(
+                      _calibrationStale
+                          ? 'Calibration stale — measured with a different load/choke'
+                          : 'Calibrated',
                       style: TextStyle(
-                        color: Colors.green,
+                        color: _calibrationStale ? Colors.orange : Colors.green,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     Text(
                       '${_calibrationRecord!.sampleCount} sample(s)  ·  '
-                      '${(_calibrationRecord!.aggregateConfidence * 100).round()}% confidence',
+                      '${(_calibrationRecord!.aggregateConfidence * 100).round()}% confidence  ·  '
+                      'spread ×${_calibrationRecord!.sigmaMultiplier.toStringAsFixed(2)}',
                       style: const TextStyle(
                         color: Colors.white54,
                         fontSize: 12,
@@ -765,10 +726,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
         )
-      else
+      else ...[
+        if (_calibrateHint != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              _calibrateHint!,
+              key: const Key('calibrate-hint'),
+              style: const TextStyle(color: Colors.white54, fontSize: 12),
+            ),
+          ),
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
+            key: const Key('calibrate-button'),
             icon: const Icon(Icons.camera_alt, size: 18),
             label: Text(
               _calibrationRecord != null
@@ -780,9 +751,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               side: const BorderSide(color: Colors.orangeAccent),
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
-            onPressed: _runCalibration,
+            onPressed: _canCalibrate ? _runCalibration : null,
           ),
         ),
+      ],
     ];
   }
 

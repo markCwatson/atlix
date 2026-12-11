@@ -1,8 +1,7 @@
 import 'dart:io';
-import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../models/calibration_record.dart';
@@ -11,6 +10,7 @@ import '../models/pattern_result.dart';
 import '../models/shotgun_setup.dart';
 import '../services/pattern_calibrator.dart';
 import '../ballistics/pattern_engine.dart';
+import '../services/calibration_blender.dart';
 import '../services/shotgun_service.dart';
 
 // ── States ───────────────────────────────────────────────────────────
@@ -116,6 +116,13 @@ class ShotgunPatternCubit extends Cubit<ShotgunPatternState> {
        _calibrator = calibrator ?? PatternCalibrator(),
        super(const PatternIdle());
 
+  /// The pattern on screen before a calibration flow started, restored when
+  /// the flow finishes so no coordinate-less result pops a stray map card.
+  ShotgunPatternState? _beforeCalibration;
+
+  Future<CalibrationRecord?> _loadCal(ShotgunSetup setup) =>
+      _service.loadCalibrationFor(setup);
+
   /// Predict pattern at a given distance using stored calibration if available.
   Future<void> predict({
     required ShotgunSetup setup,
@@ -129,10 +136,8 @@ class ShotgunPatternCubit extends Cubit<ShotgunPatternState> {
   }) async {
     emit(const PatternComputing());
     try {
-      // Build a stable setup key from the profile's unique ID for calibration
-      // lookup.
-      final setupId = setup.id;
-      final calibration = await _service.loadCalibration(setupId);
+      // Calibration is looked up strictly by this profile's own id.
+      final calibration = await _loadCal(setup);
 
       final result = _engine.predict(
         setup: setup,
@@ -157,6 +162,14 @@ class ShotgunPatternCubit extends Cubit<ShotgunPatternState> {
     }
   }
 
+  /// Remember the on-screen pattern so it can be restored after calibrating.
+  void beginCalibration() {
+    final current = state;
+    if (current is PatternReady || current is PatternIdle) {
+      _beforeCalibration = current;
+    }
+  }
+
   /// Analyse a calibration photo and emit before/after prediction comparisons.
   Future<void> analyzePhoto({
     required File imageFile,
@@ -164,6 +177,7 @@ class ShotgunPatternCubit extends Cubit<ShotgunPatternState> {
     required double distanceYards,
     double sheetSizeInches = 24.0,
   }) async {
+    beginCalibration();
     emit(const CalibrationAnalyzing());
     try {
       final analysis = await _calibrator.analyze(
@@ -172,35 +186,9 @@ class ShotgunPatternCubit extends Cubit<ShotgunPatternState> {
         sheetSizeInches: sheetSizeInches,
         distanceYards: distanceYards,
       );
-
-      // "before" = prediction without any calibration
-      final before = _engine.predict(
-        setup: setup,
-        distanceYards: distanceYards,
-      );
-
-      // Build a tentative CalibrationRecord from this single session to
-      // preview the "after" result, blended with any existing record.
-      final setupId = setup.id;
-      final existing = await _service.loadCalibration(setupId);
-      final tentative = _blendCalibration(
-        existing: existing,
-        session: analysis.session,
-        setup: setup,
-        distanceYards: distanceYards,
-      );
-
-      final after = _engine.predict(
-        setup: setup,
-        distanceYards: distanceYards,
-        calibration: tentative,
-      );
-
       emit(
-        CalibrationReady(
+        await buildCalibrationReady(
           session: analysis.session,
-          before: before,
-          after: after,
           setup: setup,
           rectifiedImage: analysis.rectifiedImage,
         ),
@@ -210,91 +198,75 @@ class ShotgunPatternCubit extends Cubit<ShotgunPatternState> {
     }
   }
 
-  /// Accept the most recent calibration and persist it.
-  Future<void> acceptCalibration({
+  /// Before/after comparison for a session at its own calibration distance.
+  @visibleForTesting
+  Future<CalibrationReady> buildCalibrationReady({
+    required CalibrationSession session,
+    required ShotgunSetup setup,
+    required Uint8List rectifiedImage,
+  }) async {
+    final d = session.distanceYards;
+    final before = _engine.predict(setup: setup, distanceYards: d);
+    final after = await previewCalibration(
+      session: session,
+      setup: setup,
+      distanceYards: d,
+    );
+    return CalibrationReady(
+      session: session,
+      before: before,
+      after: after,
+      setup: setup,
+      rectifiedImage: rectifiedImage,
+    );
+  }
+
+  /// Accept the most recent calibration and persist it to this profile only.
+  Future<CalibrationRecord> acceptCalibration({
     required CalibrationSession session,
     required ShotgunSetup setup,
     required double distanceYards,
   }) async {
-    final setupId = setup.id;
-    final existing = await _service.loadCalibration(setupId);
-    final record = _blendCalibration(
+    final existing = await _loadCal(setup);
+    final record = CalibrationBlender.blend(
       existing: existing,
       session: session,
       setup: setup,
-      distanceYards: distanceYards,
     );
-
-    await _service.saveCalibration(setupId, record);
-    await _service.saveSession(setupId, session);
-
-    // Re-predict with the saved calibration
-    final result = _engine.predict(
-      setup: setup,
-      distanceYards: distanceYards,
-      calibration: record,
-    );
-    emit(PatternReady(result, setup: setup));
+    await _service.saveCalibration(setup.id, record);
+    await _service.saveSession(setup.id, session);
+    await _restoreAfterCalibration();
+    return record;
   }
 
-  /// Blend a new session into an existing calibration record (or create one).
-  CalibrationRecord _blendCalibration({
-    CalibrationRecord? existing,
-    required CalibrationSession session,
-    required ShotgunSetup setup,
-    required double distanceYards,
-  }) {
-    final setupId = setup.id;
+  /// Leave the calibration flow without saving.
+  Future<void> cancelCalibration() => _restoreAfterCalibration();
 
-    // Compute what the uncalibrated engine predicts for this distance
-    final baseline = _engine.predict(
-      setup: setup,
-      distanceYards: session.distanceYards,
-    );
-
-    // Ratio of measured to predicted for diameter
-    final measuredDiameter = session.measuredR75Inches * 2.0;
-    final diamRatio = baseline.spreadDiameterInches > 0
-        ? measuredDiameter / baseline.spreadDiameterInches
-        : 1.0;
-
-    // Ratio for sigma (R50)
-    final sigRatio = baseline.r50Inches > 0
-        ? session.measuredR50Inches / baseline.r50Inches
-        : 1.0;
-
-    if (existing == null) {
-      return CalibrationRecord(
-        setupId: setupId,
-        diameterMultiplier: diamRatio,
-        sigmaMultiplier: sigRatio,
-        poiOffsetXInches: session.poiOffsetXInches,
-        poiOffsetYInches: session.poiOffsetYInches,
-        sampleCount: 1,
-        aggregateConfidence: session.sessionConfidence,
+  Future<void> _restoreAfterCalibration() async {
+    final prev = _beforeCalibration;
+    _beforeCalibration = null;
+    if (prev is PatternReady) {
+      // Re-predict the pattern that was on screen with the latest calibration.
+      final calibration = await _loadCal(prev.setup);
+      emit(
+        PatternReady(
+          _engine.predict(
+            setup: prev.setup,
+            distanceYards: prev.result.distanceYards,
+            calibration: calibration,
+          ),
+          setup: prev.setup,
+          shooterLat: prev.shooterLat,
+          shooterLon: prev.shooterLon,
+          targetLat: prev.targetLat,
+          targetLon: prev.targetLon,
+          lineId: prev.lineId,
+          customOrigin: prev.customOrigin,
+        ),
       );
+    } else if (state is! PatternReady) {
+      emit(const PatternIdle());
     }
-
-    // Exponential moving average — new samples weighted by confidence
-    final n = existing.sampleCount + 1;
-    final w = session.sessionConfidence.clamp(0.1, 1.0);
-    final oldW = 1.0 - w / n;
-    final newW = w / n;
-
-    return CalibrationRecord(
-      setupId: setupId,
-      diameterMultiplier: existing.diameterMultiplier * oldW + diamRatio * newW,
-      sigmaMultiplier: existing.sigmaMultiplier * oldW + sigRatio * newW,
-      poiOffsetXInches:
-          existing.poiOffsetXInches * oldW + session.poiOffsetXInches * newW,
-      poiOffsetYInches:
-          existing.poiOffsetYInches * oldW + session.poiOffsetYInches * newW,
-      sampleCount: n,
-      aggregateConfidence: min(
-        1.0,
-        existing.aggregateConfidence + session.sessionConfidence * 0.1,
-      ),
-    );
   }
 
   /// Preview what the calibrated result would look like for an edited session
@@ -304,12 +276,11 @@ class ShotgunPatternCubit extends Cubit<ShotgunPatternState> {
     required ShotgunSetup setup,
     required double distanceYards,
   }) async {
-    final existing = await _service.loadCalibration(setup.id);
-    final tentative = _blendCalibration(
+    final existing = await _loadCal(setup);
+    final tentative = CalibrationBlender.blend(
       existing: existing,
       session: session,
       setup: setup,
-      distanceYards: distanceYards,
     );
     return _engine.predict(
       setup: setup,
@@ -333,14 +304,12 @@ class ShotgunPatternCubit extends Cubit<ShotgunPatternState> {
     String? lineId,
     bool customOrigin = false,
   }) async {
-    final calibration = await _service.loadCalibration(setup.id);
-    final fresh = calibration != null
-        ? _engine.predict(
-            setup: setup,
-            distanceYards: result.distanceYards,
-            calibration: calibration,
-          )
-        : result;
+    final calibration = await _loadCal(setup);
+    final fresh = _engine.predict(
+      setup: setup,
+      distanceYards: result.distanceYards,
+      calibration: calibration,
+    );
 
     emit(
       PatternReady(

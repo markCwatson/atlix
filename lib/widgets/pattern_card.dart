@@ -178,6 +178,8 @@ class PatternCard extends StatelessWidget {
                   '20" %',
                   '${(result.pelletsIn20Circle / result.totalPellets * 100).round()}%',
                 ),
+                if (result.isCalibrated && result.calibrationStale)
+                  _infoChip('Calibration', 'stale (load changed)'),
                 if (result.isCalibrated &&
                     (result.poiOffsetXInches.abs() > 0.1 ||
                         result.poiOffsetYInches.abs() > 0.1))

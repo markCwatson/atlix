@@ -29,6 +29,7 @@ import '../../models/gpx_route.dart';
 import '../../models/hike_track.dart';
 import '../../services/gpx/route_corridor.dart';
 import '../../services/gpx/route_math.dart';
+import '../../widgets/calibrated_sigma_builder.dart';
 import '../../widgets/gpx/active_route_card.dart';
 import '../gpx_routes_screen.dart';
 import '../../models/pattern_result.dart';
@@ -1349,12 +1350,21 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         _effectiveLat != null &&
                         _mapboxMap != null) {
                       final sg = profileState.profile as ShotgunSetup;
-                      return LethalRangeOverlay(
-                        mapboxMap: _mapboxMap!,
-                        centerLat: _effectiveLat!,
-                        centerLon: _effectiveLon!,
-                        rangeYards: ShotgunBallistics.effectiveRangeYards(sg),
-                        gameLabel: sg.gameTarget.label,
+                      // Use this profile's own calibrated pattern σ so the
+                      // lethal circle reflects how the gun really patterns.
+                      return CalibratedSigmaBuilder(
+                        setup: sg,
+                        builder: (context, cal) => LethalRangeOverlay(
+                          mapboxMap: _mapboxMap!,
+                          centerLat: _effectiveLat!,
+                          centerLon: _effectiveLon!,
+                          rangeYards: ShotgunBallistics.effectiveRangeYards(
+                            sg,
+                            null,
+                            cal?.sigmaMultiplier ?? 1.0,
+                          ),
+                          gameLabel: sg.gameTarget.label,
+                        ),
                       );
                     }
                     return const SizedBox.shrink();
