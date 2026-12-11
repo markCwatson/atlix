@@ -77,6 +77,23 @@
 	<string>ca-app-pub-8357274860394786~5697764011</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>dev.markcwatson.atlix.pin</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<!-- atlix://pin?... waypoint share links (Open in Atlix on the web page) -->
+				<string>atlix</string>
+			</array>
+		</dict>
+	</array>
+	<!-- Share links are handled by app_links, not Flutter's router -->
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<!-- Lets the app check whether the Google Maps app is installed -->

@@ -42,6 +42,10 @@ import '../../services/line_service.dart';
 import '../../services/hike_permissions.dart';
 import '../../services/poi_service.dart';
 import '../../services/waypoint_recents_service.dart';
+import '../../services/waypoint_link_service.dart';
+import '../../services/waypoint_share_codec.dart';
+import '../../services/waypoint_share_service.dart';
+import 'shared_waypoint_sheet.dart';
 import 'waypoint_editor_sheet.dart';
 import 'waypoint_pin_renderer.dart';
 import '../../services/profile_service.dart';
@@ -76,6 +80,7 @@ part '_track_id.dart';
 part '_plant_id.dart';
 part '_ai_id.dart';
 part '_poi.dart';
+part '_share.dart';
 part '_land_overlay.dart';
 part '_setback_overlay.dart';
 part '_terrain.dart';
@@ -170,6 +175,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _initLocation();
+    _initSharedWaypointLinks();
     _compassSub = FlutterCompass.events?.listen((event) {
       if (mounted && event.heading != null) {
         _magnetHeading = event.heading;
@@ -284,6 +290,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _hikeTrackSub?.cancel();
     _patternSub?.cancel();
     _profileSub?.cancel();
+    _disposeSharedWaypointLinks();
     _bannerAd?.dispose();
     super.dispose();
   }
@@ -587,6 +594,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
     // Load saved POIs
     await _loadSavedPois();
+
+    // Show any waypoint share link that opened the app.
+    _flushSharedWaypointLinks();
 
     // Load saved lines for the active profile
     if (!mounted) return;
