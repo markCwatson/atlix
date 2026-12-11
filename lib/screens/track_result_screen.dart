@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../blocs/track_cubit.dart';
 import '../models/track_result.dart';
 import '../widgets/detection_image_painter.dart';
+import '../widgets/missing_photo_placeholder.dart';
 
 /// Full-screen results page showing the annotated image and ranked species.
 class TrackResultScreen extends StatefulWidget {
@@ -164,7 +165,11 @@ class _AnnotatedImage extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.file(File(result.imagePath), fit: BoxFit.contain),
+          Image.file(
+            File(result.imagePath),
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) => const MissingPhotoPlaceholder(),
+          ),
           if (result.hasBoxes)
             Positioned.fill(
               child: CustomPaint(

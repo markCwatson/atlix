@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../blocs/plant_cubit.dart';
 import '../models/plant_result.dart';
 import '../services/plant_forage_service.dart';
+import '../widgets/missing_photo_placeholder.dart';
 
 /// Full-screen results page showing the photo and ranked species predictions.
 class PlantResultScreen extends StatefulWidget {
@@ -139,7 +140,11 @@ class _PlantImage extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.file(File(result.imagePath), fit: BoxFit.contain),
+          Image.file(
+            File(result.imagePath),
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) => const MissingPhotoPlaceholder(),
+          ),
 
           // Plant part badge
           Positioned(

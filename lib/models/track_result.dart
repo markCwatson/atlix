@@ -31,6 +31,19 @@ class TrackResult extends Equatable {
     this.longitude,
   });
 
+  /// Copy of this result pointing at a different image.
+  TrackResult withImagePath(String path) => TrackResult(
+    id: id,
+    imagePath: path,
+    traceType: traceType,
+    detections: detections,
+    timestamp: timestamp,
+    imageWidth: imageWidth,
+    imageHeight: imageHeight,
+    latitude: latitude,
+    longitude: longitude,
+  );
+
   /// The top detection by confidence, or null if none.
   Detection? get topDetection => detections.isEmpty ? null : detections.first;
 

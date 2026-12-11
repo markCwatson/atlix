@@ -170,6 +170,19 @@ class PlantResult extends Equatable {
     this.longitude,
   });
 
+  /// Copy of this result pointing at a different image.
+  PlantResult withImagePath(String path) => PlantResult(
+    id: id,
+    imagePath: path,
+    plantPart: plantPart,
+    predictions: predictions,
+    timestamp: timestamp,
+    imageWidth: imageWidth,
+    imageHeight: imageHeight,
+    latitude: latitude,
+    longitude: longitude,
+  );
+
   /// The top prediction by display score, or null if none.
   PlantPrediction? get topPrediction =>
       predictions.isEmpty ? null : predictions.first;
