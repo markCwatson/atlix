@@ -18,7 +18,7 @@ pluginManagement {
             url = uri("https://api.mapbox.com/downloads/v2/releases/maven")
             credentials.username = "mapbox"
             credentials.password = providers.gradleProperty("SDK_REGISTRY_TOKEN").get()
-            authentication.create<HttpHeaderAuthentication>("basic")
+            authentication.create<BasicAuthentication>("basic")
         }
     }
 }
@@ -37,7 +37,7 @@ dependencyResolutionManagement {
             url = uri("https://api.mapbox.com/downloads/v2/releases/maven")
             credentials.username = "mapbox"
             credentials.password = providers.gradleProperty("SDK_REGISTRY_TOKEN").get()
-            authentication.create<HttpHeaderAuthentication>("basic")
+            authentication.create<BasicAuthentication>("basic")
         }
     }
 }
