@@ -192,5 +192,34 @@ void main() {
       expect(start, 0, reason: 'starting a hike is Pro-only');
       expect(upgrades, 1);
     });
+
+    testWidgets('trips row shows only when wired and is free', (tester) async {
+      var trips = 0;
+      await _open(
+        tester,
+        (_) => HikeMenuSheet(
+          isPro: false,
+          onStart: () {},
+          onSaved: () {},
+          onUpgrade: () => fail('trips must not hit the paywall'),
+          onTrips: () => trips++,
+        ),
+      );
+      await tester.tap(find.text('Trips'));
+      expect(trips, 1);
+    });
+
+    testWidgets('no trips row without a callback', (tester) async {
+      await _open(
+        tester,
+        (_) => HikeMenuSheet(
+          isPro: true,
+          onStart: () {},
+          onSaved: () {},
+          onUpgrade: () {},
+        ),
+      );
+      expect(find.text('Trips'), findsNothing);
+    });
   });
 }

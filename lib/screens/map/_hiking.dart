@@ -198,6 +198,7 @@ extension _MapScreenHiking on _MapScreenState {
           _showUpgradeSheet(context);
         },
         onSaved: () => _openSavedHikeTracks(ctx),
+        onTrips: () => _openTrips(ctx),
       ),
     );
   }
@@ -392,5 +393,15 @@ extension _MapScreenHiking on _MapScreenState {
         ),
       ),
     );
+  }
+
+  void _openTrips(BuildContext context) {
+    Navigator.of(
+      context,
+      rootNavigator: true,
+    ).popUntil((route) => route is! PopupRoute);
+    Navigator.of(
+      this.context,
+    ).push(MaterialPageRoute(builder: (_) => const TripsScreen()));
   }
 }

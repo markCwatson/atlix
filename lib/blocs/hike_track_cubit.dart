@@ -125,6 +125,10 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
   /// Overall hike start time.
   DateTime? _hikeStartTime;
 
+  /// Id the hike will be saved under, fixed at [start] so waypoints and
+  /// identifications made during the hike can link to it.
+  String? _activeHikeId;
+
   /// Timer that fires every second to update the displayed duration.
   Timer? _durationTimer;
 
@@ -133,6 +137,12 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
       super(const HikeTrackIdle());
 
   // ── Public API ──────────────────────────────────────────────────────
+
+  /// Id of the hike being recorded or paused, else null.
+  String? get activeHikeId =>
+      (state is HikeTrackRecording || state is HikeTrackPaused)
+      ? _activeHikeId
+      : null;
 
   /// Start recording a hike. Requests location permissions,
   /// then begins a background-capable GPS stream.
@@ -180,6 +190,7 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
       _accumulatedSeconds = 0;
       _hikeStartTime = DateTime.now();
       _segmentStart = DateTime.now();
+      _activeHikeId = _uuid.v4();
 
       await _subscribeToPosition();
       _startDurationTimer();
@@ -240,7 +251,7 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
 
     final now = DateTime.now();
     final track = HikeTrack(
-      id: _uuid.v4(),
+      id: _activeHikeId ?? _uuid.v4(),
       name: _defaultName(now),
       points: List.unmodifiable(_points),
       startTime: _hikeStartTime ?? now,
@@ -397,7 +408,7 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
       final now = DateTime.now();
       _service.saveInProgress(
         HikeTrack(
-          id: _uuid.v4(),
+          id: _activeHikeId ?? _uuid.v4(),
           name: _defaultName(_hikeStartTime ?? now),
           points: List.unmodifiable(_points),
           startTime: _hikeStartTime ?? now,

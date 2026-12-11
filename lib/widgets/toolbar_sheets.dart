@@ -352,12 +352,16 @@ class HikeMenuSheet extends StatelessWidget {
   final VoidCallback onSaved;
   final VoidCallback onUpgrade;
 
+  /// Opens trips & packing lists; the row is hidden when null.
+  final VoidCallback? onTrips;
+
   const HikeMenuSheet({
     super.key,
     required this.isPro,
     required this.onStart,
     required this.onSaved,
     required this.onUpgrade,
+    this.onTrips,
   });
 
   @override
@@ -382,6 +386,14 @@ class HikeMenuSheet extends StatelessWidget {
           subtitle: 'View, rename or delete recorded hikes',
           onTap: onSaved,
         ),
+        if (onTrips != null)
+          ToolbarSheetOption(
+            icon: Icons.backpack_outlined,
+            color: Colors.teal,
+            label: 'Trips',
+            subtitle: 'Plan trips, link hikes and pack your gear',
+            onTap: onTrips!,
+          ),
       ],
     );
   }

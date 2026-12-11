@@ -42,6 +42,10 @@ class Poi extends Equatable {
   final String? photoPath;
   final DateTime timestamp;
 
+  /// Id of the hike that was recording when this pin was dropped (null for
+  /// pins dropped outside a hike and for pins saved before this field).
+  final String? hikeId;
+
   const Poi({
     required this.id,
     required this.typeId,
@@ -51,6 +55,7 @@ class Poi extends Equatable {
     this.name,
     this.note,
     this.photoPath,
+    this.hikeId,
   });
 
   WaypointType get waypointType => WaypointTypes.byId(typeId);
@@ -80,6 +85,7 @@ class Poi extends Equatable {
     timestamp: timestamp,
     note: clearNote ? null : (note ?? this.note),
     photoPath: clearPhoto ? null : (photoPath ?? this.photoPath),
+    hikeId: hikeId,
   );
 
   Map<String, dynamic> toJson() => {
@@ -93,6 +99,7 @@ class Poi extends Equatable {
     'note': note,
     'photoPath': photoPath,
     'timestamp': timestamp.toIso8601String(),
+    if (hikeId != null) 'hikeId': hikeId,
   };
 
   /// True for stored JSON written before waypoint types existed.
@@ -112,6 +119,7 @@ class Poi extends Equatable {
       note: json['note'] as String?,
       photoPath: json['photoPath'] as String?,
       timestamp: DateTime.parse(json['timestamp'] as String),
+      hikeId: json['hikeId'] as String?,
     );
   }
 

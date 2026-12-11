@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' hide Size;
 
 import '../models/hike_track.dart';
+import '../widgets/hike_journal_timeline.dart';
 
 /// Full-screen hike summary with a Mapbox map showing the track and stats.
 class HikeSummaryScreen extends StatefulWidget {
@@ -261,6 +262,8 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
                       _stat('Points', '${track.points.length}', ''),
                     ],
                   ),
+                  const SizedBox(height: 20),
+                  HikeJournalTimeline(track: track),
 
                   // Editable name — always shown
                   const SizedBox(height: 20),

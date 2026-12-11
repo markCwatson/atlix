@@ -69,6 +69,7 @@ class PlantCubit extends Cubit<PlantState> {
     ImageSource source = ImageSource.camera,
     double? latitude,
     double? longitude,
+    String? hikeId,
   }) async {
     try {
       final photo = await _picker.pickImage(
@@ -114,6 +115,7 @@ class PlantCubit extends Cubit<PlantState> {
         imageHeight: decoded.height,
         latitude: latitude,
         longitude: longitude,
+        hikeId: hikeId,
       );
 
       debugPrint(
