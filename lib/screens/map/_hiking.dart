@@ -297,6 +297,16 @@ extension _MapScreenHiking on _MapScreenState {
                 ),
               const SizedBox(height: 8),
               _hikeActionTile(
+                icon: Icons.u_turn_left,
+                label: 'Back to Truck / Camp',
+                color: Colors.lightGreenAccent,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showBackToCampMenu();
+                },
+              ),
+              const SizedBox(height: 8),
+              _hikeActionTile(
                 icon: Icons.stop,
                 label: 'End',
                 color: Colors.redAccent,

@@ -78,6 +78,7 @@ import '../../services/land_pack_service.dart';
 import '../../services/navigation_launcher.dart';
 import '../saved_weather_screen.dart';
 import '../track_result_screen.dart';
+import '../../widgets/backcountry/backcountry.dart';
 
 part '_weather.dart';
 part '_hiking.dart';
@@ -88,6 +89,7 @@ part '_poi.dart';
 part '_share.dart';
 part '_land_overlay.dart';
 part '_setback_overlay.dart';
+part '_backcountry.dart';
 part '_terrain.dart';
 part '_activity_profile.dart';
 
@@ -176,6 +178,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   StreamSubscription<ProfileState>? _profileSub;
   StreamSubscription<ActivityProfile>? _activitySub;
   StreamSubscription<ShotgunPatternState>? _patternSub;
+
+  // ── Back to Truck / Camp (see _backcountry.dart) ──────────────────
+  final BackToCampCubit _backToCamp = BackToCampCubit()..load();
 
   @override
   void initState() {
@@ -307,6 +312,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _activitySub?.cancel();
     _disposeSharedWaypointLinks();
     _bannerAd?.dispose();
+    _backToCamp.close();
     super.dispose();
   }
 
@@ -1650,6 +1656,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
+
+                // Back to Truck / Camp HUD (only while toggled on)
+                _backToCampHud(),
 
                 // Badge queue (top-right, stacking)
                 BlocBuilder<HikeTrackCubit, HikeTrackState>(
