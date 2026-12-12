@@ -3,6 +3,12 @@
 Notable changes to Atlix Outdoors. Build numbers are the `+N` part of the
 `pubspec.yaml` version; each one was uploaded to TestFlight.
 
+## 1.0.19 (build 24) - 2026-12-12
+
+### Setback zones by region
+
+- Setback zones now come from per-state/province PMTiles packs built from Overture Maps 2026-11-18.0 (Nova Scotia first), with per-jurisdiction rules and a warning when the building data is out of date.
+
 ## 1.0.18 (build 23) - 2026-12-12
 
 ### Waypoint details fix
