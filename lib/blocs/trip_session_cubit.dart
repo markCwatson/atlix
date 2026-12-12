@@ -2,6 +2,8 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../models/trip.dart';
+import 'gpx_route_cubit.dart';
+import 'hike_track_cubit.dart';
 import '../services/gpx/route_math.dart';
 import '../services/off_route_alert.dart';
 import '../services/pin_directions_math.dart';
@@ -123,12 +125,13 @@ class TripSessionState extends Equatable {
   /// The small top-right pill is on screen.
   bool get showHudPill => session != null && hudCollapsed;
 
-  /// The yellow "Trip: …" preview badge only shows for a plain "Show on
-  /// map"; an active session already says everything it does.
-  bool get showTripBadge => shownTrip != null && session == null;
+  /// The one top "Trip preview" pill, only for a plain "Show on map"; an
+  /// active session's HUD already says everything it does.
+  bool get showTripPreview => shownTrip != null && session == null;
 
-  /// The bottom active-route bar is redundant while a session's HUD runs.
-  bool get showRouteBar => session == null;
+  /// The bottom active-route bar is redundant while a session's HUD runs
+  /// and while a trip preview is up (one bar at a time, never two).
+  bool get showRouteBar => session == null && shownTrip == null;
 
   TripSessionState copyWith({
     Trip? Function()? shownTrip,
@@ -160,15 +163,22 @@ class TripSessionState extends Equatable {
 class TripSessionCubit extends Cubit<TripSessionState> {
   final TripService _trips;
   final OffRouteDetector _detector;
+
+  /// Lets ending a session also clear the route it was following.
+  final GpxRouteCubit? _gpx;
   int _seq = 0;
 
   /// A waypoint within this distance counts as reached.
   static const visitRadiusMeters = 30.0;
 
-  TripSessionCubit({TripService? trips, OffRouteDetector? detector})
-    : _trips = trips ?? TripService(),
-      _detector = detector ?? const OffRouteDetector(),
-      super(const TripSessionState());
+  TripSessionCubit({
+    TripService? trips,
+    OffRouteDetector? detector,
+    GpxRouteCubit? gpxRoutes,
+  }) : _trips = trips ?? TripService(),
+       _detector = detector ?? const OffRouteDetector(),
+       _gpx = gpxRoutes,
+       super(const TripSessionState());
 
   TripService get trips => _trips;
 
@@ -251,13 +261,45 @@ class TripSessionCubit extends Cubit<TripSessionState> {
     );
   }
 
-  void endSession() => emit(
-    state.copyWith(
-      session: () => null,
-      offRoute: OffRouteStatus.idle,
-      hudCollapsed: false,
-    ),
-  );
+  /// Leave the trip for good (Finish, Stop, or a discarded hike): ends the
+  /// session AND clears everything it put on the map, the trip preview and
+  /// the route it was following, so the map is left completely clean.
+  Future<void> endSession() async {
+    final routeId = state.session?.routeId;
+    emit(
+      state.copyWith(
+        session: () => null,
+        shownTrip: () => null,
+        offRoute: OffRouteStatus.idle,
+        hudCollapsed: false,
+      ),
+    );
+    final gpx = _gpx;
+    if (gpx != null &&
+        !gpx.isClosed &&
+        routeId != null &&
+        gpx.state.activeRouteId == routeId) {
+      await gpx.clearActive();
+    }
+  }
+
+  bool _hikeLive = false;
+
+  /// Feed the hike recorder's state. Finishing a hike (the summary opens,
+  /// whether it is then saved or discarded) or discarding it mid-hike ends
+  /// the session and leaves a clean map. A hike that never started (follow
+  /// without recording) is untouched.
+  Future<void> onHikeState(HikeTrackState hike) async {
+    if (hike is HikeTrackRecording || hike is HikeTrackPaused) {
+      _hikeLive = true;
+    } else if (hike is HikeTrackStopped) {
+      _hikeLive = false;
+      if (state.session != null) await endSession();
+    } else if (hike is HikeTrackIdle && _hikeLive) {
+      _hikeLive = false;
+      if (state.session != null) await endSession();
+    }
+  }
 
   /// Close the big card into the small top-right pill (the session keeps
   /// running).

@@ -5,6 +5,11 @@ Notable changes to Atlix Outdoors. Build numbers are the `+N` part of the
 
 ## Unreleased
 
+### Clean trip exit
+
+- Finishing a hike from a trip (Save or Discard), stopping a followed route, or discarding mid-hike now clears everything: no leftover bottom route bar, top trip pill, or red/purple route lines.
+- Show on map is now one clear pill: Trip preview, with Start and close. The route bar no longer stacks with it.
+
 ### Point-to-point ballistics, cleaner map, Atlix name
 
 - Point-to-point ballistics: set any point on the map as the shooter (the
