@@ -15,6 +15,7 @@ import '../services/plant_safety_service.dart';
 import '../widgets/drop_pin_button.dart';
 import '../widgets/plant_caution_banner.dart';
 import '../widgets/missing_photo_placeholder.dart';
+import '../widgets/app_notification.dart';
 
 /// Full-screen results page showing the photo and ranked species predictions.
 class PlantResultScreen extends StatefulWidget {
@@ -69,21 +70,11 @@ class _PlantResultScreenState extends State<PlantResultScreen> {
       await tmpFile.delete();
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Image saved to gallery'),
-            backgroundColor: Colors.green,
-          ),
-        );
+        AppNotification.success(context, 'Image saved to gallery');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to save image: $e'),
-            backgroundColor: Colors.red[700],
-          ),
-        );
+        AppNotification.error(context, 'Failed to save image: $e');
       }
     } finally {
       if (mounted) setState(() => _exporting = false);

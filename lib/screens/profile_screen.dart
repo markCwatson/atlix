@@ -14,6 +14,7 @@ import '../models/weapon_profile.dart';
 import '../services/shotgun_service.dart';
 import '../widgets/calibration_setup_sheet.dart';
 import 'calibration_result_screen.dart';
+import '../widgets/app_notification.dart';
 
 /// The two-class pattern:
 /// Flutter rebuilds widgets frequently, but state needs to persist across
@@ -285,12 +286,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _runCalibration() async {
     final isPro = context.read<SubscriptionCubit>().isPro;
     if (!isPro) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Upgrade to Pro to calibrate'),
-          backgroundColor: Colors.orange,
-        ),
-      );
+      AppNotification.warning(context, 'Upgrade to Pro to calibrate');
       return;
     }
 
@@ -354,9 +350,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } else if (state is CalibrationError) {
       await cubit.cancelCalibration();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(state.message), backgroundColor: Colors.red),
-        );
+        AppNotification.error(context, state.message);
       }
     }
   }

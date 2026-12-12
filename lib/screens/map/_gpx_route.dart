@@ -239,17 +239,13 @@ extension _MapScreenGpxRoute on _MapScreenState {
         _syncGpxRoute(state);
         final dl = state.download;
         if (dl == null || dl.status == RouteDownloadStatus.running) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              dl.status == RouteDownloadStatus.done
-                  ? 'Offline map saved along "${dl.routeName}"'
-                  : (dl.error ?? 'Download failed'),
-            ),
-            backgroundColor: dl.status == RouteDownloadStatus.done
-                ? Colors.teal
-                : Colors.red[700],
-          ),
+        final done = dl.status == RouteDownloadStatus.done;
+        AppNotification.show(
+          context,
+          done ? AppNotificationKind.success : AppNotificationKind.error,
+          done
+              ? 'Offline map saved along "${dl.routeName}"'
+              : (dl.error ?? 'Download failed'),
         );
         if (dl.status == RouteDownloadStatus.failed) {
           context.read<GpxRouteCubit>().dismissDownload();

@@ -13,6 +13,7 @@ import '../models/shotgun_setup.dart';
 import '../widgets/calibration_setup_sheet.dart';
 import '../widgets/pattern_painter.dart';
 import 'calibration_result_screen.dart';
+import '../widgets/app_notification.dart';
 
 class PatternResultScreen extends StatefulWidget {
   final PatternResult initialResult;
@@ -118,12 +119,7 @@ class _PatternResultScreenState extends State<PatternResultScreen> {
     await cubit.save(_setup);
     if (!mounted) return;
     setState(() => _savedSetup = _setup);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Profile updated'),
-        backgroundColor: Colors.green,
-      ),
-    );
+    AppNotification.success(context, 'Profile updated');
   }
 
   Future<void> _editPelletCount() async {
@@ -281,12 +277,7 @@ class _PatternResultScreenState extends State<PatternResultScreen> {
                   if (accepted != true) cubit.cancelCalibration();
                 });
           } else if (state is CalibrationError) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(state.message),
-                backgroundColor: Colors.red,
-              ),
-            );
+            AppNotification.error(context, state.message);
           }
         },
         child: Builder(
@@ -749,12 +740,7 @@ class _CalibrateButton extends StatelessWidget {
       onPressed: isPro
           ? () => _pickAndAnalyze(context)
           : () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Upgrade to Pro to calibrate'),
-                  backgroundColor: Colors.orange,
-                ),
-              );
+              AppNotification.warning(context, 'Upgrade to Pro to calibrate');
             },
     );
   }

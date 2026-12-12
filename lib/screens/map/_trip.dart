@@ -137,15 +137,8 @@ extension _MapScreenTrip on _MapScreenState {
     if (tripId != null) await _tripSession.attachRoute(tripId, route.id);
     m.stop();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Saved "${route.name}"${tripName != null ? ' to $tripName' : ''}. '
-          'Open the route card to download it offline.',
-        ),
-        backgroundColor: Colors.teal,
-      ),
-    );
+    AppNotification.success(context, 'Saved "${route.name}"${tripName != null ? ' to $tripName' : ''}. '
+          'Open the route card to download it offline.');
   }
 
   // ── Start Trip / Follow Route ────────────────────────────────────────
@@ -186,14 +179,8 @@ extension _MapScreenTrip on _MapScreenState {
       _stopPositionStream();
       await _startHikeWithPermissions(hike, tripId: trip?.id);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Following without recording. Atlix Pro records the hike to '
-            'your trip.',
-          ),
-        ),
-      );
+      AppNotification.info(context, 'Following without recording. Atlix Pro records the hike to '
+            'your trip.');
     }
     if (mounted) {
       _flyToUser();

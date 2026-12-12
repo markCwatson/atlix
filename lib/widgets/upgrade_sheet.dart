@@ -15,6 +15,7 @@ import '../blocs/subscription_cubit.dart';
 import '../services/paywall_copy.dart';
 import '../services/store_offers.dart';
 import '../services/subscription_service.dart';
+import 'app_notification.dart';
 
 /// Free trial / introductory offer details parsed from StoreKit product details.
 class FreeTrialOfferInfo {
@@ -193,11 +194,10 @@ class _UpgradeSheetContentState extends State<_UpgradeSheetContent> {
     return BlocConsumer<SubscriptionCubit, SubscriptionState>(
       listener: (context, state) {
         if (state is SubscriptionPro) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('✓ Welcome to Atlix Pro! All features unlocked.'),
-              backgroundColor: Colors.green,
-            ),
+          AppNotification.success(
+            context,
+            'All features are unlocked.',
+            title: 'Welcome to Atlix Pro',
           );
           Navigator.of(context, rootNavigator: true).pop();
         } else if (state is SubscriptionError) {

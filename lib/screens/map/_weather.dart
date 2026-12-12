@@ -274,12 +274,7 @@ extension _MapScreenWeather on _MapScreenState {
     final targetLon = useGps ? _effectiveLon : lon;
 
     if (targetLat == null || targetLon == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Waiting for GPS location...'),
-          backgroundColor: Colors.orange,
-        ),
-      );
+      AppNotification.info(context, 'Waiting for GPS location...');
       return;
     }
 
@@ -290,14 +285,7 @@ extension _MapScreenWeather on _MapScreenState {
 
       if (weather.source == WeatherSource.estimated) {
         setState(() => _windLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Offline: No network connection. Use manual wind entry or saved profiles in the field.',
-            ),
-            backgroundColor: Colors.orange,
-          ),
-        );
+        AppNotification.warning(context, 'Offline: No network connection. Use manual wind entry or saved profiles in the field.');
         return;
       }
 
@@ -324,14 +312,7 @@ extension _MapScreenWeather on _MapScreenState {
     } catch (_) {
       if (!mounted) return;
       setState(() => _windLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Offline: Could not connect to weather service. Use manual wind entry or saved profiles.',
-          ),
-          backgroundColor: Colors.orange,
-        ),
-      );
+      AppNotification.warning(context, 'Offline: Could not connect to weather service. Use manual wind entry or saved profiles.');
     }
   }
 
@@ -374,14 +355,7 @@ extension _MapScreenWeather on _MapScreenState {
     } catch (_) {
       if (!mounted) return;
       setState(() => _windLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Offline: Forecast wind requires an active internet connection.',
-          ),
-          backgroundColor: Colors.orange,
-        ),
-      );
+      AppNotification.warning(context, 'Offline: Forecast wind requires an active internet connection.');
     }
   }
 
@@ -431,13 +405,7 @@ extension _MapScreenWeather on _MapScreenState {
       _windPickLocation = true;
       _windForecastTime = forecastTime;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Tap a location on the map'),
-        backgroundColor: Colors.orangeAccent,
-        duration: Duration(seconds: 3),
-      ),
-    );
+    AppNotification.info(context, 'Tap a location on the map', duration: const Duration(seconds: 3));
   }
 
   /// Handle a map tap when in location-pick mode.
@@ -597,12 +565,7 @@ extension _MapScreenWeather on _MapScreenState {
     final focus = await _mapFocus();
     if (!mounted) return;
     if (focus == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Waiting for the map to load...'),
-          backgroundColor: Colors.orange,
-        ),
-      );
+      AppNotification.info(context, 'Waiting for the map to load...');
       return;
     }
     _openLocationWeather(focus.$1, focus.$2);

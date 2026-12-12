@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../services/waypoint_share_codec.dart';
 import 'waypoint_editor_sheet.dart' show WaypointGlyph;
 import 'waypoint_pin_renderer.dart' show kWaypointAccent;
+import '../../widgets/app_notification.dart';
 
 /// What the user chose in the Shared Waypoint sheet.
 enum SharedWaypointAction { save, directions, dismiss }
@@ -118,9 +119,7 @@ class SharedWaypointSheet extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
                 onTap: () {
                   Clipboard.setData(ClipboardData(text: coords));
-                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                    const SnackBar(content: Text('Coordinates copied')),
-                  );
+                  AppNotification.success(context, 'Coordinates copied');
                 },
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),

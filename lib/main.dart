@@ -38,6 +38,7 @@ import 'services/track_service.dart';
 import 'services/trip_service.dart';
 import 'services/units_service.dart';
 import 'services/weather_service.dart';
+import 'widgets/app_notification.dart';
 
 void main() async {
   // required whenever you call native platform code before runApp()
@@ -125,6 +126,7 @@ class AtlixApp extends StatelessWidget {
             seedColor: Colors.orangeAccent,
             brightness: Brightness.dark,
           ),
+          snackBarTheme: AppNotification.theme(),
         ),
         home: const MapScreen(),
       ),

@@ -114,9 +114,7 @@ extension _MapScreenBackcountry on _MapScreenState {
         final lat = _effectiveLat;
         final lon = _effectiveLon;
         if (lat == null || lon == null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Waiting for your location')),
-          );
+          AppNotification.info(context, 'Waiting for your location');
           return;
         }
         await _backToCamp.setTarget(

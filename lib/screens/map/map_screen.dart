@@ -106,6 +106,7 @@ import '../../services/navigation_launcher.dart';
 import '../saved_weather_screen.dart';
 import '../track_result_screen.dart';
 import '../../widgets/backcountry/backcountry.dart';
+import '../../widgets/app_notification.dart';
 
 part '_weather.dart';
 part '_hiking.dart';
@@ -530,12 +531,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         _overrideLat = null;
         _overrideLon = null;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('GPS location restored'),
-          backgroundColor: Colors.teal,
-          duration: Duration(seconds: 2),
-        ),
+      AppNotification.success(
+        context,
+        'GPS location restored',
+        duration: const Duration(seconds: 2),
       );
       _flyToUser();
     } else {
@@ -545,12 +544,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   void _handleMyLocationLongPress() {
     setState(() => _locationPickMode = true);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Tap a location on the map to set your position'),
-        backgroundColor: Colors.orangeAccent,
-        duration: Duration(seconds: 3),
-      ),
+    AppNotification.info(
+      context,
+      'Tap a location on the map to set your position',
+      duration: const Duration(seconds: 3),
     );
   }
 
@@ -1044,11 +1041,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         backgroundColor: _compassEnabled ? Colors.orangeAccent : Colors.black87,
         onPressed: () {
           if (_heading == null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Compass not available on this device'),
-                backgroundColor: Colors.orange,
-              ),
+            AppNotification.warning(
+              context,
+              'Compass not available on this device',
             );
             return;
           }
@@ -1283,12 +1278,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               ),
                             );
                           } else if (state is PlantError) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(state.message),
-                                backgroundColor: Colors.red[700],
-                              ),
-                            );
+                            AppNotification.error(context, state.message);
                           }
                         },
                         builder: (context, plantState) {
@@ -1311,12 +1301,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                                   ),
                                 );
                               } else if (state is TrackError) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(state.message),
-                                    backgroundColor: Colors.red[700],
-                                  ),
-                                );
+                                AppNotification.error(context, state.message);
                               }
                             },
                             builder: (context, trackState) {

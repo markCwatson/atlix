@@ -8,6 +8,7 @@ import '../models/gpx_route.dart';
 import '../services/gpx/gpx_files.dart';
 import '../services/gpx/gpx_parser.dart';
 import '../services/gpx/route_math.dart';
+import '../widgets/app_notification.dart';
 
 /// Imported GPX routes: import, show on map, export, download, delete.
 class GpxRoutesScreen extends StatelessWidget {
@@ -120,24 +121,20 @@ Future<bool> importGpxRoute(BuildContext context) async {
       picked.text,
       fallbackName: picked.fallbackName,
     );
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text('Imported "${route.name}"'),
-        backgroundColor: Colors.teal,
-      ),
+    AppNotification.showOn(
+      messenger,
+      AppNotificationKind.success,
+      'Imported "${route.name}"',
     );
     return true;
   } on GpxFormatException catch (e) {
-    messenger.showSnackBar(
-      SnackBar(content: Text(e.message), backgroundColor: Colors.red[700]),
-    );
+    AppNotification.showOn(messenger, AppNotificationKind.error, e.message);
   } catch (e) {
     debugPrint('[GpxImport] $e');
-    messenger.showSnackBar(
-      SnackBar(
-        content: const Text('Could not import that file.'),
-        backgroundColor: Colors.red[700],
-      ),
+    AppNotification.showOn(
+      messenger,
+      AppNotificationKind.error,
+      'Could not import that file.',
     );
   }
   return false;

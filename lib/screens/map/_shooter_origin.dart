@@ -85,17 +85,14 @@ extension _MapScreenShooterOrigin on _MapScreenState {
     _originCubit.useGps();
     final ep = lineId != null ? _lineEndpoints[lineId] : null;
     if (ep != null) _runShot(ep.tLat, ep.tLon, replacingLineId: lineId);
-    _showOriginSnack('Using your current location', color: Colors.teal);
+    _showOriginSnack('Using your current location');
   }
 
-  void _showOriginSnack(String message, {Color color = Colors.teal}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: color,
-        duration: const Duration(seconds: 3),
-      ),
-    );
+  void _showOriginSnack(
+    String message, {
+    AppNotificationKind kind = AppNotificationKind.info,
+  }) {
+    AppNotification.show(context, kind, message);
   }
 
   /// Reacts to origin changes: keeps the shooter pin in sync.
@@ -275,23 +272,13 @@ extension _MapScreenShooterOrigin on _MapScreenState {
     // Check we have a profile
     final profileState = context.read<ProfileCubit>().state;
     if (profileState is! ProfileLoaded) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Create a profile first'),
-          backgroundColor: Colors.orange,
-        ),
-      );
+      AppNotification.warning(context, 'Create a profile first');
       return;
     }
 
     // Check we have a shooter origin (custom point or GPS)
     if (origin == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Waiting for GPS location...'),
-          backgroundColor: Colors.orange,
-        ),
-      );
+      AppNotification.info(context, 'Waiting for GPS location...');
       return;
     }
     final (shooterLat, shooterLon) = origin;

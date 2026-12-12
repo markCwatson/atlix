@@ -7,6 +7,7 @@ import '../blocs/units_cubit.dart';
 import '../models/hike_track.dart';
 import '../services/scale_bar_units.dart';
 import '../widgets/hike_journal_timeline.dart';
+import '../widgets/app_notification.dart';
 
 /// Full-screen hike summary with a Mapbox map showing the track and stats.
 class HikeSummaryScreen extends StatefulWidget {
@@ -324,11 +325,9 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
                                     _nameController.text,
                                   );
                                   if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Name updated'),
-                                        backgroundColor: Colors.teal,
-                                      ),
+                                    AppNotification.success(
+                                      context,
+                                      'Name updated',
                                     );
                                   }
                                 },

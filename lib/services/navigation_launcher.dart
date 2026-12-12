@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../widgets/app_notification.dart';
+
 /// Which maps app to hand driving directions to.
 enum MapsApp { apple, google }
 
@@ -182,9 +184,7 @@ class MapsDirections {
     }
     final ok = await launcher.openDirections(app, lat, lng);
     if (!ok && context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Could not open ${app.label}')));
+      AppNotification.error(context, 'Could not open ${app.label}');
     }
   }
 }

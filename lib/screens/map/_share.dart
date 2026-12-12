@@ -93,9 +93,7 @@ extension _MapScreenShare on _MapScreenState {
           note: waypoint.note,
         );
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Saved "${waypoint.displayName}"')),
-        );
+        AppNotification.success(context, 'Saved "${waypoint.displayName}"');
       case SharedWaypointAction.directions:
         _openDirections(waypoint.latitude, waypoint.longitude);
       case SharedWaypointAction.dismiss:
@@ -113,9 +111,7 @@ extension _MapScreenShare on _MapScreenState {
       await const WaypointShareService().share(poi, origin: origin);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Couldn't open the share sheet")),
-      );
+      AppNotification.error(context, "Couldn't open the share sheet");
     }
   }
 }

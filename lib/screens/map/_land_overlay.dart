@@ -197,14 +197,7 @@ extension _MapScreenLandOverlay on _MapScreenState {
     if (!mounted || !_landOverlayEnabled) return;
     if (res.result == LandEnsureResult.offline && !svc.offlineNoticeShown) {
       svc.offlineNoticeShown = true;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(
-          content: Text(
-            "Land boundaries for this area will appear next time you're online.",
-          ),
-          duration: Duration(seconds: 4),
-        ),
-      );
+      AppNotification.info(context, "Land boundaries for this area will appear next time you're online.", duration: const Duration(seconds: 4));
     }
     final pack = res.pack;
     if (pack == null) return;

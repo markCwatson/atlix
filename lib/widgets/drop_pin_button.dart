@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/ai_waypoint_service.dart';
+import 'app_notification.dart';
 
 /// App-bar action that saves an AI identification as a map waypoint.
 ///
@@ -29,12 +30,10 @@ class _DropPinButtonState extends State<DropPinButton> {
       _done = result.ok;
     });
     final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(_message(result)),
-        backgroundColor: result.ok ? Colors.green : Colors.red[700],
-      ),
+    AppNotification.showOn(
+      messenger,
+      result.ok ? AppNotificationKind.success : AppNotificationKind.error,
+      _message(result),
     );
   }
 

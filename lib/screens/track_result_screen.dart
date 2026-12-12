@@ -13,6 +13,7 @@ import '../services/ai_waypoint_service.dart';
 import '../widgets/detection_image_painter.dart';
 import '../widgets/drop_pin_button.dart';
 import '../widgets/missing_photo_placeholder.dart';
+import '../widgets/app_notification.dart';
 
 /// Full-screen results page showing the annotated image and ranked species.
 class TrackResultScreen extends StatefulWidget {
@@ -78,21 +79,11 @@ class _TrackResultScreenState extends State<TrackResultScreen> {
       await tmpFile.delete();
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Image saved to gallery'),
-            backgroundColor: Colors.green,
-          ),
-        );
+        AppNotification.success(context, 'Image saved to gallery');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to save image: $e'),
-            backgroundColor: Colors.red[700],
-          ),
-        );
+        AppNotification.error(context, 'Failed to save image: $e');
       }
     } finally {
       if (mounted) setState(() => _exporting = false);

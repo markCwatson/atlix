@@ -373,12 +373,7 @@ extension _MapScreenHiking on _MapScreenState {
                   : (name) async {
                       await context.read<HikeTrackCubit>().save(name);
                       if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Hike saved'),
-                            backgroundColor: Colors.teal,
-                          ),
-                        );
+                        AppNotification.success(context, 'Hike saved');
                       }
                     },
               onDiscard: viewOnly

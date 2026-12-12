@@ -7,6 +7,7 @@ import '../blocs/units_cubit.dart';
 import '../services/async_guard.dart';
 import '../services/offline_region_service.dart';
 import '../services/scale_bar_units.dart';
+import '../widgets/app_notification.dart';
 
 /// Screen for managing offline map regions: view downloads, trigger new
 /// downloads, delete existing regions.
@@ -71,12 +72,7 @@ class _OfflineRegionsScreenState extends State<OfflineRegionsScreen> {
       if (mounted) setState(() => _regions = regions);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to load regions: $e'),
-            backgroundColor: Colors.red[700],
-          ),
-        );
+        AppNotification.error(context, 'Failed to load regions: $e');
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -95,13 +91,9 @@ class _OfflineRegionsScreenState extends State<OfflineRegionsScreen> {
     final bounds = _downloadBounds;
     if (bounds == null || bounds.length < 4) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'No map area available. Open this from the map screen.',
-          ),
-          backgroundColor: Colors.orange,
-        ),
+      AppNotification.warning(
+        context,
+        'No map area available. Open this from the map screen.',
       );
       return;
     }
@@ -109,12 +101,7 @@ class _OfflineRegionsScreenState extends State<OfflineRegionsScreen> {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Enter a name for this region.'),
-          backgroundColor: Colors.orange,
-        ),
-      );
+      AppNotification.warning(context, 'Enter a name for this region.');
       return;
     }
 
@@ -164,24 +151,14 @@ class _OfflineRegionsScreenState extends State<OfflineRegionsScreen> {
       );
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Downloaded "$name" for offline use'),
-            backgroundColor: Colors.teal,
-          ),
-        );
+        AppNotification.success(context, 'Downloaded "$name" for offline use');
         _nameController.clear();
         _loadRegions();
       }
     } catch (e) {
       debugPrint('[OfflineDownload] Error: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Download failed: $e'),
-            backgroundColor: Colors.red[700],
-          ),
-        );
+        AppNotification.error(context, 'Download failed: $e');
       }
     } finally {
       if (mounted) setState(() => _downloading = false);
@@ -274,23 +251,14 @@ class _OfflineRegionsScreenState extends State<OfflineRegionsScreen> {
       await _service.clearAllData();
       _loadRegions();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Cache cleared. Re-download regions for offline use.',
-            ),
-            backgroundColor: Colors.teal,
-          ),
+        AppNotification.success(
+          context,
+          'Cache cleared. Re-download regions for offline use.',
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to clear cache: $e'),
-            backgroundColor: Colors.red[700],
-          ),
-        );
+        AppNotification.error(context, 'Failed to clear cache: $e');
       }
     }
   }
@@ -331,12 +299,7 @@ class _OfflineRegionsScreenState extends State<OfflineRegionsScreen> {
       _loadRegions();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to delete: $e'),
-            backgroundColor: Colors.red[700],
-          ),
-        );
+        AppNotification.error(context, 'Failed to delete: $e');
       }
     }
   }
