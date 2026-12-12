@@ -126,6 +126,18 @@ class PoiService {
     }
   }
 
+  /// Move the pin [id] to ([latitude], [longitude]) and save it. Returns the
+  /// moved pin, or null if it no longer exists. Only the position changes.
+  Future<Poi?> moveTo(String id, double latitude, double longitude) async {
+    final all = await loadAll();
+    final idx = all.indexWhere((p) => p.id == id);
+    if (idx < 0) return null;
+    final moved = all[idx].movedTo(latitude, longitude);
+    all[idx] = moved;
+    await _saveAll(all);
+    return moved;
+  }
+
   /// Delete a POI by ID.
   Future<void> delete(String id) async {
     final all = await loadAll();

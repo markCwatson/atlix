@@ -259,6 +259,7 @@ extension _MapScreenPoi on _MapScreenState {
     );
     if (annotation != null) {
       _poiAnnotations[annotation.id] = poi;
+      _poiPinById[poi.id] = annotation;
     }
   }
 
@@ -395,6 +396,16 @@ extension _MapScreenPoi on _MapScreenState {
                 ),
                 const SizedBox(height: 8),
                 _poiActionButton(
+                  icon: Icons.open_with,
+                  label: 'Move Waypoint',
+                  color: Colors.amber,
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _startPoiMove(poi);
+                  },
+                ),
+                const SizedBox(height: 8),
+                _poiActionButton(
                   icon: Icons.edit,
                   label: poi.note != null ? 'Edit Notes' : 'Add Notes',
                   color: Colors.orangeAccent,
@@ -444,6 +455,7 @@ extension _MapScreenPoi on _MapScreenState {
                     await _poiService.delete(poi.id);
                     _poiManager?.deleteAll();
                     _poiAnnotations.clear();
+                    _poiPinById.clear();
                     await _loadSavedPois();
                   },
                 ),
@@ -546,6 +558,7 @@ extension _MapScreenPoi on _MapScreenState {
   void _refreshPoiAnnotations() {
     _poiManager?.deleteAll();
     _poiAnnotations.clear();
+    _poiPinById.clear();
     _loadSavedPois();
   }
 

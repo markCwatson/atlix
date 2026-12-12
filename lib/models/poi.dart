@@ -72,6 +72,8 @@ class Poi extends Equatable {
   Poi copyWith({
     String? name,
     String? typeId,
+    double? latitude,
+    double? longitude,
     String? note,
     String? photoPath,
     bool clearPhoto = false,
@@ -80,8 +82,8 @@ class Poi extends Equatable {
     id: id,
     typeId: typeId ?? this.typeId,
     name: name ?? this.name,
-    latitude: latitude,
-    longitude: longitude,
+    latitude: latitude ?? this.latitude,
+    longitude: longitude ?? this.longitude,
     timestamp: timestamp,
     note: clearNote ? null : (note ?? this.note),
     photoPath: clearPhoto ? null : (photoPath ?? this.photoPath),
@@ -122,6 +124,12 @@ class Poi extends Equatable {
       hikeId: json['hikeId'] as String?,
     );
   }
+
+  /// This pin at a new position. Everything else (id, name, type, note,
+  /// photo, hike and the drop time) is kept, so trips that list the pin by id
+  /// keep pointing at it.
+  Poi movedTo(double latitude, double longitude) =>
+      copyWith(latitude: latitude, longitude: longitude);
 
   @override
   List<Object?> get props => [id];

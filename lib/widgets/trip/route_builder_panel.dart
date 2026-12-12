@@ -127,7 +127,7 @@ class RouteBuilderPanel extends StatelessWidget {
     const secondary = TextStyle(color: Colors.white70, fontSize: 12);
     if (sel != null) {
       return Text(
-        'Point ${sel + 1} selected · tap the map to move it',
+        'Point ${sel + 1} selected · drag it or tap the map to move it',
         style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
       );
     }

@@ -13,6 +13,9 @@ class _HikerTools {
   PolylineAnnotationManager? lineManager;
   CircleAnnotationManager? dotManager;
   VoidCallback? measureListener;
+
+  /// Annotation id of the selected route point's dot (the only draggable one).
+  String? selectedDotId;
   AiWaypointMapHooks? aiHooks;
 
   /// Points last drawn, so elevation-only updates skip a redraw.
@@ -55,6 +58,7 @@ extension _MapScreenHikerTools on _MapScreenState {
 
   /// Enters measuring mode (from the Hike menu).
   void _startMeasureMode() {
+    _cancelPoiMove();
     if (_locationPickMode || _windPickLocation) {
       setState(() {
         _locationPickMode = false;
@@ -89,6 +93,18 @@ extension _MapScreenHikerTools on _MapScreenState {
     );
   }
 
+  /// Plan Route: the selected point was dragged and dropped, so move it
+  /// there (distance and elevation are recalculated by the controller).
+  void _onRouteDotDragEnd(CircleAnnotation dot) {
+    final m = _hikerTools.measure;
+    final sel = m.selectedIndex;
+    if (!m.isPlanning || sel == null || dot.id != _hikerTools.selectedDotId) {
+      return;
+    }
+    final c = dot.geometry.coordinates;
+    m.movePoint(sel, c.lat.toDouble(), c.lng.toDouble());
+  }
+
   /// Redraws the measured route (line + point dots). Calls that arrive
   /// while a redraw is running are coalesced into one more pass.
   Future<void> _redrawMeasure() async {
@@ -112,8 +128,11 @@ extension _MapScreenHikerTools on _MapScreenState {
         if (key == tools._drawnKey) continue;
         tools.lineManager ??= await map.annotations
             .createPolylineAnnotationManager();
-        tools.dotManager ??= await map.annotations
-            .createCircleAnnotationManager();
+        if (tools.dotManager == null) {
+          final dots = await map.annotations.createCircleAnnotationManager();
+          dots.dragEvents(onEnd: _onRouteDotDragEnd);
+          tools.dotManager = dots;
+        }
         await tools.lineManager!.deleteAll();
         await tools.dotManager!.deleteAll();
         if (points.length >= 2) {
@@ -128,8 +147,9 @@ extension _MapScreenHikerTools on _MapScreenState {
             ),
           );
         }
+        tools.selectedDotId = null;
         if (points.isNotEmpty) {
-          await tools.dotManager!.createMulti([
+          final dots = await tools.dotManager!.createMulti([
             for (var i = 0; i < points.length; i++)
               CircleAnnotationOptions(
                 geometry: Point(
@@ -141,8 +161,13 @@ extension _MapScreenHikerTools on _MapScreenState {
                 circleStrokeColor: (planning ? Colors.amber : Colors.teal)
                     .toARGB32(),
                 circleStrokeWidth: 2.5,
+                // Only the selected point can be dragged (select, then drag).
+                isDraggable: planning && i == selected,
               ),
           ]);
+          if (planning && selected != null && selected < dots.length) {
+            tools.selectedDotId = dots[selected]?.id;
+          }
         }
         tools._drawnKey = key;
       } while (tools._dirty);

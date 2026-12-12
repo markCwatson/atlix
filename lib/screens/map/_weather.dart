@@ -401,6 +401,7 @@ extension _MapScreenWeather on _MapScreenState {
   /// Enter "pick location" mode. User taps the map to choose a wind location.
   void _startLocationPick({DateTime? forecastTime}) {
     if (!context.read<SubscriptionCubit>().isPro) return;
+    _cancelPoiMove();
     setState(() {
       _windPickLocation = true;
       _windForecastTime = forecastTime;
@@ -636,6 +637,7 @@ extension _MapScreenWeather on _MapScreenState {
 
   /// "Pick on map" (free): next map tap opens the weather sheet there.
   void _startWeatherPick() {
+    _cancelPoiMove();
     setState(() {
       _weatherPickLocation = true;
       _windPickLocation = false;
