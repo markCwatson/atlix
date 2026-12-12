@@ -197,7 +197,11 @@ extension _MapScreenLandOverlay on _MapScreenState {
     if (!mounted || !_landOverlayEnabled) return;
     if (res.result == LandEnsureResult.offline && !svc.offlineNoticeShown) {
       svc.offlineNoticeShown = true;
-      AppNotification.info(context, "Land boundaries for this area will appear next time you're online.", duration: const Duration(seconds: 4));
+      AppNotification.info(
+        context,
+        "Land boundaries for this area will appear next time you're online.",
+        duration: const Duration(seconds: 4),
+      );
     }
     final pack = res.pack;
     if (pack == null) return;
@@ -227,6 +231,9 @@ extension _MapScreenLandOverlay on _MapScreenState {
       }
     } catch (_) {}
     if (pts.isEmpty) return;
+    if (_activityProfile.showSetback) {
+      unawaited(SetbackPackService.instance.prefetch(pts));
+    }
     await LandPackService.instance.prefetch(pts);
     // Show anything new right away if the overlay is on.
     if (mounted && _landOverlayEnabled) {

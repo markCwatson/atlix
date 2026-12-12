@@ -6,6 +6,7 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart'
 
 import '../config.dart';
 import 'land_pack_service.dart';
+import 'setback_pack_service.dart';
 
 /// Progress callback for offline tile region downloads.
 typedef OfflineProgressCallback =
@@ -67,8 +68,9 @@ class OfflineRegionService {
   /// [bounds] box (e.g. a corridor along a GPX route). [bounds] is still
   /// used for the land-overlay prefetch.
   ///
-  /// Downloads the satellite-streets style tiles (plus the setback tileset if
-  /// configured); land overlay packs for the area are fetched alongside.
+  /// Downloads the satellite-streets style tiles (plus the legacy setback
+  /// tileset if configured); land overlay and setback packs for the area are
+  /// fetched alongside.
   Future<TileRegion> downloadRegion({
     required String id,
     required List<double> bounds, // [south, west, north, east]
@@ -101,6 +103,8 @@ class OfflineRegionService {
 
     // Also fetch the land overlay data for this area, silently.
     unawaited(LandPackService.instance.prefetchBounds(bounds));
+    // ...and the setback (no-hunt zone) packs.
+    unawaited(SetbackPackService.instance.prefetchBounds(bounds));
 
     // Build the bounding-box polygon geometry (GeoJSON-like map)
     final south = bounds[0];
@@ -138,7 +142,7 @@ class OfflineRegionService {
       ),
     ];
 
-    // If a setback (no-hunt zone) tileset is configured, include it
+    // Legacy setback tileset (fallback while packs roll out), if configured
     final setbackTileset = AppConfig.setbackTilesetId;
     if (setbackTileset.isNotEmpty) {
       descriptors.add(

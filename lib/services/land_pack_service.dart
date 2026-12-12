@@ -101,6 +101,10 @@ class LandPackService {
   final ValueNotifier<int> revision = ValueNotifier<int>(0);
 
   final Map<String, InstalledLandPack> _installed = {};
+
+  /// Extra archives served by the loopback server, keyed by the first URL
+  /// path segment (setback packs register as `setback-ca-ns`, ...).
+  final Map<String, PmtilesArchive> externalArchives = {};
   final Set<String> _inFlight = {};
   final Map<String, DateTime> _lastFailure = {};
   List<LandPackRegion>? _regions;
@@ -598,18 +602,18 @@ class LandPackService {
         res.statusCode = HttpStatus.notFound;
         return;
       }
-      final pack = _installed[seg[0]];
+      final archive = _installed[seg[0]]?.archive ?? externalArchives[seg[0]];
       final z = int.tryParse(seg[1]);
       final x = int.tryParse(seg[2]);
       final y = int.tryParse(seg[3].substring(0, seg[3].length - 4));
-      if (pack == null || z == null || x == null || y == null) {
+      if (archive == null || z == null || x == null || y == null) {
         res.statusCode = HttpStatus.notFound;
         return;
       }
       final n = 1 << z;
       final tile = (x < 0 || y < 0 || x >= n || y >= n)
           ? null
-          : await pack.archive.getTile(z, x, y);
+          : await archive.getTile(z, x, y);
       if (tile == null) {
         res.statusCode = HttpStatus.noContent; // empty tile
         return;

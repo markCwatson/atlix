@@ -4,8 +4,9 @@ class AppConfig {
     'MAPBOX_PUBLIC_TOKEN',
   );
 
-  /// Mapbox tileset ID for the hunting setback (no-hunt zone) overlay.
-  /// Built from buffered building footprints. Set via --dart-define or .env.
+  /// Legacy Mapbox tileset ID for the hunting setback (no-hunt zone) overlay
+  /// (Nova Scotia only, 2019 Microsoft footprints, `zone_type` property).
+  /// Only used as a fallback where no setback PMTiles pack is installed yet.
   /// Example: "yourusername.ns_setback_overlay"
   static const String setbackTilesetId = String.fromEnvironment(
     'SETBACK_TILESET_ID',
@@ -19,5 +20,16 @@ class AppConfig {
   static const String landPacksBaseUrl = String.fromEnvironment(
     'LAND_PACKS_BASE_URL',
     defaultValue: '',
+  );
+
+  /// URL of `setback-manifest.json`, which lists the per-state/province
+  /// setback PMTiles packs (`ca-ns.pmtiles`, `us-me.pmtiles`, ...) and the
+  /// building-data vintage. Built monthly from Overture Maps and published
+  /// on the atlix-land-data GitHub Releases under the rolling
+  /// `setbacks-latest` tag. Set to an empty string to disable packs.
+  static const String setbackManifestUrl = String.fromEnvironment(
+    'SETBACK_MANIFEST_URL',
+    defaultValue:
+        'https://github.com/markCwatson/atlix-land-data/releases/download/setbacks-latest/setback-manifest.json',
   );
 }

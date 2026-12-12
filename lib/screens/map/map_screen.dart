@@ -15,7 +15,6 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart'
     hide Size, ImageSource;
 import 'package:uuid/uuid.dart';
 
-import '../../config.dart';
 import '../../blocs/activity_profile_cubit.dart';
 import '../../blocs/gpx_route_cubit.dart';
 import '../../blocs/hike_track_cubit.dart';
@@ -107,6 +106,8 @@ import '../saved_plants_screen.dart';
 import '../saved_tracks_screen.dart';
 import '../offline_regions_screen.dart';
 import '../../services/land_pack_service.dart';
+import '../../services/setback_pack_service.dart';
+import '../../services/setback_rules.dart';
 import '../../services/navigation_launcher.dart';
 import '../saved_weather_screen.dart';
 import '../track_result_screen.dart';
@@ -218,6 +219,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   // ── Setback overlay state ─────────────────────────────────────────
   bool _setbackOverlayEnabled = false;
+  final Set<String> _setbackPackIds = {}; // setback packs on the map
+  bool _setbackLegacyOn = false; // legacy Mapbox tileset fallback shown
+  Timer? _setbackViewTimer; // debounces background setback fetches
+  String? _setbackRegionId; // region under the map centre (legend rules)
+  SetbackManifest? _setbackManifest; // building-data vintage + attribution
+  bool _setbackNoData = false; // no pack/fallback for the active region
 
   // ── Manual location override ──────────────────────────────────────
   bool _locationOverride = false;
@@ -356,7 +363,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       // iOS may reclaim the loopback socket while suspended.
-      if (_landPackIds.isNotEmpty) LandPackService.instance.ensureServer();
+      if (_landPackIds.isNotEmpty || _setbackPackIds.isNotEmpty) {
+        LandPackService.instance.ensureServer();
+      }
       _landPrefetch();
       _scheduleFocusWeather();
       final hikeState = context.read<HikeTrackCubit>().state;
@@ -374,6 +383,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _landViewTimer?.cancel();
+    _setbackViewTimer?.cancel();
     _focusWeatherTimer?.cancel();
     _compassSub?.cancel();
     _stopPositionStream();
@@ -1175,10 +1185,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   onCameraChangeListener: (_) {
                     if (_windEnabled || _is3DEnabled) _syncCamera();
                     _onLandMapIdle(); // debounced; no-op when overlay is off
+                    _onSetbackMapIdle();
                     _scheduleFocusWeather(); // debounced weather pill
                   },
                   onMapIdleListener: (_) {
                     _onLandMapIdle();
+                    _onSetbackMapIdle();
                     _scheduleFocusWeather();
                   },
                 ),
