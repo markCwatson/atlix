@@ -240,7 +240,7 @@ void main() {
   });
 
   testWidgets('trip HUD shows stats and controls', (tester) async {
-    var paused = 0, finished = 0, ended = 0;
+    var paused = 0, finished = 0, ended = 0, collapsed = 0;
     final session = ActiveTripSession(
       name: 'Elk camp',
       startedAt: DateTime(2026),
@@ -260,6 +260,7 @@ void main() {
           onPause: () => paused++,
           onFinish: () => finished++,
           onEnd: () => ended++,
+          onCollapse: () => collapsed++,
         ),
       ),
     );
@@ -270,7 +271,9 @@ void main() {
     expect(find.text('Spring · 328 ft · 180° S'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('hud-pause')));
     await tester.tap(find.byKey(const ValueKey('hud-finish')));
-    await tester.tap(find.byKey(const ValueKey('hud-end')));
-    expect([paused, finished, ended], [1, 1, 1]);
+    // While recording, Flag finishes the hike; there is no separate Stop.
+    expect(find.byKey(const ValueKey('hud-end')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('hud-collapse')));
+    expect([paused, finished, ended, collapsed], [1, 1, 0, 1]);
   });
 }

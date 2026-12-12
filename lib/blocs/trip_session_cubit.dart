@@ -105,27 +105,53 @@ class TripSessionState extends Equatable {
   final ActiveTripSession? session;
   final OffRouteStatus offRoute;
 
+  /// The big HUD card was closed: only the small top-right pill shows
+  /// until it is tapped. Meaningless without a [session].
+  final bool hudCollapsed;
+
   const TripSessionState({
     this.shownTrip,
     this.request,
     this.session,
     this.offRoute = OffRouteStatus.idle,
+    this.hudCollapsed = false,
   });
+
+  /// The big HUD card is on screen.
+  bool get showHudCard => session != null && !hudCollapsed;
+
+  /// The small top-right pill is on screen.
+  bool get showHudPill => session != null && hudCollapsed;
+
+  /// The yellow "Trip: …" preview badge only shows for a plain "Show on
+  /// map"; an active session already says everything it does.
+  bool get showTripBadge => shownTrip != null && session == null;
+
+  /// The bottom active-route bar is redundant while a session's HUD runs.
+  bool get showRouteBar => session == null;
 
   TripSessionState copyWith({
     Trip? Function()? shownTrip,
     TripMapRequest? Function()? request,
     ActiveTripSession? Function()? session,
     OffRouteStatus? offRoute,
+    bool? hudCollapsed,
   }) => TripSessionState(
     shownTrip: shownTrip != null ? shownTrip() : this.shownTrip,
     request: request != null ? request() : this.request,
     session: session != null ? session() : this.session,
     offRoute: offRoute ?? this.offRoute,
+    hudCollapsed: hudCollapsed ?? this.hudCollapsed,
   );
 
   @override
-  List<Object?> get props => [shownTrip, request, session, offRoute];
+  List<Object?> get props => [
+    shownTrip,
+    request,
+    session,
+    offRoute,
+    hudCollapsed,
+  ];
 }
 
 /// Connects trips to the map: which trip is shown, one-shot requests from
@@ -220,12 +246,31 @@ class TripSessionCubit extends Cubit<TripSessionState> {
           startedAt: now ?? DateTime.now(),
         ),
         offRoute: OffRouteStatus.idle,
+        hudCollapsed: false,
       ),
     );
   }
 
-  void endSession() =>
-      emit(state.copyWith(session: () => null, offRoute: OffRouteStatus.idle));
+  void endSession() => emit(
+    state.copyWith(
+      session: () => null,
+      offRoute: OffRouteStatus.idle,
+      hudCollapsed: false,
+    ),
+  );
+
+  /// Close the big card into the small top-right pill (the session keeps
+  /// running).
+  void collapseHud() {
+    if (state.session == null || state.hudCollapsed) return;
+    emit(state.copyWith(hudCollapsed: true));
+  }
+
+  /// Tap the pill: back to the big card.
+  void expandHud() {
+    if (!state.hudCollapsed) return;
+    emit(state.copyWith(hudCollapsed: false));
+  }
 
   /// Feed one GPS fix while a session is active: updates route progress,
   /// the off-route alert, reached waypoints and the HUD's next target.

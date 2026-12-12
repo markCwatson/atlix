@@ -1560,6 +1560,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     final hikeActive =
                         hikeState is HikeTrackRecording ||
                         hikeState is HikeTrackPaused;
+                    // While a trip / follow-route session runs, its HUD
+                    // owns the hike readout: the big card, or this pill
+                    // once the card is minimized.
+                    final tripSession = context
+                        .select<TripSessionCubit, ActiveTripSession?>(
+                          (c) => c.state.session,
+                        );
                     return Positioned(
                       top: MediaQuery.of(context).padding.top + 0,
                       right: 12,
@@ -1571,8 +1578,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                             _weatherPill(),
                             const SizedBox(height: 6),
                           ],
-                          // Hike tracking badge
-                          if (hikeActive) ...[
+                          // Minimized trip HUD (tap → big card again)
+                          const TripHudPillSlot(),
+                          // Hike tracking badge (plain hike, no trip session)
+                          if (hikeActive && tripSession == null) ...[
                             Builder(
                               builder: (context) {
                                 final isRecording =

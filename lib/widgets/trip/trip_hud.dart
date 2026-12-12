@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../blocs/hike_track_cubit.dart';
 import '../../blocs/trip_session_cubit.dart';
@@ -83,7 +84,12 @@ class TripHud extends StatelessWidget {
   final VoidCallback? onResume;
   final VoidCallback? onRecord;
   final VoidCallback onFinish;
+
+  /// Stop following (only offered when no hike is recording).
   final VoidCallback onEnd;
+
+  /// The close button: shrinks the card into the small top-right pill.
+  final VoidCallback onCollapse;
 
   const TripHud({
     super.key,
@@ -91,6 +97,7 @@ class TripHud extends StatelessWidget {
     required this.hike,
     required this.onFinish,
     required this.onEnd,
+    required this.onCollapse,
     this.onPause,
     this.onResume,
     this.onRecord,
@@ -107,12 +114,26 @@ class TripHud extends StatelessWidget {
       fontSize: 14,
       fontWeight: FontWeight.w700,
     );
-    Widget stat(String l, String v, [String? k]) => Expanded(
+    Widget stat(String l, String v, {String? k, String? sub}) => Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(l, style: label),
-          Text(v, key: k == null ? null : ValueKey(k), style: value),
+          Text(
+            v,
+            key: k == null ? null : ValueKey(k),
+            style: value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (sub != null)
+            Text(
+              sub,
+              key: k == null ? null : ValueKey('$k-sub'),
+              style: const TextStyle(color: Colors.white60, fontSize: 10),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
         ],
       ),
     );
@@ -159,19 +180,23 @@ class TripHud extends StatelessWidget {
                   onRecord!,
                 ),
               if (recording || paused)
-                _icon('hud-finish', Icons.flag, 'Finish hike', onFinish),
-              _icon('hud-end', Icons.close, 'End follow', onEnd),
+                _icon('hud-finish', Icons.flag, 'Finish hike', onFinish)
+              else
+                _icon('hud-end', Icons.stop, 'Stop following', onEnd),
+              _icon('hud-collapse', Icons.close, 'Minimize', onCollapse),
             ],
           ),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              stat('TIME', r.elapsed, 'hud-elapsed'),
-              stat('DONE', r.done, 'hud-done'),
-              if (r.toGo != null) stat('TO GO', r.toGo!, 'hud-to-go'),
+              stat('TIME', r.elapsed, k: 'hud-elapsed'),
+              stat('DONE', r.done, k: 'hud-done'),
+              if (r.toGo != null) stat('TO GO', r.toGo!, k: 'hud-to-go'),
               stat(
                 'GAIN',
-                r.gainLeft == null ? r.gain : '${r.gain} (${r.gainLeft} left)',
-                'hud-gain',
+                r.gain,
+                k: 'hud-gain',
+                sub: r.gainLeft == null ? null : '${r.gainLeft} left',
               ),
             ],
           ),
@@ -207,6 +232,231 @@ class TripHud extends StatelessWidget {
         onPressed: onTap,
         icon: Icon(icon, color: Colors.white, size: 20),
       );
+}
+
+/// Small top-right pill shown while the big [TripHud] card is closed.
+/// Tapping it brings the big card back.
+class TripHudPill extends StatelessWidget {
+  final ActiveTripSession session;
+  final HikeTrackState hike;
+  final VoidCallback onTap;
+
+  const TripHudPill({
+    super.key,
+    required this.session,
+    required this.hike,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final r = TripHudReadout.from(context.units, session, hike);
+    final recording = hike is HikeTrackRecording;
+    final paused = hike is HikeTrackPaused;
+    return Material(
+      key: const ValueKey('trip-hud-pill'),
+      color: paused ? Colors.amber.withAlpha(230) : Colors.teal.withAlpha(230),
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                recording
+                    ? Icons.fiber_manual_record
+                    : paused
+                    ? Icons.pause
+                    : Icons.route,
+                color: recording
+                    ? Colors.redAccent
+                    : paused
+                    ? Colors.black87
+                    : Colors.white,
+                size: 12,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '${r.done}  •  ${r.elapsed}',
+                style: TextStyle(
+                  color: paused ? Colors.black87 : Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The minimized HUD: shows [TripHudPill] while a session's big card is
+/// closed (nothing otherwise). Lives in the map's top-right column.
+class TripHudPillSlot extends StatelessWidget {
+  const TripHudPillSlot({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<TripSessionCubit, TripSessionState>(
+      buildWhen: (a, b) =>
+          a.showHudPill != b.showHudPill || a.session != b.session,
+      builder: (context, st) {
+        final s = st.session;
+        if (!st.showHudPill || s == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: BlocBuilder<HikeTrackCubit, HikeTrackState>(
+            builder: (context, hs) => TripHudPill(
+              session: s,
+              hike: hs,
+              onTap: context.read<TripSessionCubit>().expandHud,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Shows [child] (the bottom active-route bar) only when no trip session's
+/// HUD is running, so there is never a second card repeating it.
+class TripRouteBarGate extends StatelessWidget {
+  final Widget child;
+  const TripRouteBarGate({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final show = context.select<TripSessionCubit, bool>(
+      (c) => c.state.showRouteBar,
+    );
+    return show ? child : const SizedBox.shrink();
+  }
+}
+
+/// What the trip layer draws below the profile / weather pills: the yellow
+/// "Show on map" badge (only without an active session), the big HUD card
+/// (until it is minimized) and the off-route banner. Place it directly in
+/// the map's [Stack].
+class TripOverlayLayer extends StatelessWidget {
+  /// Distance from the top of the screen (below the status bar and the
+  /// profile / weather row).
+  final double top;
+  final void Function(ActiveTripSession session) onRecord;
+  final VoidCallback onPause;
+  final VoidCallback onResume;
+  final VoidCallback onFinish;
+
+  const TripOverlayLayer({
+    super.key,
+    required this.top,
+    required this.onRecord,
+    required this.onPause,
+    required this.onResume,
+    required this.onFinish,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<TripSessionCubit>();
+    return BlocBuilder<TripSessionCubit, TripSessionState>(
+      buildWhen: (a, b) =>
+          a.shownTrip != b.shownTrip ||
+          a.session != b.session ||
+          a.offRoute != b.offRoute ||
+          a.hudCollapsed != b.hudCollapsed,
+      builder: (context, st) {
+        final s = st.session;
+        final trip = st.shownTrip;
+        if (!st.showTripBadge && s == null) return const SizedBox.shrink();
+        return Positioned(
+          top: top,
+          left: 12,
+          right: 12,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (st.showTripBadge && trip != null)
+                Center(
+                  child: Material(
+                    key: const ValueKey('trip-map-badge'),
+                    color: Colors.black87,
+                    shape: const StadiumBorder(
+                      side: BorderSide(color: Colors.yellowAccent),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 2, 0, 2),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.backpack_outlined,
+                            color: Colors.yellowAccent,
+                            size: 14,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              'Trip: ${trip.name} · '
+                              '${trip.waypointIds.length} pins · '
+                              '${trip.routeIds.length} routes · '
+                              '${trip.hikeIds.length} hikes',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Hide trip',
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints(
+                              minWidth: 30,
+                              minHeight: 30,
+                            ),
+                            padding: EdgeInsets.zero,
+                            onPressed: cubit.hideFromMap,
+                            icon: const Icon(
+                              Icons.close,
+                              color: Colors.white70,
+                              size: 16,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              if (st.showHudCard && s != null)
+                BlocBuilder<HikeTrackCubit, HikeTrackState>(
+                  builder: (context, hs) => TripHud(
+                    session: s,
+                    hike: hs,
+                    onPause: onPause,
+                    onResume: onResume,
+                    onRecord: () => onRecord(s),
+                    onFinish: onFinish,
+                    onEnd: cubit.endSession,
+                    onCollapse: cubit.collapseHud,
+                  ),
+                ),
+              if (s != null && st.offRoute.showBanner) ...[
+                const SizedBox(height: 6),
+                OffRouteBanner(status: st.offRoute, onMute: cubit.muteOffRoute),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// Red "62 m off route" banner with a Mute button.

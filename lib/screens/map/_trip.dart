@@ -302,114 +302,25 @@ extension _MapScreenTrip on _MapScreenState {
             ),
           ),
         ),
-      BlocBuilder<TripSessionCubit, TripSessionState>(
-        buildWhen: (a, b) => a.shownTrip != b.shownTrip,
-        builder: (context, st) {
-          final trip = st.shownTrip;
-          if (trip == null) return const SizedBox.shrink();
-          return Positioned(
-            top: top + 4,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: Material(
-                key: const ValueKey('trip-map-badge'),
-                color: Colors.black87,
-                shape: const StadiumBorder(
-                  side: BorderSide(color: Colors.yellowAccent),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 2, 0, 2),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.backpack_outlined,
-                        color: Colors.yellowAccent,
-                        size: 14,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Trip: ${trip.name} · ${trip.waypointIds.length} pins · '
-                        '${trip.routeIds.length} routes · '
-                        '${trip.hikeIds.length} hikes',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Hide trip',
-                        visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints(
-                          minWidth: 30,
-                          minHeight: 30,
-                        ),
-                        padding: EdgeInsets.zero,
-                        onPressed: context.read<TripSessionCubit>().hideFromMap,
-                        icon: const Icon(
-                          Icons.close,
-                          color: Colors.white70,
-                          size: 16,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+      TripOverlayLayer(
+        top: top + 82,
+        onPause: () => context.read<HikeTrackCubit>().pause(),
+        onResume: () {
+          _stopPositionStream();
+          context.read<HikeTrackCubit>().resume();
+        },
+        onRecord: (s) {
+          if (!context.read<SubscriptionCubit>().isPro) {
+            _showUpgradeSheet(this.context);
+            return;
+          }
+          _stopPositionStream();
+          _startHikeWithPermissions(
+            context.read<HikeTrackCubit>(),
+            tripId: s.tripId,
           );
         },
-      ),
-      BlocBuilder<TripSessionCubit, TripSessionState>(
-        buildWhen: (a, b) => a.session != b.session || a.offRoute != b.offRoute,
-        builder: (context, st) {
-          final s = st.session;
-          if (s == null) return const SizedBox.shrink();
-          final cubit = context.read<TripSessionCubit>();
-          return Positioned(
-            top: top + 82,
-            left: 12,
-            right: 12,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                BlocBuilder<HikeTrackCubit, HikeTrackState>(
-                  builder: (context, hs) {
-                    final hike = context.read<HikeTrackCubit>();
-                    return TripHud(
-                      session: s,
-                      hike: hs,
-                      onPause: hike.pause,
-                      onResume: () {
-                        _stopPositionStream();
-                        hike.resume();
-                      },
-                      onRecord: () {
-                        if (!context.read<SubscriptionCubit>().isPro) {
-                          _showUpgradeSheet(this.context);
-                          return;
-                        }
-                        _stopPositionStream();
-                        _startHikeWithPermissions(hike, tripId: s.tripId);
-                      },
-                      onFinish: hike.stop,
-                      onEnd: cubit.endSession,
-                    );
-                  },
-                ),
-                if (st.offRoute.showBanner) ...[
-                  const SizedBox(height: 6),
-                  OffRouteBanner(
-                    status: st.offRoute,
-                    onMute: cubit.muteOffRoute,
-                  ),
-                ],
-              ],
-            ),
-          );
-        },
+        onFinish: () => context.read<HikeTrackCubit>().stop(),
       ),
     ];
   }
