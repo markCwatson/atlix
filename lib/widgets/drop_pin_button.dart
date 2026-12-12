@@ -3,70 +3,38 @@ import 'package:flutter/material.dart';
 import '../services/ai_waypoint_service.dart';
 import 'app_notification.dart';
 
-/// App-bar action that saves an AI identification as a map waypoint.
+/// App-bar action that starts placing an AI identification on the map.
 ///
-/// Shows a spinner while saving and a check once saved, and ignores taps
-/// in both states so one result can't create duplicate pins.
-class DropPinButton extends StatefulWidget {
-  final Future<AiPinResult> Function() onDrop;
+/// It never saves anything itself: it hands off to the map, which asks the
+/// user to pick the spot, and closes the result screens so the map is
+/// showing when placement starts.
+class DropPinButton extends StatelessWidget {
+  /// Starts placement mode (see [AiWaypointService.beginPlaceTrack]).
+  final AiPlacementStart Function() onStart;
 
-  const DropPinButton({super.key, required this.onDrop});
+  const DropPinButton({super.key, required this.onStart});
 
-  @override
-  State<DropPinButton> createState() => _DropPinButtonState();
-}
-
-class _DropPinButtonState extends State<DropPinButton> {
-  bool _busy = false;
-  bool _done = false;
-
-  Future<void> _drop() async {
-    if (_busy || _done) return;
-    setState(() => _busy = true);
-    final result = await widget.onDrop();
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _done = result.ok;
-    });
-    final messenger = ScaffoldMessenger.of(context);
-    AppNotification.showOn(
-      messenger,
-      result.ok ? AppNotificationKind.success : AppNotificationKind.error,
-      _message(result),
+  void _start(BuildContext context) {
+    final result = onStart();
+    if (result == AiPlacementStart.started) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      return;
+    }
+    AppNotification.error(
+      context,
+      result == AiPlacementStart.nothingIdentified
+          ? 'Nothing identified to pin'
+          : 'Open the map and try again.',
     );
-  }
-
-  static String _message(AiPinResult result) {
-    final poi = result.poi;
-    if (poi != null) return 'Waypoint "${poi.displayName}" added to map';
-    return switch (result.failure!) {
-      AiPinFailure.nothingIdentified => 'Nothing identified to pin',
-      AiPinFailure.noLocation =>
-        'No location for this sighting. Open the map and try again.',
-      AiPinFailure.saveFailed => 'Could not save the waypoint',
-    };
   }
 
   @override
   Widget build(BuildContext context) {
     return IconButton(
       key: const ValueKey('drop-pin'),
-      tooltip: _done ? 'Saved as waypoint' : 'Drop pin on map',
-      onPressed: (_busy || _done) ? null : _drop,
-      icon: _busy
-          ? const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Colors.white,
-              ),
-            )
-          : Icon(
-              _done ? Icons.where_to_vote : Icons.add_location_alt,
-              color: _done ? Colors.greenAccent : Colors.white,
-            ),
+      tooltip: 'Add waypoint (pick spot on map)',
+      onPressed: () => _start(context),
+      icon: const Icon(Icons.add_location_alt, color: Colors.white),
     );
   }
 }

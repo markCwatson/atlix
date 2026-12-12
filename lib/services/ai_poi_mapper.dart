@@ -55,6 +55,8 @@ class AiPoiMapper {
     required AiPinLocation location,
     required String id,
     required DateTime now,
+    String? hikeId,
+    String? photoPath,
   }) {
     final top = result.topPrediction;
     if (top == null) return null;
@@ -85,6 +87,8 @@ class AiPoiMapper {
       longitude: location.longitude,
       timestamp: now,
       note: lines.join('\n'),
+      hikeId: hikeId,
+      photoPath: photoPath,
     );
   }
 
@@ -95,6 +99,8 @@ class AiPoiMapper {
     required AiPinLocation location,
     required String id,
     required DateTime now,
+    String? hikeId,
+    String? photoPath,
   }) {
     final top = result.topDetection;
     if (top == null) return null;
@@ -116,6 +122,8 @@ class AiPoiMapper {
       longitude: location.longitude,
       timestamp: now,
       note: lines.join('\n'),
+      hikeId: hikeId,
+      photoPath: photoPath,
     );
   }
 

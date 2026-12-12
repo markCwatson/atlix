@@ -343,21 +343,9 @@ extension _MapScreenPoi on _MapScreenState {
                 // Photo
                 if (poi.photoPath != null) ...[
                   const SizedBox(height: 16),
-                  GestureDetector(
+                  PoiPhotoThumbnail(
+                    photoPath: poi.photoPath!,
                     onTap: () => _showFullPhoto(poi.photoPath!),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.file(
-                        File(poi.photoPath!),
-                        height: 200,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const SizedBox(
-                          height: 200,
-                          child: MissingPhotoPlaceholder(),
-                        ),
-                      ),
-                    ),
                   ),
                 ],
 
