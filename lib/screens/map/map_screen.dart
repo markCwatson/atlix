@@ -27,6 +27,8 @@ import '../../blocs/track_cubit.dart';
 import '../../blocs/trip_session_cubit.dart';
 import '../../models/trip.dart';
 import '../../services/hike_track_service.dart';
+import '../../services/poi_move_controller.dart';
+import '../../widgets/waypoint_move_banner.dart';
 import '../../widgets/trip/route_builder_panel.dart';
 import '../../widgets/trip/trip_hud.dart';
 import '../../blocs/units_cubit.dart';
@@ -114,6 +116,7 @@ part '_track_id.dart';
 part '_plant_id.dart';
 part '_ai_id.dart';
 part '_poi.dart';
+part '_poi_move.dart';
 part '_share.dart';
 part '_land_overlay.dart';
 part '_setback_overlay.dart';
@@ -169,6 +172,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   final LineService _lineService = LineService();
   final WeatherProfileService _weatherProfileService = WeatherProfileService();
   final Map<String, Poi> _poiAnnotations = {};
+  final Map<String, PointAnnotation> _poiPinById = {}; // poi id -> pin
+  final PoiMoveController _poiMove = PoiMoveController(); // Move waypoint mode
+  PointAnnotation? _poiMovePin; // the pin being moved
   final _HikerTools _hikerTools = _HikerTools(); // AI pins + measuring
   bool _windEnabled = false;
   bool _windLoading = false;
@@ -379,6 +385,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _backToCamp.close();
     _disposeHikerTools();
     _disposeTripTools();
+    _poiMove.dispose();
     super.dispose();
   }
 
@@ -543,6 +550,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   void _handleMyLocationLongPress() {
+    _cancelPoiMove();
     setState(() => _locationPickMode = true);
     AppNotification.info(
       context,
@@ -612,11 +620,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _poiManager = await map.annotations.createPointAnnotationManager();
     _poiManager?.tapEvents(
       onTap: (annotation) {
-        if (!mounted) return;
+        // While a pin is being moved, taps place it instead of opening pins.
+        if (!mounted || _poiMove.active) return;
         final poi = _poiAnnotations[annotation.id];
         if (poi != null) _showPoiDetail(poi, annotation.id);
       },
     );
+    _attachPoiMoveDrag();
     _lineManager?.tapEvents(
       onTap: (annotation) {
         if (!mounted) return;
@@ -770,6 +780,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final lat = point.coordinates.lat.toDouble();
     final lon = point.coordinates.lng.toDouble();
 
+    // Moving a waypoint: a long-press places it like a tap.
+    if (_poiMove.active) {
+      _placePoiMove(lat, lon);
+      return;
+    }
+
     // Picking a shooter / target point: a long-press counts as a tap.
     if (_originCubit.state.isPicking) {
       _handleShotPick(lat, lon);
@@ -797,6 +813,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final point = gesture.point;
     final lat = point.coordinates.lat.toDouble();
     final lon = point.coordinates.lng.toDouble();
+
+    // Moving a waypoint: the tap is its new position
+    if (_poiMove.active) {
+      _placePoiMove(lat, lon);
+      return;
+    }
 
     // Intercept tap for picking the shooter / target of a shot
     if (_originCubit.state.isPicking) {
@@ -1482,7 +1504,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 _measureOverlay(context),
 
                 // Trip pick banner, "Show on map" badge, HUD + off-route
-                ..._tripOverlayWidgets(context),
+                // (hidden while moving a waypoint so the move card has the space)
+                if (!_poiMove.active) ..._tripOverlayWidgets(context),
+
+                // "Move waypoint" card (drag the pin or tap the map)
+                _poiMoveBanner(context),
 
                 // Wind / weather location-pick mode banner
                 if (_windPickLocation || _weatherPickLocation)

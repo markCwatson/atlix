@@ -38,6 +38,7 @@ extension _MapScreenShooterOrigin on _MapScreenState {
   /// target. When [lineId] is given, that shot is recomputed afterwards.
   void _beginPick(ShotPickMode mode, {String? lineId}) {
     _pickLineId = lineId;
+    _cancelPoiMove();
     _originCubit.startPick(mode);
   }
 
