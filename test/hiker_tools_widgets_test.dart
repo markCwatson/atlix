@@ -1,22 +1,12 @@
-import 'dart:async';
-
-import 'package:atlix/models/poi.dart';
-import 'package:atlix/services/ai_waypoint_service.dart';
 import 'package:atlix/services/measure_controller.dart';
 import 'package:atlix/services/plant_safety_service.dart';
-import 'package:atlix/widgets/drop_pin_button.dart';
 import 'package:atlix/widgets/measure_panel.dart';
 import 'package:atlix/widgets/plant_caution_banner.dart';
 import 'package:atlix/widgets/toolbar_sheets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Widget _wrap(Widget child) => MaterialApp(
-  home: Scaffold(
-    appBar: AppBar(actions: [if (child is DropPinButton) child]),
-    body: child is DropPinButton ? const SizedBox() : child,
-  ),
-);
+Widget _wrap(Widget child) => MaterialApp(home: Scaffold(body: child));
 
 void main() {
   testWidgets('Hike menu shows Measure Distance only when wired', (
@@ -81,68 +71,6 @@ void main() {
       find.textContaining('candidate #2 may be Water Hemlock'),
       findsOneWidget,
     );
-  });
-
-  testWidgets('drop pin button saves once and blocks duplicate taps', (
-    tester,
-  ) async {
-    var calls = 0;
-    final done = Completer<AiPinResult>();
-    await tester.pumpWidget(
-      _wrap(
-        DropPinButton(
-          onDrop: () {
-            calls++;
-            return done.future;
-          },
-        ),
-      ),
-    );
-    await tester.tap(find.byKey(const ValueKey('drop-pin')));
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('drop-pin')));
-    expect(calls, 1);
-
-    done.complete(
-      AiPinResult.saved(
-        Poi(
-          id: '1',
-          typeId: 'track',
-          name: 'Elk',
-          latitude: 1,
-          longitude: 2,
-          timestamp: DateTime(2026),
-        ),
-      ),
-    );
-    await tester.pump();
-    expect(find.text('Waypoint "Elk" added to map'), findsOneWidget);
-    expect(find.byIcon(Icons.where_to_vote), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('drop-pin')));
-    expect(calls, 1);
-  });
-
-  testWidgets('drop pin failure explains and allows a retry', (tester) async {
-    var calls = 0;
-    await tester.pumpWidget(
-      _wrap(
-        DropPinButton(
-          onDrop: () async {
-            calls++;
-            return const AiPinResult.failed(AiPinFailure.noLocation);
-          },
-        ),
-      ),
-    );
-    await tester.tap(find.byKey(const ValueKey('drop-pin')));
-    await tester.pump();
-    expect(
-      find.textContaining('No location for this sighting'),
-      findsOneWidget,
-    );
-    await tester.tap(find.byKey(const ValueKey('drop-pin')));
-    await tester.pump();
-    expect(calls, 2);
   });
 
   testWidgets('measure panel: prompt, read-out, undo, clear, close', (

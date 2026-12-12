@@ -1,11 +1,8 @@
 import 'package:atlix/models/detection.dart';
 import 'package:atlix/models/plant_result.dart';
-import 'package:atlix/models/poi.dart';
 import 'package:atlix/models/track_result.dart';
 import 'package:atlix/models/waypoint_types.dart';
 import 'package:atlix/services/ai_poi_mapper.dart';
-import 'package:atlix/services/ai_waypoint_service.dart';
-import 'package:atlix/services/poi_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final _now = DateTime(2026, 12, 11, 8, 30);
@@ -47,17 +44,6 @@ TrackResult track(
   latitude: lat,
   longitude: lon,
 );
-
-class _FakePoiService extends PoiService {
-  final List<Poi> saved = [];
-  bool fail = false;
-
-  @override
-  Future<void> save(Poi poi) async {
-    if (fail) throw Exception('disk full');
-    saved.add(poi);
-  }
-}
 
 void main() {
   group('resolveLocation', () {
@@ -256,85 +242,6 @@ void main() {
         'Cervus canadensis',
         null,
       ));
-    });
-  });
-
-  group('AiWaypointService', () {
-    test('saves at the sighting GPS and tells the map', () async {
-      final store = _FakePoiService();
-      final svc = AiWaypointService(poiService: store, clock: () => _now);
-      final drawn = <Poi>[];
-      svc.attachMap(
-        AiWaypointMapHooks(
-          mapCenter: () async => fail('GPS present; center not needed'),
-          onAdded: (p) async => drawn.add(p),
-        ),
-      );
-      final r = await svc.dropTrack(track(TraceType.footprint, ['Elk']));
-      expect(r.ok, isTrue);
-      expect(store.saved.single.latitude, 44.65);
-      expect(store.saved.single.id, '${_now.millisecondsSinceEpoch}');
-      expect(drawn.single, store.saved.single);
-    });
-
-    test('uses the map center when the sighting has no GPS', () async {
-      final store = _FakePoiService();
-      final svc = AiWaypointService(poiService: store, clock: () => _now);
-      svc.attachMap(
-        AiWaypointMapHooks(
-          mapCenter: () async => (45.5, -65.5),
-          onAdded: (_) async {},
-        ),
-      );
-      final r = await svc.dropPlant(
-        plant(
-          [const PlantPrediction(className: 'acer_rubrum', confidence: 0.7)],
-          lat: null,
-          lon: null,
-        ),
-      );
-      expect(r.poi!.latitude, 45.5);
-      expect(r.poi!.longitude, -65.5);
-      expect(r.poi!.note, contains('map center'));
-    });
-
-    test(
-      'fails cleanly without GPS or a map, or with nothing to pin',
-      () async {
-        final store = _FakePoiService();
-        final svc = AiWaypointService(poiService: store, clock: () => _now);
-        final noLoc = await svc.dropTrack(
-          track(TraceType.animal, ['Elk'], lat: null, lon: null),
-        );
-        expect(noLoc.failure, AiPinFailure.noLocation);
-        final empty = await svc.dropPlant(plant([]));
-        expect(empty.failure, AiPinFailure.nothingIdentified);
-        expect(store.saved, isEmpty);
-      },
-    );
-
-    test('reports save failures and detaches only its own hooks', () async {
-      final store = _FakePoiService()..fail = true;
-      final svc = AiWaypointService(poiService: store, clock: () => _now);
-      final r = await svc.dropTrack(track(TraceType.animal, ['Elk']));
-      expect(r.failure, AiPinFailure.saveFailed);
-
-      final a = AiWaypointMapHooks(
-        mapCenter: () async => (1.0, 2.0),
-        onAdded: (_) async {},
-      );
-      final b = AiWaypointMapHooks(
-        mapCenter: () async => (3.0, 4.0),
-        onAdded: (_) async {},
-      );
-      store.fail = false;
-      svc.attachMap(a);
-      svc.attachMap(b);
-      svc.detachMap(a); // stale screen must not remove the live hooks
-      final ok = await svc.dropTrack(
-        track(TraceType.animal, ['Elk'], lat: null, lon: null),
-      );
-      expect(ok.poi!.latitude, 3.0);
     });
   });
 }

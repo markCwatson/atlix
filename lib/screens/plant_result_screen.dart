@@ -92,7 +92,8 @@ class _PlantResultScreenState extends State<PlantResultScreen> {
         actions: [
           if (AiPoiMapper.canPinPlant(widget.result))
             DropPinButton(
-              onDrop: () => AiWaypointService.instance.dropPlant(widget.result),
+              onStart: () =>
+                  AiWaypointService.instance.beginPlacePlant(widget.result),
             ),
           IconButton(
             icon: _exporting

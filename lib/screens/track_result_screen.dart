@@ -101,7 +101,8 @@ class _TrackResultScreenState extends State<TrackResultScreen> {
         actions: [
           if (AiPoiMapper.canPinTrack(widget.result))
             DropPinButton(
-              onDrop: () => AiWaypointService.instance.dropTrack(widget.result),
+              onStart: () =>
+                  AiWaypointService.instance.beginPlaceTrack(widget.result),
             ),
           if (!widget.viewOnly)
             IconButton(

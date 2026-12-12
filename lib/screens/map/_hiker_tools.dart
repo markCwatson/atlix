@@ -18,6 +18,13 @@ class _HikerTools {
   String? selectedDotId;
   AiWaypointMapHooks? aiHooks;
 
+  // Pick-a-spot placement of an AI identification (see _ai_placement.dart).
+  VoidCallback? aiListener;
+  bool aiPlacing = false;
+  PointAnnotation? aiPin;
+  String? aiPinType;
+  Future<void> aiPinChain = Future.value();
+
   /// Points last drawn, so elevation-only updates skip a redraw.
   String _drawnKey = '';
   bool _drawing = false;
@@ -28,19 +35,13 @@ extension _MapScreenHikerTools on _MapScreenState {
   /// Called from initState.
   void _attachHikerTools() {
     final hooks = AiWaypointMapHooks(
-      mapCenter: () async {
-        final map = _mapboxMap;
-        if (map == null) return null;
-        final cam = await map.getCameraState();
-        final c = cam.center.coordinates;
-        return (c.lat.toDouble(), c.lng.toDouble());
-      },
       onAdded: (poi) async {
         if (mounted) await _addPoiAnnotation(poi);
       },
     );
     _hikerTools.aiHooks = hooks;
     AiWaypointService.instance.attachMap(hooks);
+    _attachAiPlacement();
 
     void listener() => _redrawMeasure();
     _hikerTools.measureListener = listener;
@@ -49,6 +50,7 @@ extension _MapScreenHikerTools on _MapScreenState {
 
   /// Called from dispose.
   void _disposeHikerTools() {
+    _disposeAiPlacement();
     final hooks = _hikerTools.aiHooks;
     if (hooks != null) AiWaypointService.instance.detachMap(hooks);
     final listener = _hikerTools.measureListener;

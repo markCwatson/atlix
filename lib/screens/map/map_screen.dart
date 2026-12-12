@@ -83,7 +83,10 @@ import '../../ballistics/shotgun_ballistics.dart';
 import '../../widgets/bullet_arc_overlay.dart';
 import '../../widgets/compass_overlay.dart';
 import '../../widgets/lethal_range_overlay.dart';
+import '../../widgets/ai_placement_banner.dart';
+import '../../services/ai_placement_controller.dart';
 import '../../widgets/missing_photo_placeholder.dart';
+import '../../widgets/poi_photo_thumbnail.dart';
 import '../../widgets/pattern_card.dart';
 import '../../widgets/pellet_spray_overlay.dart';
 import '../../widgets/solution_card.dart';
@@ -124,6 +127,7 @@ part '_backcountry.dart';
 part '_terrain.dart';
 part '_activity_profile.dart';
 part '_hiker_tools.dart';
+part '_ai_placement.dart';
 part '_gpx_route.dart';
 part '_shooter_origin.dart';
 part '_trip.dart';
@@ -623,7 +627,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         // While a pin is being moved, taps place it instead of opening pins.
         if (!mounted || _poiMove.active) return;
         final poi = _poiAnnotations[annotation.id];
-        if (poi != null) _showPoiDetail(poi, annotation.id);
+        if (poi == null) return;
+        // While placing an identification, tapping a pin picks its spot.
+        if (_aiPlacement.active) {
+          _setAiPlacementSpot(poi.latitude, poi.longitude);
+          return;
+        }
+        _showPoiDetail(poi, annotation.id);
       },
     );
     _attachPoiMoveDrag();
@@ -786,6 +796,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
 
+    // Placing an AI identification: a long-press counts as a tap.
+    if (_aiPlacement.active) {
+      _setAiPlacementSpot(lat, lon);
+      return;
+    }
+
     // Picking a shooter / target point: a long-press counts as a tap.
     if (_originCubit.state.isPicking) {
       _handleShotPick(lat, lon);
@@ -804,15 +820,22 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   void _onMapTap(MapContentGestureContext gesture) {
+    final point = gesture.point;
+    final lat = point.coordinates.lat.toDouble();
+    final lon = point.coordinates.lng.toDouble();
+
+    // Placing an AI identification: every tap moves its preview pin.
+    if (_aiPlacement.active) {
+      _lineTapped = false;
+      _setAiPlacementSpot(lat, lon);
+      return;
+    }
+
     // Skip POI picker if a line annotation was just tapped
     if (_lineTapped) {
       _lineTapped = false;
       return;
     }
-
-    final point = gesture.point;
-    final lat = point.coordinates.lat.toDouble();
-    final lon = point.coordinates.lng.toDouble();
 
     // Moving a waypoint: the tap is its new position
     if (_poiMove.active) {
@@ -1504,11 +1527,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 _measureOverlay(context),
 
                 // Trip pick banner, "Show on map" badge, HUD + off-route
-                // (hidden while moving a waypoint so the move card has the space)
-                if (!_poiMove.active) ..._tripOverlayWidgets(context),
+                // (hidden while moving a waypoint or placing an identification
+                // so their cards have the space)
+                if (!_poiMove.active && !_aiPlacement.active)
+                  ..._tripOverlayWidgets(context),
 
                 // "Move waypoint" card (drag the pin or tap the map)
                 _poiMoveBanner(context),
+
+                // Pick-a-spot banner for an AI identification waypoint
+                ..._aiPlacementOverlay(context),
 
                 // Wind / weather location-pick mode banner
                 if (_windPickLocation || _weatherPickLocation)

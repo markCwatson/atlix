@@ -3,26 +3,24 @@ import 'dart:async';
 import '../models/plant_result.dart';
 import '../models/poi.dart';
 import '../models/track_result.dart';
+import 'ai_placement_controller.dart';
 import 'ai_poi_mapper.dart';
 import 'poi_service.dart';
 
-/// Map hooks the AI result screens use to drop a waypoint: where the map is
-/// centred and how to draw a new pin. The map screen attaches them while it
-/// is alive, so result screens (fresh or saved) need no map reference.
+/// Map hook the AI result screens rely on: how to draw a new pin. The map
+/// screen attaches it while it is alive, so result screens (fresh or saved)
+/// need no map reference.
 class AiWaypointMapHooks {
-  /// Current map center as (lat, lon), or null if unknown.
-  final Future<(double, double)?> Function() mapCenter;
-
   /// Draws a newly saved waypoint on the map.
   final Future<void> Function(Poi poi) onAdded;
 
-  const AiWaypointMapHooks({required this.mapCenter, required this.onAdded});
+  const AiWaypointMapHooks({required this.onAdded});
 }
 
-/// Why a pin could not be dropped.
+/// Why a pin could not be placed.
 enum AiPinFailure { nothingIdentified, noLocation, saveFailed }
 
-/// Outcome of [AiWaypointService.dropPlant] / [AiWaypointService.dropTrack].
+/// Outcome of [AiWaypointService.confirmPlacement].
 class AiPinResult {
   final Poi? poi;
   final AiPinFailure? failure;
@@ -33,7 +31,14 @@ class AiPinResult {
   bool get ok => poi != null;
 }
 
-/// Saves AI identifications as waypoints and tells the map to draw them.
+/// Outcome of asking to place an identification on the map.
+enum AiPlacementStart { started, nothingIdentified, mapUnavailable }
+
+/// Saves AI identifications as waypoints at a spot the user picks on the map.
+///
+/// Result screens call [beginPlaceTrack] / [beginPlacePlant], which only
+/// starts placement mode; the waypoint is saved by [confirmPlacement] once
+/// the user has chosen a spot.
 class AiWaypointService {
   AiWaypointService({PoiService? poiService, DateTime Function()? clock})
     : _poiService = poiService ?? PoiService(),
@@ -46,6 +51,9 @@ class AiWaypointService {
   final DateTime Function() _clock;
   AiWaypointMapHooks? _hooks;
 
+  /// The pending "pick a spot" state, observed by the map screen.
+  final AiPlacementController placement = AiPlacementController();
+
   /// Called by the map screen when it is created.
   void attachMap(AiWaypointMapHooks hooks) => _hooks = hooks;
 
@@ -54,65 +62,106 @@ class AiWaypointService {
     if (identical(_hooks, hooks)) _hooks = null;
   }
 
-  Future<AiPinResult> dropPlant(PlantResult result) {
-    if (!AiPoiMapper.canPinPlant(result)) {
-      return Future.value(
-        const AiPinResult.failed(AiPinFailure.nothingIdentified),
-      );
-    }
-    return _drop(
-      result.latitude,
-      result.longitude,
-      (loc, id, now) =>
-          AiPoiMapper.fromPlant(result, location: loc, id: id, now: now),
-    );
-  }
-
-  Future<AiPinResult> dropTrack(TrackResult result) {
+  /// Starts picking a spot for a track / scat / animal identification.
+  AiPlacementStart beginPlaceTrack(TrackResult result) {
     if (!AiPoiMapper.canPinTrack(result)) {
-      return Future.value(
-        const AiPinResult.failed(AiPinFailure.nothingIdentified),
-      );
+      return AiPlacementStart.nothingIdentified;
     }
-    return _drop(
-      result.latitude,
-      result.longitude,
-      (loc, id, now) =>
-          AiPoiMapper.fromTrack(result, location: loc, id: id, now: now),
+    return _begin(
+      result.imagePath,
+      (loc, id, now, {hikeId, photoPath}) => AiPoiMapper.fromTrack(
+        result,
+        location: loc,
+        id: id,
+        now: now,
+        hikeId: hikeId,
+        photoPath: photoPath,
+      ),
     );
   }
 
-  Future<AiPinResult> _drop(
-    double? lat,
-    double? lon,
-    Poi? Function(AiPinLocation loc, String id, DateTime now) build,
-  ) async {
-    (double, double)? center;
-    if (lat == null || lon == null) {
-      try {
-        center = await _hooks?.mapCenter();
-      } catch (_) {
-        center = null;
-      }
+  /// Starts picking a spot for a plant identification.
+  AiPlacementStart beginPlacePlant(PlantResult result) {
+    if (!AiPoiMapper.canPinPlant(result)) {
+      return AiPlacementStart.nothingIdentified;
     }
-    final loc = AiPoiMapper.resolveLocation(
-      sightingLat: lat,
-      sightingLon: lon,
-      mapCenterLat: center?.$1,
-      mapCenterLon: center?.$2,
+    return _begin(
+      result.imagePath,
+      (loc, id, now, {hikeId, photoPath}) => AiPoiMapper.fromPlant(
+        result,
+        location: loc,
+        id: id,
+        now: now,
+        hikeId: hikeId,
+        photoPath: photoPath,
+      ),
     );
-    if (loc == null) return const AiPinResult.failed(AiPinFailure.noLocation);
+  }
+
+  AiPlacementStart _begin(String? photo, AiPoiBuilder build) {
+    if (_hooks == null) return AiPlacementStart.mapUnavailable;
+    final probe = build(
+      const AiPinLocation(0, 0, isMapCenter: false),
+      'preview',
+      _clock(),
+    );
+    if (probe == null) return AiPlacementStart.nothingIdentified;
+    placement.begin(
+      AiPlacementRequest(
+        label: probe.displayName,
+        typeId: probe.typeId,
+        sourcePhotoPath: photo,
+        build: build,
+      ),
+    );
+    return AiPlacementStart.started;
+  }
+
+  /// Saves the pending identification at the spot the user picked, with the
+  /// identification photo copied into waypoint storage, and tells the map to
+  /// draw it. On success placement mode ends; on failure it stays open so
+  /// the user can retry.
+  Future<AiPinResult> confirmPlacement({String? hikeId}) async {
+    final request = placement.request;
+    final spot = placement.spot;
+    if (request == null) {
+      return const AiPinResult.failed(AiPinFailure.nothingIdentified);
+    }
+    if (spot == null) return const AiPinResult.failed(AiPinFailure.noLocation);
 
     final now = _clock();
-    final poi = build(loc, now.millisecondsSinceEpoch.toString(), now);
+    final id = now.millisecondsSinceEpoch.toString();
+
+    // The photo is a bonus: a missing or unreadable file must not stop the
+    // waypoint from being saved.
+    String? photoPath;
+    final source = request.sourcePhotoPath;
+    if (source != null) {
+      try {
+        photoPath = await _poiService.savePhoto(source, id);
+      } catch (_) {
+        photoPath = null;
+      }
+    }
+
+    final poi = request.build(
+      AiPinLocation(spot.$1, spot.$2, isMapCenter: false),
+      id,
+      now,
+      hikeId: hikeId,
+      photoPath: photoPath,
+    );
     if (poi == null) {
+      await _poiService.deletePhoto(photoPath);
       return const AiPinResult.failed(AiPinFailure.nothingIdentified);
     }
     try {
       await _poiService.save(poi);
     } catch (_) {
+      await _poiService.deletePhoto(photoPath);
       return const AiPinResult.failed(AiPinFailure.saveFailed);
     }
+    placement.cancel();
     try {
       await _hooks?.onAdded(poi);
     } catch (_) {
