@@ -34,10 +34,10 @@ Finder _k(String key) => find.byKey(ValueKey(key));
 
 void main() {
   group('TripSessionState visibility rules', () {
-    test('plain "Show on map" preview keeps the badge and route bar', () {
+    test('plain "Show on map" preview: one pill, no route bar', () {
       final s = TripSessionState(shownTrip: _trip);
-      expect(s.showTripBadge, isTrue);
-      expect(s.showRouteBar, isTrue);
+      expect(s.showTripPreview, isTrue);
+      expect(s.showRouteBar, isFalse);
       expect(s.showHudCard, isFalse);
       expect(s.showHudPill, isFalse);
     });
@@ -49,7 +49,7 @@ void main() {
       final s = c.state;
       expect(s.showHudCard, isTrue);
       expect(s.showHudPill, isFalse);
-      expect(s.showTripBadge, isFalse);
+      expect(s.showTripPreview, isFalse);
       expect(s.showRouteBar, isFalse);
       c.close();
     });
@@ -145,18 +145,18 @@ void main() {
       );
     }
 
-    testWidgets('preview only: yellow badge + route bar, no HUD', (
+    testWidgets('preview only: one preview pill, no route bar, no HUD', (
       tester,
     ) async {
       session.emit(TripSessionState(shownTrip: _trip));
       await pump(tester);
-      expect(_k('trip-map-badge'), findsOneWidget);
-      expect(_k('route-bar'), findsOneWidget);
+      expect(_k('trip-preview-pill'), findsOneWidget);
+      expect(_k('route-bar'), findsNothing);
       expect(_k('trip-hud'), findsNothing);
       expect(_k('trip-hud-pill'), findsNothing);
       // Sits below the profile / weather row, never over it.
       expect(
-        tester.getTopLeft(_k('trip-map-badge')).dy,
+        tester.getTopLeft(_k('trip-preview-pill')).dy,
         greaterThanOrEqualTo(82),
       );
     });
@@ -174,7 +174,7 @@ void main() {
       await tester.pump();
       expect(_k('trip-hud'), findsOneWidget);
       expect(_k('trip-hud-pill'), findsNothing);
-      expect(_k('trip-map-badge'), findsNothing);
+      expect(_k('trip-preview-pill'), findsNothing);
       expect(_k('route-bar'), findsNothing);
       expect(tester.getTopLeft(_k('trip-hud')).dy, greaterThanOrEqualTo(82));
     });

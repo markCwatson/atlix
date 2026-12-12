@@ -107,9 +107,14 @@ class AtlixApp extends StatelessWidget {
             tripService: TripService(),
           ),
         ),
-        BlocProvider(create: (_) => TripSessionCubit(trips: TripService())),
         BlocProvider(
           create: (_) => GpxRouteCubit(service: GpxRouteService())..load(),
+        ),
+        BlocProvider(
+          create: (ctx) => TripSessionCubit(
+            trips: TripService(),
+            gpxRoutes: ctx.read<GpxRouteCubit>(),
+          ),
         ),
         BlocProvider(
           create: (_) => ShotgunPatternCubit(

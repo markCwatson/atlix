@@ -137,8 +137,11 @@ extension _MapScreenTrip on _MapScreenState {
     if (tripId != null) await _tripSession.attachRoute(tripId, route.id);
     m.stop();
     if (!mounted) return;
-    AppNotification.success(context, 'Saved "${route.name}"${tripName != null ? ' to $tripName' : ''}. '
-          'Open the route card to download it offline.');
+    AppNotification.success(
+      context,
+      'Saved "${route.name}"${tripName != null ? ' to $tripName' : ''}. '
+      'Open the route card to download it offline.',
+    );
   }
 
   // ── Start Trip / Follow Route ────────────────────────────────────────
@@ -179,8 +182,11 @@ extension _MapScreenTrip on _MapScreenState {
       _stopPositionStream();
       await _startHikeWithPermissions(hike, tripId: trip?.id);
     } else {
-      AppNotification.info(context, 'Following without recording. Atlix Pro records the hike to '
-            'your trip.');
+      AppNotification.info(
+        context,
+        'Following without recording. Atlix Pro records the hike to '
+        'your trip.',
+      );
     }
     if (mounted) {
       _flyToUser();
@@ -234,14 +240,14 @@ extension _MapScreenTrip on _MapScreenState {
   /// Hook from the hike stream: new GPS fix while recording / hike ended.
   void _onTripHikeState(HikeTrackState state) {
     final session = _tripSession;
+    // Finish (Save or Discard) or a mid-hike discard: the trip leaves the
+    // map completely (session, preview and followed route).
+    session.onHikeState(state);
     if (session.state.session == null) return;
     if (state is HikeTrackRecording &&
         state.points.length != _tripLayer.lastHikePoints) {
       _tripLayer.lastHikePoints = state.points.length;
       _reportTripPosition();
-    } else if (state is HikeTrackStopped) {
-      // Finish: the summary opens; saving attaches the hike to the trip.
-      session.endSession();
     }
   }
 

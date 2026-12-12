@@ -323,8 +323,8 @@ class TripHudPillSlot extends StatelessWidget {
   }
 }
 
-/// Shows [child] (the bottom active-route bar) only when no trip session's
-/// HUD is running, so there is never a second card repeating it.
+/// Shows [child] (the bottom active-route bar) only when neither a trip
+/// session's HUD nor a trip preview is up, so there is never a second bar.
 class TripRouteBarGate extends StatelessWidget {
   final Widget child;
   const TripRouteBarGate({super.key, required this.child});
@@ -338,9 +338,10 @@ class TripRouteBarGate extends StatelessWidget {
   }
 }
 
-/// What the trip layer draws below the profile / weather pills: the yellow
-/// "Show on map" badge (only without an active session), the big HUD card
-/// (until it is minimized) and the off-route banner. Place it directly in
+/// What the trip layer draws below the profile / weather pills: the one
+/// yellow "Trip preview · name  Start  ✕" pill (only without an active
+/// session), the big HUD card (until it is minimized) and the off-route
+/// banner. Place it directly in
 /// the map's [Stack].
 class TripOverlayLayer extends StatelessWidget {
   /// Distance from the top of the screen (below the status bar and the
@@ -372,7 +373,7 @@ class TripOverlayLayer extends StatelessWidget {
       builder: (context, st) {
         final s = st.session;
         final trip = st.shownTrip;
-        if (!st.showTripBadge && s == null) return const SizedBox.shrink();
+        if (!st.showTripPreview && s == null) return const SizedBox.shrink();
         return Positioned(
           top: top,
           left: 12,
@@ -381,31 +382,22 @@ class TripOverlayLayer extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (st.showTripBadge && trip != null)
+              if (st.showTripPreview && trip != null)
                 Center(
                   child: Material(
-                    key: const ValueKey('trip-map-badge'),
+                    key: const ValueKey('trip-preview-pill'),
                     color: Colors.black87,
                     shape: const StadiumBorder(
                       side: BorderSide(color: Colors.yellowAccent),
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 2, 0, 2),
+                      padding: const EdgeInsets.fromLTRB(12, 2, 0, 2),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
-                            Icons.backpack_outlined,
-                            color: Colors.yellowAccent,
-                            size: 14,
-                          ),
-                          const SizedBox(width: 6),
                           Flexible(
                             child: Text(
-                              'Trip: ${trip.name} · '
-                              '${trip.waypointIds.length} pins · '
-                              '${trip.routeIds.length} routes · '
-                              '${trip.hikeIds.length} hikes',
+                              'Trip preview · ${trip.name}',
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 12,
@@ -414,8 +406,24 @@ class TripOverlayLayer extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
+                          const SizedBox(width: 4),
+                          TextButton(
+                            key: const ValueKey('trip-preview-start'),
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.tealAccent,
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              minimumSize: const Size(0, 30),
+                            ),
+                            onPressed: () =>
+                                cubit.request(TripMapAction.start, trip: trip),
+                            child: const Text('Start'),
+                          ),
                           IconButton(
-                            tooltip: 'Hide trip',
+                            key: const ValueKey('trip-preview-close'),
+                            tooltip: 'Close preview',
                             visualDensity: VisualDensity.compact,
                             constraints: const BoxConstraints(
                               minWidth: 30,
