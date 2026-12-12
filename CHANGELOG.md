@@ -3,6 +3,15 @@
 Notable changes to Atlix Outdoors. Build numbers are the `+N` part of the
 `pubspec.yaml` version; each one was uploaded to TestFlight.
 
+## 1.0.18 (build 23) - 2026-12-12
+
+### Waypoint details fix
+
+- The waypoint details sheet no longer fills the whole screen. It is capped at
+  85% of the screen height below the status bar, with a drag handle and a close
+  button, and its content scrolls down to Delete Pin. Tap the map above it to
+  dismiss.
+
 ## 1.0.17 (build 22) - 2026-12-11
 
 ### Move waypoints
