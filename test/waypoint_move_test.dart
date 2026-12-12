@@ -324,6 +324,9 @@ void main() {
     'Map wiring (MapScreen needs a live Mapbox view, so check sources)',
     () {
       final detail = File('lib/screens/map/_poi.dart').readAsStringSync();
+      final detailSheet = File(
+        'lib/screens/map/waypoint_detail_sheet.dart',
+      ).readAsStringSync();
       final move = File('lib/screens/map/_poi_move.dart').readAsStringSync();
       final screen = File('lib/screens/map/map_screen.dart').readAsStringSync();
       final tools = File(
@@ -331,7 +334,9 @@ void main() {
       ).readAsStringSync();
 
       test('the waypoint sheet offers Move Waypoint', () {
-        expect(detail, contains("label: 'Move Waypoint'"));
+        expect(detailSheet, contains("label: 'Move Waypoint'"));
+        expect(detailSheet, contains('onTap: onMove'));
+        expect(detail, contains('onMove: () {'));
         expect(detail, contains('_startPoiMove(poi)'));
       });
 

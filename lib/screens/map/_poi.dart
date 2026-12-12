@@ -271,212 +271,44 @@ extension _MapScreenPoi on _MapScreenState {
   }
 
   void _showPoiDetail(Poi poi, String annotationId) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.grey[900],
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Header
-                Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      alignment: Alignment.center,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: kWaypointAccent,
-                      ),
-                      child: WaypointGlyph(type: poi.waypointType, size: 26),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            poi.displayName,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          if (poi.displayName != poi.waypointType.label)
-                            Text(
-                              poi.waypointType.label,
-                              style: const TextStyle(
-                                color: Colors.white54,
-                                fontSize: 14,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '${poi.latitude.toStringAsFixed(5)}, ${poi.longitude.toStringAsFixed(5)}',
-                    style: const TextStyle(color: Colors.white54, fontSize: 13),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    _formatTimestamp(poi.timestamp),
-                    style: const TextStyle(color: Colors.white38, fontSize: 12),
-                  ),
-                ),
-
-                // Photo
-                if (poi.photoPath != null) ...[
-                  const SizedBox(height: 16),
-                  PoiPhotoThumbnail(
-                    photoPath: poi.photoPath!,
-                    onTap: () => _showFullPhoto(poi.photoPath!),
-                  ),
-                ],
-
-                // Notes
-                if (poi.note != null && poi.note!.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.grey[800],
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      poi.note!,
-                      style: const TextStyle(color: Colors.white, fontSize: 15),
-                    ),
-                  ),
-                ],
-
-                const SizedBox(height: 16),
-                _pinBackcountrySection(ctx, poi),
-
-                const SizedBox(height: 20),
-
-                // Action buttons
-                _poiActionButton(
-                  icon: Icons.edit_location_alt,
-                  label: 'Edit Waypoint',
-                  color: kWaypointAccent,
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _editWaypoint(poi);
-                  },
-                ),
-                const SizedBox(height: 8),
-                _poiActionButton(
-                  icon: Icons.open_with,
-                  label: 'Move Waypoint',
-                  color: Colors.amber,
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _startPoiMove(poi);
-                  },
-                ),
-                const SizedBox(height: 8),
-                _poiActionButton(
-                  icon: Icons.edit,
-                  label: poi.note != null ? 'Edit Notes' : 'Add Notes',
-                  color: Colors.orangeAccent,
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    final updated = await _editPoiNote(poi);
-                    if (updated != null) {
-                      _refreshPoiAnnotations();
-                    }
-                  },
-                ),
-                const SizedBox(height: 8),
-                _poiActionButton(
-                  icon: Icons.camera_alt,
-                  label: poi.photoPath != null ? 'Change Photo' : 'Add Photo',
-                  color: Colors.lightBlue,
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    await _addPoiPhoto(poi);
-                  },
-                ),
-                const SizedBox(height: 8),
-                _poiActionButton(
-                  icon: Icons.directions,
-                  label: 'Get Directions',
-                  color: Colors.green,
-                  onTap: () {
-                    _openDirections(poi.latitude, poi.longitude);
-                  },
-                ),
-                const SizedBox(height: 8),
-                Builder(
-                  builder: (anchor) => _poiActionButton(
-                    icon: Icons.ios_share,
-                    label: 'Share Waypoint',
-                    color: Colors.tealAccent,
-                    onTap: () => _sharePoi(poi, anchor),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _poiActionButton(
-                  icon: Icons.delete,
-                  label: 'Delete Pin',
-                  color: Colors.red,
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    await _poiService.delete(poi.id);
-                    _poiManager?.deleteAll();
-                    _poiAnnotations.clear();
-                    _poiPinById.clear();
-                    await _loadSavedPois();
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _poiActionButton({
-    required IconData icon,
-    required String label,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return SizedBox(
-      width: double.infinity,
-      height: 48,
-      child: ElevatedButton.icon(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: color.withValues(alpha: 0.15),
-          foregroundColor: color,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: color.withValues(alpha: 0.3)),
-          ),
-        ),
-        icon: Icon(icon, size: 20),
-        label: Text(label),
-        onPressed: onTap,
+    showWaypointDetailSheet<void>(
+      context,
+      builder: (ctx) => WaypointDetailSheet(
+        poi: poi,
+        timestampLabel: _formatTimestamp(poi.timestamp),
+        backcountrySection: _pinBackcountrySection(ctx, poi),
+        onPhotoTap: poi.photoPath == null
+            ? null
+            : () => _showFullPhoto(poi.photoPath!),
+        onEdit: () {
+          Navigator.pop(ctx);
+          _editWaypoint(poi);
+        },
+        onMove: () {
+          Navigator.pop(ctx);
+          _startPoiMove(poi);
+        },
+        onEditNotes: () async {
+          Navigator.pop(ctx);
+          final updated = await _editPoiNote(poi);
+          if (updated != null) {
+            _refreshPoiAnnotations();
+          }
+        },
+        onChangePhoto: () async {
+          Navigator.pop(ctx);
+          await _addPoiPhoto(poi);
+        },
+        onDirections: () => _openDirections(poi.latitude, poi.longitude),
+        onShare: (anchor) => _sharePoi(poi, anchor),
+        onDelete: () async {
+          Navigator.pop(ctx);
+          await _poiService.delete(poi.id);
+          _poiManager?.deleteAll();
+          _poiAnnotations.clear();
+          _poiPinById.clear();
+          await _loadSavedPois();
+        },
       ),
     );
   }
