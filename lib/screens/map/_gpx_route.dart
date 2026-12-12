@@ -255,23 +255,27 @@ extension _MapScreenGpxRoute on _MapScreenState {
         final route = state.activeRoute;
         if (route == null) return const SizedBox.shrink();
         final cubit = context.read<GpxRouteCubit>();
+        // The trip HUD already shows distance to go; hide this bar while a
+        // trip / follow-route session is active.
         return Positioned(
           left: 64,
           right: 64,
           bottom: MediaQuery.of(context).padding.bottom + 5,
-          child: ActiveRouteCard(
-            key: ValueKey('gpx-card-${route.id}'),
-            route: route,
-            visible: state.visible,
-            download: state.download,
-            position: () {
-              final lat = _effectiveLat, lon = _effectiveLon;
-              return lat != null && lon != null ? (lat, lon) : null;
-            },
-            onVisibleChanged: cubit.setVisible,
-            onClose: cubit.clearActive,
-            onDownload: () => cubit.downloadOffline(route.id),
-            onScrub: _showGpxScrub,
+          child: TripRouteBarGate(
+            child: ActiveRouteCard(
+              key: ValueKey('gpx-card-${route.id}'),
+              route: route,
+              visible: state.visible,
+              download: state.download,
+              position: () {
+                final lat = _effectiveLat, lon = _effectiveLon;
+                return lat != null && lon != null ? (lat, lon) : null;
+              },
+              onVisibleChanged: cubit.setVisible,
+              onClose: cubit.clearActive,
+              onDownload: () => cubit.downloadOffline(route.id),
+              onScrub: _showGpxScrub,
+            ),
           ),
         );
       },
