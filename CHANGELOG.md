@@ -3,6 +3,13 @@
 Notable changes to Atlix Outdoors. Build numbers are the `+N` part of the
 `pubspec.yaml` version; each one was uploaded to TestFlight.
 
+## 1.0.21 (build 26) - 2026-12-12
+
+### Rifle and ammo presets
+
+- Offline rifle and factory-ammo preset catalog: pick a rifle preset or a factory load (Hornady and Federal published data) to prefill the rifle profile; every field stays editable.
+- Bullet diameter and default twist now come from a SAAMI caliber table for 26 calibers.
+
 ## 1.0.20 (build 25) - 2026-12-12
 
 ### Field Manual, waypoints and map
