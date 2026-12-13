@@ -453,13 +453,17 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
       } else {
         let step = route.maneuvers[stepIndex]
         let toStep = CarGeo.distance(here, step.coordinate)
-        // Remaining: to this maneuver, the steps after it, then the off-road
-        // leg on foot-ish speed (1.4 m/s). The current step's time is scaled.
-        let later = route.maneuvers.dropFirst(stepIndex + 1)
-        let rest = later.reduce(0) { $0 + $1.distance }
+        // Same formula as carRemaining() in lib/services/car/car_directions.dart:
+        // steps start at their maneuver, so we're on step k-1 approaching k.
+        let ahead = route.maneuvers.dropFirst(stepIndex)
+        let rest = ahead.reduce(0) { $0 + $1.distance }
         let total = toStep + rest + route.offRoadMeters
-        let stepTime = step.distance > 0 ? step.duration * min(1, toStep / step.distance) : 0
-        let time = stepTime + later.reduce(0) { $0 + $1.duration } + route.offRoadMeters / 1.4
+        var approach = 0.0
+        if stepIndex > 0 {
+          let prev = route.maneuvers[stepIndex - 1]
+          if prev.distance > 0 { approach = prev.duration * min(1, toStep / prev.distance) }
+        }
+        let time = approach + ahead.reduce(0) { $0 + $1.duration } + route.offRoadMeters / 1.4
         let text = step.instruction.isEmpty ? step.road : step.instruction
         show(session, trip, key: "step-\(stepIndex)", symbol: sf(symbolName(step.symbol)),
              text: text, stepDist: toStep, total: total, time: time)

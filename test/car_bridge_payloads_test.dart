@@ -207,6 +207,51 @@ void main() {
       );
     });
 
+    test('remaining distance/ETA counts the step after the next maneuver', () {
+      final r = parseCarDirections(
+        _directions,
+        targetId: 'camp',
+        targetLat: 44.62,
+        targetLon: -63.58,
+      )!;
+      // At the start: maneuver 1 (the turn) is ahead, 800 m away, on step 0.
+      final atStart = carRemaining(
+        r.maneuvers,
+        1,
+        toStepMeters: 800,
+        offRoadMeters: 0,
+      );
+      expect(atStart.meters, 1500);
+      expect(atStart.seconds, closeTo(70 + 65 + 0, 1e-9));
+      // Halfway to the turn: half of step 0's time left, plus step 1.
+      final half = carRemaining(
+        r.maneuvers,
+        1,
+        toStepMeters: 400,
+        offRoadMeters: 140,
+      );
+      expect(half.meters, 400 + 700 + 140);
+      expect(half.seconds, closeTo(35 + 65 + 100, 1e-9));
+      // On the last road step (arrive ahead).
+      final last = carRemaining(
+        r.maneuvers,
+        2,
+        toStepMeters: 350,
+        offRoadMeters: 0,
+      );
+      expect(last.meters, 350);
+      expect(last.seconds, closeTo(65 * 0.5, 1e-9));
+      // stepIndex 0 (depart ahead): no approach step.
+      final first = carRemaining(
+        r.maneuvers,
+        0,
+        toStepMeters: 10,
+        offRoadMeters: 0,
+      );
+      expect(first.meters, 10 + 1500);
+      expect(first.seconds, closeTo(135, 1e-9));
+    });
+
     test('symbol mapping', () {
       expect(carManeuverSymbol('turn', 'left'), 'left');
       expect(carManeuverSymbol('turn', 'sharp left'), 'sharp_left');

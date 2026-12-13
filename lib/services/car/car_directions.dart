@@ -283,3 +283,39 @@ double distanceToPolylineMeters(
 
 /// Off route when farther than this from the route line.
 const double kRerouteThresholdMeters = 60;
+
+/// Remaining road + off-road distance (metres) and time (seconds) while
+/// maneuver [stepIndex] is ahead, [toStepMeters] away. Mapbox steps start at
+/// their maneuver, so the driver is still on step k-1 approaching maneuver k:
+///   distance = toStep + sum(steps[k..].distance) + offRoad
+///   seconds  = steps[k-1].duration * min(1, toStep / steps[k-1].distance)
+///              + sum(steps[k..].duration) + offRoad / 1.4
+/// The native car screens (CarPlaySceneDelegate.swift, AtlixCarAppService.kt)
+/// use the same formula.
+({double meters, double seconds}) carRemaining(
+  List<CarManeuver> steps,
+  int stepIndex, {
+  required double toStepMeters,
+  required double offRoadMeters,
+}) {
+  final k = stepIndex.clamp(0, steps.length);
+  var rest = 0.0, restTime = 0.0;
+  for (final s in steps.skip(k)) {
+    rest += s.distanceMeters;
+    restTime += s.durationSeconds;
+  }
+  var approach = 0.0;
+  if (k > 0 && steps[k - 1].distanceMeters > 0) {
+    final prev = steps[k - 1];
+    approach =
+        prev.durationSeconds *
+        math.min(1.0, toStepMeters / prev.distanceMeters);
+  }
+  return (
+    meters: toStepMeters + rest + offRoadMeters,
+    seconds: approach + restTime + offRoadMeters / kOffRoadSpeedMps,
+  );
+}
+
+/// Walking-ish speed used for the off-road leg's time estimate.
+const double kOffRoadSpeedMps = 1.4;
