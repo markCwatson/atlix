@@ -126,7 +126,8 @@ class _LethalRangePainter extends CustomPainter {
     if (rangeYards <= 0) {
       final tp = TextPainter(
         text: TextSpan(
-          text: 'Not effective on $gameLabel — pick a bigger load or another game',
+          text:
+              'Not effective on $gameLabel — pick a bigger load or another game',
           style: TextStyle(
             color: Colors.red.withValues(alpha: 0.85),
             fontSize: 11,
@@ -136,7 +137,13 @@ class _LethalRangePainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: size.width - 32);
-      tp.paint(canvas, Offset(centerScreen!.dx - tp.width / 2, centerScreen!.dy - tp.height - 18));
+      tp.paint(
+        canvas,
+        Offset(
+          centerScreen!.dx - tp.width / 2,
+          centerScreen!.dy - tp.height - 18,
+        ),
+      );
       return;
     }
     if (radiusPx == null || radiusPx! < 2) return;

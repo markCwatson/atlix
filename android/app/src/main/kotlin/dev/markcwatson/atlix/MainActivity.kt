@@ -3,6 +3,7 @@ package dev.markcwatson.atlix
 import android.net.Uri
 import android.os.StatFs
 import android.provider.OpenableColumns
+import dev.markcwatson.atlix.car.CarBridge
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -51,6 +52,13 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+        // Android Auto data bridge (lib/services/car/car_bridge.dart).
+        CarBridge.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        CarBridge.detach()
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onDestroy() {

@@ -33,14 +33,15 @@ class PlantForageInfo extends Equatable {
     this.sourceUrl,
   });
 
-  factory PlantForageInfo.fromJson(Map<String, dynamic> json) => PlantForageInfo(
-    animals: (json['animals'] as List).cast<String>(),
-    partsEaten: json['parts_eaten'] as String?,
-    forageValue: json['forage_value'] as String?,
-    sourceType: json['source_type'] as String? ?? 'USDA FEIS',
-    sourceTitle: json['source_title'] as String?,
-    sourceUrl: json['source_url'] as String?,
-  );
+  factory PlantForageInfo.fromJson(Map<String, dynamic> json) =>
+      PlantForageInfo(
+        animals: (json['animals'] as List).cast<String>(),
+        partsEaten: json['parts_eaten'] as String?,
+        forageValue: json['forage_value'] as String?,
+        sourceType: json['source_type'] as String? ?? 'USDA FEIS',
+        sourceTitle: json['source_title'] as String?,
+        sourceUrl: json['source_url'] as String?,
+      );
 
   Map<String, dynamic> toJson() => {
     'animals': animals,
