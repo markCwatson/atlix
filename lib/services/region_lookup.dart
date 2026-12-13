@@ -27,9 +27,7 @@ class RegionLookup {
       _polygons = decodeRegionPolygons(
         data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
       );
-      debugPrint(
-        '[RegionLookup] Loaded ${_polygons!.length} region boundaries',
-      );
+      debugPrint('[RegionLookup] Loaded ${_polygons!.length} region boundaries');
     } catch (e) {
       debugPrint('[RegionLookup] Boundaries not available: $e');
     }
@@ -118,7 +116,8 @@ class RegionLookup {
 /// tools/build_region_polygons.py). Rings are flat [lon, lat, lon, lat, ...].
 Map<String, List<Float64List>> decodeRegionPolygons(Uint8List bytes) {
   final bd = ByteData.sublistView(bytes);
-  if (bytes.length < 8 || String.fromCharCodes(bytes.sublist(0, 4)) != 'ARPG') {
+  if (bytes.length < 8 ||
+      String.fromCharCodes(bytes.sublist(0, 4)) != 'ARPG') {
     throw const FormatException('Not a region polygon file');
   }
   final nRegions = bd.getUint16(6, Endian.little);
