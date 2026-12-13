@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:archive/archive_io.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -155,6 +156,12 @@ class BackupDomains {
   static const settingsId = 'settings';
   static const settingsLabel = 'Settings & preferences';
   static const activeProfileSetting = 'profiles/active_index';
+
+  /// Settings that point into a domain, keyed by setting id.
+  static const settingOwners = <String, String>{
+    activeProfileSetting: 'weapon_profiles',
+    'gpx_routes/active_route_id': 'gpx_routes',
+  };
 
   static Iterable<String> get allIds => [
     for (final d in lists) d.id,
@@ -384,11 +391,17 @@ class BackupService {
   /// Free-space margin on top of what a step needs.
   static const spaceMargin = 20 * 1024 * 1024;
 
+  /// Test-only stand-ins for the current schema version and its migrations.
+  @visibleForTesting
+  int? debugSchemaTarget;
+  @visibleForTesting
+  Map<int, BackupMigration>? debugMigrations;
+
   final SavedPhotoStore _photos;
   final SavedPhotoStore _waypointPhotos;
   final Future<Directory> Function() _tempDir;
   final Future<Directory> Function() _supportDir;
-  final BackupFreeSpaceCheck _hasSpace;
+  final BackupFreeSpaceCheck? _hasSpace;
   final BackupKdfParams kdf;
   final int chunkSize;
 
@@ -409,17 +422,37 @@ class BackupService {
        _waypointPhotos = waypointPhotos ?? SavedPhotoStore.waypoints,
        _tempDir = tempDir ?? getTemporaryDirectory,
        _supportDir = supportDir ?? getApplicationSupportDirectory,
-       _hasSpace = freeSpaceCheck ?? reserveSpaceProbe;
+       _hasSpace = freeSpaceCheck;
 
   SavedPhotoStore _storeFor(BackupListDomain d) =>
       d.waypointPhotos ? _waypointPhotos : _photos;
 
   List<SavedPhotoStore> get _stores => [_photos, _waypointPhotos];
 
+  static const _platform = MethodChannel('dev.markcwatson.atlix/backup_files');
+
   Future<void> _requireSpace(Directory dir, int bytes) async {
-    if (!await _hasSpace(dir, bytes + spaceMargin)) {
-      throw const BackupInsufficientSpaceException();
+    final need = bytes + spaceMargin;
+    final check = _hasSpace;
+    final ok = check != null
+        ? await check(dir, need)
+        : await _defaultSpaceCheck(dir, need);
+    if (!ok) throw const BackupInsufficientSpaceException();
+  }
+
+  /// Asks the OS for free space (iOS important-usage capacity, Android
+  /// StatFs). Only if that isn't available, falls back to a reservation probe
+  /// in the temp folder (same volume; never in Documents).
+  Future<bool> _defaultSpaceCheck(Directory dir, int bytes) async {
+    try {
+      final free = await _platform.invokeMethod<int>('freeBytes', {
+        'path': dir.path,
+      });
+      if (free != null && free >= 0) return free >= bytes;
+    } catch (_) {
+      // No native handler (tests, desktop) or an error: probe instead.
     }
+    return reserveSpaceProbe(await _tempDir(), bytes);
   }
 
   // ── Reading the current device data ───────────────────────────────
@@ -715,7 +748,14 @@ class BackupService {
         if (records is! List) throw const BackupCorruptException();
         domains[id] = records;
       }
-      final migrated = BackupMigrations.migrate(schema, domains);
+      // Counts describe the data as written, so check them before migrating.
+      _checkCounts(domains, manifest);
+      final migrated = BackupMigrations.migrate(
+        schema,
+        domains,
+        to: debugSchemaTarget ?? backupSchemaVersion,
+        using: debugMigrations,
+      );
       _validate(migrated, manifest, media, header.includesPhotos);
       return BackupSession(header, manifest, migrated, work, media);
     } catch (e) {
@@ -734,22 +774,30 @@ class BackupService {
   /// Validates every record before anything is written: records decode
   /// through the app's models, settings have the right types, counts match
   /// the manifest and every referenced photo is present.
-  static void _validate(
+  /// Per-domain record counts must match the manifest. Runs on the data as
+  /// stored in the file (before migrations change record counts).
+  static void _checkCounts(
     Map<String, List<dynamic>> domains,
     Map<String, dynamic> manifest,
-    Map<String, File> media,
-    bool includesPhotos,
   ) {
     final counts = (manifest['counts'] as Map?)?.cast<String, dynamic>();
-    final missing = {
-      ...((manifest['missingPhotos'] as List?) ?? const []).whereType<String>(),
-    };
     for (final e in domains.entries) {
       final expected = counts?[e.key];
       if (expected is! num || expected.toInt() != e.value.length) {
         throw const BackupCorruptException();
       }
     }
+  }
+
+  static void _validate(
+    Map<String, List<dynamic>> domains,
+    Map<String, dynamic> manifest,
+    Map<String, File> media,
+    bool includesPhotos,
+  ) {
+    final missing = {
+      ...((manifest['missingPhotos'] as List?) ?? const []).whereType<String>(),
+    };
     try {
       for (final d in BackupDomains.lists) {
         for (final r in domains[d.id] ?? const []) {
@@ -904,18 +952,29 @@ class BackupService {
       if (e is BackupException) rethrow;
       throw const BackupRestoreFailedException();
     }
-    await _finishCommitted();
+    // The data is committed. A cleanup problem must not report failure; the
+    // journal says committed, so the next launch finishes the cleanup.
+    try {
+      await debugStageHook?.call('after-commit');
+      await _finishCommitted();
+    } catch (e) {
+      debugPrint('[BackupService] cleanup after commit failed: $e');
+    }
     return BackupImportResult(plan.added, plan.skipped, plan.photoCount);
   }
 
+  /// Writes [text] to [f] atomically: a flushed temp file renamed over it,
+  /// so a crash leaves either the old or the new contents, never a torn file.
   static Future<void> _writeFlushed(File f, String text) async {
-    final raf = await f.open(mode: FileMode.write);
+    final tmp = File('${f.path}.tmp');
+    final raf = await tmp.open(mode: FileMode.write);
     try {
       await raf.writeString(text);
       await raf.flush();
     } finally {
       await raf.close();
     }
+    await tmp.rename(f.path);
   }
 
   Future<void> _applyPhotos(_Plan plan) async {
@@ -948,48 +1007,113 @@ class BackupService {
   }
 
   /// Puts the snapshot back and renames the photo folders back. Safe to run
-  /// more than once.
-  Future<void> _rollback() async {
-    final restore = await _restoreDir();
-    final rollbackFile = File('${restore.path}/rollback.json');
-    if (await rollbackFile.exists()) {
-      final j = (jsonDecode(await rollbackFile.readAsString()) as Map)
-          .cast<String, dynamic>();
+  /// more than once and never throws: each step is tried on its own, so one
+  /// failure doesn't stop the rest.
+  ///
+  /// Returns true when the restore folder was cleared. It is kept (for a
+  /// retry at the next launch) only when a step failed and the snapshot was
+  /// readable; an unreadable snapshot can't get better, so the photo folders
+  /// are renamed back from `*.rollback` and the restore folder is cleared.
+  Future<bool> _rollback() async {
+    var ok = true;
+    Future<void> step(String what, Future<void> Function() fn) async {
+      try {
+        await fn();
+      } catch (e) {
+        ok = false;
+        debugPrint('[BackupService] rollback: $what failed: $e');
+      }
+    }
+
+    final Directory restore;
+    try {
+      restore = await _restoreDir();
+    } catch (e) {
+      debugPrint('[BackupService] rollback: no restore folder: $e');
+      return false;
+    }
+    Map<String, dynamic>? j;
+    var unreadable = false;
+    try {
+      final rollbackFile = File('${restore.path}/rollback.json');
+      if (await rollbackFile.exists()) {
+        j = (jsonDecode(await rollbackFile.readAsString()) as Map)
+            .cast<String, dynamic>();
+      }
+    } catch (e) {
+      unreadable = true;
+      debugPrint('[BackupService] rollback: snapshot unreadable: $e');
+    }
+
+    List<String> list(String key) =>
+        ((j?[key] as List?) ?? const []).whereType<String>().toList();
+
+    if (j != null) {
       final boxes = <String, Box<dynamic>>{};
-      for (final r in (j['entries'] as List).cast<Map>()) {
-        final boxName = r['box'] as String;
-        final box = boxes[boxName] ??= await _openBox(boxName);
-        if (r['exists'] == true) {
-          await box.put(r['key'], _toHiveValue(boxName, r['value']));
-        } else {
-          await box.delete(r['key']);
-        }
+      for (final r in ((j['entries'] as List?) ?? const []).whereType<Map>()) {
+        await step('restoring ${r['box']}/${r['key']}', () async {
+          final boxName = r['box'] as String;
+          final box = boxes[boxName] ??= await _openBox(boxName);
+          if (r['exists'] == true) {
+            await box.put(r['key'], _toHiveValue(boxName, r['value']));
+          } else {
+            await box.delete(r['key']);
+          }
+        });
       }
-      for (final b in boxes.values) {
-        await b.flush();
+      for (final e in boxes.entries) {
+        await step('flushing ${e.key}', () => e.value.flush());
       }
-      for (final p in (j['photoDirs'] as List).cast<String>()) {
+    }
+
+    // Photo folders. Without a readable snapshot, fall back to every known
+    // photo folder: any `*.rollback` copy there is the pre-restore folder.
+    var photoDirs = list('photoDirs');
+    if (j == null) {
+      photoDirs = [];
+      for (final st in _stores) {
+        await step('listing ${st.folder}', () async {
+          photoDirs.addAll(await _storeDirs(st));
+        });
+      }
+    }
+    for (final p in photoDirs) {
+      await step('restoring folder $p', () async {
         final rb = Directory('$p.rollback');
-        final staging = Directory('$p.staging');
         if (await rb.exists()) {
           final live = Directory(p);
           if (await live.exists()) await live.delete(recursive: true);
           await rb.rename(p);
         }
+      });
+      await step('removing $p.staging', () async {
+        final staging = Directory('$p.staging');
         if (await staging.exists()) await staging.delete(recursive: true);
-      }
-      for (final p in (j['addedFiles'] as List).cast<String>()) {
+      });
+    }
+    for (final p in list('addedFiles')) {
+      await step('removing $p', () async {
         final f = File(p);
         if (await f.exists()) await f.delete();
-      }
-      for (final p in ((j['newDirs'] as List?) ?? const []).cast<String>()) {
+      });
+    }
+    for (final p in list('newDirs')) {
+      await step('removing new folder $p', () async {
         final d = Directory(p);
         if (await d.exists() && !await Directory('$p.rollback').exists()) {
           await d.delete(recursive: true);
         }
-      }
+      });
     }
-    await _clearRestoreDir();
+
+    if (!ok && !unreadable) return false; // keep the snapshot for a retry
+    try {
+      await _clearRestoreDir();
+      return true;
+    } catch (e) {
+      debugPrint('[BackupService] rollback: clearing restore folder: $e');
+      return false;
+    }
   }
 
   Future<void> _finishCommitted() async {
@@ -1009,7 +1133,11 @@ class BackupService {
     } catch (e) {
       debugPrint('[BackupService] cleanup after restore: $e');
     }
-    await _clearRestoreDir();
+    try {
+      await _clearRestoreDir();
+    } catch (e) {
+      debugPrint('[BackupService] clearing restore folder: $e');
+    }
     for (final s in _stores) {
       try {
         await (await _openBox(_boxForStoreCompaction(s))).compact();
@@ -1027,30 +1155,54 @@ class BackupService {
     if (await restore.exists()) await restore.delete(recursive: true);
   }
 
+  /// How many launches retry a rollback that couldn't finish before the
+  /// leftovers are dropped, so a stuck rollback can't fail every launch.
+  static const maxRecoveryAttempts = 3;
+
   /// Call at startup after Hive init and before any service opens a box.
   /// Rolls back a restore that was interrupted, or finishes the cleanup of
-  /// one that committed. Returns true when a rollback ran.
+  /// one that committed. Returns true when a rollback ran. Never throws.
   Future<bool> recoverInterruptedRestore() async {
-    final restore = await _restoreDir();
-    final journal = File('${restore.path}/journal.json');
-    if (!await journal.exists()) {
-      if (await restore.exists()) await restore.delete(recursive: true);
-      return false;
-    }
-    String? state;
     try {
-      state =
-          (jsonDecode(await journal.readAsString()) as Map)['state'] as String?;
-    } catch (_) {
-      state = null; // torn journal write: the restore never started
-    }
-    if (state == 'committed') {
-      await _finishCommitted();
+      final restore = await _restoreDir();
+      final journal = File('${restore.path}/journal.json');
+      if (!await journal.exists()) {
+        if (await restore.exists()) await restore.delete(recursive: true);
+        return false;
+      }
+      Map<String, dynamic>? jm;
+      try {
+        jm = (jsonDecode(await journal.readAsString()) as Map)
+            .cast<String, dynamic>();
+      } catch (_) {
+        jm = null; // torn journal write: treat as interrupted
+      }
+      if (jm?['state'] == 'committed') {
+        await _finishCommitted();
+        return false;
+      }
+      debugPrint('[BackupService] rolling back an interrupted restore');
+      if (!await _rollback()) {
+        final attempts = ((jm?['attempts'] as num?)?.toInt() ?? 0) + 1;
+        if (attempts >= maxRecoveryAttempts) {
+          debugPrint('[BackupService] rollback still failing; giving up');
+          try {
+            await _clearRestoreDir();
+          } catch (_) {}
+        } else {
+          try {
+            await _writeFlushed(
+              journal,
+              jsonEncode({...?jm, 'state': 'applying', 'attempts': attempts}),
+            );
+          } catch (_) {}
+        }
+      }
+      return true;
+    } catch (e) {
+      debugPrint('[BackupService] restore recovery failed: $e');
       return false;
     }
-    debugPrint('[BackupService] rolling back an interrupted restore');
-    await _rollback();
-    return true;
   }
 
   Future<_Plan> _buildPlan(BackupSession session, BackupImportMode mode) async {
@@ -1069,7 +1221,7 @@ class BackupService {
       plan.stagedFolders[s] = {};
     }
 
-    String? activeProfileId;
+    var localProfilesEmpty = false;
     List<Map<String, dynamic>>? mergedProfiles;
 
     for (final d in BackupDomains.lists) {
@@ -1144,14 +1296,9 @@ class BackupService {
       }
       final List<Map<String, dynamic>> merged;
       if (d.id == 'weapon_profiles') {
-        // Append so existing indices never move; keep the active profile.
-        final profilesBox = await _openBox('profiles');
-        final idx = int.tryParse('${profilesBox.get('active_index')}') ?? 0;
-        if (existing.isNotEmpty) {
-          activeProfileId = stableIdOf(
-            existing[idx >= 0 && idx < existing.length ? idx : 0],
-          );
-        }
+        // Append so existing indices never move, so the active index stays
+        // valid and is left alone.
+        localProfilesEmpty = existing.isEmpty;
         merged = [...existing, ...toAdd];
         mergedProfiles = merged;
       } else {
@@ -1195,13 +1342,20 @@ class BackupService {
       plan.skipped[d.id] = skip;
     }
 
-    if (present.containsKey(BackupDomains.settingsId)) {
+    // Settings. Pointers into a domain (active profile, active route) belong
+    // to that domain: written or cleared only when the domain is restored.
+    final settingsPresent = present.containsKey(BackupDomains.settingsId);
+    {
       final incoming = <String, Object?>{
-        for (final r in present[BackupDomains.settingsId]!)
+        for (final r in present[BackupDomains.settingsId] ?? const [])
           '${(r as Map)['box']}/${r['key']}': r['value'],
       };
       var add = 0, skip = 0;
       for (final s in BackupDomains.settings) {
+        final owner = BackupDomains.settingOwners[s.id];
+        if (owner != null ? !present.containsKey(owner) : !settingsPresent) {
+          continue;
+        }
         final box = await _openBox(s.box);
         final has = incoming.containsKey(s.id);
         if (!replace && s.id == BackupDomains.activeProfileSetting) {
@@ -1227,15 +1381,17 @@ class BackupService {
           }
         }
       }
-      plan.added[BackupDomains.settingsId] = add;
-      plan.skipped[BackupDomains.settingsId] = skip;
+      if (settingsPresent) {
+        plan.added[BackupDomains.settingsId] = add;
+        plan.skipped[BackupDomains.settingsId] = skip;
+      }
     }
 
-    // Merge: the active profile stays the one the user had picked.
-    if (!replace && mergedProfiles != null) {
-      String? targetId = activeProfileId;
-      if (targetId == null) {
-        // No local profiles: use the backup's active profile.
+    // Merge: the active profile stays the one the user had picked (indices
+    // don't move). Only with no local profiles is the backup's one used.
+    if (!replace && mergedProfiles != null && localProfilesEmpty) {
+      String? targetId;
+      {
         final incoming = present['weapon_profiles']!;
         final s = present[BackupDomains.settingsId];
         final raw = s
@@ -1335,10 +1491,13 @@ class BackupService {
         Directory('${tmp.path}/file_picker'),
         (n) => n.toLowerCase().endsWith(extension),
       );
+      final docs = await _docsDir();
       await sweep(
-        Directory('${(await _docsDir()).path}/Inbox'),
+        Directory('${docs.path}/Inbox'),
         (n) => n.toLowerCase().endsWith(extension),
       );
+      // Probes left by older builds, which reserved space in Documents.
+      await sweep(docs, (n) => n.startsWith('.atlix_space_probe_'));
     } catch (e) {
       debugPrint('[BackupService] sweep: $e');
     }

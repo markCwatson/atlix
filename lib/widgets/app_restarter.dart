@@ -34,12 +34,14 @@ class _AppRestarterState extends State<AppRestarter> {
     super.initState();
     AppRestarter._navigatorKey = GlobalKey<NavigatorState>();
     _intake.pending.addListener(_onIncoming);
+    _intake.errors.addListener(_onIntakeError);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onIncoming());
   }
 
   @override
   void dispose() {
     _intake.pending.removeListener(_onIncoming);
+    _intake.errors.removeListener(_onIntakeError);
     super.dispose();
   }
 
@@ -58,6 +60,19 @@ class _AppRestarterState extends State<AppRestarter> {
     }
     _intake.pending.value = null;
     openIncomingBackup(nav, f);
+  }
+
+  void _onIntakeError() {
+    final msg = _intake.errors.value;
+    if (msg == null || !mounted) return;
+    final ctx = AppRestarter.navigatorKey.currentContext;
+    final messenger = ctx == null ? null : ScaffoldMessenger.maybeOf(ctx);
+    if (messenger == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onIntakeError());
+      return;
+    }
+    _intake.errors.value = null;
+    messenger.showSnackBar(SnackBar(content: Text(msg)));
   }
 
   @override

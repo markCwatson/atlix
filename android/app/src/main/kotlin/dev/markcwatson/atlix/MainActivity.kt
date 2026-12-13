@@ -1,6 +1,7 @@
 package dev.markcwatson.atlix
 
 import android.net.Uri
+import android.os.StatFs
 import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -18,6 +19,18 @@ class MainActivity : FlutterActivity() {
         // Drive) into the app cache so Dart can read it. See BackupIntake.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.markcwatson.atlix/backup_files")
             .setMethodCallHandler { call, result ->
+                if (call.method == "freeBytes") {
+                    // Free space for the backup free-space check (no probe files).
+                    try {
+                        val path = call.argument<String>("path") ?: filesDir.absolutePath
+                        var dir = File(path)
+                        while (!dir.exists() && dir.parentFile != null) dir = dir.parentFile!!
+                        result.success(StatFs(dir.absolutePath).availableBytes)
+                    } catch (e: Exception) {
+                        result.success(null)
+                    }
+                    return@setMethodCallHandler
+                }
                 if (call.method != "copyToCache") {
                     result.notImplemented()
                     return@setMethodCallHandler
@@ -31,11 +44,18 @@ class MainActivity : FlutterActivity() {
                     try {
                         val path = copyBackup(Uri.parse(uriString))
                         runOnUiThread { result.success(path) }
+                    } catch (e: NotAtlixException) {
+                        runOnUiThread { result.error("not_atlix", e.message, null) }
                     } catch (e: Exception) {
                         runOnUiThread { result.error("copy_failed", e.message, null) }
                     }
                 }
             }
+    }
+
+    override fun onDestroy() {
+        backupIo.shutdown()
+        super.onDestroy()
     }
 
     /** Copies [uri] into cache/incoming_backups after checking it starts with
@@ -60,7 +80,7 @@ class MainActivity : FlutterActivity() {
                     read += n
                 }
                 if (read < head.size || !head.contentEquals(MAGIC)) {
-                    throw IOException("Not an Atlix backup")
+                    throw NotAtlixException()
                 }
                 out.outputStream().use { dst ->
                     dst.write(head)
@@ -98,3 +118,6 @@ class MainActivity : FlutterActivity() {
         private const val SPACE_MARGIN = 50L * 1024 * 1024
     }
 }
+
+/** The opened file doesn't start with the ATLIX\0 header. */
+class NotAtlixException : IOException("Not an Atlix backup")

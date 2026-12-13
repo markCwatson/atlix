@@ -25,6 +25,12 @@ class BackupIntake {
 
   final pending = ValueNotifier<BackupIncomingFile?>(null);
 
+  /// A message for the user when an opened file couldn't be received.
+  final errors = ValueNotifier<String?>(null);
+
+  static const notAtlixMessage = "That file isn't an Atlix backup.";
+  static const receiveFailedMessage = "Couldn't open that file.";
+
   /// When each URI was last handled. Only the cold-start duplicate (the
   /// initial link and the stream both deliver it) is dropped, so the same
   /// attachment can be opened again later.
@@ -81,8 +87,14 @@ class BackupIntake {
         if (path == null || path.isEmpty) return;
         pending.value = BackupIncomingFile(File(path), deleteWhenDone: true);
       }
+    } on PlatformException catch (e) {
+      debugPrint('[BackupIntake] could not receive file: $e');
+      errors.value = e.code == 'not_atlix'
+          ? notAtlixMessage
+          : receiveFailedMessage;
     } catch (e) {
       debugPrint('[BackupIntake] could not receive file: $e');
+      errors.value = receiveFailedMessage;
     }
   }
 }
