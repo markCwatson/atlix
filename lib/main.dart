@@ -25,6 +25,7 @@ import 'screens/map/map_screen.dart';
 import 'services/activity_profile_service.dart';
 import 'services/backup/backup_intake.dart';
 import 'services/backup/backup_service.dart';
+import 'services/car/car_bridge.dart';
 import 'services/elevation_service.dart';
 import 'services/gpx/gpx_route_service.dart';
 import 'services/hike_track_service.dart';
@@ -157,18 +158,21 @@ class AtlixApp extends StatelessWidget {
           ),
         ),
       ],
-      child: MaterialApp(
-        navigatorKey: navigatorKey,
-        title: 'Atlix Outdoors',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData.dark().copyWith(
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: Colors.orangeAccent,
-            brightness: Brightness.dark,
+      // Feeds CarPlay / Android Auto (no-op unless CARPLAY_ENABLED).
+      child: CarBridgeHost(
+        child: MaterialApp(
+          navigatorKey: navigatorKey,
+          title: 'Atlix Outdoors',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData.dark().copyWith(
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: Colors.orangeAccent,
+              brightness: Brightness.dark,
+            ),
+            snackBarTheme: AppNotification.theme(),
           ),
-          snackBarTheme: AppNotification.theme(),
+          home: const MapScreen(),
         ),
-        home: const MapScreen(),
       ),
     );
   }
