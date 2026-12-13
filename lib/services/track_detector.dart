@@ -51,54 +51,31 @@ class TrackDetector {
     final shape = _interpreter!.getInputTensor(0).shape;
     _nchw = shape.length == 4 && shape[1] == 3;
     _size = _nchw ? shape[2] : shape[1];
-    debugPrint(
-      '[TrackDetector] model input $shape (nchw=$_nchw), output ${_interpreter!.getOutputTensor(0).shape}',
-    );
+    debugPrint('[TrackDetector] model input $shape (nchw=$_nchw), output ${_interpreter!.getOutputTensor(0).shape}');
   }
 
   /// Identify the species in [imageFile]. [latitude]/[longitude] enable the
   /// location prior. Returns the top [topK] classes, best first.
-  Future<List<Detection>> detect(
-    File imageFile, {
-    double? latitude,
-    double? longitude,
-  }) async {
+  Future<List<Detection>> detect(File imageFile, {double? latitude, double? longitude}) async {
     final it = _interpreter, meta = _meta;
     if (it == null || meta == null) {
       throw StateError('TrackDetector not initialised — call init() first');
     }
     final bytes = await imageFile.readAsBytes();
-    final input = await compute(_preprocess, (
-      bytes,
-      _size,
-      meta.mean,
-      meta.std,
-      _nchw,
-    ));
+    final input = await compute(_preprocess, (bytes, _size, meta.mean, meta.std, _nchw));
     final logits = runLogits(it, input);
     final cat = meta.categories[_category]!;
     final slice = logits.sublist(cat.offset, cat.offset + cat.length);
     final hasLoc = latitude != null && longitude != null && _prior != null;
     final ranked = rankSlice(
       slice,
-      logPrior: hasLoc
-          ? _prior!.logPrior(_category, latitude, longitude)
-          : null,
+      logPrior: hasLoc ? _prior!.logPrior(_category, latitude, longitude) : null,
       w: _prior?.w ?? 0,
     );
-    debugPrint(
-      '[TrackDetector] $_category prior=${hasLoc ? 'on' : 'off'} top1=${cat.classes[ranked.first.index].label}',
-    );
+    debugPrint('[TrackDetector] $_category prior=${hasLoc ? 'on' : 'off'} top1=${cat.classes[ranked.first.index].label}');
     return [
       for (final r in ranked.take(topK))
-        Detection(
-          x1: 0,
-          y1: 0,
-          x2: 0,
-          y2: 0,
-          className: cat.classes[r.index].label,
-          confidence: r.probability,
-        ),
+        Detection(x1: 0, y1: 0, x2: 0, y2: 0, className: cat.classes[r.index].label, confidence: r.probability),
     ];
   }
 
@@ -106,10 +83,7 @@ class TrackDetector {
   static List<double> runLogits(Interpreter it, Float32List input) {
     final n = it.getOutputTensor(0).shape.last;
     final output = List.generate(1, (_) => List.filled(n, 0.0));
-    it.run(
-      input.buffer.asUint8List(input.offsetInBytes, input.lengthInBytes),
-      output,
-    );
+    it.run(input.buffer.asUint8List(input.offsetInBytes, input.lengthInBytes), output);
     return output[0];
   }
 

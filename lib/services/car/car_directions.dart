@@ -261,8 +261,9 @@ double distanceToPolylineMeters(
   List<(double, double)> line,
 ) {
   if (line.isEmpty) return double.infinity;
-  if (line.length == 1)
+  if (line.length == 1) {
     return haversineMeters(lat, lon, line[0].$1, line[0].$2);
+  }
   const r = 6371000.0;
   final k = math.cos(lat * math.pi / 180);
   (double, double) xy((double, double) p) =>

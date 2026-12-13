@@ -42,10 +42,7 @@ class WeatherData extends Equatable {
     // Lapse rate: -0.0019812 K/ft = -0.00356616 °F/ft
     final tempF = 59.0 - 0.00356616 * altitudeFt;
     // Pressure ratio: (1 - 0.0019812 * h / 288.15)^5.255876
-    final pRatio = pow(
-      1.0 - 0.0019812 * altitudeFt / 288.15,
-      5.255876,
-    ).toDouble();
+    final pRatio = pow(1.0 - 0.0019812 * altitudeFt / 288.15, 5.255876).toDouble();
     final pressureInHg = 29.92 * pRatio;
     return WeatherData(
       temperatureF: tempF,
