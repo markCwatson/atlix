@@ -1,0 +1,270 @@
+import CoreLocation
+import Flutter
+import Foundation
+
+/// Data the CarPlay screen shows, decoded from the snapshot JSON that
+/// lib/services/car/car_bridge.dart sends (see docs/carplay-android-auto.md).
+struct CarWaypoint {
+  let id: String
+  let name: String
+  let type: String
+  let coordinate: CLLocationCoordinate2D
+  let colorHex: String
+}
+
+struct CarTarget {
+  let id: String
+  let name: String
+  let coordinate: CLLocationCoordinate2D
+  let isCamp: Bool
+}
+
+struct CarManeuverStep {
+  let symbol: String
+  let instruction: String
+  let road: String
+  let distance: Double
+  let duration: Double
+  let coordinate: CLLocationCoordinate2D
+}
+
+struct CarRouteData {
+  let targetId: String
+  let distance: Double
+  let duration: Double
+  let geometry: [CLLocationCoordinate2D]
+  let maneuvers: [CarManeuverStep]
+  let end: CLLocationCoordinate2D
+  let offRoadMeters: Double
+
+  init?(json: [String: Any]) {
+    guard let geo = json["geometry"] as? [[Double]], !geo.isEmpty,
+      let endLat = json["endLat"] as? Double, let endLon = json["endLon"] as? Double
+    else { return nil }
+    targetId = json["targetId"] as? String ?? ""
+    distance = json["distanceMeters"] as? Double ?? 0
+    duration = json["durationSeconds"] as? Double ?? 0
+    geometry = geo.compactMap { $0.count >= 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil }
+    maneuvers = (json["maneuvers"] as? [[String: Any]] ?? []).map {
+      CarManeuverStep(
+        symbol: $0["symbol"] as? String ?? "straight",
+        instruction: $0["instruction"] as? String ?? "",
+        road: $0["road"] as? String ?? "",
+        distance: $0["distanceMeters"] as? Double ?? 0,
+        duration: $0["durationSeconds"] as? Double ?? 0,
+        coordinate: CLLocationCoordinate2D(
+          latitude: $0["lat"] as? Double ?? 0, longitude: $0["lon"] as? Double ?? 0))
+    }
+    end = CLLocationCoordinate2D(latitude: endLat, longitude: endLon)
+    offRoadMeters = json["offRoadMeters"] as? Double ?? 0
+  }
+}
+
+struct CarSnapshot {
+  var waypoints: [CarWaypoint] = []
+  var camp: CarTarget?
+  var recordingStatus = "idle"
+  var canStart = false
+  var routes: [[CLLocationCoordinate2D]] = []
+  var metric = true
+  var mapboxToken = ""
+
+  init() {}
+
+  init(json: [String: Any]) {
+    waypoints = (json["waypoints"] as? [[String: Any]] ?? []).compactMap {
+      guard let id = $0["id"] as? String, let lat = $0["lat"] as? Double,
+        let lon = $0["lon"] as? Double
+      else { return nil }
+      return CarWaypoint(
+        id: id, name: $0["name"] as? String ?? "", type: $0["type"] as? String ?? "",
+        coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon),
+        colorHex: $0["color"] as? String ?? "#FF9800")
+    }
+    if let c = json["camp"] as? [String: Any], let lat = c["lat"] as? Double,
+      let lon = c["lon"] as? Double
+    {
+      camp = CarTarget(
+        id: "__camp__", name: c["label"] as? String ?? "Back to Truck",
+        coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon),
+        isCamp: true)
+    }
+    if let r = json["recording"] as? [String: Any] {
+      recordingStatus = r["status"] as? String ?? "idle"
+      canStart = r["canStart"] as? Bool ?? false
+    }
+    routes = (json["routes"] as? [[String: Any]] ?? []).map { r in
+      (r["points"] as? [[Double]] ?? []).compactMap {
+        $0.count >= 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil
+      }
+    }
+    metric = json["metric"] as? Bool ?? true
+    mapboxToken = json["mapboxToken"] as? String ?? ""
+  }
+}
+
+/// Bridge between the Flutter app and the CarPlay scene. Flutter pushes the
+/// snapshot over the "dev.markcwatson.atlix/car" MethodChannel; it is also
+/// saved to Application Support so CarPlay can start with the phone UI
+/// closed (then hike buttons are disabled and routes come from the cache).
+final class CarBridge {
+  static let shared = CarBridge()
+  static let channelName = "dev.markcwatson.atlix/car"
+
+  private(set) var snapshot = CarSnapshot()
+  private var channel: FlutterMethodChannel?
+  private var observers: [UUID: (CarSnapshot) -> Void] = [:]
+
+  /// True while the Flutter engine is attached (phone app process running).
+  var engineAttached: Bool { channel != nil }
+
+  private init() {
+    if let json = Self.readJSON("snapshot.json") { snapshot = CarSnapshot(json: json) }
+  }
+
+  func attach(messenger: FlutterBinaryMessenger) {
+    let ch = FlutterMethodChannel(name: Self.channelName, binaryMessenger: messenger)
+    ch.setMethodCallHandler { [weak self] call, result in
+      guard let self else { return result(nil) }
+      switch call.method {
+      case "snapshot":
+        if let s = call.arguments as? String, let data = s.data(using: .utf8),
+          let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        {
+          Self.writeData(data, "snapshot.json")
+          DispatchQueue.main.async { self.update(CarSnapshot(json: json)) }
+        }
+        result(true)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    channel = ch
+  }
+
+  private func update(_ s: CarSnapshot) {
+    snapshot = s
+    observers.values.forEach { $0(s) }
+  }
+
+  @discardableResult
+  func observe(_ cb: @escaping (CarSnapshot) -> Void) -> UUID {
+    let id = UUID()
+    observers[id] = cb
+    return id
+  }
+
+  func removeObserver(_ id: UUID) { observers.removeValue(forKey: id) }
+
+  func requestSnapshot() { channel?.invokeMethod("requestSnapshot", arguments: nil) }
+
+  /// Starts / stops hike recording through the Flutter HikeTrackCubit.
+  /// Completion gets an error message, or nil on success.
+  func setRecording(_ on: Bool, completion: @escaping (String?) -> Void) {
+    guard let channel else {
+      return completion("Open Atlix on your iPhone to start or stop a hike.")
+    }
+    channel.invokeMethod(on ? "startRecording" : "stopRecording", arguments: nil) { r in
+      DispatchQueue.main.async { completion(r as? String) }
+    }
+  }
+
+  /// Fetches a driving route via Flutter (Mapbox Directions). Falls back to
+  /// the cached route for the same target when offline or detached.
+  func requestRoute(
+    targetId: String, from: CLLocationCoordinate2D, to: CLLocationCoordinate2D,
+    completion: @escaping (CarRouteData?) -> Void
+  ) {
+    let cached: () -> CarRouteData? = {
+      guard let j = Self.readJSON("route.json"), let r = CarRouteData(json: j),
+        r.targetId == targetId
+      else { return nil }
+      return r
+    }
+    guard let channel else { return completion(cached()) }
+    let args: [String: Any] = [
+      "targetId": targetId, "fromLat": from.latitude, "fromLon": from.longitude,
+      "toLat": to.latitude, "toLon": to.longitude,
+    ]
+    channel.invokeMethod("requestRoute", arguments: args) { r in
+      var route: CarRouteData?
+      if let s = r as? String, let data = s.data(using: .utf8),
+        let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        let parsed = CarRouteData(json: j)
+      {
+        Self.writeData(data, "route.json")
+        route = parsed
+      }
+      DispatchQueue.main.async { completion(route ?? cached()) }
+    }
+  }
+
+  // MARK: storage
+
+  private static var dir: URL? {
+    guard
+      let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
+        .first
+    else { return nil }
+    let d = base.appendingPathComponent("car", isDirectory: true)
+    try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+    return d
+  }
+
+  private static func writeData(_ data: Data, _ name: String) {
+    guard let url = dir?.appendingPathComponent(name) else { return }
+    try? data.write(to: url, options: .atomic)
+  }
+
+  private static func readJSON(_ name: String) -> [String: Any]? {
+    guard let url = dir?.appendingPathComponent(name), let data = try? Data(contentsOf: url)
+    else { return nil }
+    return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+  }
+}
+
+/// Geo helpers shared with the Dart side's car_directions.dart.
+enum CarGeo {
+  static func distance(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
+    CLLocation(latitude: a.latitude, longitude: a.longitude)
+      .distance(from: CLLocation(latitude: b.latitude, longitude: b.longitude))
+  }
+
+  static func bearing(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
+    let la1 = a.latitude * .pi / 180, la2 = b.latitude * .pi / 180
+    let dl = (b.longitude - a.longitude) * .pi / 180
+    let y = sin(dl) * cos(la2)
+    let x = cos(la1) * sin(la2) - sin(la1) * cos(la2) * cos(dl)
+    return (atan2(y, x) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+  }
+
+  static func compass(_ b: Double) -> String {
+    let pts = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
+    return pts[Int((b.truncatingRemainder(dividingBy: 360) / 22.5).rounded()) % 16]
+  }
+
+  static func distanceToLine(_ p: CLLocationCoordinate2D, _ line: [CLLocationCoordinate2D]) -> Double {
+    guard line.count > 1 else { return line.first.map { distance(p, $0) } ?? .infinity }
+    let r = 6_371_000.0, k = cos(p.latitude * .pi / 180)
+    func xy(_ c: CLLocationCoordinate2D) -> (Double, Double) {
+      ((c.longitude - p.longitude) * .pi / 180 * r * k, (c.latitude - p.latitude) * .pi / 180 * r)
+    }
+    var best = Double.infinity
+    for i in 0..<(line.count - 1) {
+      let (ax, ay) = xy(line[i]), (bx, by) = xy(line[i + 1])
+      let dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy
+      let t = len2 == 0 ? 0 : max(0, min(1, -(ax * dx + ay * dy) / len2))
+      let px = ax + t * dx, py = ay + t * dy
+      best = min(best, (px * px + py * py).squareRoot())
+    }
+    return best
+  }
+
+  static func format(_ meters: Double, metric: Bool) -> String {
+    if metric {
+      return meters >= 1000 ? String(format: "%.1f km", meters / 1000) : "\(Int(meters.rounded())) m"
+    }
+    let mi = meters / 1609.344
+    return mi >= 0.2 ? String(format: "%.1f mi", mi) : "\(Int((meters * 3.28084).rounded())) ft"
+  }
+}

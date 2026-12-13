@@ -13,6 +13,8 @@ import UIKit
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     registerBackupChannel(engineBridge.pluginRegistry)
+    // CarPlay data bridge (lib/services/car/car_bridge.dart).
+    CarBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
   }
 
   /// Free space for the backup free-space check, so Dart doesn't have to

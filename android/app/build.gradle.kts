@@ -17,6 +17,16 @@ if (hasReleaseKey) {
     keyPropertiesFile.inputStream().use { keyProperties.load(it) }
 }
 
+// CarPlay / Android Auto switch: the same --dart-define=CARPLAY_ENABLED=true
+// Flutter passes to Dart arrives here base64-encoded in "dart-defines".
+// Debug builds always include the Android Auto manifest entries (for DHU
+// testing); release builds only when the define is set, so store uploads
+// don't trigger Play's car app review until we're ready.
+val carEnabled: Boolean = (project.findProperty("dart-defines") as String?)
+    ?.split(",")
+    ?.map { String(java.util.Base64.getDecoder().decode(it)) }
+    ?.any { it == "CARPLAY_ENABLED=true" } ?: false
+
 android {
     namespace = "dev.markcwatson.atlix"
     compileSdk = flutter.compileSdkVersion
@@ -53,6 +63,12 @@ android {
         }
     }
 
+    sourceSets {
+        if (carEnabled) {
+            getByName("release").manifest.srcFile("src/car/AndroidManifest.xml")
+        }
+    }
+
     buildTypes {
         release {
             signingConfig = if (hasReleaseKey) {
@@ -66,4 +82,11 @@ android {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // Mapbox Android Auto extension (same version as the Maps SDK that
+    // mapbox_maps_flutter 2.20.0 uses). The plugin ships the ndk27 build of
+    // the Maps SDK, so the extension's default Maps SDK is excluded.
+    implementation("com.mapbox.extension:maps-androidauto-ndk27:11.20.0")
 }
