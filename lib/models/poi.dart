@@ -1,5 +1,8 @@
+import 'dart:ui' show Color;
+
 import 'package:equatable/equatable.dart';
 
+import 'waypoint_colors.dart';
 import 'waypoint_types.dart';
 
 /// Legacy pin types. Kept so pins saved before the waypoint catalogue (and
@@ -39,14 +42,22 @@ class Poi extends Equatable {
   final double latitude;
   final double longitude;
   final String? note;
-  final String? photoPath;
+
+  /// Photos attached to the waypoint, oldest first. Pins saved before
+  /// multi-photo support stored a single `photoPath`; it is read as a
+  /// one-photo list.
+  final List<String> photoPaths;
+
+  /// Custom icon colour as "#RRGGBB", or null for the default orange.
+  final String? colorHex;
+
   final DateTime timestamp;
 
   /// Id of the hike that was recording when this pin was dropped (null for
   /// pins dropped outside a hike and for pins saved before this field).
   final String? hikeId;
 
-  const Poi({
+  Poi({
     required this.id,
     required this.typeId,
     required this.latitude,
@@ -54,11 +65,20 @@ class Poi extends Equatable {
     required this.timestamp,
     this.name,
     this.note,
-    this.photoPath,
+    String? photoPath,
+    List<String>? photoPaths,
+    String? colorHex,
     this.hikeId,
-  });
+  }) : photoPaths = List.unmodifiable(photoPaths ?? [?photoPath]),
+       colorHex = WaypointColors.normalize(colorHex);
 
   WaypointType get waypointType => WaypointTypes.byId(typeId);
+
+  /// First (cover) photo, or null when the pin has none.
+  String? get photoPath => photoPaths.isEmpty ? null : photoPaths.first;
+
+  /// The pin's icon colour (custom, or the default orange).
+  Color get color => WaypointColors.resolve(colorHex);
 
   /// Label shown on the map and as the detail title.
   String get displayName {
@@ -76,8 +96,11 @@ class Poi extends Equatable {
     double? longitude,
     String? note,
     String? photoPath,
+    List<String>? photoPaths,
+    String? colorHex,
     bool clearPhoto = false,
     bool clearNote = false,
+    bool clearColor = false,
   }) => Poi(
     id: id,
     typeId: typeId ?? this.typeId,
@@ -86,7 +109,13 @@ class Poi extends Equatable {
     longitude: longitude ?? this.longitude,
     timestamp: timestamp,
     note: clearNote ? null : (note ?? this.note),
-    photoPath: clearPhoto ? null : (photoPath ?? this.photoPath),
+    photoPaths: clearPhoto
+        ? const []
+        : (photoPaths ??
+              (photoPath != null
+                  ? [photoPath, ...this.photoPaths.skip(1)]
+                  : this.photoPaths)),
+    colorHex: clearColor ? null : (colorHex ?? this.colorHex),
     hikeId: hikeId,
   );
 
@@ -99,7 +128,11 @@ class Poi extends Equatable {
     'latitude': latitude,
     'longitude': longitude,
     'note': note,
+    // Legacy single-photo field (the cover photo), still written so older
+    // builds keep showing a photo.
     'photoPath': photoPath,
+    'photoPaths': photoPaths,
+    if (colorHex != null) 'color': colorHex,
     'timestamp': timestamp.toIso8601String(),
     if (hikeId != null) 'hikeId': hikeId,
   };
@@ -119,10 +152,24 @@ class Poi extends Equatable {
       latitude: (json['latitude'] as num).toDouble(),
       longitude: (json['longitude'] as num).toDouble(),
       note: json['note'] as String?,
-      photoPath: json['photoPath'] as String?,
+      photoPaths: _photoPathsFromJson(json),
+      colorHex: json['color'] as String?,
       timestamp: DateTime.parse(json['timestamp'] as String),
       hikeId: json['hikeId'] as String?,
     );
+  }
+
+  /// `photoPaths` when present, else the legacy single `photoPath`.
+  static List<String> _photoPathsFromJson(Map<String, dynamic> json) {
+    final list = json['photoPaths'];
+    if (list is List) {
+      return [
+        for (final e in list)
+          if (e is String && e.trim().isNotEmpty) e,
+      ];
+    }
+    final single = json['photoPath'];
+    return single is String && single.trim().isNotEmpty ? [single] : const [];
   }
 
   /// This pin at a new position. Everything else (id, name, type, note,

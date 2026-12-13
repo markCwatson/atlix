@@ -5,10 +5,11 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../models/waypoint_colors.dart';
 import '../../models/waypoint_types.dart';
 
 /// Atlix accent used for waypoint pins and the Add Waypoint sheet.
-const Color kWaypointAccent = Color(0xFFEF6C00);
+const Color kWaypointAccent = WaypointColors.defaultColor;
 
 /// A rendered map pin, PNG encoded, at [pixelRatio]x.
 class WaypointPinImage {
@@ -39,6 +40,17 @@ class WaypointPinRenderer {
   static const double _headRadius = 20;
   static const double _headCenterX = 24;
   static const double _headCenterY = 24;
+
+  /// Mapbox style image id for a type drawn in a colour. The default colour
+  /// keeps the original `wp-<type>` id; custom colours get their own id
+  /// (`wp-<type>-RRGGBB`) so two pins of one type never share a sprite.
+  static String imageId(String typeId, [String? colorHex]) {
+    final hex = WaypointColors.normalize(colorHex);
+    if (hex == null || hex == WaypointColors.toHex(kWaypointAccent)) {
+      return 'wp-$typeId';
+    }
+    return 'wp-$typeId-${hex.substring(1)}';
+  }
 
   static final Map<String, ui.Picture> _glyphs = {};
   static final Map<String, Size> _glyphSizes = {};
@@ -138,10 +150,11 @@ class WaypointPinRenderer {
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
     );
     canvas.drawPath(pin, Paint()..color = color);
+    final light = WaypointColors.isLight(color);
     canvas.drawPath(
       pin,
       Paint()
-        ..color = Colors.white
+        ..color = light ? const Color(0xFF1C1C1E) : Colors.white
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
         ..strokeJoin = StrokeJoin.round,
@@ -159,7 +172,10 @@ class WaypointPinRenderer {
     canvas.saveLayer(
       Offset.zero & glyphSize,
       Paint()
-        ..colorFilter = const ColorFilter.mode(Colors.white, BlendMode.srcIn),
+        ..colorFilter = ColorFilter.mode(
+          WaypointColors.glyphOn(color),
+          BlendMode.srcIn,
+        ),
     );
     canvas.drawPicture(glyph);
     canvas.restore();

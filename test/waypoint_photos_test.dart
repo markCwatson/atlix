@@ -335,10 +335,13 @@ void main() {
         await tester.pump();
         expect(sources, [ImageSource.gallery]);
         expect(
-          find.byKey(const ValueKey('waypoint-photo-preview')),
+          find.byKey(const ValueKey('waypoint-photo-strip')),
           findsOneWidget,
         );
-        expect(find.text('Remove'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('waypoint-photo-remove-0')),
+          findsOneWidget,
+        );
 
         final note = find.byKey(const ValueKey('waypoint-note'));
         await tester.ensureVisible(note);
@@ -390,12 +393,12 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
       expect(
-        find.byKey(const ValueKey('waypoint-photo-preview')),
+        find.byKey(const ValueKey('waypoint-photo-strip')),
         findsOneWidget,
       );
       expect(find.text('old note'), findsOneWidget);
 
-      await tester.tap(find.text('Remove'));
+      await tester.tap(find.byKey(const ValueKey('waypoint-photo-remove-0')));
       await tester.pump();
       expect(
         find.byKey(const ValueKey('waypoint-photo-empty')),

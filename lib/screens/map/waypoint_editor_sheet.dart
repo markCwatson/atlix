@@ -5,10 +5,12 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../blocs/units_cubit.dart';
+import '../../models/waypoint_colors.dart';
 import '../../models/waypoint_types.dart';
 import '../../services/navigation_launcher.dart';
 import '../../services/pin_directions_math.dart';
 import '../../widgets/missing_photo_placeholder.dart';
+import '../../widgets/waypoint_photo_gallery.dart';
 import 'waypoint_pin_renderer.dart' show kWaypointAccent;
 
 /// What the user chose in the Add / Edit Waypoint sheet.
@@ -29,6 +31,15 @@ class WaypointEditResult {
   /// Trips the waypoint should belong to, or null when no trips were offered.
   final Set<String>? tripIds;
 
+  /// Existing photos the user kept, in order.
+  final List<String> keptPhotoPaths;
+
+  /// Newly picked photos (temporary files) to add after [keptPhotoPaths].
+  final List<String> newPhotoPaths;
+
+  /// Chosen icon colour as "#RRGGBB" (null keeps the default orange).
+  final String? colorHex;
+
   const WaypointEditResult({
     required this.name,
     required this.typeId,
@@ -36,7 +47,18 @@ class WaypointEditResult {
     this.newPhotoPath,
     this.removePhoto = false,
     this.tripIds,
+    this.keptPhotoPaths = const [],
+    this.newPhotoPaths = const [],
+    this.colorHex,
   });
+
+  /// True when the photo list differs from what the sheet opened with.
+  bool photosChangedFrom(List<String> initial) =>
+      newPhotoPaths.isNotEmpty ||
+      keptPhotoPaths.length != initial.length ||
+      !Iterable.generate(
+        initial.length,
+      ).every((i) => keptPhotoPaths[i] == initial[i]);
 }
 
 /// A trip offered in the waypoint sheet's "Add to trip" row.
@@ -87,12 +109,16 @@ class WaypointTypeCell extends StatelessWidget {
   final Widget Function(Color color) glyph;
   final VoidCallback onTap;
 
+  /// Fill of the selected circle (the waypoint's icon colour).
+  final Color color;
+
   const WaypointTypeCell({
     super.key,
     required this.label,
     required this.selected,
     required this.glyph,
     required this.onTap,
+    this.color = kWaypointAccent,
   });
 
   @override
@@ -109,13 +135,17 @@ class WaypointTypeCell extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: selected ? kWaypointAccent : Colors.transparent,
+              color: selected ? color : Colors.transparent,
               border: Border.all(
-                color: selected ? kWaypointAccent : Colors.white24,
+                color: selected
+                    ? (WaypointColors.isLight(color) ? Colors.white54 : color)
+                    : Colors.white24,
                 width: 1.5,
               ),
             ),
-            child: glyph(selected ? Colors.white : Colors.white70),
+            child: glyph(
+              selected ? WaypointColors.glyphOn(color) : Colors.white70,
+            ),
           ),
           const SizedBox(height: 6),
           SizedBox(
@@ -166,6 +196,16 @@ class WaypointEditorSheet extends StatefulWidget {
   final String? initialNote;
   final String? initialPhotoPath;
 
+  /// Existing photos (absolute paths) when editing; [initialPhotoPath] is
+  /// used when this is empty.
+  final List<String> initialPhotoPaths;
+
+  /// Existing custom colour ("#RRGGBB") when editing.
+  final String? initialColorHex;
+
+  /// Fires whenever the chosen colour changes (used to update the map pin).
+  final ValueChanged<Color>? onColorChanged;
+
   /// Camera / library picker (injectable for tests).
   final WaypointPhotoPicker pickPhoto;
 
@@ -188,6 +228,9 @@ class WaypointEditorSheet extends StatefulWidget {
     this.userLongitude,
     this.initialNote,
     this.initialPhotoPath,
+    this.initialPhotoPaths = const [],
+    this.initialColorHex,
+    this.onColorChanged,
     this.pickPhoto = _defaultPickPhoto,
     this.trips = const [],
     this.initialTripIds = const {},
@@ -218,6 +261,9 @@ class WaypointEditorSheet extends StatefulWidget {
     double? userLongitude,
     String? initialNote,
     String? initialPhotoPath,
+    List<String> initialPhotoPaths = const [],
+    String? initialColorHex,
+    ValueChanged<Color>? onColorChanged,
     WaypointPhotoPicker? pickPhoto,
     List<WaypointTripOption> trips = const [],
     Set<String> initialTripIds = const {},
@@ -242,6 +288,9 @@ class WaypointEditorSheet extends StatefulWidget {
         userLongitude: userLongitude,
         initialNote: initialNote,
         initialPhotoPath: initialPhotoPath,
+        initialPhotoPaths: initialPhotoPaths,
+        initialColorHex: initialColorHex,
+        onColorChanged: onColorChanged,
         pickPhoto: pickPhoto ?? _defaultPickPhoto,
         trips: trips,
         initialTripIds: initialTripIds,
@@ -265,9 +314,16 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
     text: widget.initialNote ?? '',
   );
 
-  /// Photo shown in the sheet: the existing one, or a newly picked one.
-  late String? _photoPath = widget.initialPhotoPath;
-  bool _photoChanged = false;
+  /// Photos the waypoint opened with.
+  late final List<String> _initialPhotos = widget.initialPhotoPaths.isNotEmpty
+      ? [...widget.initialPhotoPaths]
+      : [?widget.initialPhotoPath];
+
+  /// Photos shown in the sheet: kept existing ones and newly picked ones.
+  late final List<String> _photos = [..._initialPhotos];
+  late Color _color = WaypointColors.resolve(widget.initialColorHex);
+  late bool _customColor =
+      WaypointColors.tryParse(widget.initialColorHex) != null;
   final FocusNode _nameFocus = FocusNode();
   late String _typeId = widget.initialTypeId;
   bool _expanded = false;
@@ -329,17 +385,24 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
   void _save() {
     final text = _name.text.trim();
     final note = _note.text.trim();
+    final newPhotos = [
+      for (final p in _photos)
+        if (!_initialPhotos.contains(p)) p,
+    ];
     Navigator.of(context).pop(
       WaypointEditResult(
         name: text.isEmpty ? WaypointTypes.defaultName(DateTime.now()) : text,
         typeId: _typeId,
         note: note.isEmpty ? null : note,
-        newPhotoPath: _photoChanged ? _photoPath : null,
-        removePhoto:
-            _photoChanged &&
-            _photoPath == null &&
-            widget.initialPhotoPath != null,
+        newPhotoPath: newPhotos.isEmpty ? null : newPhotos.first,
+        removePhoto: _initialPhotos.isNotEmpty && _photos.isEmpty,
         tripIds: widget.trips.isEmpty ? null : {..._tripIds},
+        keptPhotoPaths: [
+          for (final p in _photos)
+            if (_initialPhotos.contains(p)) p,
+        ],
+        newPhotoPaths: newPhotos,
+        colorHex: _customColor ? WaypointColors.toHex(_color) : null,
       ),
     );
   }
@@ -378,14 +441,19 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
     FocusScope.of(context).unfocus();
     final path = await widget.pickPhoto(source);
     if (path == null || !mounted) return;
-    setState(() {
-      _photoPath = path;
-      _photoChanged = true;
-    });
+    setState(() => _photos.add(path));
   }
 
-  /// Minimal Camera / Library chooser for replacing an attached photo.
-  Future<void> _changePhoto() async {
+  void _selectColor(Color c) {
+    setState(() {
+      _color = c;
+      _customColor = c != WaypointColors.defaultColor;
+    });
+    widget.onColorChanged?.call(c);
+  }
+
+  /// Minimal Camera / Library chooser for adding another photo.
+  Future<void> _addAnotherPhoto() async {
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       backgroundColor: const Color(0xFF2C2C2E),
@@ -413,11 +481,12 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
     if (source != null) await _pick(source);
   }
 
-  void _removePhoto() {
-    setState(() {
-      _photoPath = null;
-      _photoChanged = true;
-    });
+  void _removePhotoAt(int index) {
+    setState(() => _photos.removeAt(index));
+  }
+
+  void _viewPhotos(int index) {
+    WaypointPhotoGallery.open(context, _photos, initialIndex: index);
   }
 
   /// Recently used types; a selected type that is not in the list is shown
@@ -547,6 +616,10 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
                 sliver: SliverToBoxAdapter(child: _recentRowWidget()),
               ),
               if (_expanded) ..._expandedSlivers(results),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                sliver: SliverToBoxAdapter(child: _colorSection()),
+              ),
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
                 sliver: SliverToBoxAdapter(child: _photoSection()),
@@ -689,16 +762,18 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
     fontWeight: FontWeight.w600,
   );
 
-  /// Photo: a prominent Camera / Library card when empty, otherwise a preview
-  /// with Replace and Remove.
+  /// Photos: a prominent Camera / Library card when empty, otherwise a
+  /// strip of thumbnails (tap to view, x to remove) with an Add tile.
   Widget _photoSection() {
-    final path = _photoPath;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Add a Photo', style: _sectionTitle),
+        Text(
+          _photos.isEmpty ? 'Add a Photo' : 'Photos (${_photos.length})',
+          style: _sectionTitle,
+        ),
         const SizedBox(height: 10),
-        if (path == null)
+        if (_photos.isEmpty)
           Row(
             key: const ValueKey('waypoint-photo-empty'),
             children: [
@@ -720,43 +795,135 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
             ],
           )
         else
-          ClipRRect(
-            key: const ValueKey('waypoint-photo-preview'),
-            borderRadius: BorderRadius.circular(14),
-            child: SizedBox(
-              height: 170,
-              width: double.infinity,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.file(
-                    File(path),
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const MissingPhotoPlaceholder(),
-                  ),
-                  Positioned(
-                    right: 8,
-                    bottom: 8,
-                    child: Row(
-                      children: [
-                        _overlayButton(
-                          icon: Icons.swap_horiz,
-                          label: 'Change',
-                          onTap: _changePhoto,
-                        ),
-                        const SizedBox(width: 8),
-                        _overlayButton(
-                          icon: Icons.delete_outline,
-                          label: 'Remove',
-                          onTap: _removePhoto,
-                        ),
-                      ],
+          SizedBox(
+            key: const ValueKey('waypoint-photo-strip'),
+            height: 96,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _photos.length + 1,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, i) {
+                if (i == _photos.length) {
+                  return InkWell(
+                    key: const ValueKey('waypoint-photo-add'),
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: _addAnotherPhoto,
+                    child: Container(
+                      width: 96,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2C2C2E),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.add_a_photo_outlined,
+                            color: kWaypointAccent,
+                          ),
+                          SizedBox(height: 4),
+                          Text('Add', style: TextStyle(color: Colors.white70)),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  );
+                }
+                return _thumb(i);
+              },
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _thumb(int i) {
+    return SizedBox(
+      key: ValueKey('waypoint-photo-$i'),
+      width: 96,
+      height: 96,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          GestureDetector(
+            onTap: () => _viewPhotos(i),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.file(
+                File(_photos[i]),
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const MissingPhotoPlaceholder(),
               ),
             ),
           ),
+          Positioned(
+            top: 4,
+            right: 4,
+            child: GestureDetector(
+              key: ValueKey('waypoint-photo-remove-$i'),
+              onTap: () => _removePhotoAt(i),
+              child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: const BoxDecoration(
+                  color: Colors.black87,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.close, size: 16, color: Colors.white),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Horizontal row of colour swatches; the selected one shows a check in
+  /// a contrasting colour.
+  Widget _colorSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Color', style: _sectionTitle),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 44,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: WaypointColors.palette.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, i) {
+              final c = WaypointColors.palette[i];
+              final selected = c.toARGB32() == _color.toARGB32();
+              return GestureDetector(
+                key: ValueKey('waypoint-color-${WaypointColors.toHex(c)}'),
+                onTap: () => _selectColor(c),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: c,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: selected
+                          ? Colors.white
+                          : (WaypointColors.isLight(c)
+                                ? Colors.black26
+                                : Colors.white24),
+                      width: selected ? 3 : 1,
+                    ),
+                  ),
+                  child: selected
+                      ? Icon(
+                          Icons.check,
+                          size: 20,
+                          color: WaypointColors.glyphOn(c),
+                        )
+                      : null,
+                ),
+              );
+            },
+          ),
+        ),
       ],
     );
   }
@@ -788,35 +955,6 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _overlayButton({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: Colors.black.withValues(alpha: 0.65),
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16, color: Colors.white),
-              const SizedBox(width: 4),
-              Text(
-                label,
-                style: const TextStyle(color: Colors.white, fontSize: 13),
-              ),
-            ],
-          ),
         ),
       ),
     );
@@ -875,6 +1013,7 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
               child: WaypointTypeCell(
                 label: t.label,
                 selected: t.id == _typeId,
+                color: _color,
                 glyph: (c) => WaypointGlyph(type: t, color: c),
                 onTap: () => _select(t),
               ),
@@ -930,7 +1069,7 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
         ),
       ),
       const SliverPadding(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
         sliver: SliverToBoxAdapter(
           child: Text(
             'All Types',
@@ -951,31 +1090,51 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
           ),
         )
       else
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          sliver: SliverGrid(
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 5,
-              mainAxisExtent: 100,
+        for (final (category, types) in WaypointTypes.grouped(_query)) ...[
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            sliver: SliverToBoxAdapter(
+              child: Text(
+                category.label.toUpperCase(),
+                key: ValueKey('waypoint-category-${category.id}'),
+                style: const TextStyle(
+                  color: Colors.white54,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                ),
+              ),
             ),
-            delegate: SliverChildBuilderDelegate((context, i) {
-              final t = results[i];
-              return WaypointTypeCell(
-                label: t.label,
-                selected: t.id == _typeId,
-                glyph: (c) => WaypointGlyph(type: t, color: c),
-                onTap: () => _select(t),
-              );
-            }, childCount: results.length),
           ),
-        ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 5,
+                mainAxisExtent: 100,
+              ),
+              delegate: SliverChildBuilderDelegate((context, i) {
+                final t = types[i];
+                return WaypointTypeCell(
+                  key: ValueKey('waypoint-type-${t.id}'),
+                  label: t.label,
+                  selected: t.id == _typeId,
+                  color: _color,
+                  glyph: (c) => WaypointGlyph(type: t, color: c),
+                  onTap: () => _select(t),
+                );
+              }, childCount: types.length),
+            ),
+          ),
+        ],
       SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
           child: GestureDetector(
             onTap: _showCredits,
             child: const Text(
-              'Icon credits: game-icons.net (CC BY 3.0), Phosphor, Tabler',
+              'Icon credits: game-icons.net (CC BY 3.0), Phosphor, Tabler, '
+              'Fluent Emoji, Material Design Icons, Temaki',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.white30, fontSize: 11),
             ),

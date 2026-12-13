@@ -1,26 +1,42 @@
 Third-party notices
 ====================
 
-Waypoint type icons (assets/icons/waypoints/*.svg) are unmodified path data
-from the following open icon sets. The set used for each icon is listed in
-tools/waypoint_icons/mapping.json.
+Waypoint type icons (assets/icons/waypoints/*.svg) use path data from the
+following open icon sets. The set used for each icon is listed in
+tools/waypoint_icons/mapping.json. A few icons combine two glyphs (a glyph
+with a letter badge, or a glyph inside a ring). Colours were changed to
+black so the app can tint them at draw time.
 
 1. game-icons.net  -  Creative Commons Attribution 3.0 (CC BY 3.0)
    https://game-icons.net  |  https://creativecommons.org/licenses/by/3.0/
-   Icons by caro-asercion, delapouite, lorc, sbed, skoll.
-   Icons used: 41. Colours were changed to white/black for rendering.
+   Icons by badges, caro-asercion, delapouite, faithtoken, lorc, sbed, skoll.
+   Icons used: 68.
 
 2. Phosphor Icons  -  MIT License
    Copyright (c) 2020-present Phosphor Icons
    https://github.com/phosphor-icons/core
-   Icons used: x-bold, door-open-fill, motorcycle-fill, carrot-fill, bed-fill, bicycle-fill, fish-simple-fill, warning-fill, camera-fill, person-simple-hike-fill.
+   Icons used: arrow-bend-up-right-fill, bed-fill, bicycle-fill, camera-fill, carrot-fill, door-open-fill, fish-simple-fill, map-pin-fill, motorcycle-fill, person-simple-hike-fill, toolbox-fill, truck-fill, warning-fill, x-bold.
 
 3. Tabler Icons  -  MIT License
    Copyright (c) 2020-present Paweł Kuna
    https://github.com/tabler/tabler-icons
-   Icons used: deer.
+   Icons used: arrows-minimize, deer, letter-c, letter-d, letter-e, letter-g, letter-h, letter-j, parking.
 
-MIT License (applies to Phosphor Icons and Tabler Icons)
+4. Fluent Emoji (High Contrast)  -  MIT License
+   Copyright (c) Microsoft Corporation
+   https://github.com/microsoft/fluentui-emoji
+   Icons used: bird, chicken, deer, goat, leopard, rooster.
+
+5. Material Design Icons  -  Apache License 2.0
+   Copyright (c) Pictogrammers
+   https://github.com/Templarian/MaterialDesign  |  https://www.apache.org/licenses/LICENSE-2.0
+   Icons used: horse-human, turkey.
+
+6. Temaki  -  CC0 1.0 (public domain)
+   https://github.com/rapideditor/temaki
+   Icons used: junction, saddle.
+
+MIT License (applies to Phosphor Icons, Tabler Icons and Fluent Emoji)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of
 this software and associated documentation files (the "Software"), to deal in
