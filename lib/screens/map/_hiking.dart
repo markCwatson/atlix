@@ -361,43 +361,24 @@ extension _MapScreenHiking on _MapScreenState {
     );
   }
 
-  void _openHikeSummary(HikeTrack track, {bool viewOnly = false}) {
-    Navigator.of(context)
-        .push(
-          MaterialPageRoute(
-            builder: (_) => HikeSummaryScreen(
-              track: track,
-              viewOnly: viewOnly,
-              onSave: viewOnly
-                  ? null
-                  : (name) async {
-                      await context.read<HikeTrackCubit>().save(name);
-                      if (mounted) {
-                        AppNotification.success(context, 'Hike saved');
-                      }
-                    },
-              onDiscard: viewOnly
-                  ? null
-                  : () {
-                      context.read<HikeTrackCubit>().discard();
-                    },
-              onRename: viewOnly
-                  ? (name) async {
-                      await context.read<HikeTrackCubit>().renameSaved(
-                        track.id,
-                        name,
-                      );
-                    }
-                  : null,
-            ),
-          ),
-        )
-        .then((_) {
-          // When returning from the summary, clear the viewed track if in view mode
-          if (viewOnly && mounted) {
-            context.read<HikeTrackCubit>().clear();
-          }
-        });
+  /// The "Hike Complete!" summary after End: Save or Discard.
+  void _openHikeSummary(HikeTrack track) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => HikeSummaryScreen(
+          track: track,
+          onSave: (name) async {
+            await context.read<HikeTrackCubit>().save(name);
+            if (mounted) {
+              AppNotification.success(context, 'Hike saved');
+            }
+          },
+          onDiscard: () {
+            context.read<HikeTrackCubit>().discard();
+          },
+        ),
+      ),
+    );
   }
 
   void _openSavedHikeTracks(BuildContext context) {

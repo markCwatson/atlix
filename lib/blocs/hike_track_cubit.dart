@@ -152,13 +152,6 @@ class HikeTrackStopped extends HikeTrackState {
   List<Object?> get props => [track, tripId];
 }
 
-class HikeTrackViewing extends HikeTrackState {
-  final HikeTrack track;
-  const HikeTrackViewing(this.track);
-  @override
-  List<Object?> get props => [track];
-}
-
 class HikeTrackError extends HikeTrackState {
   final String message;
   const HikeTrackError(this.message);
@@ -363,36 +356,23 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
     emit(const HikeTrackIdle());
   }
 
-  /// View a previously saved track on the map.
-  void viewSaved(HikeTrack track) => emit(HikeTrackViewing(track));
-
-  /// Clear the viewed track and return to idle.
-  void clear() => emit(const HikeTrackIdle());
-
   /// Load all saved hike tracks.
   Future<List<HikeTrack>> loadSaved() => _service.loadAll();
 
   /// Delete a saved hike track by ID.
   Future<void> deleteSaved(String id) => _service.delete(id);
 
-  /// Rename a saved hike track.
-  Future<void> renameSaved(String id, String newName) async {
+  /// Rename a saved hike track; returns the renamed hike (null if gone).
+  Future<HikeTrack?> renameSaved(String id, String newName) async {
     final all = await _service.loadAll();
     final idx = all.indexWhere((t) => t.id == id);
-    if (idx < 0) return;
+    if (idx < 0) return null;
     final old = all[idx];
-    final updated = HikeTrack(
-      id: old.id,
-      name: newName.trim().isEmpty ? old.name : newName.trim(),
-      points: old.points,
-      startTime: old.startTime,
-      endTime: old.endTime,
-      totalDistanceMeters: old.totalDistanceMeters,
-      activeDurationSeconds: old.activeDurationSeconds,
-      elevationGainMeters: old.elevationGainMeters,
-      elevationLossMeters: old.elevationLossMeters,
+    final updated = old.withName(
+      newName.trim().isEmpty ? old.name : newName.trim(),
     );
     await _service.update(updated);
+    return updated;
   }
 
   // ── Private ─────────────────────────────────────────────────────────

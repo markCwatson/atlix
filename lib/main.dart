@@ -10,6 +10,7 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import 'blocs/activity_profile_cubit.dart';
 import 'blocs/gpx_route_cubit.dart';
 import 'blocs/hike_track_cubit.dart';
+import 'blocs/shown_hike_cubit.dart';
 import 'blocs/plant_cubit.dart';
 import 'blocs/profile_cubit.dart';
 import 'blocs/shooter_origin_cubit.dart';
@@ -107,6 +108,7 @@ class AtlixApp extends StatelessWidget {
             tripService: TripService(),
           ),
         ),
+        BlocProvider(create: (_) => ShownHikeCubit()),
         BlocProvider(
           create: (_) => GpxRouteCubit(service: GpxRouteService())..load(),
         ),

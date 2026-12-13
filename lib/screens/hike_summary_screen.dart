@@ -8,6 +8,7 @@ import '../models/hike_track.dart';
 import '../services/scale_bar_units.dart';
 import '../widgets/hike_journal_timeline.dart';
 import '../widgets/app_notification.dart';
+import '../widgets/shown_hike_button.dart';
 
 /// Full-screen hike summary with a Mapbox map showing the track and stats.
 class HikeSummaryScreen extends StatefulWidget {
@@ -17,6 +18,14 @@ class HikeSummaryScreen extends StatefulWidget {
   final VoidCallback? onDiscard;
   final Future<void> Function(String name)? onRename;
 
+  /// Replaces the Mapbox map (widget tests have no platform view).
+  @visibleForTesting
+  final Widget? mapOverride;
+
+  /// Replaces the field journal lookup (tests).
+  @visibleForTesting
+  final FieldJournalLoader? journalLoader;
+
   const HikeSummaryScreen({
     super.key,
     required this.track,
@@ -24,6 +33,8 @@ class HikeSummaryScreen extends StatefulWidget {
     this.onSave,
     this.onDiscard,
     this.onRename,
+    this.mapOverride,
+    this.journalLoader,
   });
 
   @override
@@ -34,9 +45,13 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
   final _nameController = TextEditingController();
   bool _layerReady = false;
 
+  /// The hike as last saved (follows a Save Name).
+  late HikeTrack _track;
+
   @override
   void initState() {
     super.initState();
+    _track = widget.track;
     _nameController.text = widget.track.name;
   }
 
@@ -199,13 +214,15 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
           Expanded(
             flex: 3,
             child: ClipRRect(
-              child: MapWidget(
-                key: const ValueKey('hikeSummaryMap'),
-                cameraOptions: _initialCamera(),
-                styleUri: MapboxStyles.SATELLITE_STREETS,
-                onMapCreated: _onMapCreated,
-                gestureRecognizers: const {},
-              ),
+              child:
+                  widget.mapOverride ??
+                  MapWidget(
+                    key: const ValueKey('hikeSummaryMap'),
+                    cameraOptions: _initialCamera(),
+                    styleUri: MapboxStyles.SATELLITE_STREETS,
+                    onMapCreated: _onMapCreated,
+                    gestureRecognizers: const {},
+                  ),
             ),
           ),
 
@@ -263,7 +280,10 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
                     ],
                   ),
                   const SizedBox(height: 20),
-                  HikeJournalTimeline(track: track),
+                  HikeJournalTimeline(
+                    track: track,
+                    loader: widget.journalLoader,
+                  ),
 
                   // Editable name — always shown
                   const SizedBox(height: 20),
@@ -306,6 +326,16 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
                     ),
                   ],
 
+                  if (widget.viewOnly) ...[
+                    const SizedBox(height: 20),
+                    ShownHikeButton(
+                      track: _track,
+                      // Back to the main map, which fits the camera to it.
+                      onShown: () =>
+                          Navigator.of(context).popUntil((r) => r.isFirst),
+                    ),
+                  ],
+
                   if (widget.viewOnly)
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
@@ -321,9 +351,13 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
                                   foregroundColor: Colors.white,
                                 ),
                                 onPressed: () async {
-                                  await widget.onRename?.call(
-                                    _nameController.text,
-                                  );
+                                  final name = _nameController.text.trim();
+                                  await widget.onRename?.call(name);
+                                  if (name.isNotEmpty) {
+                                    setState(
+                                      () => _track = _track.withName(name),
+                                    );
+                                  }
                                   if (context.mounted) {
                                     AppNotification.success(
                                       context,
