@@ -43,7 +43,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late TextEditingController _name;
 
   // ── Rifle fields ──
+  /// Custom calibre name (only used when [_customCaliber] is set).
   late TextEditingController _caliber;
+
+  /// Custom bullet diameter in inches (only used for a custom calibre).
+  late TextEditingController _customDiameter;
+
+  /// Selected catalog cartridge; drives bullet diameter. Null = custom.
+  CaliberSpec? _caliberSpec;
+  bool _customCaliber = false;
+
+  /// Set when a legacy profile's free-text calibre matched no catalog
+  /// cartridge and the diameter shown is the old estimate.
+  bool _legacyDiameterEstimate = false;
+
+  /// Chamberings of the last picked rifle preset (listed first in the
+  /// calibre picker).
+  Set<String> _rifleChamberings = const {};
+  String? _rifleChamberingsLabel;
   late TextEditingController _barrelLength;
   late TextEditingController _twistRate;
   late TextEditingController _sightHeight;
@@ -126,7 +143,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _initRifleControllers(RifleProfile p) {
-    _caliber = TextEditingController(text: p.caliber);
+    final spec = p.caliberSpec;
+    _caliberSpec = spec;
+    _customCaliber = spec == null;
+    _caliber = TextEditingController(text: spec == null ? p.caliber : '');
+    final d = p.customBulletDiameterInches;
+    _legacyDiameterEstimate = spec == null && d == null;
+    _customDiameter = TextEditingController(
+      text: spec != null
+          ? ''
+          : (d ?? RifleProfile.bulletDiameterForCaliber(p.caliber))
+                .toStringAsFixed(3),
+    );
     _barrelLength = TextEditingController(
       text: p.barrelLengthInches.toString(),
     );
@@ -159,6 +187,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void dispose() {
     _name.dispose();
     _caliber.dispose();
+    _customDiameter.dispose();
     _barrelLength.dispose();
     _twistRate.dispose();
     _sightHeight.dispose();
@@ -372,7 +401,43 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (!mounted) return;
     final preset = await RiflePresetSheet.show(context, catalog);
     if (preset == null || !mounted) return;
-    applyRiflePreset(preset);
+    applyRiflePreset(preset, catalog: catalog);
+  }
+
+  Future<void> _pickCaliber() async {
+    final catalog = await BallisticsCatalog.load();
+    if (!mounted) return;
+    final pick = await CaliberPickerSheet.show(
+      context,
+      calibers: catalog.calibers,
+      preferredIds: _rifleChamberings,
+      preferredLabel: _rifleChamberingsLabel,
+      selectedId: _customCaliber ? null : _caliberSpec?.id,
+    );
+    if (pick == null || !mounted) return;
+    applyCaliberPick(pick);
+  }
+
+  /// Apply a calibre picker result. A catalog cartridge locks the bullet
+  /// diameter to its spec; "Custom" requires a name and a valid diameter.
+  void applyCaliberPick(CaliberPick pick) {
+    setState(() {
+      _legacyDiameterEstimate = false;
+      if (pick.custom) {
+        if (!_customCaliber && _caliberSpec != null) {
+          _caliber.text = '';
+          _customDiameter.text = '';
+        }
+        _customCaliber = true;
+        _caliberSpec = null;
+      } else {
+        _customCaliber = false;
+        _caliberSpec = pick.spec;
+        if (_twistRate.text.trim().isEmpty) {
+          _twistRate.text = _num(pick.spec!.defaultTwistIn);
+        }
+      }
+    });
   }
 
   Future<void> _pickAmmoPreset() async {
@@ -381,23 +446,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final preset = await AmmoPresetSheet.show(
       context,
       catalog,
-      caliberId: CaliberSpec.lookup(_caliber.text)?.id,
+      caliberId: _caliberSpec?.id,
     );
     if (preset == null || !mounted) return;
     applyAmmoPreset(preset);
   }
 
   /// Prefill rifle fields from a preset. Every field stays editable.
-  void applyRiflePreset(RiflePreset p) {
+  void applyRiflePreset(RiflePreset p, {BallisticsCatalog? catalog}) {
     setState(() {
       final cal = p.caliber;
+      // Every chambering of this make/model in the catalog, for the picker.
+      final same = (catalog?.rifles ?? const <RiflePreset>[]).where(
+        (r) => r.make == p.make && r.model == p.model,
+      );
+      _rifleChamberings = {p.caliberId, ...same.map((r) => r.caliberId)};
+      _rifleChamberingsLabel = p.displayName;
       final name = '${p.displayName} · ${cal?.name ?? p.caliberId}';
       final trimmed = _name.text.trim();
       if (trimmed.isEmpty || trimmed == _autoName.trim()) {
         _name.text = name;
         _autoName = name;
       }
-      if (cal != null) _caliber.text = cal.name;
+      if (cal != null) {
+        _caliberSpec = cal;
+        _customCaliber = false;
+        _legacyDiameterEstimate = false;
+      }
       _barrelLength.text = _num(p.barrelLengthIn);
       _twistRate.text = _num(p.twistRateIn);
       _sightHeight.text = _num(p.defaultSightHeightIn);
@@ -413,8 +488,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void applyAmmoPreset(AmmoPreset a) {
     setState(() {
       final cal = a.caliber;
-      if (cal != null && CaliberSpec.lookup(_caliber.text)?.id != cal.id) {
-        _caliber.text = cal.name;
+      if (cal != null && (_customCaliber || _caliberSpec?.id != cal.id)) {
+        _caliberSpec = cal;
+        _customCaliber = false;
+        _legacyDiameterEstimate = false;
       }
       _bulletWeight.text = _num(a.bulletWeightGr);
       _muzzleVelocity.text = _num(a.muzzleVelocityFps);
@@ -441,7 +518,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       profile = RifleProfile(
         id: widget.editProfile?.id,
         name: _name.text.trim(),
-        caliber: _caliber.text.trim(),
+        caliber: _customCaliber ? _caliber.text.trim() : _caliberSpec!.name,
+        caliberId: _customCaliber ? null : _caliberSpec!.id,
+        customBulletDiameterInches: _customCaliber
+            ? double.parse(_customDiameter.text.trim())
+            : null,
         barrelLengthInches: double.parse(_barrelLength.text),
         twistRateInches: double.parse(_twistRate.text),
         sightHeightInches: double.parse(_sightHeight.text),
@@ -631,7 +712,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       const SizedBox(height: 16),
       _section('RIFLE'),
-      _field('Caliber', _caliber),
+      _caliberField(),
       _field('Barrel length (in)', _barrelLength, numeric: true),
       _field('Twist rate (1:X in)', _twistRate, numeric: true),
       _field('Sight height (in)', _sightHeight, numeric: true),
@@ -889,6 +970,108 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ],
     ];
+  }
+
+  /// Structured calibre selector: tap to open the calibre picker. The bullet
+  /// diameter is derived from the cartridge (locked) or, for a custom
+  /// calibre, entered and range-checked.
+  Widget _caliberField() {
+    final spec = _customCaliber ? null : _caliberSpec;
+    return FormField<CaliberSpec>(
+      key: const Key('caliber-form-field'),
+      validator: (_) =>
+          !_customCaliber && _caliberSpec == null ? 'Pick a calibre' : null,
+      builder: (state) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            key: const Key('caliber-picker'),
+            onTap: _pickCaliber,
+            child: InputDecorator(
+              isEmpty: false,
+              decoration: InputDecoration(
+                labelText: 'Caliber',
+                labelStyle: const TextStyle(color: Colors.white54),
+                errorText: state.errorText,
+                suffixIcon: const Icon(
+                  Icons.arrow_drop_down,
+                  color: Colors.white54,
+                ),
+                enabledBorder: const UnderlineInputBorder(
+                  borderSide: BorderSide(color: Colors.white24),
+                ),
+              ),
+              child: Text(
+                spec?.name ??
+                    (_customCaliber ? 'Custom calibre' : 'Pick a calibre'),
+                key: const Key('caliber-value'),
+                style: const TextStyle(color: Colors.white, fontSize: 16),
+              ),
+            ),
+          ),
+          if (spec != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 12),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.lock_outline,
+                    color: Colors.white38,
+                    size: 14,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Bullet diameter ${formatBulletDiameter(spec.bulletDiameterIn)}'
+                      ' · ${spec.category} · from cartridge spec',
+                      key: const Key('caliber-diameter'),
+                      style: const TextStyle(
+                        color: Colors.white54,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (_customCaliber) ...[
+            const SizedBox(height: 8),
+            _field('Custom caliber name', _caliber),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: TextFormField(
+                key: const Key('custom-diameter'),
+                controller: _customDiameter,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                style: const TextStyle(color: Colors.white),
+                decoration: InputDecoration(
+                  labelText: 'Bullet diameter (in)',
+                  helperText: _legacyDiameterEstimate
+                      ? 'Estimated from your old calibre text - confirm it'
+                      : 'e.g. 0.224 for .22 centerfire (0.170-0.750)',
+                  helperStyle: TextStyle(
+                    color: _legacyDiameterEstimate
+                        ? Colors.orangeAccent
+                        : Colors.white38,
+                  ),
+                  labelStyle: const TextStyle(color: Colors.white54),
+                  enabledBorder: const UnderlineInputBorder(
+                    borderSide: BorderSide(color: Colors.white24),
+                  ),
+                  focusedBorder: const UnderlineInputBorder(
+                    borderSide: BorderSide(color: Colors.orangeAccent),
+                  ),
+                ),
+                validator: RifleProfile.validateCustomBulletDiameter,
+              ),
+            ),
+          ],
+          if (spec == null && !_customCaliber) const SizedBox(height: 12),
+        ],
+      ),
+    );
   }
 
   Widget _section(String title) {
