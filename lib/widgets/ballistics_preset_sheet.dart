@@ -252,3 +252,185 @@ class _SheetFrame extends StatelessWidget {
     );
   }
 }
+
+/// Result of the calibre picker: a catalog cartridge, or [custom] = true
+/// for the "Custom calibre" entry.
+class CaliberPick {
+  final CaliberSpec? spec;
+  final bool custom;
+  const CaliberPick.catalog(CaliberSpec this.spec) : custom = false;
+  const CaliberPick.custom() : spec = null, custom = true;
+}
+
+/// Bullet diameter for display: `.243 in · 6.17 mm`.
+String formatBulletDiameter(double inches) =>
+    '${inches.toStringAsFixed(3).replaceFirst('0.', '.')} in · '
+    '${(inches * 25.4).toStringAsFixed(2)} mm';
+
+/// Order catalog categories are listed in.
+const List<String> kCaliberCategoryOrder = [
+  'Rimfire',
+  'Varmint',
+  'Centerfire Hunting',
+  'Magnum',
+  'Straight-Wall / Lever',
+];
+
+/// Searchable calibre picker. Chamberings of the selected rifle preset
+/// ([preferredIds]) are listed first; any catalog calibre can still be
+/// picked, and "Custom calibre" sits at the bottom.
+class CaliberPickerSheet extends StatefulWidget {
+  final List<CaliberSpec> calibers;
+  final Set<String> preferredIds;
+  final String? selectedId;
+  final String? preferredLabel;
+
+  const CaliberPickerSheet({
+    super.key,
+    required this.calibers,
+    this.preferredIds = const {},
+    this.selectedId,
+    this.preferredLabel,
+  });
+
+  static Future<CaliberPick?> show(
+    BuildContext context, {
+    required List<CaliberSpec> calibers,
+    Set<String> preferredIds = const {},
+    String? selectedId,
+    String? preferredLabel,
+  }) => showModalBottomSheet<CaliberPick>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.grey[900],
+    builder: (_) => CaliberPickerSheet(
+      calibers: calibers,
+      preferredIds: preferredIds,
+      selectedId: selectedId,
+      preferredLabel: preferredLabel,
+    ),
+  );
+
+  @override
+  State<CaliberPickerSheet> createState() => _CaliberPickerSheetState();
+}
+
+class _CaliberPickerSheetState extends State<CaliberPickerSheet> {
+  String _query = '';
+  String? _category;
+
+  bool _matches(CaliberSpec c) {
+    if (_category != null && c.category != _category) return false;
+    if (_query.trim().isEmpty) return true;
+    final n = CaliberSpec.normalize(_query);
+    if (n.isEmpty) return true;
+    return CaliberSpec.normalize(c.name).contains(n) ||
+        c.aliases.any((a) => a.contains(n)) ||
+        c.category.toLowerCase().contains(_query.trim().toLowerCase());
+  }
+
+  Widget _tile(CaliberSpec c, {bool preferred = false}) {
+    final selected = c.id == widget.selectedId;
+    return ListTile(
+      key: Key('caliber-option-${c.id}'),
+      leading: Icon(
+        selected
+            ? Icons.check_circle
+            : preferred
+            ? Icons.star
+            : Icons.circle_outlined,
+        color: selected || preferred ? Colors.orangeAccent : Colors.white24,
+        size: 20,
+      ),
+      title: Text(c.name, style: const TextStyle(color: Colors.white)),
+      subtitle: Text(
+        '${formatBulletDiameter(c.bulletDiameterIn)} · ${c.category}',
+        style: const TextStyle(color: Colors.white54),
+      ),
+      onTap: () => Navigator.pop(context, CaliberPick.catalog(c)),
+    );
+  }
+
+  Widget _header(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+    child: Text(
+      text.toUpperCase(),
+      style: const TextStyle(
+        color: Colors.orangeAccent,
+        fontSize: 11,
+        fontWeight: FontWeight.bold,
+        letterSpacing: 1.2,
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final matches = widget.calibers.where(_matches).toList();
+    final preferred = matches
+        .where((c) => widget.preferredIds.contains(c.id))
+        .toList();
+    final cats = [
+      ...kCaliberCategoryOrder,
+      ...widget.calibers
+          .map((c) => c.category)
+          .where((c) => !kCaliberCategoryOrder.contains(c))
+          .toSet(),
+    ];
+    final children = <Widget>[];
+    if (preferred.isNotEmpty) {
+      children.add(
+        _header(
+          widget.preferredLabel != null
+              ? 'Chambered in ${widget.preferredLabel}'
+              : 'This rifle',
+        ),
+      );
+      children.addAll(preferred.map((c) => _tile(c, preferred: true)));
+    }
+    for (final cat in cats) {
+      final inCat = matches
+          .where((c) => c.category == cat && !preferred.contains(c))
+          .toList();
+      if (inCat.isEmpty) continue;
+      children.add(_header(cat));
+      children.addAll(inCat.map(_tile));
+    }
+    if (matches.isEmpty) children.add(const _Empty());
+    children.add(const Divider(color: Colors.white12));
+    children.add(
+      ListTile(
+        key: const Key('caliber-option-custom'),
+        leading: const Icon(Icons.edit, color: Colors.orangeAccent, size: 20),
+        title: const Text(
+          'Custom calibre',
+          style: TextStyle(color: Colors.white),
+        ),
+        subtitle: const Text(
+          'Wildcat or rare round - enter a name and bullet diameter',
+          style: TextStyle(color: Colors.white54),
+        ),
+        onTap: () => Navigator.pop(context, const CaliberPick.custom()),
+      ),
+    );
+    return _SheetFrame(
+      title: 'Pick Calibre',
+      searchHint: 'Search calibre, e.g. 243, 22-250, WMR',
+      searchKey: const Key('caliber-search'),
+      onQuery: (q) => setState(() => _query = q),
+      filters: [
+        _chip('All', _category == null, () {
+          setState(() => _category = null);
+        }),
+        for (final c in cats)
+          _chip(c, _category == c, () {
+            setState(() => _category = c);
+          }),
+      ],
+      footnote:
+          'Bullet diameter comes from the SAAMI/CIP cartridge spec and is '
+          'used in the ballistic solution (stability and spin drift).',
+      children: children,
+    );
+  }
+}

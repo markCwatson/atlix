@@ -5,6 +5,7 @@ import 'package:atlix/models/ballistics_catalog.dart';
 import 'package:atlix/models/rifle_profile.dart';
 import 'package:atlix/models/weapon_profile.dart';
 import 'package:atlix/screens/profile_screen.dart';
+import 'package:atlix/widgets/ballistics_preset_sheet.dart';
 import 'package:atlix/services/profile_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -24,9 +25,9 @@ void main() {
 
   group('catalog data', () {
     test('parses with calibers, rifles and loads', () {
-      expect(catalog.calibers.length, greaterThanOrEqualTo(22));
-      expect(catalog.rifles.length, greaterThanOrEqualTo(10));
-      expect(catalog.loads.length, greaterThanOrEqualTo(120));
+      expect(catalog.calibers.length, greaterThanOrEqualTo(50));
+      expect(catalog.rifles.length, greaterThanOrEqualTo(30));
+      expect(catalog.loads.length, greaterThanOrEqualTo(400));
     });
 
     test('ids are unique', () {
@@ -191,7 +192,9 @@ void main() {
       await tester.tap(find.byKey(Key('rifle-preset-${rifle.id}')));
       await tester.pumpAndSettle();
 
-      expect(fieldText(tester, 'Caliber'), '.308 Win');
+      expect(find.text('.308 Win'), findsOneWidget);
+      expect(find.byKey(const Key('caliber-diameter')), findsOneWidget);
+      expect(find.textContaining('.308 in'), findsOneWidget);
       expect(fieldText(tester, 'Barrel length (in)'), '22.4');
       expect(fieldText(tester, 'Twist rate (1:X in)'), '10');
       expect(fieldText(tester, 'Sight height (in)'), '1.75');
@@ -199,7 +202,6 @@ void main() {
       expect(find.byKey(const Key('prefill-note')), findsOneWidget);
 
       await edit(tester, 'Name', 'My Tikka');
-      await edit(tester, 'Caliber', '.308 Winchester');
       await edit(tester, 'Barrel length (in)', '20');
       await edit(tester, 'Twist rate (1:X in)', '11');
       await edit(tester, 'Sight height (in)', '1.9');
@@ -213,7 +215,9 @@ void main() {
 
       final p = cubit.added as RifleProfile;
       expect(p.name, 'My Tikka');
-      expect(p.caliber, '.308 Winchester');
+      expect(p.caliber, '.308 Win');
+      expect(p.caliberId, '308win');
+      expect(p.bulletDiameterInches, 0.308);
       expect(p.barrelLengthInches, 20);
       expect(p.twistRateInches, 11);
       expect(p.sightHeightInches, 1.9);
@@ -228,7 +232,9 @@ void main() {
       'ammo preset prefills (filtered to caliber) and stays editable',
       (tester) async {
         final cubit = await pump(tester);
-        await edit(tester, 'Caliber', '6.5 Creedmoor');
+        final state = tester.state(find.byType(ProfileScreen)) as dynamic;
+        state.applyCaliberPick(CaliberPick.catalog(CaliberSpec.byId('65cm')!));
+        await tester.pump();
         final load = catalog.loads.firstWhere(
           (l) => l.id == 'hornady-65cm-143-eld-x-precision-hunter',
         );
@@ -266,6 +272,8 @@ void main() {
         await tester.pumpAndSettle();
         final p = cubit.added as RifleProfile;
         expect(p.caliber, '6.5 Creedmoor');
+        expect(p.caliberId, '65cm');
+        expect(p.bulletDiameterInches, 0.264);
         expect(p.muzzleVelocityFps, 2650);
         expect(p.ballisticCoefficient, 0.61);
         expect(p.bulletWeightGrains, 140);
@@ -289,7 +297,7 @@ void main() {
         fieldText(tester, 'Ballistic coefficient'),
         withG7.bcG7.toString(),
       );
-      expect(fieldText(tester, 'Caliber'), withG7.caliber!.name);
+      expect(find.text(withG7.caliber!.name), findsOneWidget);
 
       final noG7 = catalog.loads.firstWhere((l) => l.bcG7 == null);
       state.applyAmmoPreset(noG7);
