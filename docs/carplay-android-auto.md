@@ -23,7 +23,9 @@ lib/services/car/car_bridge.dart  ──snapshot──▶  CarBridge.swift / Car
 - **Channel:** `dev.markcwatson.atlix/car` (MethodChannel, both directions).
   - Dart → native: `snapshot` (JSON string, schema below).
   - Native → Dart: `requestSnapshot`, `requestRoute` {targetId, fromLat,
-    fromLon, toLat, toLon} → route JSON or null, `startRecording` → error
+    fromLon, toLat, toLon} → route JSON or null (also null for bad
+    arguments, never an exception), `recording` (Dart → native, JSON
+    status), `startRecording` → error
     message or null, `stopRecording`.
 - **Read-only on app data.** `CarBridge` reads the saved pins straight from the
   `poi_pins` Hive box and the Back-to target from `settings`
@@ -31,10 +33,29 @@ lib/services/car/car_bridge.dart  ──snapshot──▶  CarBridge.swift / Car
   `PoiService`, `TripService` or the cubits' storage. The only writes are the
   hike cubit's normal `start()` / `stop()` when the driver taps those buttons.
 - **Phone UI closed.** Native saves every snapshot to
-  `Application Support/car/snapshot.json` (iOS) or `filesDir/car/snapshot.json`
-  (Android), so the car screen opens with the last pins, camp and Mapbox public
-  token even if the Flutter engine isn't running. In that case Start/Stop hike
-  is disabled ("Open Atlix on your phone") and routing uses the cached route.
+  `Application Support/car/snapshot.json` (iOS, excluded from backup) or
+  `filesDir/car/snapshot.json` (Android, atomic temp-file + rename, tolerant
+  parsing), so the car screen opens with the last pins and camp even if the
+  Flutter engine isn't running. In that case Start/Stop hike is disabled
+  ("Open Atlix on your phone") and routing uses the cached route.
+- **Mapbox token** is never in the snapshot. Native reads it from the build:
+  iOS `MBXAccessToken` in the built Info.plist (set by the *Car Info.plist*
+  build phase, `ios/scripts/car_info_plist.sh`, from `MAPBOX_PUBLIC_TOKEN` in
+  Flutter's DART_DEFINES); Android string resource `atlix_car_mapbox_token`
+  (`resValue` in `build.gradle.kts` from the same define). So a fresh install
+  shows the map even if the car connects before Atlix was ever opened. The token
+  should stay a public `pk.` token with default public scopes (styles, tiles,
+  Directions); check URL/app restrictions in the Mapbox account.
+- **Logging:** debug builds only, never exception text from HTTP (it contains
+  the request URI); anything logged goes through `redactCarSecrets`.
+- **Remounts:** a restore (PR #23's AppRestarter) mounts a new `CarBridgeHost`
+  before disposing the old one. Only the bridge that currently owns the
+  MethodChannel handler (`CarBridge.owner`) clears it, and a bridge disposed
+  mid-`start()` stops after each await, so no stale watchers or timers stay.
+- **Messages are deltas:** `snapshot` is only sent when its content changed;
+  hike ticks send a small `recording` message (status, canStart, distance,
+  time) at most every 5 s, and native then updates only the hike button
+  instead of rewriting the file and redrawing every annotation.
 - **Wiring:** `CarBridgeHost` wraps `MaterialApp` in `main.dart`.
   `AppDelegate` attaches the iOS bridge in `didInitializeImplicitFlutterEngine`
   and `MainActivity.configureFlutterEngine` attaches the Android one.
@@ -72,9 +93,17 @@ permission prompt.
    `CPManeuver` + `CPTravelEstimates`; Android Auto as `Step` / `Maneuver` in
    `RoutingInfo` plus a `TravelEstimate`. The step advances within 30 m of
    the next maneuver point.
-3. **Reroute:** more than 60 m from the route line → new route, at most every
-   15 s.
-4. **Off-road part:** at the end of the road (within 40 m), if the target is
+3. **Fetching and rerouting** (same logic on both platforms): the car keeps
+   *needs a route* separate from *past the road end*. While a target is set,
+   the road end hasn't been reached and either there is no fresh route yet or
+   you're more than 60 m off it, it requests a route, with one request in
+   flight at a time (sequence-checked, 20 s native timeout) and a backoff of
+   15 s → 30 s → 60 s … up to 5 min after failures or repeated off-route
+   replies; the backoff resets once you're back on the route. Starting
+   guidance before the first GPS fix simply fetches on the first fix. A
+   failed or offline request never switches the trip to straight-line for
+   good: it uses the cached route (or straight-line if none) and retries.
+4. **Off-road part:** only at the end of the road (within 40 m), if the target is
    more than 50 m away, guidance switches to "Head NE · 450 m to Camp" with an
    arrow rotated to the target relative to your course. A yellow line joins
    the road end and the target.
@@ -89,11 +118,17 @@ permission prompt.
 |---|---|---|
 | Dart | `CarConfig.enabled == false`: bridge never starts, nothing is sent | `--dart-define=CARPLAY_ENABLED=true` |
 | iOS signing | Device and Release builds use `Runner.entitlements` (no CarPlay) | Debug **simulator** builds always use `RunnerCarPlay.entitlements` (`CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]`) |
-| iOS scene | Declared in Info.plist; inert without the entitlement (the app never appears in CarPlay) | Appears once signed with `carplay-maps` |
-| Android manifest | Release: no car service or `automotive_app_desc` meta-data, so Play doesn't start a car app review | Debug builds always; Release when built with `CARPLAY_ENABLED=true` (`build.gradle.kts` decodes Flutter's `dart-defines` and adds `src/car/AndroidManifest.xml`) |
+| iOS scene | The *Car Info.plist* build phase deletes the CarPlay scene from the built Info.plist unless `CARPLAY_ENABLED=true`, so store builds declare no CarPlay scene | Kept; appears in CarPlay once signed with `carplay-maps` |
+| iOS code | `CarPlay.framework` and the Swift files are always compiled (Swift can't drop files per Dart define); without the scene nothing runs | Same |
+| Android | Release: no car service, meta-data, car Kotlin code (`src/car/kotlin`) or Mapbox Android Auto extension / androidx.car.app dependency | Debug builds always; Release when built with `CARPLAY_ENABLED=true` (`build.gradle.kts` decodes Flutter's `dart-defines`, adds `src/car/AndroidManifest.xml`, `src/car/kotlin` and `releaseImplementation` of the extension) |
 
-The native Swift/Kotlin code and the Mapbox Android Auto extension are always
-compiled in; they are inactive without the manifest entry / entitlement.
+Notes:
+- The simulator-only CarPlay entitlement (Debug, `[sdk=iphonesimulator*]`) is
+  not tied to the define: entitlements can't be switched from a Dart define.
+  With the define off the scene is removed anyway, so it has no effect.
+- Debug APKs always contain the Android Auto service. Without the define the
+  Dart bridge doesn't run, so the DHU shows an empty map with no pins. Build
+  with the define for DHU testing.
 
 ### Enabling once Apple approves
 
@@ -124,8 +159,10 @@ compiled in; they are inactive without the manifest entry / entitlement.
   It can be rejected separately from the phone app, so ship it in its own
   release, and opt in under Play Console → Release → Advanced settings →
   Form factors → Android Auto.
-- Release builds only accept known Android Auto hosts
-  (`hosts_allowlist_sample`); debug builds accept all hosts.
+- Release builds only accept the Android Auto / Automotive hosts in our own
+  `res/values/car_hosts_allowlist.xml` (copied from androidx.car.app 1.4.0's
+  sample list so a library update can't change it); debug builds accept all
+  hosts.
 - Navigation apps must show turn-by-turn guidance (Directions) and handle
   `onStopNavigation`; both are implemented.
 
@@ -166,6 +203,20 @@ entitlement is in the device profile.
 4. Open Atlix on the DHU. Expected: the same map, Waypoints list
    (`PlaceListNavigationTemplate`), guidance with maneuver arrows and an ETA,
    and End.
+
+### Device test: starting a hike from the car with the phone app in the background
+
+Needs a real phone (not covered by unit tests):
+- Android 12+: `hike.start()` starts geolocator's location foreground
+  service. Starting a foreground service from the background can throw
+  `ForegroundServiceStartNotAllowedException`, and a bound car session isn't a
+  documented exemption for the phone app. Test: open Atlix, background it,
+  connect the DHU, tap Start hike. Expected: recording starts, or a clear
+  message on the car screen. If it fails, the fix is to return a message
+  ("Start the hike on your phone") instead of a HikeTrackError.
+- iOS: starting background location while the app is backgrounded needs
+  "Always" location permission. Test the same way with "While Using" and
+  with "Always".
 
 ## Known limits (v1)
 

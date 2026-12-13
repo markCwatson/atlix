@@ -21,6 +21,21 @@ data class CarStep(
     val distance: Double, val duration: Double, val pos: LatLon,
 )
 
+/** Reads [lat, lon] pairs, skipping malformed entries. */
+private fun JSONArray?.toLatLons(): List<LatLon> {
+    if (this == null) return emptyList()
+    return (0 until length()).mapNotNull { i ->
+        val p = optJSONArray(i) ?: return@mapNotNull null
+        val lat = p.optDouble(0, Double.NaN); val lon = p.optDouble(1, Double.NaN)
+        if (lat.isNaN() || lon.isNaN()) null else LatLon(lat, lon)
+    }
+}
+
+private fun JSONObject.optLatLon(latKey: String, lonKey: String): LatLon? {
+    val lat = optDouble(latKey, Double.NaN); val lon = optDouble(lonKey, Double.NaN)
+    return if (lat.isNaN() || lon.isNaN()) null else LatLon(lat, lon)
+}
+
 data class CarRouteData(
     val targetId: String, val geometry: List<LatLon>, val steps: List<CarStep>,
     val end: LatLon, val offRoadMeters: Double,
@@ -28,76 +43,82 @@ data class CarRouteData(
     companion object {
         fun parse(json: String?): CarRouteData? = try {
             val j = JSONObject(json ?: return null)
-            val geo = j.getJSONArray("geometry").let { a ->
-                (0 until a.length()).map { a.getJSONArray(it).let { p -> LatLon(p.getDouble(0), p.getDouble(1)) } }
-            }
+            val geo = j.optJSONArray("geometry").toLatLons()
             val steps = j.optJSONArray("maneuvers")?.let { a ->
-                (0 until a.length()).map {
-                    val m = a.getJSONObject(it)
+                (0 until a.length()).mapNotNull {
+                    val m = a.optJSONObject(it) ?: return@mapNotNull null
+                    val pos = m.optLatLon("lat", "lon") ?: return@mapNotNull null
                     CarStep(
                         m.optString("symbol", "straight"), m.optString("instruction"), m.optString("road"),
-                        m.optDouble("distanceMeters", 0.0), m.optDouble("durationSeconds", 0.0),
-                        LatLon(m.optDouble("lat"), m.optDouble("lon")),
+                        m.optDouble("distanceMeters", 0.0), m.optDouble("durationSeconds", 0.0), pos,
                     )
                 }
             } ?: emptyList()
-            if (geo.isEmpty()) null else CarRouteData(
-                j.optString("targetId"), geo, steps,
-                LatLon(j.getDouble("endLat"), j.getDouble("endLon")), j.optDouble("offRoadMeters", 0.0),
-            )
+            val end = j.optLatLon("endLat", "endLon") ?: geo.lastOrNull()
+            if (geo.isEmpty() || end == null) null
+            else CarRouteData(j.optString("targetId"), geo, steps, end, j.optDouble("offRoadMeters", 0.0))
         } catch (e: Exception) { null }
     }
 }
 
+/** Snapshot from Flutter. Parsing never throws: bad entries are skipped. */
 class CarSnapshot(json: JSONObject?) {
     val waypoints: List<CarWaypoint>
     val camp: CarTarget?
-    val recordingStatus: String
-    val canStart: Boolean
+    var recordingStatus: String
+        private set
+    var canStart: Boolean
+        private set
     val routes: List<List<LatLon>>
     val metric: Boolean
-    val mapboxToken: String
 
     init {
         val j = json ?: JSONObject()
         waypoints = j.optJSONArray("waypoints")?.let { a ->
             (0 until a.length()).mapNotNull {
                 val w = a.optJSONObject(it) ?: return@mapNotNull null
-                if (!w.has("lat") || !w.has("lon")) return@mapNotNull null
-                CarWaypoint(w.optString("id"), w.optString("name"), w.optString("type"),
-                    LatLon(w.getDouble("lat"), w.getDouble("lon")), w.optString("color", "#FF9800"))
+                val pos = w.optLatLon("lat", "lon") ?: return@mapNotNull null
+                CarWaypoint(w.optString("id"), w.optString("name"), w.optString("type"), pos,
+                    w.optString("color", "#FF9800"))
             }
         } ?: emptyList()
-        camp = j.optJSONObject("camp")?.let {
-            CarTarget("__camp__", it.optString("label", "Back to Truck"), LatLon(it.getDouble("lat"), it.getDouble("lon")))
+        camp = j.optJSONObject("camp")?.let { c ->
+            c.optLatLon("lat", "lon")?.let { CarTarget("__camp__", c.optString("label", "Back to Truck"), it) }
         }
         val r = j.optJSONObject("recording")
         recordingStatus = r?.optString("status", "idle") ?: "idle"
         canStart = r?.optBoolean("canStart", false) ?: false
         routes = j.optJSONArray("routes")?.let { a ->
-            (0 until a.length()).map { i ->
-                val pts = a.getJSONObject(i).optJSONArray("points") ?: JSONArray()
-                (0 until pts.length()).map { pts.getJSONArray(it).let { p -> LatLon(p.getDouble(0), p.getDouble(1)) } }
-            }
+            (0 until a.length()).map { i -> a.optJSONObject(i)?.optJSONArray("points").toLatLons() }
         } ?: emptyList()
         metric = j.optBoolean("metric", true)
-        mapboxToken = j.optString("mapboxToken", "")
+    }
+
+    /** Applies a "recording" message (status-only update during a hike). */
+    fun applyRecording(r: JSONObject) {
+        recordingStatus = r.optString("status", recordingStatus)
+        canStart = r.optBoolean("canStart", canStart)
     }
 }
 
 /**
  * Bridge between Flutter (lib/services/car/car_bridge.dart) and Android Auto.
- * The snapshot and last route are saved under filesDir/car so the car screen
- * works when the phone UI (and Flutter engine) isn't running.
+ * The snapshot and last route are cached under filesDir/car so the car screen
+ * works when the phone UI and Flutter engine aren't running. They hold no
+ * secrets: the Mapbox token comes from the atlix_car_mapbox_token resource.
  */
 object CarBridge {
     const val CHANNEL = "dev.markcwatson.atlix/car"
+    private const val ROUTE_TIMEOUT_MS = 20_000L
     private val main = Handler(Looper.getMainLooper())
     private var channel: MethodChannel? = null
     private var dir: File? = null
+    private var routeSeq = 0
     var snapshot = CarSnapshot(null)
         private set
-    private val listeners = mutableSetOf<() -> Unit>()
+
+    /** Listener gets true when pins/routes changed, false for recording-only updates. */
+    private val listeners = mutableSetOf<(Boolean) -> Unit>()
 
     val engineAttached get() = channel != null
 
@@ -114,10 +135,19 @@ object CarBridge {
             when (call.method) {
                 "snapshot" -> {
                     val s = call.arguments as? String
-                    if (s != null) {
+                    val json = s?.let { runCatching { JSONObject(it) }.getOrNull() }
+                    if (s != null && json != null) {
                         write("snapshot.json", s)
-                        snapshot = CarSnapshot(runCatching { JSONObject(s) }.getOrNull())
-                        listeners.toList().forEach { it() }
+                        snapshot = CarSnapshot(json)
+                        notify(true)
+                    }
+                    result.success(true)
+                }
+                "recording" -> {
+                    val json = (call.arguments as? String)?.let { runCatching { JSONObject(it) }.getOrNull() }
+                    if (json != null) {
+                        snapshot.applyRecording(json)
+                        notify(false)
                     }
                     result.success(true)
                 }
@@ -129,8 +159,9 @@ object CarBridge {
 
     fun detach() { channel?.setMethodCallHandler(null); channel = null }
 
-    fun addListener(l: () -> Unit) { listeners.add(l) }
-    fun removeListener(l: () -> Unit) { listeners.remove(l) }
+    private fun notify(staticChanged: Boolean) = listeners.toList().forEach { it(staticChanged) }
+    fun addListener(l: (Boolean) -> Unit) { listeners.add(l) }
+    fun removeListener(l: (Boolean) -> Unit) { listeners.remove(l) }
 
     fun requestSnapshot() { main.post { channel?.invokeMethod("requestSnapshot", null) } }
 
@@ -143,24 +174,48 @@ object CarBridge {
         })
     }
 
-    /** Driving route via Flutter (Mapbox Directions); cached route when offline. */
-    fun requestRoute(target: CarTarget, from: LatLon, done: (CarRouteData?) -> Unit) {
+    /**
+     * Driving route via Flutter (Mapbox Directions). [done] gets the route and
+     * whether it is fresh (false = cached route for the same target, used when
+     * offline, detached, failed or timed out). Only the latest request
+     * completes; stale replies are dropped.
+     */
+    fun requestRoute(target: CarTarget, from: LatLon, done: (CarRouteData?, Boolean) -> Unit) {
+        val seq = ++routeSeq
+        var finished = false
+        val finish = { r: CarRouteData?, fresh: Boolean ->
+            if (!finished && seq == routeSeq) { finished = true; done(r, fresh) }
+        }
         val cached = { CarRouteData.parse(read("route.json"))?.takeIf { it.targetId == target.id } }
-        val ch = channel ?: return done(cached())
+        val ch = channel ?: return finish(cached(), false)
         val args = mapOf("targetId" to target.id, "fromLat" to from.lat, "fromLon" to from.lon,
             "toLat" to target.pos.lat, "toLon" to target.pos.lon)
+        main.postDelayed({ finish(cached(), false) }, ROUTE_TIMEOUT_MS)
         ch.invokeMethod("requestRoute", args, object : MethodChannel.Result {
             override fun success(result: Any?) {
-                val parsed = CarRouteData.parse(result as? String)
-                if (parsed != null) write("route.json", result as String)
-                done(parsed ?: cached())
+                val s = result as? String
+                val parsed = CarRouteData.parse(s)
+                if (parsed != null && s != null) { write("route.json", s); finish(parsed, true) }
+                else finish(cached(), false)
             }
-            override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) = done(cached())
-            override fun notImplemented() = done(cached())
+            override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) = finish(cached(), false)
+            override fun notImplemented() = finish(cached(), false)
         })
     }
 
-    private fun write(name: String, s: String) { runCatching { dir?.let { File(it, name).writeText(s) } } }
+    /** Drops any pending route reply (navigation ended). */
+    fun cancelRouteRequests() { routeSeq++ }
+
+    /** Atomic write: temp file, then rename over the old one. */
+    private fun write(name: String, s: String) {
+        runCatching {
+            val d = dir ?: return
+            val tmp = File(d, "$name.tmp")
+            tmp.writeText(s)
+            if (!tmp.renameTo(File(d, name))) { File(d, name).delete(); tmp.renameTo(File(d, name)) }
+        }
+    }
+
     private fun read(name: String): String? = runCatching { dir?.let { File(it, name).readText() } }.getOrNull()
 }
 
