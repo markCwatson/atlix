@@ -580,7 +580,7 @@ const List<FieldGuide> kFieldGuides = [
       'Char cloth (100% cotton charred in a closed tin) catches a spark easily — put it in the tinder bundle.',
       'When it smokes, lift the bundle and blow gently and steadily until it flames.',
       'Feed pencil-thin twigs, then thicker kindling in a teepee.',
-      'Friction (bow drill) is a skill to practise at home with dry cedar or basswood — not a plan A.',
+      'Friction (bow drill) is a skill to practice at home with dry cedar or basswood — not a plan A.',
     ],
     regionNotes: {
       B.pnwRainforest:
@@ -624,7 +624,7 @@ const List<FieldGuide> kFieldGuides = [
     ],
     regionNotes: {
       B.aridDesert:
-          'Look for "tinajas" (rock basins) in shaded canyon pockets and seeps below cliffs. Cottonwoods mean water within a few metres.',
+          'Look for "tinajas" (rock basins) in shaded canyon pockets and seeps below cliffs. Cottonwoods mean water within a few meters.',
       B.borealAcadian:
           'Water is everywhere — the challenge is purifying it (beaver fever, giardia).',
       B.subarcticTundra:
@@ -770,7 +770,7 @@ const List<FieldGuide> kFieldGuides = [
     ],
     seasonNotes: {
       S.winter:
-          'Practise with gloves on — you won\'t take them off in the cold.',
+          'Practice with gloves on — you won\'t take them off in the cold.',
     },
     mistakes: [
       'Tying the bowline loop the wrong way so it collapses when loaded.',
@@ -883,7 +883,7 @@ const List<FieldGuide> kFieldGuides = [
     steps: [
       'Press SOS on a satellite messenger / PLB first if you have one. Try 911 (texts can get out when calls fail).',
       'Signals in threes = distress: 3 whistle blasts, 3 fires in a triangle, 3 flashes.',
-      'Ground symbols (at least 3 m long, high contrast): X = need medical help, V = need assistance, F = need food & water, arrow = going this way, I (Y = yes, N = no).',
+      'Ground symbols (at least 3 m long, high contrast): X = need medical help, V = need assistance, F = need food & water, arrow = going this way, Y = yes, N = no.',
       'Signal mirror: hold it at your eye, aim through a V of fingers at the aircraft and tilt to sweep the flash across it.',
       'Signal fire: in an open clearing, keep a fire ready; add green boughs for white smoke (day) and keep it bright at night.',
       'Stay in the open, wear bright colors, and stay put once rescuers are searching.',
@@ -962,7 +962,7 @@ const List<FieldGuide> kFieldGuides = [
       'Stand with the first mark on your left and second on your right: you face north.',
       'Watch method (N. hemisphere): point the hour hand at the sun; south is halfway between it and 12 (1 o\'clock during daylight saving time).',
       'Polaris: find the Big Dipper; follow the two "pointer" stars at the end of its bowl about 5× their gap to Polaris (true north).',
-      'Cassiopeia (a W) sits on the opposite side of Polaris when the Dipper is low.',
+      'Cassiopeia (a W — an M when it is high) sits on the opposite side of Polaris; when the Dipper is low, Cassiopeia is high.',
     ],
     regionNotes: {
       B.subarcticTundra:
@@ -1047,11 +1047,11 @@ const List<FieldGuide> kFieldGuides = [
       'Put your arms on the ice; use ice picks; kick your legs horizontally like swimming and slide onto the ice.',
       'Do NOT stand up. Roll away from the hole and crawl to shore along your old tracks.',
       '1 hour before hypothermia makes you unconscious — get to shelter, strip wet clothes, rewarm (see Hypothermia).',
-      'Ice thickness guide: 10 cm clear blue ice for walking, 12–15 cm for a snowmobile. White/grey ice is weaker.',
+      'Ice thickness guide (Canadian Red Cross): 15 cm (6 in) clear blue ice to walk alone, 20 cm (8 in) for a group or skating, 25 cm (10 in) for a snowmobile. White or grey ice is about half as strong — double it.',
     ],
     regionNotes: {
       B.borealAcadian:
-          'Maritime freeze-thaw makes ice unreliable — check thickness every few metres with an auger or spud bar.',
+          'Maritime freeze-thaw makes ice unreliable — check thickness every few meters with an auger or spud bar.',
       B.subarcticTundra:
           'Rivers have thin ice over currents, springs and inlets even in deep cold.',
     },
