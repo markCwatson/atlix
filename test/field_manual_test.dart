@@ -126,13 +126,8 @@ void main() {
     }
 
     test('diagram step panels match written steps 1:1 (2x3 grids)', () {
-      // Each redrawn diagram has exactly one numbered panel per step.
-      const pending = {
-        'bowline_clove_hitch',
-        'tautline_truckers_hitch',
-        'sun_stars_navigation',
-      };
-      for (final g in kFieldGuides.where((g) => !pending.contains(g.id))) {
+      // Every diagram is a 2x3 grid: exactly one numbered panel per step.
+      for (final g in kFieldGuides) {
         expect(g.steps.length, 6, reason: g.id);
       }
     });
