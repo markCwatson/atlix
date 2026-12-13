@@ -132,10 +132,20 @@ class RifleProfile extends WeaponProfile {
 
   /// Validate a custom bullet diameter typed by the user (inches).
   /// Returns an error message, or null when valid.
+  /// Parse a bullet diameter in inches; accepts a comma decimal ("0,243")
+  /// as typed on fr-CA keyboards. Returns null when not a number.
+  static double? parseBulletDiameter(String? text) {
+    final t = (text ?? '').trim().replaceAll(',', '.');
+    if (t.isEmpty) return null;
+    final v = double.tryParse(t);
+    if (v == null || v.isNaN || v.isInfinite) return null;
+    return v;
+  }
+
   static String? validateCustomBulletDiameter(String? text) {
     final t = text?.trim() ?? '';
     if (t.isEmpty) return 'Bullet diameter is required';
-    final v = double.tryParse(t);
+    final v = parseBulletDiameter(t);
     if (v == null || v.isNaN || v.isInfinite) {
       return 'Enter the diameter in inches, e.g. 0.224';
     }
@@ -229,6 +239,7 @@ class RifleProfile extends WeaponProfile {
     'caliber': caliber,
     'caliberId': caliberId,
     'customBulletDiameterInches': customBulletDiameterInches,
+    // Informational only (resolved value); fromJson re-derives it.
     'bulletDiameterInches': bulletDiameterInches,
     'barrelLengthInches': barrelLengthInches,
     'twistRateInches': twistRateInches,

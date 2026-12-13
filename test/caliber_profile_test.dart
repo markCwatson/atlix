@@ -124,7 +124,75 @@ void main() {
     });
   });
 
+  group('alias edge cases', () {
+    test('wildcats and look-alikes do not borrow another diameter', () {
+      expect(CaliberSpec.lookup('6.5-300 Wby'), isNull);
+      expect(CaliberSpec.lookup('6.5-300 Weatherby'), isNull);
+      expect(CaliberSpec.lookup('.303 Savage'), isNull);
+      expect(RifleProfile.bulletDiameterForCaliber('6.5-300 Wby'), 0.264);
+      expect(CaliberSpec.lookup('270 Weatherby'), isNull);
+    });
+    test('real names still resolve', () {
+      expect(CaliberSpec.lookup('.303 British')?.id, '303brit');
+      expect(CaliberSpec.lookup('303')?.id, '303brit');
+      expect(CaliberSpec.lookup('.300 Wby Mag')?.id, '300wby');
+      expect(CaliberSpec.lookup('300 Weatherby Magnum')?.id, '300wby');
+      expect(CaliberSpec.lookup('Hornady 6.5 CM')?.id, '65cm');
+      expect(CaliberSpec.lookup('270')?.id, '270win');
+      expect(CaliberSpec.lookup('.270')?.id, '270win');
+      expect(CaliberSpec.lookup('270 WSM')?.id, '270wsm');
+      expect(CaliberSpec.lookup('280')?.id, '280rem');
+      expect(CaliberSpec.lookup('280 AI')?.id, '280ai');
+      expect(CaliberSpec.lookup('243 Win')?.id, '243win');
+      expect(CaliberSpec.lookup('45-70 Government')?.id, '4570');
+    });
+  });
+
+  group('rifle preset sources', () {
+    test('every preset links a product/spec page with an honest note', () {
+      const makers = [
+        'ruger.com',
+        'savagearms.com',
+        'czgunsusa.com',
+        'tikka.fi',
+        'browning.com',
+        'henryusa.com',
+        'marlinfirearms.com',
+        'winchesterguns.com',
+        'weatherby.com',
+        'sako.global',
+        'mossberg.com',
+        'christensenarms.com',
+        'bergara.online',
+        'remarms.com',
+      ];
+      for (final r in catalog.rifles) {
+        final u = Uri.parse(r.sourceUrl);
+        expect(u.path.length, greaterThan(1), reason: '${r.id} homepage');
+        final isMaker = makers.any((m) => u.host.endsWith(m));
+        if (!isMaker) {
+          expect(r.sourceNote, startsWith('Retailer listing'), reason: r.id);
+        }
+      }
+      final ranch = catalog.rifles.firstWhere(
+        (r) => r.id == 'ruger-american-ranch-762x39',
+      );
+      expect(ranch.model, contains('46921'));
+      expect(ranch.barrelLengthIn, 16.1);
+      expect(ranch.twistRateIn, 9.5);
+      expect(ranch.sourceUrl, endsWith('specSheets/46921.html'));
+    });
+  });
+
   group('custom diameter validation', () {
+    test('accepts a comma decimal (fr-CA keyboards)', () {
+      expect(RifleProfile.validateCustomBulletDiameter('0,243'), isNull);
+      expect(RifleProfile.parseBulletDiameter('0,243'), 0.243);
+      expect(RifleProfile.parseBulletDiameter(' .224 '), 0.224);
+      expect(RifleProfile.parseBulletDiameter('abc'), isNull);
+      expect(RifleProfile.validateCustomBulletDiameter('0,9'), isNotNull);
+    });
+
     test('rejects empty, non-numeric and out-of-range', () {
       for (final bad in [
         '',
@@ -359,5 +427,58 @@ void main() {
         );
       },
     );
+    testWidgets('switching calibre shows a hint to pick matching ammo', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        edit: _base(caliber: '.308 Win', caliberId: '308win'),
+      );
+      expect(find.byKey(const Key('ammo-caliber-hint')), findsNothing);
+      final state = tester.state(find.byType(ProfileScreen)) as dynamic;
+      state.applyCaliberPick(CaliberPick.catalog(CaliberSpec.byId('22wmr')!));
+      await tester.pump();
+      expect(find.byKey(const Key('ammo-caliber-hint')), findsOneWidget);
+      expect(
+        find.textContaining('Ammo below was set for .308 Win'),
+        findsOneWidget,
+      );
+      // Picking a load for the new calibre clears the hint.
+      final load = catalog.searchLoads(caliberId: '22wmr').first;
+      state.applyAmmoPreset(load);
+      await tester.pump();
+      expect(find.byKey(const Key('ammo-caliber-hint')), findsNothing);
+      // So does editing the ammo by hand after another switch.
+      state.applyCaliberPick(CaliberPick.catalog(CaliberSpec.byId('17hmr')!));
+      await tester.pump();
+      expect(find.byKey(const Key('ammo-caliber-hint')), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Bullet weight (gr)'),
+        '17',
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('ammo-caliber-hint')), findsNothing);
+      // Switching back to the original calibre needs no hint.
+      state.applyCaliberPick(CaliberPick.catalog(CaliberSpec.byId('17hmr')!));
+      await tester.pump();
+      expect(find.byKey(const Key('ammo-caliber-hint')), findsNothing);
+    });
+
+    testWidgets('custom diameter with a comma decimal saves', (tester) async {
+      final cubit = await pump(tester);
+      final state = tester.state(find.byType(ProfileScreen)) as dynamic;
+      state.applyCaliberPick(const CaliberPick.custom());
+      await tester.pump();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Custom caliber name'),
+        '6.5-300 Wby',
+      );
+      await tester.enterText(find.byKey(const Key('custom-diameter')), '0,264');
+      await tester.tap(find.text('SAVE'));
+      await tester.pumpAndSettle();
+      final p = cubit.added as RifleProfile;
+      expect(p.customBulletDiameterInches, 0.264);
+      expect(p.bulletDiameterInches, 0.264);
+    });
   });
 }
