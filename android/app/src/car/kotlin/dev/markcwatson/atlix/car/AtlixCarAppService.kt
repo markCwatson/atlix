@@ -25,6 +25,7 @@ import com.mapbox.maps.plugin.annotation.generated.*
 import com.mapbox.maps.plugin.locationcomponent.createDefault2DPuck
 import com.mapbox.maps.plugin.locationcomponent.location
 import java.util.TimeZone
+import kotlin.math.min
 
 /** Android Auto entry point (navigation category). Declared in the manifest
  *  only for debug builds and CARPLAY_ENABLED release builds. */
@@ -34,7 +35,7 @@ class AtlixCarAppService : CarAppService() {
             HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
         } else {
             HostValidator.Builder(applicationContext)
-                .addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample)
+                .addAllowedHosts(dev.markcwatson.atlix.R.array.atlix_car_hosts_allowlist)
                 .build()
         }
 
@@ -139,8 +140,11 @@ class AtlixCarSession : Session() {
             .onCreated(renderer)
             .install { carContext ->
                 CarBridge.init(carContext)
-                val token = CarBridge.snapshot.mapboxToken
-                if (token.isNotEmpty() && MapboxOptions.accessToken.isEmpty()) MapboxOptions.accessToken = token
+                // Token from the build (resValue from MAPBOX_PUBLIC_TOKEN in
+                // .env), applied on every session so a fresh install works
+                // before the phone app has ever run.
+                val token = carContext.getString(dev.markcwatson.atlix.R.string.atlix_car_mapbox_token)
+                if (token.isNotEmpty()) MapboxOptions.accessToken = token
                 MapInitOptions(carContext)
             }
     }
@@ -195,15 +199,28 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
     private var target: CarTarget? = null
     private var route: CarRouteData? = null
     private var stepIndex = 0
-    private var offRoad = false
-    private var lastReroute = 0L
+    /** Past the end of the road: straight-line guidance for the final leg.
+     *  Only set when the route's end is reached, never because a fetch failed. */
+    private var pastRoadEnd = false
+    /** The route came from Directions this trip (not the offline cache). */
+    private var routeFresh = false
+    private var routeInFlight = false
+    /** Earliest next Directions request, and the backoff (15 s .. 5 min). */
+    private var nextRouteAttempt = 0L
+    private var routeBackoffMs = 15_000L
     private var step: Step? = null
     private var stepDistance = 0.0
     private var total = 0.0
     private var seconds = 0.0
-    private val listener: () -> Unit = { renderer.draw(); invalidate() }
+    private val listener: (Boolean) -> Unit = { staticChanged ->
+        if (staticChanged) renderer.draw()
+        invalidate()
+    }
 
     init {
+        // Pan gestures from the head unit move the map (handled by the
+        // extension's default gesture handler).
+        marker = "atlix-map"
         nav.setNavigationManagerCallback(object : NavigationManagerCallback {
             override fun onStopNavigation() = endNavigation()
         })
@@ -228,20 +245,40 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
     }
 
     fun startNavigation(t: CarTarget) {
-        target = t; route = null; stepIndex = 0; offRoad = false
+        target = t; route = null; stepIndex = 0
+        pastRoadEnd = false; routeFresh = false; routeInFlight = false
+        nextRouteAttempt = 0L; routeBackoffMs = 15_000L
         nav.navigationStarted()
-        fetchRoute()
+        // Fetches the road route now, or on the first GPS fix if there is none yet.
         renderer.last?.let { onLocation(it) }
         invalidate()
     }
 
-    private fun fetchRoute() {
+    /** None yet or off route, not past the road end, nothing in flight, backoff allows. */
+    private fun shouldFetchRoute(here: LatLon): Boolean {
+        if (target == null || pastRoadEnd || routeInFlight || System.currentTimeMillis() < nextRouteAttempt) return false
+        val r = route
+        if (r == null || !routeFresh) return true
+        return CarGeo.distanceToLine(here, r.geometry) > 60
+    }
+
+    private fun backoff() {
+        nextRouteAttempt = System.currentTimeMillis() + routeBackoffMs
+        routeBackoffMs = (routeBackoffMs * 2).coerceAtMost(300_000L)
+    }
+
+    private fun fetchRoute(here: LatLon) {
         val t = target ?: return
-        val here = renderer.last ?: return
-        lastReroute = System.currentTimeMillis()
-        CarBridge.requestRoute(t, here) { r ->
+        routeInFlight = true
+        CarBridge.requestRoute(t, here) { r, fresh ->
             if (target?.id != t.id) return@requestRoute
-            route = r; stepIndex = 0; offRoad = r == null
+            routeInFlight = false
+            if (fresh && r != null) {
+                route = r; routeFresh = true; stepIndex = 0
+            } else if (route == null && r != null) {
+                route = r; stepIndex = 0 // cached copy until a fresh one arrives
+            }
+            backoff()
             renderer.last?.let { onLocation(it) }
         }
     }
@@ -249,6 +286,8 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
     private fun endNavigation() {
         if (target != null) nav.navigationEnded()
         target = null; route = null; step = null
+        routeFresh = false; routeInFlight = false; pastRoadEnd = false
+        CarBridge.cancelRouteRequests()
         renderer.guide = emptyList()
         invalidate()
     }
@@ -264,18 +303,22 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
         val t = target ?: return
         val toTarget = CarGeo.distance(here, t.pos)
         if (toTarget < 25) return setStep("arrive", "Arrived at " + t.name, 0.0, 0.0, 0.0)
+        route?.let { if (CarGeo.distanceToLine(here, it.geometry) <= 60) routeBackoffMs = 15_000L }
+        if (shouldFetchRoute(here)) fetchRoute(here)
         val r = route
-        if (r != null && !offRoad) {
-            if (CarGeo.distanceToLine(here, r.geometry) > 60 && System.currentTimeMillis() - lastReroute > 15000) fetchRoute()
+        if (r != null && !pastRoadEnd) {
             while (stepIndex < r.steps.size - 1 && CarGeo.distance(here, r.steps[stepIndex].pos) < 30) stepIndex++
             if (CarGeo.distance(here, r.end) < 40 || stepIndex >= r.steps.size) {
-                offRoad = r.offRoadMeters > 50
-                if (!offRoad) return setStep("arrive", "Arrived at " + t.name, 0.0, 0.0, 0.0)
+                pastRoadEnd = true
+                if (r.offRoadMeters <= 50) return setStep("arrive", "Arrived at " + t.name, 0.0, 0.0, 0.0)
             } else {
                 val s = r.steps[stepIndex]
                 val toStep = CarGeo.distance(here, s.pos)
-                val rest = r.steps.drop(stepIndex).sumOf { it.distance }
-                val secs = r.steps.drop(stepIndex).sumOf { it.duration }
+                // To this maneuver, the steps after it, then the off-road leg (1.4 m/s).
+                val later = r.steps.drop(stepIndex + 1)
+                val rest = later.sumOf { it.distance }
+                val stepTime = if (s.distance > 0) s.duration * min(1.0, toStep / s.distance) else 0.0
+                val secs = stepTime + later.sumOf { it.duration } + r.offRoadMeters / 1.4
                 renderer.guide = listOf(r.geometry, if (r.offRoadMeters > 50) listOf(r.end, t.pos) else emptyList())
                 return setStep(s.symbol, s.instruction.ifEmpty { s.road }, toStep, toStep + rest + r.offRoadMeters, secs)
             }
@@ -327,10 +370,6 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
         return b.build()
     }
 
-    init {
-        // Pan gestures from the head unit move the map (scroll handled by the extension's default handler).
-        marker = "atlix-map"
-    }
 }
 
 /** Waypoints + Back to Truck/Camp sorted by distance. */

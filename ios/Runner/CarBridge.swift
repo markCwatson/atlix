@@ -67,7 +67,6 @@ struct CarSnapshot {
   var canStart = false
   var routes: [[CLLocationCoordinate2D]] = []
   var metric = true
-  var mapboxToken = ""
 
   init() {}
 
@@ -99,7 +98,12 @@ struct CarSnapshot {
       }
     }
     metric = json["metric"] as? Bool ?? true
-    mapboxToken = json["mapboxToken"] as? String ?? ""
+  }
+
+  /// Applies a "recording" message (status-only update during a hike).
+  mutating func applyRecording(_ r: [String: Any]) {
+    recordingStatus = r["status"] as? String ?? recordingStatus
+    canStart = r["canStart"] as? Bool ?? canStart
   }
 }
 
@@ -113,7 +117,17 @@ final class CarBridge {
 
   private(set) var snapshot = CarSnapshot()
   private var channel: FlutterMethodChannel?
-  private var observers: [UUID: (CarSnapshot) -> Void] = [:]
+  /// Callback gets the snapshot and whether pins/routes changed (false for
+  /// recording-only updates, so the map isn't redrawn every few seconds).
+  private var observers: [UUID: (CarSnapshot, Bool) -> Void] = [:]
+  private var routeSeq = 0
+
+  /// Mapbox public token from the build (Info.plist MBXAccessToken, set from
+  /// MAPBOX_PUBLIC_TOKEN in .env by the "Car Info.plist" build phase). Never
+  /// stored with the snapshot.
+  static var mapboxToken: String {
+    (Bundle.main.object(forInfoDictionaryKey: "MBXAccessToken") as? String) ?? ""
+  }
 
   /// True while the Flutter engine is attached (phone app process running).
   var engineAttached: Bool { channel != nil }
@@ -132,7 +146,18 @@ final class CarBridge {
           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         {
           Self.writeData(data, "snapshot.json")
-          DispatchQueue.main.async { self.update(CarSnapshot(json: json)) }
+          DispatchQueue.main.async { self.update(CarSnapshot(json: json), staticChanged: true) }
+        }
+        result(true)
+      case "recording":
+        if let s = call.arguments as? String, let data = s.data(using: .utf8),
+          let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        {
+          DispatchQueue.main.async {
+            var snap = self.snapshot
+            snap.applyRecording(json)
+            self.update(snap, staticChanged: false)
+          }
         }
         result(true)
       default:
@@ -142,13 +167,13 @@ final class CarBridge {
     channel = ch
   }
 
-  private func update(_ s: CarSnapshot) {
+  private func update(_ s: CarSnapshot, staticChanged: Bool) {
     snapshot = s
-    observers.values.forEach { $0(s) }
+    observers.values.forEach { $0(s, staticChanged) }
   }
 
   @discardableResult
-  func observe(_ cb: @escaping (CarSnapshot) -> Void) -> UUID {
+  func observe(_ cb: @escaping (CarSnapshot, Bool) -> Void) -> UUID {
     let id = UUID()
     observers[id] = cb
     return id
@@ -169,23 +194,34 @@ final class CarBridge {
     }
   }
 
-  /// Fetches a driving route via Flutter (Mapbox Directions). Falls back to
-  /// the cached route for the same target when offline or detached.
+  /// Fetches a driving route via Flutter (Mapbox Directions). Completion
+  /// gets the route and whether it is fresh (false = cached copy for the
+  /// same target, used when offline, detached, failed or timed out after
+  /// 20 s). Only the latest request completes; older replies are dropped.
   func requestRoute(
     targetId: String, from: CLLocationCoordinate2D, to: CLLocationCoordinate2D,
-    completion: @escaping (CarRouteData?) -> Void
+    completion: @escaping (CarRouteData?, Bool) -> Void
   ) {
+    routeSeq += 1
+    let seq = routeSeq
+    var done = false
+    let finish: (CarRouteData?, Bool) -> Void = { [weak self] r, fresh in
+      guard let self, !done, seq == self.routeSeq else { return }
+      done = true
+      completion(r, fresh)
+    }
     let cached: () -> CarRouteData? = {
       guard let j = Self.readJSON("route.json"), let r = CarRouteData(json: j),
         r.targetId == targetId
       else { return nil }
       return r
     }
-    guard let channel else { return completion(cached()) }
+    guard let channel else { return finish(cached(), false) }
     let args: [String: Any] = [
       "targetId": targetId, "fromLat": from.latitude, "fromLon": from.longitude,
       "toLat": to.latitude, "toLon": to.longitude,
     ]
+    DispatchQueue.main.asyncAfter(deadline: .now() + 20) { finish(cached(), false) }
     channel.invokeMethod("requestRoute", arguments: args) { r in
       var route: CarRouteData?
       if let s = r as? String, let data = s.data(using: .utf8),
@@ -195,9 +231,14 @@ final class CarBridge {
         Self.writeData(data, "route.json")
         route = parsed
       }
-      DispatchQueue.main.async { completion(route ?? cached()) }
+      DispatchQueue.main.async {
+        if let route { finish(route, true) } else { finish(cached(), false) }
+      }
     }
   }
+
+  /// Drops any pending route reply (navigation ended).
+  func cancelRouteRequests() { routeSeq += 1 }
 
   // MARK: storage
 
@@ -206,8 +247,12 @@ final class CarBridge {
       let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
         .first
     else { return nil }
-    let d = base.appendingPathComponent("car", isDirectory: true)
+    var d = base.appendingPathComponent("car", isDirectory: true)
     try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+    // Cache only (snapshot + last route): keep it out of iCloud/device backups.
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    try? d.setResourceValues(values)
     return d
   }
 

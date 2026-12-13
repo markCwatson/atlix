@@ -84,9 +84,17 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   private var trip: CPTrip?
   private var session: CPNavigationSession?
   private var route: CarRouteData?
+  /// The route came from Directions this trip (not the offline cache).
+  private var routeFresh = false
   private var stepIndex = 0
-  private var offRoad = false
-  private var lastReroute = Date.distantPast
+  /// Past the end of the road: straight-line guidance for the final leg.
+  /// Only set when the route's end is reached, never because a fetch failed.
+  private var pastRoadEnd = false
+  private var routeInFlight = false
+  /// Earliest time for the next Directions request, and the backoff
+  /// (15 s, 30 s, 60 s ... 5 min) after failures or repeated off-route.
+  private var nextRouteAttempt = Date.distantPast
+  private var routeBackoff: TimeInterval = 15
   private var lastManeuverKey = ""
 
   private var snap: CarSnapshot { CarBridge.shared.snapshot }
@@ -96,7 +104,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     self.window = window
     super.init()
     window.rootViewController = mapVC
-    mapVC.setUp(token: CarBridge.shared.snapshot.mapboxToken)
+    mapVC.setUp(token: CarBridge.mapboxToken)
     mapTemplate.mapDelegate = self
     mapTemplate.automaticallyHidesNavigationBar = false
     configureButtons()
@@ -114,11 +122,13 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
         self.onLocation(l.coordinate)
       }.store(in: &mapVC.cancelables)
     }
-    observerId = CarBridge.shared.observe { [weak self] _ in self?.refresh() }
+    observerId = CarBridge.shared.observe { [weak self] _, staticChanged in
+      if staticChanged { self?.refresh() } else { self?.updateBarButtons() }
+    }
     CarBridge.shared.requestSnapshot()
     refresh()
-    if snap.mapboxToken.isEmpty {
-      alert("Open Atlix on your iPhone once to set up CarPlay.")
+    if CarBridge.mapboxToken.isEmpty {
+      alert("Map unavailable: this build has no Mapbox token.")
     }
   }
 
@@ -276,7 +286,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
       return
     }
     var lines: [PolylineAnnotation] = []
-    if let route, !offRoad {
+    if let route, !pastRoadEnd {
       var l = PolylineAnnotation(lineCoordinates: route.geometry)
       l.lineColor = StyleColor(.systemBlue)
       l.lineWidth = 7
@@ -327,24 +337,49 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     mapTemplate.hideTripPreviews()
     session = mapTemplate.startNavigationSession(for: trip)
     route = nil
+    routeFresh = false
     stepIndex = 0
-    offRoad = false
+    pastRoadEnd = false
+    routeInFlight = false
+    nextRouteAttempt = .distantPast
+    routeBackoff = 15
     updateBarButtons()
-    fetchRoute()
+    // Fetches the road route now, or on the first GPS fix if there is none yet.
     if let here = lastLocation { onLocation(here) }
   }
 
   func mapTemplateDidCancelNavigation(_ mapTemplate: CPMapTemplate) { endNavigation() }
 
-  private func fetchRoute() {
-    guard let target, let here = lastLocation else { return }
-    lastReroute = Date()
+  /// Whether to ask for a (new) road route now: none yet or off route,
+  /// not past the road end, nothing in flight, and the backoff allows it.
+  private func shouldFetchRoute(_ here: CLLocationCoordinate2D) -> Bool {
+    guard target != nil, !pastRoadEnd, !routeInFlight, Date() >= nextRouteAttempt else {
+      return false
+    }
+    guard let route, routeFresh else { return true }
+    return CarGeo.distanceToLine(here, route.geometry) > 60
+  }
+
+  private func fetchRoute(from here: CLLocationCoordinate2D) {
+    guard let target else { return }
+    routeInFlight = true
     CarBridge.shared.requestRoute(targetId: target.id, from: here, to: target.coordinate) {
-      [weak self] r in
+      [weak self] r, fresh in
       guard let self, self.target?.id == target.id else { return }
-      self.route = r
-      self.stepIndex = 0
-      self.offRoad = r == nil
+      self.routeInFlight = false
+      if fresh, let r {
+        self.route = r
+        self.routeFresh = true
+        self.stepIndex = 0
+        // Throttle reroutes; the backoff resets once back on the route.
+        self.nextRouteAttempt = Date().addingTimeInterval(self.routeBackoff)
+        self.routeBackoff = min(self.routeBackoff * 2, 300)
+      } else {
+        // Failed / offline: keep (or adopt) the cached route, retry later.
+        if self.route == nil, let r { self.route = r; self.stepIndex = 0 }
+        self.nextRouteAttempt = Date().addingTimeInterval(self.routeBackoff)
+        self.routeBackoff = min(self.routeBackoff * 2, 300)
+      }
       self.lastManeuverKey = ""
       if let here = self.lastLocation { self.onLocation(here) }
     }
@@ -356,6 +391,10 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     target = nil
     trip = nil
     route = nil
+    routeFresh = false
+    routeInFlight = false
+    pastRoadEnd = false
+    CarBridge.shared.cancelRouteRequests()
     mapTemplate.hideTripPreviews()
     guideLine?.annotations = []
     updateBarButtons()
@@ -394,21 +433,19 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
            text: "Arrived at \(target.name)", stepDist: 0, total: 0, time: 0)
       return
     }
-    if let route, !offRoad {
-      // Off route? Reroute at most every 15 s.
-      if CarGeo.distanceToLine(here, route.geometry) > 60,
-        Date().timeIntervalSince(lastReroute) > 15
-      {
-        fetchRoute()
-      }
+    if let route, CarGeo.distanceToLine(here, route.geometry) <= 60 {
+      routeBackoff = 15  // back on the route: reset the reroute backoff
+    }
+    if shouldFetchRoute(here) { fetchRoute(from: here) }
+    if let route, !pastRoadEnd {
       while stepIndex < route.maneuvers.count - 1,
         CarGeo.distance(here, route.maneuvers[stepIndex].coordinate) < 30
       {
         stepIndex += 1
       }
       if CarGeo.distance(here, route.end) < 40 || stepIndex >= route.maneuvers.count {
-        offRoad = route.offRoadMeters > 50
-        if !offRoad {
+        pastRoadEnd = true
+        if route.offRoadMeters <= 50 {
           show(session, trip, key: "arrived", symbol: sf("flag.checkered"),
                text: "Arrived at \(target.name)", stepDist: 0, total: 0, time: 0)
           return
@@ -416,9 +453,13 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
       } else {
         let step = route.maneuvers[stepIndex]
         let toStep = CarGeo.distance(here, step.coordinate)
-        let rest = route.maneuvers.dropFirst(stepIndex).reduce(0) { $0 + $1.distance }
+        // Remaining: to this maneuver, the steps after it, then the off-road
+        // leg on foot-ish speed (1.4 m/s). The current step's time is scaled.
+        let later = route.maneuvers.dropFirst(stepIndex + 1)
+        let rest = later.reduce(0) { $0 + $1.distance }
         let total = toStep + rest + route.offRoadMeters
-        let time = route.maneuvers.dropFirst(stepIndex).reduce(0) { $0 + $1.duration }
+        let stepTime = step.distance > 0 ? step.duration * min(1, toStep / step.distance) : 0
+        let time = stepTime + later.reduce(0) { $0 + $1.duration } + route.offRoadMeters / 1.4
         let text = step.instruction.isEmpty ? step.road : step.instruction
         show(session, trip, key: "step-\(stepIndex)", symbol: sf(symbolName(step.symbol)),
              text: text, stepDist: toStep, total: total, time: time)

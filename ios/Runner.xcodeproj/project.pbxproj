@@ -218,6 +218,7 @@
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 				ATLXDC2701FIXMINOS00001 /* Fix native-asset MinimumOSVersion */,
+				A7C0CA12B3D4E5F60718293A /* Car Info.plist */,
 				E344D79C7A562B2C6993299B /* [CP] Embed Pods Frameworks */,
 				E1E5007F344E3A345EA8D718 /* [CP] Copy Pods Resources */,
 			);
@@ -307,6 +308,22 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "/bin/sh \"$SRCROOT/fix_native_asset_min_os.sh\"\n";
+		};
+		A7C0CA12B3D4E5F60718293A /* Car Info.plist */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}",
+			);
+			name = "Car Info.plist";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/bin/sh \"${SRCROOT}/scripts/car_info_plist.sh\"\n";
 		};
 		3B06AD1E1E4923F5004D2608 /* Thin Binary */ = {
 			isa = PBXShellScriptBuildPhase;

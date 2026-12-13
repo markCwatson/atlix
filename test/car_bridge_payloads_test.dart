@@ -129,7 +129,6 @@ void main() {
       ],
       recording: const CarRecording(),
       metric: false,
-      mapboxToken: 'pk.test',
       generatedAt: DateTime.utc(2026, 12, 13),
       routes: const [
         CarRouteLine('r', 'Route', [(1, 2), (3, 4)]),
@@ -138,6 +137,7 @@ void main() {
     );
     final j = _roundTrip(snap.toJson());
     expect(j['version'], kCarSnapshotVersion);
+    expect(j.containsKey('mapboxToken'), isFalse);
     expect(j['metric'], false);
     expect((j['waypoints'] as List).length, 1);
     expect(j['camp'], isNull);
