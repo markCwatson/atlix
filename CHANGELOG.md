@@ -3,6 +3,14 @@
 Notable changes to Atlix Outdoors. Build numbers are the `+N` part of the
 `pubspec.yaml` version; each one was uploaded to TestFlight.
 
+## 1.0.22 (build 27) - 2026-12-13
+
+### Field Manual diagrams
+
+- Redrew and corrected the diagrams for all 28 Field Manual guides so each guide has 6 steps and 6 matching panels.
+- Technical accuracy fixes (knots, tourniquet placement, lean-to reflector fire, Dakota fire hole, sun and stars navigation) and clearer labels.
+- Thin-ice thickness guidance now uses Canadian Red Cross figures (15 / 20 / 25 cm).
+
 ## 1.0.21 (build 26) - 2026-12-12
 
 ### Rifle and ammo presets
