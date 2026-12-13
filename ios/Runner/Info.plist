@@ -77,6 +77,50 @@
 	<string>ca-app-pub-8357274860394786~5697764011</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
+	<!-- Atlix backup files (.atlix): Atlix owns the type, so opening one from
+	     Files, Mail or Drive launches an import. Files are copied into
+	     Documents/Inbox (not opened in place) and deleted after import. -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Atlix Backup</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>dev.markcwatson.atlix.backup</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>dev.markcwatson.atlix.backup</string>
+			<key>UTTypeDescription</key>
+			<string>Atlix Backup</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>atlix</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.markcwatson.atlix-backup</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

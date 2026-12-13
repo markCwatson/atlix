@@ -53,6 +53,31 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="atlix" android:host="pin" />
             </intent-filter>
+            <!-- Atlix backup files (.atlix) opened from Files, Gmail, Drive.
+                 Mail and Drive usually report application/octet-stream, so
+                 that type is accepted too; the app checks the file's magic
+                 bytes before anything else. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/vnd.markcwatson.atlix-backup" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.atlix" />
+                <data android:pathPattern=".*\\..*\\.atlix" />
+                <data android:pathPattern=".*\\..*\\..*\\.atlix" />
+            </intent-filter>
         </activity>
         <!-- AdMob App ID (real) — always the real one; only ad unit IDs switch (see AdService) -->
         <meta-data
