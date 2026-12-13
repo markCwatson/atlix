@@ -3,13 +3,20 @@ import 'package:flutter/material.dart';
 import '../screens/backup_screen.dart';
 import '../services/backup/backup_intake.dart';
 
-/// Rebuilds the whole app (fresh cubits and map) after a restore, and opens
-/// the import screen when the OS hands Atlix a backup file.
+/// Rebuilds the whole app (fresh cubits, Navigator and screens) after a
+/// restore, and opens the import screen when the OS hands Atlix a backup.
+///
+/// Each restart creates a new navigator [GlobalKey]. Reusing one key would
+/// make Flutter re-parent the old Navigator, keeping every route and screen
+/// State alive under the new cubits.
 class AppRestarter extends StatefulWidget {
-  final Widget child;
-  const AppRestarter({super.key, required this.child});
+  final Widget Function(GlobalKey<NavigatorState> navigatorKey) builder;
+  const AppRestarter({super.key, required this.builder});
 
-  static final navigatorKey = GlobalKey<NavigatorState>();
+  static GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
+  /// The navigator of the current app instance.
+  static GlobalKey<NavigatorState> get navigatorKey => _navigatorKey;
 
   static void restart(BuildContext context) =>
       context.findAncestorStateOfType<_AppRestarterState>()?._restart();
@@ -25,6 +32,7 @@ class _AppRestarterState extends State<AppRestarter> {
   @override
   void initState() {
     super.initState();
+    AppRestarter._navigatorKey = GlobalKey<NavigatorState>();
     _intake.pending.addListener(_onIncoming);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onIncoming());
   }
@@ -35,11 +43,14 @@ class _AppRestarterState extends State<AppRestarter> {
     super.dispose();
   }
 
-  void _restart() => setState(() => _key = UniqueKey());
+  void _restart() => setState(() {
+    _key = UniqueKey();
+    AppRestarter._navigatorKey = GlobalKey<NavigatorState>();
+  });
 
   void _onIncoming() {
     final f = _intake.pending.value;
-    if (f == null) return;
+    if (f == null || !mounted) return;
     final nav = AppRestarter.navigatorKey.currentState;
     if (nav == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _onIncoming());
@@ -51,5 +62,5 @@ class _AppRestarterState extends State<AppRestarter> {
 
   @override
   Widget build(BuildContext context) =>
-      KeyedSubtree(key: _key, child: widget.child);
+      KeyedSubtree(key: _key, child: widget.builder(AppRestarter.navigatorKey));
 }

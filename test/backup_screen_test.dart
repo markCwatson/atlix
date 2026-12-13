@@ -1,8 +1,30 @@
-import 'package:atlix/screens/backup_screen.dart';
 import 'package:atlix/services/backup/backup_intake.dart';
+import 'dart:io';
+
+import 'package:atlix/screens/backup_screen.dart';
 import 'package:atlix/services/backup/backup_service.dart';
+import 'package:atlix/widgets/app_restarter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+int _homeInits = 0;
+
+class _Home extends StatefulWidget {
+  const _Home();
+  @override
+  State<_Home> createState() => _HomeState();
+}
+
+class _HomeState extends State<_Home> {
+  @override
+  void initState() {
+    super.initState();
+    _homeInits++;
+  }
+
+  @override
+  Widget build(BuildContext context) => const Text('home');
+}
 
 class _FakeBackupService extends BackupService {
   @override
@@ -13,8 +35,13 @@ class _FakeBackupService extends BackupService {
 void main() {
   test('passphrase strength', () {
     expect(passphraseStrength('short'), PassphraseStrength.tooShort);
-    expect(passphraseStrength('abcdefgh'), PassphraseStrength.weak);
+    // Minimum length is ${backupMinPassphraseLength}.
+    expect(backupMinPassphraseLength, 10);
+    expect(passphraseStrength('abcdefgh'), PassphraseStrength.tooShort);
+    expect(passphraseStrength('Abcdefg12'), PassphraseStrength.tooShort);
+    expect(passphraseStrength('abcdefghij'), PassphraseStrength.weak);
     expect(passphraseStrength('Abcdefgh12'), PassphraseStrength.fair);
+    expect(passphraseStrength('abcdefghijklmnop'), PassphraseStrength.strong);
     expect(
       passphraseStrength('moose tracks by the river'),
       PassphraseStrength.strong,
@@ -90,5 +117,59 @@ void main() {
     await tester.pump();
     expect(find.text("Passphrases don't match"), findsNothing);
     expect(button().onPressed, isNotNull);
+  });
+
+  test('backup intake drops repeats only within the dedupe window', () async {
+    final intake = BackupIntake.instance;
+    var now = DateTime(2026, 12, 13, 10);
+    intake.clock = () => now;
+    final dir = Directory.systemTemp.createTempSync('atlix_intake_');
+    addTearDown(() {
+      intake.clock = DateTime.now;
+      intake.pending.value = null;
+      dir.deleteSync(recursive: true);
+    });
+    final uri = Uri.file('${dir.path}/Atlix-backup.atlix');
+    await intake.handle(uri);
+    expect(intake.pending.value?.file.path, uri.toFilePath());
+    intake.pending.value = null;
+    await intake.handle(uri); // duplicate delivery of the same open
+    expect(intake.pending.value, isNull);
+    now = now.add(BackupIntake.dedupeWindow + const Duration(seconds: 1));
+    await intake.handle(uri); // user opens the same attachment again
+    expect(intake.pending.value?.file.path, uri.toFilePath());
+  });
+
+  testWidgets('restart rebuilds the app and drops pushed routes', (
+    tester,
+  ) async {
+    _homeInits = 0;
+    final keys = <GlobalKey<NavigatorState>>[];
+    await tester.pumpWidget(
+      AppRestarter(
+        builder: (navigatorKey) {
+          keys.add(navigatorKey);
+          return MaterialApp(navigatorKey: navigatorKey, home: const _Home());
+        },
+      ),
+    );
+    expect(_homeInits, 1);
+    AppRestarter.navigatorKey.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('import')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('import'), findsOneWidget);
+
+    AppRestarter.restart(tester.element(find.text('import')));
+    await tester.pumpAndSettle();
+
+    expect(_homeInits, 2);
+    expect(find.text('import'), findsNothing);
+    expect(find.text('home'), findsOneWidget);
+    expect(keys.toSet().length, greaterThanOrEqualTo(2));
+    expect(AppRestarter.navigatorKey, keys.last);
+    expect(tester.takeException(), isNull);
   });
 }

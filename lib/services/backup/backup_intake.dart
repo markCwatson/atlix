@@ -24,7 +24,16 @@ class BackupIntake {
   static const channel = MethodChannel('dev.markcwatson.atlix/backup_files');
 
   final pending = ValueNotifier<BackupIncomingFile?>(null);
-  final _seen = <String>{};
+
+  /// When each URI was last handled. Only the cold-start duplicate (the
+  /// initial link and the stream both deliver it) is dropped, so the same
+  /// attachment can be opened again later.
+  final _recent = <String, DateTime>{};
+  static const dedupeWindow = Duration(seconds: 5);
+
+  /// Clock, replaceable in tests.
+  @visibleForTesting
+  DateTime Function() clock = DateTime.now;
   StreamSubscription<Uri>? _sub;
 
   static bool isBackupUri(Uri u) =>
@@ -53,7 +62,11 @@ class BackupIntake {
   }
 
   Future<void> handle(Uri u) async {
-    if (!isBackupUri(u) || !_seen.add(u.toString())) return;
+    if (!isBackupUri(u)) return;
+    final now = clock();
+    _recent.removeWhere((_, t) => now.difference(t) > dedupeWindow);
+    if (_recent.containsKey(u.toString())) return;
+    _recent[u.toString()] = now;
     try {
       if (u.scheme == 'file') {
         final path = u.toFilePath();

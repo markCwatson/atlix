@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
 import 'package:cryptography/cryptography.dart';
@@ -9,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../saved_photo_store.dart';
 import 'backup_container.dart';
+import 'backup_validation.dart';
 
 /// How a Hive box was opened by the service that owns it. A box must always
 /// be reopened with the same type or Hive throws.
@@ -152,6 +154,7 @@ class BackupDomains {
 
   static const settingsId = 'settings';
   static const settingsLabel = 'Settings & preferences';
+  static const activeProfileSetting = 'profiles/active_index';
 
   static Iterable<String> get allIds => [
     for (final d in lists) d.id,
@@ -167,6 +170,13 @@ class BackupDomains {
       if (d.id == id) return d.label;
     }
     return id == settingsId ? settingsLabel : id;
+  }
+
+  static BackupSetting? settingFor(String box, String key) {
+    for (final s in settings) {
+      if (s.box == box && s.key == key) return s;
+    }
+    return null;
   }
 
   static BackupBoxType typeOfBox(String box) {
@@ -189,8 +199,10 @@ Future<Box<dynamic>> _openBox(String name) async {
 
 Object? _toJsonValue(Object? v) => v is List ? List<String>.from(v) : v;
 
-Object? _fromJsonValue(BackupBoxType t, Object? v) =>
-    t == BackupBoxType.stringList && v is List ? List<String>.from(v) : v;
+Object? _toHiveValue(String box, Object? v) =>
+    BackupDomains.typeOfBox(box) == BackupBoxType.stringList && v is List
+    ? List<String>.from(v)
+    : v;
 
 /// The stable id used to match records on Merge. Records without an id
 /// (very old builds) are matched by a hash of their content.
@@ -257,12 +269,13 @@ class BackupAppInfo {
   });
 }
 
-/// A decrypted, verified backup ready to preview and apply.
+/// A decrypted, validated backup ready to preview and apply.
 class BackupSession {
   final BackupHeader header;
   final Map<String, dynamic> manifest;
 
-  /// Records per domain id, already migrated to the current schema.
+  /// Records per domain id for the domains the backup contains, already
+  /// migrated and decoded once through the app's models.
   final Map<String, List<dynamic>> domains;
   final Directory workDir;
 
@@ -299,29 +312,115 @@ class BackupImportResult {
   const BackupImportResult(this.added, this.skipped, this.photosRestored);
 }
 
+/// Thrown by a test hook to simulate the app being killed mid-restore: the
+/// in-process rollback is skipped so startup recovery can be tested.
+@visibleForTesting
+class BackupSimulatedCrash implements Exception {
+  const BackupSimulatedCrash();
+}
+
+/// Checks that [bytes] can be written under [dir]. The default writes and
+/// deletes a reservation file, which works the same on iOS and Android.
+typedef BackupFreeSpaceCheck = Future<bool> Function(Directory dir, int bytes);
+
+Future<bool> reserveSpaceProbe(Directory dir, int bytes) async {
+  if (bytes <= 0) return true;
+  final probe = File(
+    '${dir.path}/.atlix_space_probe_${DateTime.now().microsecondsSinceEpoch}',
+  );
+  RandomAccessFile? raf;
+  try {
+    await dir.create(recursive: true);
+    raf = await probe.open(mode: FileMode.write);
+    final block = Uint8List(4 * 1024 * 1024);
+    var left = bytes;
+    while (left > 0) {
+      final n = left < block.length ? left : block.length;
+      await raf.writeFrom(block, 0, n);
+      left -= n;
+    }
+    await raf.flush();
+    return true;
+  } on FileSystemException {
+    return false;
+  } finally {
+    await raf?.close();
+    try {
+      if (await probe.exists()) await probe.delete();
+    } catch (_) {}
+  }
+}
+
+/// One precomputed Hive change.
+class _Write {
+  final String box;
+  final String key;
+  final Object? value;
+  final bool delete;
+  const _Write.put(this.box, this.key, this.value) : delete = false;
+  const _Write.remove(this.box, this.key) : value = null, delete = true;
+}
+
+/// Everything [BackupService.apply] will do, worked out before any change.
+class _Plan {
+  final List<_Write> writes = [];
+  final Map<String, int> added = {};
+  final Map<String, int> skipped = {};
+
+  /// Replace: per photo store, the full new folder contents (name to source).
+  final Map<SavedPhotoStore, Map<String, File>> stagedFolders = {};
+
+  /// Merge: per photo store, new files to add (name to source).
+  final Map<SavedPhotoStore, Map<String, File>> addedPhotos = {};
+  int photoBytes = 0;
+  int photoCount = 0;
+}
+
 /// Builds, opens and applies `.atlix` backups.
 class BackupService {
   static const fileMimeType = 'application/vnd.markcwatson.atlix-backup';
   static const extension = '.atlix';
 
+  /// Free-space margin on top of what a step needs.
+  static const spaceMargin = 20 * 1024 * 1024;
+
   final SavedPhotoStore _photos;
   final SavedPhotoStore _waypointPhotos;
   final Future<Directory> Function() _tempDir;
+  final Future<Directory> Function() _supportDir;
+  final BackupFreeSpaceCheck _hasSpace;
   final BackupKdfParams kdf;
   final int chunkSize;
+
+  /// Test hook called at each restore stage; throwing [BackupSimulatedCrash]
+  /// simulates a kill (no in-process rollback).
+  @visibleForTesting
+  Future<void> Function(String stage)? debugStageHook;
 
   BackupService({
     SavedPhotoStore? photos,
     SavedPhotoStore? waypointPhotos,
     Future<Directory> Function()? tempDir,
+    Future<Directory> Function()? supportDir,
+    BackupFreeSpaceCheck? freeSpaceCheck,
     this.kdf = BackupKdfParams.recommended,
     this.chunkSize = BackupContainer.defaultChunkSize,
   }) : _photos = photos ?? SavedPhotoStore.instance,
        _waypointPhotos = waypointPhotos ?? SavedPhotoStore.waypoints,
-       _tempDir = tempDir ?? getTemporaryDirectory;
+       _tempDir = tempDir ?? getTemporaryDirectory,
+       _supportDir = supportDir ?? getApplicationSupportDirectory,
+       _hasSpace = freeSpaceCheck ?? reserveSpaceProbe;
 
   SavedPhotoStore _storeFor(BackupListDomain d) =>
       d.waypointPhotos ? _waypointPhotos : _photos;
+
+  List<SavedPhotoStore> get _stores => [_photos, _waypointPhotos];
+
+  Future<void> _requireSpace(Directory dir, int bytes) async {
+    if (!await _hasSpace(dir, bytes + spaceMargin)) {
+      throw const BackupInsufficientSpaceException();
+    }
+  }
 
   // ── Reading the current device data ───────────────────────────────
 
@@ -329,18 +428,11 @@ class BackupService {
   Future<Map<String, List<dynamic>>> readAll() async {
     final out = <String, List<dynamic>>{};
     for (final d in BackupDomains.lists) {
-      final box = await _openBox(d.box);
-      final raw = box.get(d.key);
-      out[d.id] = raw is String ? (jsonDecode(raw) as List) : <dynamic>[];
+      out[d.id] = await _readList(d);
     }
     for (final d in BackupDomains.keyed) {
       final box = await _openBox(d.box);
-      final keys =
-          box.keys
-              .whereType<String>()
-              .where((k) => d.prefixes.any(k.startsWith))
-              .toList()
-            ..sort();
+      final keys = _prefixedKeys(box, d)..sort();
       out[d.id] = [
         for (final k in keys)
           if (box.get(k) is String)
@@ -361,6 +453,18 @@ class BackupService {
     return out;
   }
 
+  Future<List<dynamic>> _readList(BackupListDomain d) async {
+    final box = await _openBox(d.box);
+    final raw = box.get(d.key);
+    return raw is String ? (jsonDecode(raw) as List) : <dynamic>[];
+  }
+
+  static List<String> _prefixedKeys(Box<dynamic> box, BackupKeyedDomain d) =>
+      box.keys
+          .whereType<String>()
+          .where((k) => d.prefixes.any(k.startsWith))
+          .toList();
+
   /// Photo file names referenced by [record] for list domain [d].
   static List<String> photoNames(BackupListDomain d, Map record) {
     final names = <String>[];
@@ -375,6 +479,19 @@ class BackupService {
     return names.where((n) => n.isNotEmpty).toSet().toList();
   }
 
+  static List<String> _rawPhotoValues(BackupListDomain d, Map record) {
+    final out = <String>[];
+    for (final f in d.photoFields) {
+      final v = record[f.name];
+      if (f.isList && v is List) {
+        out.addAll(v.whereType<String>());
+      } else if (v is String && v.isNotEmpty) {
+        out.add(v);
+      }
+    }
+    return out;
+  }
+
   /// Rewrites photo fields to bare file names (or drops waypoint photos when
   /// photos are excluded).
   static Map<String, dynamic> _normalisePhotos(
@@ -384,34 +501,39 @@ class BackupService {
   }) {
     if (d.photoFields.isEmpty) return r;
     final out = Map<String, dynamic>.from(r);
+    final keep = includePhotos || !d.waypointPhotos;
     for (final f in d.photoFields) {
       final v = out[f.name];
       if (f.isList && v is List) {
-        out[f.name] = includePhotos || !d.waypointPhotos
+        out[f.name] = keep
             ? [
                 for (final p in v.whereType<String>())
                   SavedPhotoStore.fileName(p),
               ]
             : <String>[];
       } else if (v is String) {
-        out[f.name] = includePhotos || !d.waypointPhotos
-            ? SavedPhotoStore.fileName(v)
-            : null;
+        out[f.name] = keep ? SavedPhotoStore.fileName(v) : null;
       }
     }
     return out;
   }
 
+  /// Photos the records reference, found wherever they are (store, legacy
+  /// folders, old absolute paths, temp: the same search the services use).
   Future<Map<String, File>> _collectPhotos(
-    Map<String, List<dynamic>> data,
+    Map<String, List<dynamic>> raw,
   ) async {
     final files = <String, File>{};
     for (final d in BackupDomains.lists) {
       if (d.photoFields.isEmpty) continue;
-      for (final r in data[d.id] ?? const []) {
-        for (final name in photoNames(d, r as Map)) {
-          if (files.containsKey(name)) continue;
-          final f = await _storeFor(d).find(name);
+      final store = _storeFor(d);
+      for (final r in raw[d.id] ?? const []) {
+        final m = r as Map;
+        for (final value in _rawPhotoValues(d, m)) {
+          final name = SavedPhotoStore.fileName(value);
+          if (name.isEmpty || files.containsKey(name)) continue;
+          final adopted = await store.adopt(value, '${m['id']}');
+          final f = await store.find(adopted ?? name);
           if (f != null) files[name] = f;
         }
       }
@@ -439,10 +561,16 @@ class BackupService {
     required BackupAppInfo app,
     bool includePhotos = true,
     DateTime? now,
+    BackupProgress? onProgress,
   }) async {
+    onProgress?.call('prepare', null);
     final createdAt = (now ?? DateTime.now()).toUtc();
     final raw = await readAll();
+    final photos = includePhotos
+        ? await _collectPhotos(raw)
+        : const <String, File>{};
     final data = <String, List<dynamic>>{};
+    final missing = <String>{};
     for (final d in BackupDomains.lists) {
       data[d.id] = [
         for (final r in raw[d.id]!)
@@ -452,52 +580,42 @@ class BackupService {
             includePhotos: includePhotos,
           ),
       ];
+      if (includePhotos) {
+        for (final r in data[d.id]!) {
+          for (final n in photoNames(d, r as Map)) {
+            if (!photos.containsKey(n)) missing.add(n);
+          }
+        }
+      }
     }
     for (final d in BackupDomains.keyed) {
       data[d.id] = raw[d.id]!;
     }
     data[BackupDomains.settingsId] = raw[BackupDomains.settingsId]!;
-    final photos = includePhotos
-        ? await _collectPhotos(data)
-        : const <String, File>{};
 
     final tmp = await _tempDir();
+    var photoBytes = 0;
+    for (final f in photos.values) {
+      photoBytes += await f.length();
+    }
+    final dataJson = {
+      for (final e in data.entries)
+        'data/${e.key}.json': jsonEncode({
+          'domain': e.key,
+          'schemaVersion': backupSchemaVersion,
+          'records': e.value,
+        }),
+    };
+    final dataBytes = dataJson.values.fold<int>(0, (a, s) => a + s.length);
+    // Zip + encrypted copy both sit in temp until shared.
+    await _requireSpace(tmp, 2 * (photoBytes + dataBytes));
+
     final stamp = createdAt.toIso8601String().substring(0, 10);
     final work = await Directory(tmp.path).createTemp('atlix_export_');
-    final zipFile = File('${work.path}/payload.zip');
+    final zipPath = '${work.path}/payload.zip';
     final out = File('${tmp.path}/Atlix-backup-$stamp$extension');
     try {
-      final entries = <String, Map<String, dynamic>>{};
-      final enc = ZipFileEncoder()..create(zipFile.path, level: 0);
-      void addBytes(String name, List<int> bytes) {
-        entries[name] = {
-          'sha256': _hex(Sha256().toSync().hashSync(bytes).bytes),
-          'bytes': bytes.length,
-        };
-        enc.addArchiveFile(ArchiveFile.bytes(name, bytes));
-      }
-
-      for (final e in data.entries) {
-        addBytes(
-          'data/${e.key}.json',
-          utf8.encode(
-            jsonEncode({
-              'domain': e.key,
-              'schemaVersion': backupSchemaVersion,
-              'records': e.value,
-            }),
-          ),
-        );
-      }
-      for (final e in photos.entries) {
-        final name = 'media/${e.key}';
-        entries[name] = {
-          'sha256': await _hashFile(e.value),
-          'bytes': await e.value.length(),
-        };
-        await enc.addFile(e.value, name, 0);
-      }
-      final manifest = {
+      final manifestBase = {
         'format': 'atlix-backup',
         'schemaVersion': backupSchemaVersion,
         'createdAt': createdAt.toIso8601String(),
@@ -506,19 +624,21 @@ class BackupService {
         'includesPhotos': includePhotos,
         'counts': {for (final e in data.entries) e.key: e.value.length},
         'photoCount': photos.length,
-        'entries': entries,
+        'missingPhotos': (missing.toList()..sort()),
       };
-      enc.addArchiveFile(
-        ArchiveFile.bytes('manifest.json', utf8.encode(jsonEncode(manifest))),
+      final photoPaths = {for (final e in photos.entries) e.key: e.value.path};
+      onProgress?.call('zip', null);
+      // Hashing and zip CRC are CPU heavy: build the zip off the UI isolate.
+      await Isolate.run(
+        () => _buildZip(zipPath, dataJson, photoPaths, manifestBase),
       );
-      await enc.close();
-
       await encryptBackupFile(
-        plain: zipFile,
+        plain: File(zipPath),
         out: out,
         passphrase: passphrase,
         params: kdf,
         chunkSize: chunkSize,
+        onProgress: onProgress,
         headerFields: {
           'format': 'atlix-backup',
           'schemaVersion': backupSchemaVersion,
@@ -540,120 +660,466 @@ class BackupService {
 
   // ── Import ────────────────────────────────────────────────────────
 
-  /// Decrypts and verifies [file]. Throws a [BackupException] with a
-  /// user-facing message on any problem.
-  Future<BackupSession> open(File file, String passphrase) async {
+  /// Decrypts, verifies and validates [file]. Throws a [BackupException]
+  /// with a user-facing message on any problem; nothing on the device
+  /// changes here.
+  Future<BackupSession> open(
+    File file,
+    String passphrase, {
+    BackupProgress? onProgress,
+  }) async {
     final tmp = await _tempDir();
+    final size = await file.length();
+    // Decrypted zip + extracted photos.
+    await _requireSpace(tmp, 2 * size);
     final work = await Directory(tmp.path).createTemp('atlix_import_');
     final zipFile = File('${work.path}/payload.zip');
-    InputFileStream? input;
     try {
       final header = await decryptBackupFile(
         file: file,
         out: zipFile,
         passphrase: passphrase,
+        onProgress: onProgress,
       );
-      final Archive archive;
-      try {
-        input = InputFileStream(zipFile.path);
-        archive = ZipDecoder().decodeStream(input);
-      } catch (_) {
-        throw const BackupCorruptException();
-      }
-      final manifestEntry = archive.findFile('manifest.json');
-      if (manifestEntry == null) throw const BackupCorruptException();
-      final Map<String, dynamic> manifest;
-      try {
-        manifest = (jsonDecode(utf8.decode(manifestEntry.readBytes()!)) as Map)
-            .cast<String, dynamic>();
-      } catch (_) {
-        throw const BackupCorruptException();
-      }
+      onProgress?.call('verify', null);
+      final mediaDir = '${work.path}/media';
+      final zipPath = zipFile.path;
+      final extracted = await Isolate.run(() => _extractZip(zipPath, mediaDir));
+      await zipFile.delete();
+      final manifest = (extracted['manifest'] as Map).cast<String, dynamic>();
       final schema = (manifest['schemaVersion'] as num?)?.toInt() ?? 0;
       if (schema > backupSchemaVersion) {
         throw const BackupUnsupportedVersionException();
       }
-      final entries = ((manifest['entries'] as Map?) ?? const {})
-          .cast<String, dynamic>();
-
+      final data = (extracted['data'] as Map).cast<String, String>();
+      final media = {
+        for (final e in (extracted['media'] as Map).entries)
+          e.key as String: File(e.value as String),
+      };
       final domains = <String, List<dynamic>>{};
-      final media = <String, File>{};
-      final mediaDir = Directory('${work.path}/media')..createSync();
-      for (final name in entries.keys) {
-        final f = archive.findFile(name);
-        final meta = (entries[name] as Map).cast<String, dynamic>();
-        if (f == null) throw const BackupCorruptException();
-        if (name.startsWith('media/')) {
-          final fileName = SavedPhotoStore.fileName(name);
-          if (fileName.isEmpty || fileName.startsWith('.')) {
-            throw const BackupCorruptException();
-          }
-          final dest = File('${mediaDir.path}/$fileName');
-          final os = OutputFileStream(dest.path);
-          f.writeContent(os);
-          await os.close();
-          if (await _hashFile(dest) != meta['sha256']) {
-            throw const BackupCorruptException();
-          }
-          media[fileName] = dest;
-        } else if (name.startsWith('data/')) {
-          final bytes = f.readBytes() ?? Uint8List(0);
-          if (_hex(Sha256().toSync().hashSync(bytes).bytes) != meta['sha256']) {
-            throw const BackupCorruptException();
-          }
-          try {
-            final j = (jsonDecode(utf8.decode(bytes)) as Map)
-                .cast<String, dynamic>();
-            domains[j['domain'] as String] = (j['records'] as List);
-          } catch (_) {
-            throw const BackupCorruptException();
-          }
+      final known = BackupDomains.allIds.toSet();
+      for (final e in data.entries) {
+        final Map<String, dynamic> j;
+        try {
+          j = (jsonDecode(e.value) as Map).cast<String, dynamic>();
+        } catch (_) {
+          throw const BackupCorruptException();
         }
+        final id = j['domain'];
+        // Entry name and content must agree.
+        if (id is! String || e.key != 'data/$id.json') {
+          throw const BackupCorruptException();
+        }
+        if (!known.contains(id)) continue; // newer, unknown domain: ignored
+        final records = j['records'];
+        if (records is! List) throw const BackupCorruptException();
+        domains[id] = records;
       }
       final migrated = BackupMigrations.migrate(schema, domains);
-      await zipFile.delete();
+      _validate(migrated, manifest, media, header.includesPhotos);
       return BackupSession(header, manifest, migrated, work, media);
     } catch (e) {
-      await input?.close();
-      input = null;
       if (await work.exists()) await work.delete(recursive: true);
       if (e is BackupException) rethrow;
       debugPrint('[BackupService] open failed: $e');
       throw const BackupCorruptException();
-    } finally {
-      await input?.close();
     }
   }
 
-  /// Writes [session] into this device's storage.
+  static const _unreadable = BackupCorruptException(
+    "This backup contains data this version of Atlix can't read, so "
+    'nothing was restored.',
+  );
+
+  /// Validates every record before anything is written: records decode
+  /// through the app's models, settings have the right types, counts match
+  /// the manifest and every referenced photo is present.
+  static void _validate(
+    Map<String, List<dynamic>> domains,
+    Map<String, dynamic> manifest,
+    Map<String, File> media,
+    bool includesPhotos,
+  ) {
+    final counts = (manifest['counts'] as Map?)?.cast<String, dynamic>();
+    final missing = {
+      ...((manifest['missingPhotos'] as List?) ?? const []).whereType<String>(),
+    };
+    for (final e in domains.entries) {
+      final expected = counts?[e.key];
+      if (expected is! num || expected.toInt() != e.value.length) {
+        throw const BackupCorruptException();
+      }
+    }
+    try {
+      for (final d in BackupDomains.lists) {
+        for (final r in domains[d.id] ?? const []) {
+          if (r is! Map) throw _unreadable;
+          final m = r.cast<String, dynamic>();
+          decodeListRecord(d.id, m);
+          if (includesPhotos) {
+            for (final n in photoNames(d, m)) {
+              if (!media.containsKey(n) && !missing.contains(n)) {
+                throw const BackupCorruptException();
+              }
+            }
+          }
+        }
+      }
+      for (final d in BackupDomains.keyed) {
+        for (final r in domains[d.id] ?? const []) {
+          if (r is! Map) throw _unreadable;
+          final key = r['key'];
+          if (key is! String || !d.prefixes.any(key.startsWith)) {
+            throw _unreadable;
+          }
+          decodeKeyedValue(key, r['value']);
+        }
+      }
+      final seen = <String>{};
+      for (final r in domains[BackupDomains.settingsId] ?? const []) {
+        if (r is! Map) throw _unreadable;
+        final box = r['box'], key = r['key'];
+        if (box is! String || key is! String) throw _unreadable;
+        if (BackupDomains.settingFor(box, key) == null) continue;
+        if (!seen.add('$box/$key')) throw _unreadable;
+        if (!isValidSettingValue(box, key, r['value'])) throw _unreadable;
+      }
+    } on BackupException {
+      rethrow;
+    } catch (_) {
+      throw _unreadable;
+    }
+  }
+
+  // ── Apply (transactional) ─────────────────────────────────────────
+
+  Future<Directory> _restoreDir() async =>
+      Directory('${(await _supportDir()).path}/backup_restore');
+
+  Future<Directory> _docsDir() async => (await _photos.photosDir()).parent;
+
+  /// Live + legacy folder paths of a photo store.
+  Future<List<String>> _storeDirs(SavedPhotoStore s) async {
+    final docs = (await s.photosDir()).parent.path;
+    return [
+      for (final f in [s.folder, ...s.legacy]) '$docs/$f',
+    ];
+  }
+
+  /// Writes [session] into this device's storage, all or nothing.
+  ///
+  /// Everything is validated and computed first. Then the keys being changed
+  /// are snapshotted to a flushed rollback file, a journal is written, photo
+  /// folders are swapped by rename and the Hive writes run. Any failure puts
+  /// the snapshot and folders back; a kill mid-way is undone by
+  /// [recoverInterruptedRestore] at the next start.
   Future<BackupImportResult> apply(
     BackupSession session,
-    BackupImportMode mode,
-  ) async {
-    final replace = mode == BackupImportMode.replace;
-    final added = <String, int>{};
-    final skipped = <String, int>{};
-    var photosRestored = 0;
+    BackupImportMode mode, {
+    BackupProgress? onProgress,
+  }) async {
+    onProgress?.call('prepare', null);
+    final plan = await _buildPlan(session, mode);
+    final docs = await _docsDir();
+    await _requireSpace(docs, plan.photoBytes);
 
-    if (replace) {
-      // Clear photo stores so nothing from the old data lingers.
-      await _photos.deleteOrphans(const {});
-      await _waypointPhotos.deleteOrphans(const {});
+    final restore = await _restoreDir();
+    await restore.create(recursive: true);
+    final rollbackFile = File('${restore.path}/rollback.json');
+    final journal = File('${restore.path}/journal.json');
+
+    // Snapshot every key the plan touches.
+    final entries = <Map<String, dynamic>>[];
+    final touched = <String>{};
+    for (final w in plan.writes) {
+      if (!touched.add('${w.box}\u0000${w.key}')) continue;
+      final box = await _openBox(w.box);
+      entries.add({
+        'box': w.box,
+        'key': w.key,
+        'exists': box.containsKey(w.key),
+        'value': _toJsonValue(box.get(w.key)),
+      });
+    }
+    final photoDirs = <String>[
+      for (final s in plan.stagedFolders.keys) ...await _storeDirs(s),
+    ];
+    // Folders that don't exist yet: removed again on rollback.
+    final newDirs = <String>[
+      for (final p in photoDirs)
+        if (!await Directory(p).exists()) p,
+    ];
+    final addedFiles = <String>[];
+    for (final e in plan.addedPhotos.entries) {
+      final dir = await e.key.photosDir();
+      if (!await dir.exists()) newDirs.add(dir.path);
+      for (final n in e.value.keys) {
+        addedFiles.add('${dir.path}/$n');
+      }
+    }
+    await _writeFlushed(
+      rollbackFile,
+      jsonEncode({
+        'entries': entries,
+        'photoDirs': photoDirs,
+        'addedFiles': addedFiles,
+        'newDirs': newDirs,
+      }),
+    );
+    await _writeFlushed(
+      journal,
+      jsonEncode({
+        'state': 'applying',
+        'mode': mode.name,
+        'ts': DateTime.now().toUtc().toIso8601String(),
+      }),
+    );
+
+    try {
+      onProgress?.call('photos', null);
+      await _applyPhotos(plan);
+      await debugStageHook?.call('photos');
+      onProgress?.call('data', null);
+      final boxes = <String, Box<dynamic>>{};
+      var n = 0;
+      for (final w in plan.writes) {
+        final box = boxes[w.box] ??= await _openBox(w.box);
+        if (w.delete) {
+          await box.delete(w.key);
+        } else {
+          await box.put(w.key, w.value);
+        }
+        await debugStageHook?.call('write:${n++}');
+      }
+      for (final b in boxes.values) {
+        await b.flush();
+      }
+      await debugStageHook?.call('before-commit');
+      await _writeFlushed(journal, jsonEncode({'state': 'committed'}));
+    } on BackupSimulatedCrash {
+      rethrow;
+    } catch (e) {
+      debugPrint('[BackupService] apply failed, rolling back: $e');
+      await _rollback();
+      if (e is BackupException) rethrow;
+      throw const BackupRestoreFailedException();
+    }
+    await _finishCommitted();
+    return BackupImportResult(plan.added, plan.skipped, plan.photoCount);
+  }
+
+  static Future<void> _writeFlushed(File f, String text) async {
+    final raf = await f.open(mode: FileMode.write);
+    try {
+      await raf.writeString(text);
+      await raf.flush();
+    } finally {
+      await raf.close();
+    }
+  }
+
+  Future<void> _applyPhotos(_Plan plan) async {
+    // Replace: build each store's new folder in *.staging, move the live
+    // and legacy folders to *.rollback, then rename staging to live.
+    for (final e in plan.stagedFolders.entries) {
+      final dirs = await _storeDirs(e.key);
+      final live = dirs.first;
+      final staging = Directory('$live.staging');
+      if (await staging.exists()) await staging.delete(recursive: true);
+      await staging.create(recursive: true);
+      for (final f in e.value.entries) {
+        await f.value.copy('${staging.path}/${f.key}');
+      }
+      for (final d in dirs) {
+        final rb = Directory('$d.rollback');
+        if (await rb.exists()) await rb.delete(recursive: true);
+        final dir = Directory(d);
+        if (await dir.exists()) await dir.rename(rb.path);
+      }
+      await staging.rename(live);
+    }
+    // Merge: add new files to the live folder.
+    for (final e in plan.addedPhotos.entries) {
+      final dir = await e.key.photosDir(create: true);
+      for (final f in e.value.entries) {
+        await f.value.copy('${dir.path}/${f.key}');
+      }
+    }
+  }
+
+  /// Puts the snapshot back and renames the photo folders back. Safe to run
+  /// more than once.
+  Future<void> _rollback() async {
+    final restore = await _restoreDir();
+    final rollbackFile = File('${restore.path}/rollback.json');
+    if (await rollbackFile.exists()) {
+      final j = (jsonDecode(await rollbackFile.readAsString()) as Map)
+          .cast<String, dynamic>();
+      final boxes = <String, Box<dynamic>>{};
+      for (final r in (j['entries'] as List).cast<Map>()) {
+        final boxName = r['box'] as String;
+        final box = boxes[boxName] ??= await _openBox(boxName);
+        if (r['exists'] == true) {
+          await box.put(r['key'], _toHiveValue(boxName, r['value']));
+        } else {
+          await box.delete(r['key']);
+        }
+      }
+      for (final b in boxes.values) {
+        await b.flush();
+      }
+      for (final p in (j['photoDirs'] as List).cast<String>()) {
+        final rb = Directory('$p.rollback');
+        final staging = Directory('$p.staging');
+        if (await rb.exists()) {
+          final live = Directory(p);
+          if (await live.exists()) await live.delete(recursive: true);
+          await rb.rename(p);
+        }
+        if (await staging.exists()) await staging.delete(recursive: true);
+      }
+      for (final p in (j['addedFiles'] as List).cast<String>()) {
+        final f = File(p);
+        if (await f.exists()) await f.delete();
+      }
+      for (final p in ((j['newDirs'] as List?) ?? const []).cast<String>()) {
+        final d = Directory(p);
+        if (await d.exists() && !await Directory('$p.rollback').exists()) {
+          await d.delete(recursive: true);
+        }
+      }
+    }
+    await _clearRestoreDir();
+  }
+
+  Future<void> _finishCommitted() async {
+    final restore = await _restoreDir();
+    final rollbackFile = File('${restore.path}/rollback.json');
+    try {
+      if (await rollbackFile.exists()) {
+        final j = (jsonDecode(await rollbackFile.readAsString()) as Map)
+            .cast<String, dynamic>();
+        for (final p in (j['photoDirs'] as List).cast<String>()) {
+          for (final suffix in ['.rollback', '.staging']) {
+            final d = Directory('$p$suffix');
+            if (await d.exists()) await d.delete(recursive: true);
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[BackupService] cleanup after restore: $e');
+    }
+    await _clearRestoreDir();
+    for (final s in _stores) {
+      try {
+        await (await _openBox(_boxForStoreCompaction(s))).compact();
+      } catch (_) {}
+    }
+  }
+
+  static String _boxForStoreCompaction(SavedPhotoStore s) =>
+      s.folder == SavedPhotoStore.waypointFolderName
+      ? 'poi_pins'
+      : 'track_results';
+
+  Future<void> _clearRestoreDir() async {
+    final restore = await _restoreDir();
+    if (await restore.exists()) await restore.delete(recursive: true);
+  }
+
+  /// Call at startup after Hive init and before any service opens a box.
+  /// Rolls back a restore that was interrupted, or finishes the cleanup of
+  /// one that committed. Returns true when a rollback ran.
+  Future<bool> recoverInterruptedRestore() async {
+    final restore = await _restoreDir();
+    final journal = File('${restore.path}/journal.json');
+    if (!await journal.exists()) {
+      if (await restore.exists()) await restore.delete(recursive: true);
+      return false;
+    }
+    String? state;
+    try {
+      state =
+          (jsonDecode(await journal.readAsString()) as Map)['state'] as String?;
+    } catch (_) {
+      state = null; // torn journal write: the restore never started
+    }
+    if (state == 'committed') {
+      await _finishCommitted();
+      return false;
+    }
+    debugPrint('[BackupService] rolling back an interrupted restore');
+    await _rollback();
+    return true;
+  }
+
+  Future<_Plan> _buildPlan(BackupSession session, BackupImportMode mode) async {
+    final replace = mode == BackupImportMode.replace;
+    final plan = _Plan();
+    final present = session.domains;
+
+    // Photo store contents for Replace: only stores with a present domain.
+    final stageNeeded = <SavedPhotoStore>{
+      if (replace)
+        for (final d in BackupDomains.lists)
+          if (d.photoFields.isNotEmpty && present.containsKey(d.id))
+            _storeFor(d),
+    };
+    for (final s in stageNeeded) {
+      plan.stagedFolders[s] = {};
     }
 
+    String? activeProfileId;
+    List<Map<String, dynamic>>? mergedProfiles;
+
     for (final d in BackupDomains.lists) {
-      final incoming = [
-        for (final r in session.domains[d.id] ?? const [])
-          (r as Map).cast<String, dynamic>(),
+      final existing = [
+        for (final r in await _readList(d)) (r as Map).cast<String, dynamic>(),
       ];
-      final box = await _openBox(d.box);
-      final raw = box.get(d.key);
-      final existing = replace || raw is! String
-          ? <Map<String, dynamic>>[]
-          : [
-              for (final r in jsonDecode(raw) as List)
-                (r as Map).cast<String, dynamic>(),
-            ];
+      final store = d.photoFields.isEmpty ? null : _storeFor(d);
+      final stage = store == null ? null : plan.stagedFolders[store];
+
+      if (!present.containsKey(d.id)) {
+        // Domain not in the backup: untouched. Its photos must survive a
+        // folder swap of their store.
+        if (stage != null) {
+          for (final r in existing) {
+            for (final n in photoNames(d, r)) {
+              final f = await store!.find(n);
+              if (f != null) stage[n] = f;
+            }
+          }
+        }
+        continue;
+      }
+      final incoming = [
+        for (final r in present[d.id]!) (r as Map).cast<String, dynamic>(),
+      ];
+      if (replace) {
+        plan.writes.add(
+          incoming.isEmpty
+              ? _Write.remove(d.box, d.key)
+              : _Write.put(d.box, d.key, jsonEncode(incoming)),
+        );
+        if (stage != null) {
+          for (final r in incoming) {
+            for (final n in photoNames(d, r)) {
+              // Backup photo, else keep the photo already on this phone
+              // (backups without photos).
+              final f = session.media[n] ?? await store!.find(n);
+              if (f != null) {
+                stage[n] = f;
+                if (session.media.containsKey(n)) plan.photoCount++;
+              }
+            }
+          }
+        }
+        plan.added[d.id] = incoming.length;
+        plan.skipped[d.id] = 0;
+        continue;
+      }
+
+      // Merge.
       final have = {for (final r in existing) stableIdOf(r)};
       final toAdd = <Map<String, dynamic>>[];
       var skip = 0;
@@ -664,82 +1130,150 @@ class BackupService {
           skip++;
         }
       }
-      // Photos first: a crash before the records are written only leaves
-      // orphans, which startup cleanup removes.
-      if (d.photoFields.isNotEmpty) {
-        final dir = await _storeFor(d).photosDir(create: true);
+      if (store != null) {
+        final dir = (await store.photosDir()).path;
+        final adds = plan.addedPhotos.putIfAbsent(store, () => {});
         for (final r in toAdd) {
-          for (final name in photoNames(d, r)) {
-            final src = session.media[name];
-            if (src == null) continue;
-            await src.copy('${dir.path}/$name');
-            photosRestored++;
+          for (final n in photoNames(d, r)) {
+            final src = session.media[n];
+            if (src == null || File('$dir/$n').existsSync()) continue;
+            adds[n] = src;
+            plan.photoCount++;
           }
         }
       }
-      final merged = replace ? toAdd : [...toAdd, ...existing];
-      if (!replace) _sortNewestFirst(merged);
-      if (merged.isEmpty && replace) {
-        await box.delete(d.key);
-      } else if (merged.isNotEmpty || raw != null) {
-        await box.put(d.key, jsonEncode(merged));
+      final List<Map<String, dynamic>> merged;
+      if (d.id == 'weapon_profiles') {
+        // Append so existing indices never move; keep the active profile.
+        final profilesBox = await _openBox('profiles');
+        final idx = int.tryParse('${profilesBox.get('active_index')}') ?? 0;
+        if (existing.isNotEmpty) {
+          activeProfileId = stableIdOf(
+            existing[idx >= 0 && idx < existing.length ? idx : 0],
+          );
+        }
+        merged = [...existing, ...toAdd];
+        mergedProfiles = merged;
+      } else {
+        merged = [...toAdd, ...existing];
+        _sortNewestFirst(merged);
       }
-      added[d.id] = toAdd.length;
-      skipped[d.id] = skip;
+      if (toAdd.isNotEmpty) {
+        plan.writes.add(_Write.put(d.box, d.key, jsonEncode(merged)));
+      }
+      plan.added[d.id] = toAdd.length;
+      plan.skipped[d.id] = skip;
     }
 
     for (final d in BackupDomains.keyed) {
+      if (!present.containsKey(d.id)) continue;
       final box = await _openBox(d.box);
-      if (replace) {
-        final old = box.keys
-            .whereType<String>()
-            .where((k) => d.prefixes.any(k.startsWith))
-            .toList();
-        await box.deleteAll(old);
-      }
+      final incoming = {
+        for (final r in present[d.id]!)
+          (r as Map)['key'] as String: jsonEncode(r['value']),
+      };
       var add = 0, skip = 0;
-      for (final r in session.domains[d.id] ?? const []) {
-        final m = (r as Map).cast<String, dynamic>();
-        final key = m['key'];
-        if (key is! String || !d.prefixes.any(key.startsWith)) continue;
-        if (box.containsKey(key)) {
-          skip++;
-          continue;
+      if (replace) {
+        for (final k in _prefixedKeys(box, d)) {
+          if (!incoming.containsKey(k)) {
+            plan.writes.add(_Write.remove(d.box, k));
+          }
         }
-        await box.put(key, jsonEncode(m['value']));
-        add++;
+        incoming.forEach((k, v) => plan.writes.add(_Write.put(d.box, k, v)));
+        add = incoming.length;
+      } else {
+        incoming.forEach((k, v) {
+          if (box.containsKey(k)) {
+            skip++;
+          } else {
+            plan.writes.add(_Write.put(d.box, k, v));
+            add++;
+          }
+        });
       }
-      added[d.id] = add;
-      skipped[d.id] = skip;
+      plan.added[d.id] = add;
+      plan.skipped[d.id] = skip;
     }
 
-    final incomingSettings = {
-      for (final r in session.domains[BackupDomains.settingsId] ?? const [])
-        '${(r as Map)['box']}/${r['key']}': r['value'],
-    };
-    var addS = 0, skipS = 0;
-    for (final s in BackupDomains.settings) {
-      final box = await _openBox(s.box);
-      final has = incomingSettings.containsKey(s.id);
-      if (replace) {
-        if (has) {
-          await box.put(s.key, _fromJsonValue(s.type, incomingSettings[s.id]));
-          addS++;
-        } else {
-          await box.delete(s.key);
+    if (present.containsKey(BackupDomains.settingsId)) {
+      final incoming = <String, Object?>{
+        for (final r in present[BackupDomains.settingsId]!)
+          '${(r as Map)['box']}/${r['key']}': r['value'],
+      };
+      var add = 0, skip = 0;
+      for (final s in BackupDomains.settings) {
+        final box = await _openBox(s.box);
+        final has = incoming.containsKey(s.id);
+        if (!replace && s.id == BackupDomains.activeProfileSetting) {
+          continue; // handled with the merged profile list below
         }
-      } else if (has) {
-        if (box.containsKey(s.key)) {
-          skipS++;
-        } else {
-          await box.put(s.key, _fromJsonValue(s.type, incomingSettings[s.id]));
-          addS++;
+        if (replace) {
+          if (has) {
+            plan.writes.add(
+              _Write.put(s.box, s.key, _toHiveValue(s.box, incoming[s.id])),
+            );
+            add++;
+          } else if (box.containsKey(s.key)) {
+            plan.writes.add(_Write.remove(s.box, s.key));
+          }
+        } else if (has) {
+          if (box.containsKey(s.key)) {
+            skip++;
+          } else {
+            plan.writes.add(
+              _Write.put(s.box, s.key, _toHiveValue(s.box, incoming[s.id])),
+            );
+            add++;
+          }
         }
       }
+      plan.added[BackupDomains.settingsId] = add;
+      plan.skipped[BackupDomains.settingsId] = skip;
     }
-    added[BackupDomains.settingsId] = addS;
-    skipped[BackupDomains.settingsId] = skipS;
-    return BackupImportResult(added, skipped, photosRestored);
+
+    // Merge: the active profile stays the one the user had picked.
+    if (!replace && mergedProfiles != null) {
+      String? targetId = activeProfileId;
+      if (targetId == null) {
+        // No local profiles: use the backup's active profile.
+        final incoming = present['weapon_profiles']!;
+        final s = present[BackupDomains.settingsId];
+        final raw = s
+            ?.cast<Map>()
+            .where(
+              (r) =>
+                  '${r['box']}/${r['key']}' ==
+                  BackupDomains.activeProfileSetting,
+            )
+            .map((r) => r['value'])
+            .firstOrNull;
+        final i = int.tryParse('$raw') ?? 0;
+        if (incoming.isNotEmpty) {
+          targetId = stableIdOf(
+            (incoming[i >= 0 && i < incoming.length ? i : 0] as Map)
+                .cast<String, dynamic>(),
+          );
+        }
+      }
+      final idx = targetId == null
+          ? -1
+          : mergedProfiles.indexWhere((p) => stableIdOf(p) == targetId);
+      if (idx >= 0) {
+        plan.writes.add(_Write.put('profiles', 'active_index', '$idx'));
+      }
+    }
+
+    for (final s in plan.stagedFolders.values) {
+      for (final f in s.values) {
+        plan.photoBytes += await f.length();
+      }
+    }
+    for (final s in plan.addedPhotos.values) {
+      for (final f in s.values) {
+        plan.photoBytes += await f.length();
+      }
+    }
+    return plan;
   }
 
   static void _sortNewestFirst(List<Map<String, dynamic>> list) {
@@ -763,15 +1297,164 @@ class BackupService {
     }
   }
 
-  static String _hex(List<int> bytes) =>
-      bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  // ── Startup sweep ─────────────────────────────────────────────────
 
-  static Future<String> _hashFile(File f) async {
-    final sink = Sha256().newHashSink();
-    await for (final chunk in f.openRead()) {
-      sink.add(chunk);
+  /// Deletes backup leftovers older than [maxAge] from an earlier run that
+  /// was killed: plaintext export/import work folders, unshared exports,
+  /// Android's incoming copies, picked files and the iOS Inbox copies.
+  Future<int> sweepLeftovers({
+    Duration maxAge = const Duration(hours: 1),
+  }) async {
+    var removed = 0;
+    final cutoff = DateTime.now().subtract(maxAge);
+    Future<void> sweep(Directory dir, bool Function(String name) match) async {
+      if (!await dir.exists()) return;
+      await for (final e in dir.list(followLinks: false)) {
+        final name = SavedPhotoStore.fileName(e.path);
+        if (!match(name)) continue;
+        try {
+          if ((await e.stat()).modified.isAfter(cutoff)) continue;
+          await e.delete(recursive: true);
+          removed++;
+        } catch (_) {}
+      }
     }
-    sink.close();
-    return _hex((await sink.hash()).bytes);
+
+    try {
+      final tmp = await _tempDir();
+      await sweep(
+        tmp,
+        (n) =>
+            n.startsWith('atlix_export_') ||
+            n.startsWith('atlix_import_') ||
+            (n.startsWith('Atlix-backup-') && n.endsWith(extension)) ||
+            n.startsWith('.atlix_space_probe_'),
+      );
+      await sweep(Directory('${tmp.path}/incoming_backups'), (_) => true);
+      await sweep(
+        Directory('${tmp.path}/file_picker'),
+        (n) => n.toLowerCase().endsWith(extension),
+      );
+      await sweep(
+        Directory('${(await _docsDir()).path}/Inbox'),
+        (n) => n.toLowerCase().endsWith(extension),
+      );
+    } catch (e) {
+      debugPrint('[BackupService] sweep: $e');
+    }
+    return removed;
+  }
+}
+
+// ── Isolate work ────────────────────────────────────────────────────
+
+String _hex(List<int> bytes) =>
+    bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+
+String _hashFileSync(String path) {
+  final sink = Sha256().toSync().newHashSink();
+  final raf = File(path).openSync();
+  try {
+    final buf = Uint8List(1024 * 1024);
+    while (true) {
+      final n = raf.readIntoSync(buf);
+      if (n <= 0) break;
+      sink.add(Uint8List.sublistView(buf, 0, n));
+    }
+  } finally {
+    raf.closeSync();
+  }
+  sink.close();
+  return _hex(sink.hashSync().bytes);
+}
+
+Future<void> _buildZip(
+  String zipPath,
+  Map<String, String> dataJson,
+  Map<String, String> photos,
+  Map<String, dynamic> manifestBase,
+) async {
+  final entries = <String, Map<String, dynamic>>{};
+  final enc = ZipFileEncoder()..create(zipPath, level: 0);
+  for (final e in dataJson.entries) {
+    final bytes = utf8.encode(e.value);
+    entries[e.key] = {
+      'sha256': _hex(Sha256().toSync().hashSync(bytes).bytes),
+      'bytes': bytes.length,
+    };
+    enc.addArchiveFile(ArchiveFile.bytes(e.key, bytes));
+  }
+  for (final e in photos.entries) {
+    final name = 'media/${e.key}';
+    final f = File(e.value);
+    entries[name] = {'sha256': _hashFileSync(e.value), 'bytes': f.lengthSync()};
+    await enc.addFile(f, name, 0);
+  }
+  final manifest = {...manifestBase, 'entries': entries};
+  enc.addArchiveFile(
+    ArchiveFile.bytes('manifest.json', utf8.encode(jsonEncode(manifest))),
+  );
+  await enc.close();
+}
+
+/// Unzips and verifies every entry against the manifest. Returns the
+/// manifest, data entry texts and extracted media paths.
+Future<Map<String, Object>> _extractZip(String zipPath, String mediaDir) async {
+  final input = InputFileStream(zipPath);
+  try {
+    final Archive archive;
+    try {
+      archive = ZipDecoder().decodeStream(input);
+    } catch (_) {
+      throw const BackupCorruptException();
+    }
+    final manifestEntry = archive.findFile('manifest.json');
+    if (manifestEntry == null) throw const BackupCorruptException();
+    final Map<String, dynamic> manifest;
+    try {
+      manifest = (jsonDecode(utf8.decode(manifestEntry.readBytes()!)) as Map)
+          .cast<String, dynamic>();
+    } catch (_) {
+      throw const BackupCorruptException();
+    }
+    final entries = ((manifest['entries'] as Map?) ?? const {})
+        .cast<String, dynamic>();
+    final data = <String, String>{};
+    final media = <String, String>{};
+    Directory(mediaDir).createSync(recursive: true);
+    for (final name in entries.keys) {
+      final f = archive.findFile(name);
+      if (f == null || entries[name] is! Map) {
+        throw const BackupCorruptException();
+      }
+      final meta = (entries[name] as Map).cast<String, dynamic>();
+      if (name.startsWith('media/')) {
+        final fileName = SavedPhotoStore.fileName(name);
+        if (fileName.isEmpty || fileName.startsWith('.')) {
+          throw const BackupCorruptException();
+        }
+        final dest = '$mediaDir/$fileName';
+        final os = OutputFileStream(dest);
+        f.writeContent(os);
+        await os.close();
+        if (_hashFileSync(dest) != meta['sha256']) {
+          throw const BackupCorruptException();
+        }
+        media[fileName] = dest;
+      } else if (name.startsWith('data/')) {
+        final bytes = f.readBytes() ?? Uint8List(0);
+        if (_hex(Sha256().toSync().hashSync(bytes).bytes) != meta['sha256']) {
+          throw const BackupCorruptException();
+        }
+        try {
+          data[name] = utf8.decode(bytes);
+        } catch (_) {
+          throw const BackupCorruptException();
+        }
+      }
+    }
+    return {'manifest': manifest, 'data': data, 'media': media};
+  } finally {
+    await input.close();
   }
 }
