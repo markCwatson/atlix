@@ -3,6 +3,15 @@
 Notable changes to Atlix Outdoors. Build numbers are the `+N` part of the
 `pubspec.yaml` version; each one was uploaded to TestFlight.
 
+## 1.0.20 (build 25) - 2026-12-12
+
+### Field Manual, waypoints and map
+
+- Offline Woodsman / Survival Field Manual: 28 illustrated guides (first aid, shelter, fire, water, knots, navigation and signaling, regional hazards and foraging), filtered by bioregion and season, with search and a link into Plant ID.
+- Waypoints: all 97 onX icon types in 9 categories, multiple photos per waypoint, and a choice of icon colour.
+- Show a saved hike on the main map, with a pill to re-centre or remove it.
+- Weather pill no longer covers the compass; dedicated wind pill restored.
+
 ## 1.0.19 (build 24) - 2026-12-12
 
 ### Setback zones by region
