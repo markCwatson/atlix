@@ -23,6 +23,7 @@ import 'blocs/units_cubit.dart';
 import 'config.dart';
 import 'screens/map/map_screen.dart';
 import 'services/activity_profile_service.dart';
+import 'services/backup/backup_intake.dart';
 import 'services/elevation_service.dart';
 import 'services/gpx/gpx_route_service.dart';
 import 'services/hike_track_service.dart';
@@ -40,6 +41,7 @@ import 'services/trip_service.dart';
 import 'services/units_service.dart';
 import 'services/weather_service.dart';
 import 'widgets/app_notification.dart';
+import 'widgets/app_restarter.dart';
 
 void main() async {
   // required whenever you call native platform code before runApp()
@@ -61,7 +63,12 @@ void main() async {
   MapboxOptions.setAccessToken(AppConfig.mapboxPublicToken);
   MapboxMapsOptions.setTileStoreUsageMode(TileStoreUsageMode.READ_AND_UPDATE);
 
-  runApp(AtlixApp(subscriptionService: subscriptionService));
+  // Opening an .atlix file from Files, Mail or Drive starts an import.
+  BackupIntake.instance.start();
+
+  runApp(
+    AppRestarter(child: AtlixApp(subscriptionService: subscriptionService)),
+  );
 }
 
 class AtlixApp extends StatelessWidget {
@@ -126,6 +133,7 @@ class AtlixApp extends StatelessWidget {
         ),
       ],
       child: MaterialApp(
+        navigatorKey: AppRestarter.navigatorKey,
         title: 'Atlix Outdoors',
         debugShowCheckedModeBanner: false,
         theme: ThemeData.dark().copyWith(

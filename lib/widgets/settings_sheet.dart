@@ -5,6 +5,7 @@ import '../blocs/units_cubit.dart';
 import '../models/activity_profile.dart';
 import '../models/unit_system.dart';
 import '../services/units.dart';
+import '../screens/backup_screen.dart';
 import 'toolbar_sheets.dart';
 
 /// Settings sheet opened from the map's settings button. It holds the
@@ -37,6 +38,8 @@ class SettingsSheet extends StatelessWidget {
           ),
         const SizedBox(height: 8),
         const UnitsSettingsSection(),
+        const SizedBox(height: 8),
+        const BackupSettingsSection(),
       ],
     );
   }
@@ -255,4 +258,39 @@ class _ProfileOption extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Backup & restore: export everything to an encrypted .atlix file, or
+/// import one from another phone.
+class BackupSettingsSection extends StatelessWidget {
+  const BackupSettingsSection({super.key});
+
+  void _open(BuildContext context, Widget screen) {
+    final nav = Navigator.of(context, rootNavigator: true);
+    Navigator.of(context).maybePop();
+    nav.push(MaterialPageRoute<void>(builder: (_) => screen));
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      const _SectionHeader('BACKUP & RESTORE'),
+      ListTile(
+        key: const Key('settings-export-backup'),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+        leading: const Icon(Icons.upload_file, color: Colors.white70),
+        title: const Text('Export backup'),
+        subtitle: const Text('Move your data to a new phone'),
+        onTap: () => _open(context, const BackupExportScreen()),
+      ),
+      ListTile(
+        key: const Key('settings-import-backup'),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+        leading: const Icon(Icons.download, color: Colors.white70),
+        title: const Text('Import backup'),
+        subtitle: const Text('Restore from an .atlix file'),
+        onTap: () => _open(context, const BackupImportScreen()),
+      ),
+    ],
+  );
 }
