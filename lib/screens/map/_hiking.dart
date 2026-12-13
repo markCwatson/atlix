@@ -211,6 +211,10 @@ extension _MapScreenHiking on _MapScreenState {
           Navigator.pop(ctx);
           _startPlanRoute();
         },
+        onFieldManual: () {
+          Navigator.pop(ctx);
+          _openFieldManual();
+        },
       ),
     );
   }
@@ -391,6 +395,31 @@ extension _MapScreenHiking on _MapScreenState {
         builder: (_) => BlocProvider.value(
           value: this.context.read<HikeTrackCubit>(),
           child: const SavedHikeTracksScreen(),
+        ),
+      ),
+    );
+  }
+
+  /// Opens the offline Field Manual, auto-detecting the bioregion from the
+  /// current GPS fix (or the location override).
+  void _openFieldManual() {
+    const routeName = 'field-manual';
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        settings: const RouteSettings(name: routeName),
+        builder: (_) => FieldManualScreen(
+          latitude: _effectiveLat,
+          longitude: _effectiveLon,
+          onOpenPlantId: () {
+            final nav = Navigator.of(context);
+            nav.popUntil((r) => r.settings.name == routeName);
+            nav.pop();
+            if (context.read<SubscriptionCubit>().isPro) {
+              _showPlantPartPicker(context);
+            } else {
+              _showUpgradeSheet(context);
+            }
+          },
         ),
       ),
     );

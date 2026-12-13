@@ -1,0 +1,360 @@
+import 'dart:io';
+
+import 'package:atlix/data/field_manual_guides.dart';
+import 'package:atlix/models/field_manual.dart';
+import 'package:atlix/screens/field_manual_detail_screen.dart';
+import 'package:atlix/screens/field_manual_screen.dart';
+import 'package:atlix/services/region_lookup.dart';
+import 'package:atlix/widgets/toolbar_sheets.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  final polyBytes = File('assets/models/region_polygons.bin').readAsBytesSync();
+
+  setUpAll(() => RegionLookup.loadFromBytes(polyBytes));
+
+  void bigScreen(WidgetTester tester) {
+    tester.view.physicalSize = const Size(1200, 4000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+  }
+
+  group('bioregion mapping', () {
+    test(
+      'every state / province in the boundary asset maps to a bioregion',
+      () {
+        final codes = decodeRegionPolygons(polyBytes).keys.toSet();
+        expect(codes.length, greaterThanOrEqualTo(63));
+        final unmapped = codes
+            .where((c) => bioregionForCode(c) == null)
+            .toList();
+        expect(unmapped, isEmpty, reason: 'unmapped: ${unmapped.join(', ')}');
+      },
+    );
+
+    test('64 codes (50 states + DC + 13 provinces/territories) all mapped', () {
+      expect(kRegionBioregion.length, 64);
+      for (final b in Bioregion.values) {
+        expect(kRegionBioregion.values, contains(b));
+      }
+    });
+
+    test('spot checks', () {
+      expect(bioregionForCode('NS'), Bioregion.borealAcadian);
+      expect(bioregionForCode('ak'), Bioregion.subarcticTundra);
+      expect(bioregionForCode('NV'), Bioregion.aridDesert);
+      expect(bioregionForCode('XX'), isNull);
+      expect(bioregionForCode(null), isNull);
+    });
+
+    test('GPS auto-detect via RegionLookup', () {
+      final halifax = FieldContext.detect(
+        lat: 44.65,
+        lon: -63.57,
+        now: DateTime(2026, 12, 12),
+      );
+      expect(halifax.bioregion, Bioregion.borealAcadian);
+      expect(halifax.regionCode, 'NS');
+      expect(halifax.season, Season.winter);
+      expect(halifax.detected, isTrue);
+      final vegas = FieldContext.detect(
+        lat: 36.17,
+        lon: -115.14,
+        now: DateTime(2026, 7, 1),
+      );
+      expect(vegas.bioregion, Bioregion.aridDesert);
+      expect(vegas.season, Season.summer);
+      final fairbanks = FieldContext.detect(lat: 64.84, lon: -147.72);
+      expect(fairbanks.bioregion, Bioregion.subarcticTundra);
+    });
+
+    test('graceful fallback without a fix or outside North America', () {
+      final none = FieldContext.detect(now: DateTime(2026, 4, 1));
+      expect(none.detected, isFalse);
+      expect(none.bioregion, Bioregion.borealAcadian);
+      expect(none.season, Season.spring);
+      expect(FieldContext.detect(lat: 51.5, lon: -0.12).detected, isFalse);
+    });
+
+    test('season from month', () {
+      expect(
+        [for (var m = 1; m <= 12; m++) seasonForMonth(m)],
+        [
+          Season.winter,
+          Season.winter,
+          Season.spring,
+          Season.spring,
+          Season.spring,
+          Season.summer,
+          Season.summer,
+          Season.summer,
+          Season.fall,
+          Season.fall,
+          Season.fall,
+          Season.winter,
+        ],
+      );
+    });
+  });
+
+  group('guides', () {
+    test('28 guides, unique ids, all 7 categories covered', () {
+      expect(kFieldGuides.length, 28);
+      expect(kFieldGuides.map((g) => g.id).toSet().length, kFieldGuides.length);
+      for (final c in FieldCategory.values) {
+        expect(
+          kFieldGuides.where((g) => g.category == c),
+          isNotEmpty,
+          reason: c.label,
+        );
+      }
+    });
+
+    for (final g in kFieldGuides) {
+      test('${g.id} is complete and has its diagram', () {
+        expect(g.title, isNotEmpty);
+        expect(g.subtitle, isNotEmpty);
+        expect(g.steps.length, greaterThanOrEqualTo(4));
+        expect(g.steps.every((s) => s.trim().isNotEmpty), isTrue);
+        expect(g.mistakes, isNotEmpty);
+        expect(g.regionNotes.isNotEmpty || g.seasonNotes.isNotEmpty, isTrue);
+        final f = File(g.imageAsset);
+        expect(f.existsSync(), isTrue, reason: g.imageAsset);
+        expect(f.lengthSync(), greaterThan(10000));
+      });
+    }
+
+    test('every bioregion x season has recommendations', () {
+      for (final b in Bioregion.values) {
+        for (final s in Season.values) {
+          final rec = recommendedGuides(kFieldGuides, b, s);
+          expect(
+            rec.length,
+            greaterThanOrEqualTo(4),
+            reason: '${b.id}/${s.name}',
+          );
+        }
+      }
+    });
+
+    test('relevance surfaces the right guides', () {
+      final nsWinter = recommendedGuides(
+        kFieldGuides,
+        Bioregion.borealAcadian,
+        Season.winter,
+      ).map((g) => g.id);
+      expect(nsWinter, contains('hypothermia_cold'));
+      final akWinter = rankGuides(
+        kFieldGuides,
+        Bioregion.subarcticTundra,
+        Season.winter,
+      ).take(10).map((g) => g.id);
+      expect(
+        akWinter,
+        containsAll(['snow_trench_quinzhee', 'snow_platform_fire']),
+      );
+      final nvSummer = recommendedGuides(
+        kFieldGuides,
+        Bioregion.aridDesert,
+        Season.summer,
+      ).map((g) => g.id);
+      expect(nvSummer, contains('heat_illness'));
+      final nvTop = rankGuides(
+        kFieldGuides,
+        Bioregion.aridDesert,
+        Season.summer,
+      ).take(10).map((g) => g.id);
+      expect(nvTop, contains('desert_shade_trench'));
+      expect(nvTop, isNot(contains('snow_trench_quinzhee')));
+    });
+
+    test('search matches titles, steps and notes', () {
+      expect(
+        kFieldGuides.where((g) => g.matches('quinzhee')).map((g) => g.id),
+        contains('snow_trench_quinzhee'),
+      );
+      expect(
+        kFieldGuides.where((g) => g.matches('water hemlock')).map((g) => g.id),
+        contains('foraging_edible_plants'),
+      );
+      expect(
+        kFieldGuides.where((g) => g.matches('birch bark')).length,
+        greaterThanOrEqualTo(1),
+      );
+      expect(kFieldGuides.where((g) => g.matches('zzznotfound')), isEmpty);
+      expect(kFieldGuides.every((g) => g.matches('')), isTrue);
+    });
+
+    test(
+      'edible plants exist for most region/season pairs and all carry warnings',
+      () {
+        expect(kEdiblePlants.every((p) => p.lookAlike.isNotEmpty), isTrue);
+        expect(
+          plantsFor(
+            kEdiblePlants,
+            Bioregion.aridDesert,
+            Season.summer,
+          ).map((p) => p.name),
+          contains('Prickly pear'),
+        );
+        for (final b in Bioregion.values) {
+          expect(
+            plantsFor(kEdiblePlants, b, Season.summer),
+            isNotEmpty,
+            reason: b.id,
+          );
+        }
+      },
+    );
+  });
+
+  group('widgets', () {
+    testWidgets(
+      'home shows detected region + season, recommendations and 7 categories',
+      (tester) async {
+        bigScreen(tester);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: FieldManualScreen(
+              latitude: 44.65,
+              longitude: -63.57,
+              now: DateTime(2026, 12, 12),
+            ),
+          ),
+        );
+        expect(find.text('Boreal & Acadian (NS)'), findsOneWidget);
+        expect(find.text('Winter'), findsOneWidget);
+        expect(find.byKey(const ValueKey('recommended-strip')), findsOneWidget);
+        for (final c in FieldCategory.values) {
+          expect(find.byKey(ValueKey('category-${c.name}')), findsOneWidget);
+        }
+      },
+    );
+
+    testWidgets('search filters guides', (tester) async {
+      bigScreen(tester);
+      await tester.pumpWidget(
+        MaterialApp(home: FieldManualScreen(now: DateTime(2026, 7, 1))),
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('field-manual-search')),
+        'dakota',
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('guide-dakota_fire_hole')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('guide-debris_hut')), findsNothing);
+      expect(find.text('1 result'), findsOneWidget);
+    });
+
+    testWidgets('switching bioregion and season updates the selector', (
+      tester,
+    ) async {
+      bigScreen(tester);
+      await tester.pumpWidget(
+        MaterialApp(home: FieldManualScreen(now: DateTime(2026, 12, 12))),
+      );
+      await tester.tap(find.byKey(const ValueKey('bioregion-chip')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('bioregion-arid_desert')));
+      await tester.pumpAndSettle();
+      expect(find.text('Arid & Desert'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('season-chip')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('season-summer')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Recommended now · Arid & Desert · Summer'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('recommended-heat_illness')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('detail renders steps, active notes and mistakes', (
+      tester,
+    ) async {
+      bigScreen(tester);
+      final g = kFieldGuides.firstWhere((g) => g.id == 'snow_trench_quinzhee');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FieldManualDetailScreen(
+            guide: g,
+            bioregion: Bioregion.borealAcadian,
+            season: Season.winter,
+          ),
+        ),
+      );
+      expect(find.byKey(const ValueKey('active-context-box')), findsOneWidget);
+      expect(
+        find.text(g.regionNotes[Bioregion.borealAcadian]!),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('avoid-mistakes')), findsOneWidget);
+      expect(find.text('Avoid These Mistakes'), findsOneWidget);
+      expect(find.text(g.steps.first), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(find.byKey(const ValueKey('open-plant-id')), findsNothing);
+    });
+
+    testWidgets('foraging guide shows plants and wires the Plant ID button', (
+      tester,
+    ) async {
+      bigScreen(tester);
+      var opened = 0;
+      final g = kFieldGuides.firstWhere(
+        (g) => g.id == 'foraging_edible_plants',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FieldManualDetailScreen(
+            guide: g,
+            bioregion: Bioregion.aridDesert,
+            season: Season.summer,
+            onOpenPlantId: () => opened++,
+          ),
+        ),
+      );
+      expect(find.byKey(const ValueKey('plant-Prickly pear')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('open-plant-id')));
+      expect(opened, 1);
+    });
+
+    testWidgets('Hike menu shows Field Manual only when wired', (tester) async {
+      var tapped = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HikeMenuSheet(
+              isPro: false,
+              onStart: () {},
+              onSaved: () {},
+              onUpgrade: () {},
+              onFieldManual: () => tapped = true,
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Field Manual'));
+      expect(tapped, isTrue);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HikeMenuSheet(
+              isPro: false,
+              onStart: () {},
+              onSaved: () {},
+              onUpgrade: () {},
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Field Manual'), findsNothing);
+    });
+  });
+}

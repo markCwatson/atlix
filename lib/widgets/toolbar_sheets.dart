@@ -365,6 +365,10 @@ class HikeMenuSheet extends StatelessWidget {
   /// Opens the tap-to-plan Route Builder (free); hidden when null.
   final VoidCallback? onPlanRoute;
 
+  /// Opens the offline Woodsman / Survival Field Manual (free); hidden when
+  /// null.
+  final VoidCallback? onFieldManual;
+
   const HikeMenuSheet({
     super.key,
     required this.isPro,
@@ -375,6 +379,7 @@ class HikeMenuSheet extends StatelessWidget {
     this.onMeasure,
     this.onRoutes,
     this.onPlanRoute,
+    this.onFieldManual,
   });
 
   @override
@@ -430,6 +435,14 @@ class HikeMenuSheet extends StatelessWidget {
             label: 'Routes (GPX)',
             subtitle: 'Import, follow and download a GPX route',
             onTap: onRoutes!,
+          ),
+        if (onFieldManual != null)
+          ToolbarSheetOption(
+            icon: Icons.menu_book,
+            color: Colors.lightGreenAccent,
+            label: 'Field Manual',
+            subtitle: 'Offline survival guides for your region & season',
+            onTap: onFieldManual!,
           ),
       ],
     );

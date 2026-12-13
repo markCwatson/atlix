@@ -100,6 +100,7 @@ import '../../widgets/toolbar_sheets.dart';
 import '../../widgets/wind_overlay.dart';
 import '../../widgets/weather/location_weather_sheet.dart';
 import '../../widgets/weather/wind_pill.dart';
+import '../field_manual_screen.dart';
 import '../plant_result_screen.dart';
 import '../pattern_result_screen.dart';
 import '../hike_summary_screen.dart';
