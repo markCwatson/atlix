@@ -19,6 +19,7 @@ import '../../blocs/activity_profile_cubit.dart';
 import '../../blocs/gpx_route_cubit.dart';
 import '../../blocs/hike_track_cubit.dart';
 import '../../blocs/profile_cubit.dart';
+import '../../blocs/shown_hike_cubit.dart';
 import '../../blocs/solution_cubit.dart';
 import '../../blocs/subscription_cubit.dart';
 import '../../blocs/plant_cubit.dart';
@@ -91,6 +92,7 @@ import '../../widgets/pellet_spray_overlay.dart';
 import '../../widgets/solution_card.dart';
 import '../../widgets/spread_cone_overlay.dart';
 import '../../widgets/settings_sheet.dart';
+import '../../widgets/shown_hike_pill.dart';
 import '../../widgets/shooter_origin_sheet.dart';
 import '../../widgets/shot_pick_banner.dart';
 import '../../widgets/toolbar_sheets.dart';
@@ -133,6 +135,7 @@ part '_ai_placement.dart';
 part '_gpx_route.dart';
 part '_shooter_origin.dart';
 part '_trip.dart';
+part '_shown_hike.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -256,6 +259,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _initSharedWaypointLinks();
     _attachHikerTools();
     _attachTripTools();
+    _attachShownHikeTools();
     // Keep the Mapbox scale bar in the user's units (km/m vs mi/ft).
     _unitsSub = context.read<UnitsCubit>().stream.listen((units) {
       final map = _mapboxMap;
@@ -348,10 +352,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         _updateHikeTrackPath(state.track.points);
         setState(() {});
         _openHikeSummary(state.track);
-      } else if (state is HikeTrackViewing) {
-        _updateHikeTrackPath(state.track.points);
-        setState(() {});
-        _openHikeSummary(state.track, viewOnly: true);
       } else if (state is HikeTrackIdle) {
         _startPositionStream();
         _clearHikeTrackPath();
@@ -400,6 +400,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _backToCamp.close();
     _disposeHikerTools();
     _disposeTripTools();
+    _disposeShownHikeTools();
     _poiMove.dispose();
     super.dispose();
   }
@@ -745,6 +746,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
     // Draw the active GPX route, if any.
     if (mounted) _syncGpxRoute(context.read<GpxRouteCubit>().state);
+
+    // Draw the saved hike shown on the map, if any.
+    if (mounted && _shownHikeCubit.track != null) {
+      _syncShownHike(_shownHikeCubit.track);
+    }
   }
 
   Future<void> _registerOverrideLocationIcon() async {
@@ -1552,6 +1558,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 // so their cards have the space)
                 if (!_poiMove.active && !_aiPlacement.active)
                   ..._tripOverlayWidgets(context),
+
+                // Saved hike shown on the map: name · distance pill with ✕
+                if (!_poiMove.active && !_aiPlacement.active)
+                  ..._shownHikeOverlayWidgets(context),
 
                 // "Move waypoint" card (drag the pin or tap the map)
                 _poiMoveBanner(context),

@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../blocs/hike_track_cubit.dart';
+import '../blocs/shown_hike_cubit.dart';
 import '../blocs/units_cubit.dart';
 import '../models/hike_track.dart';
 import '../services/gpx/gpx_files.dart';
+import '../widgets/app_notification.dart';
+import 'hike_summary_screen.dart';
 
 /// Shows a list of saved hike tracks.
 class SavedHikeTracksScreen extends StatefulWidget {
@@ -34,6 +37,7 @@ class _SavedHikeTracksScreenState extends State<SavedHikeTracksScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final shownId = context.watch<ShownHikeCubit>().state.track?.id;
     return Scaffold(
       backgroundColor: Colors.grey[900],
       appBar: AppBar(
@@ -77,7 +81,9 @@ class _SavedHikeTracksScreenState extends State<SavedHikeTracksScreen> {
               itemCount: _tracks!.length,
               itemBuilder: (context, index) => _HikeTile(
                 track: _tracks![index],
+                shown: _tracks![index].id == shownId,
                 onTap: () => _viewTrack(_tracks![index]),
+                onToggleMap: () => _toggleOnMap(_tracks![index]),
                 onDelete: () => _delete(_tracks![index]),
               ),
             ),
@@ -116,16 +122,44 @@ class _SavedHikeTracksScreenState extends State<SavedHikeTracksScreen> {
     );
 
     if (confirmed == true && mounted) {
+      final shown = context.read<ShownHikeCubit>();
       for (final t in List<HikeTrack>.from(_tracks!)) {
         await context.read<HikeTrackCubit>().deleteSaved(t.id);
+        shown.removeIfDeleted(t.id);
       }
       _load();
     }
   }
 
-  void _viewTrack(HikeTrack track) {
-    context.read<HikeTrackCubit>().viewSaved(track);
-    Navigator.of(context).pop(); // Return to map — it will render the track
+  /// Open the saved hike's page (map, stats, Show on Main Map).
+  Future<void> _viewTrack(HikeTrack track) async {
+    final hikes = context.read<HikeTrackCubit>();
+    final shown = context.read<ShownHikeCubit>();
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => HikeSummaryScreen(
+          track: track,
+          viewOnly: true,
+          onRename: (name) async {
+            final updated = await hikes.renameSaved(track.id, name);
+            if (updated != null) shown.refresh(updated);
+          },
+        ),
+      ),
+    );
+    if (mounted) _load(); // a rename may have changed the list
+  }
+
+  /// One-tap map pin: put the hike on the main map, or take it off.
+  void _toggleOnMap(HikeTrack track) {
+    final shown = context.read<ShownHikeCubit>();
+    if (shown.isShown(track.id)) {
+      shown.hide();
+      AppNotification.success(context, 'Hike removed from map');
+    } else {
+      shown.show(track);
+      Navigator.of(context).popUntil((r) => r.isFirst);
+    }
   }
 
   Future<void> _delete(HikeTrack track) async {
@@ -159,6 +193,7 @@ class _SavedHikeTracksScreenState extends State<SavedHikeTracksScreen> {
 
     if (confirmed == true && mounted) {
       await context.read<HikeTrackCubit>().deleteSaved(track.id);
+      if (mounted) context.read<ShownHikeCubit>().removeIfDeleted(track.id);
       _load();
     }
   }
@@ -166,12 +201,16 @@ class _SavedHikeTracksScreenState extends State<SavedHikeTracksScreen> {
 
 class _HikeTile extends StatelessWidget {
   final HikeTrack track;
+  final bool shown;
   final VoidCallback onTap;
+  final VoidCallback onToggleMap;
   final VoidCallback onDelete;
 
   const _HikeTile({
     required this.track,
+    required this.shown,
     required this.onTap,
+    required this.onToggleMap,
     required this.onDelete,
   });
 
@@ -185,6 +224,8 @@ class _HikeTile extends StatelessWidget {
     final time = _formatTime(track.startTime);
 
     return ListTile(
+      key: ValueKey('saved-hike-${track.id}'),
+      tileColor: shown ? Colors.teal.withAlpha(36) : null,
       leading: Container(
         width: 44,
         height: 44,
@@ -210,6 +251,15 @@ class _HikeTile extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          IconButton(
+            key: ValueKey('saved-hike-map-${track.id}'),
+            tooltip: shown ? 'Remove from map' : 'Show on main map',
+            icon: Icon(
+              shown ? Icons.place : Icons.place_outlined,
+              color: shown ? Colors.tealAccent : Colors.white38,
+            ),
+            onPressed: onToggleMap,
+          ),
           Builder(
             builder: (btnContext) => IconButton(
               tooltip: 'Export GPX',

@@ -94,6 +94,19 @@ class HikeTrack extends Equatable {
     return (activeDurationSeconds / 60.0) / km;
   }
 
+  /// This hike under a new [name].
+  HikeTrack withName(String name) => HikeTrack(
+    id: id,
+    name: name,
+    points: points,
+    startTime: startTime,
+    endTime: endTime,
+    totalDistanceMeters: totalDistanceMeters,
+    activeDurationSeconds: activeDurationSeconds,
+    elevationGainMeters: elevationGainMeters,
+    elevationLossMeters: elevationLossMeters,
+  );
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
