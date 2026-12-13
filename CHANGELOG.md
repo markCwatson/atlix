@@ -3,6 +3,14 @@
 Notable changes to Atlix Outdoors. Build numbers are the `+N` part of the
 `pubspec.yaml` version; each one was uploaded to TestFlight.
 
+## Unreleased
+
+### Map HUD
+
+- Rifle/shotgun profile pill moved up to the top-left, right under the safe area.
+- Map scale bar moved to the bottom-right corner, below the right-hand map buttons.
+- Compass always shows at the top-right (no longer fades out facing north), so the weather pill sits under it consistently.
+
 ## 1.0.22 (build 27) - 2026-12-13
 
 ### Field Manual diagrams

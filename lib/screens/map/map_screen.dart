@@ -99,6 +99,7 @@ import '../../widgets/shot_pick_banner.dart';
 import '../../widgets/toolbar_sheets.dart';
 import '../../widgets/wind_overlay.dart';
 import '../../widgets/weather/location_weather_sheet.dart';
+import '../../widgets/map_hud_layout.dart';
 import '../../widgets/weather/wind_pill.dart';
 import '../field_manual_screen.dart';
 import '../plant_result_screen.dart';
@@ -610,21 +611,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void _onMapCreated(MapboxMap map) async {
     _mapboxMap = map;
     applyScaleBarUnits(map, context.read<UnitsCubit>().state);
-    // Android draws edge-to-edge (forced on API 35+), so Mapbox's native
-    // ornaments (scale bar, compass) sit under the status bar unless pushed
-    // down by the top inset. iOS insets them automatically.
-    if (Platform.isAndroid) {
-      final topInset = MediaQuery.of(context).padding.top;
-      map.scaleBar.updateSettings(ScaleBarSettings(marginTop: topInset + 8));
-    }
-    // Pin the compass margins on both platforms so the top-right HUD column
-    // (topRightHudTop) always clears it. Android needs the inset added;
-    // iOS already lays ornaments out inside the safe area.
-    final compassTop = Platform.isAndroid
-        ? MediaQuery.of(context).padding.top + kMapCompassMargin
-        : kMapCompassMargin;
+    // Map HUD ornaments (see map_hud_layout.dart): scale bar bottom-right
+    // under the right-hand buttons; compass always visible top-right so the
+    // top-right HUD column (topRightHudTop) sits cleanly below it. Android
+    // draws edge-to-edge, so the safe-area insets are added there.
+    final pad = MediaQuery.of(context).padding;
+    map.scaleBar.updateSettings(
+      mapScaleBarSettings(pad, android: Platform.isAndroid),
+    );
     map.compass.updateSettings(
-      CompassSettings(marginTop: compassTop, marginRight: kMapCompassMargin),
+      mapCompassSettings(pad, android: Platform.isAndroid),
     );
     // Quiet land-data prefetch once the map and location have settled.
     Future.delayed(const Duration(seconds: 6), _landPrefetch);
@@ -1214,7 +1210,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
                 // Profile indicator (top left) — tappable when profiles exist
                 Positioned(
-                  top: MediaQuery.of(context).padding.top + 32,
+                  top: profilePillTop(MediaQuery.of(context).padding),
                   left: 12,
                   child: BlocBuilder<ProfileCubit, ProfileState>(
                     builder: (context, state) {
@@ -1782,7 +1778,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
                 Positioned(
                   right: 12,
-                  bottom: MediaQuery.of(context).padding.bottom + 5,
+                  // Leaves room for the scale bar in the bottom-right corner.
+                  bottom: rightButtonsBottom(MediaQuery.of(context).padding),
                   child: Column(
                     children: [
                       _settingsButton(),
