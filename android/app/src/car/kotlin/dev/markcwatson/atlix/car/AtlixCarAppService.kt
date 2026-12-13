@@ -314,11 +314,13 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
             } else {
                 val s = r.steps[stepIndex]
                 val toStep = CarGeo.distance(here, s.pos)
-                // To this maneuver, the steps after it, then the off-road leg (1.4 m/s).
-                val later = r.steps.drop(stepIndex + 1)
-                val rest = later.sumOf { it.distance }
-                val stepTime = if (s.distance > 0) s.duration * min(1.0, toStep / s.distance) else 0.0
-                val secs = stepTime + later.sumOf { it.duration } + r.offRoadMeters / 1.4
+                // Same formula as carRemaining() in lib/services/car/car_directions.dart:
+                // steps start at their maneuver, so we're on step k-1 approaching k.
+                val ahead = r.steps.drop(stepIndex)
+                val rest = ahead.sumOf { it.distance }
+                val prev = r.steps.getOrNull(stepIndex - 1)
+                val approach = if (prev != null && prev.distance > 0) prev.duration * min(1.0, toStep / prev.distance) else 0.0
+                val secs = approach + ahead.sumOf { it.duration } + r.offRoadMeters / 1.4
                 renderer.guide = listOf(r.geometry, if (r.offRoadMeters > 50) listOf(r.end, t.pos) else emptyList())
                 return setStep(s.symbol, s.instruction.ifEmpty { s.road }, toStep, toStep + rest + r.offRoadMeters, secs)
             }
