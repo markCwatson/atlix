@@ -121,7 +121,8 @@
    "category": "Centerfire Hunting",
    "aliases": [
     "270win",
-    "270winchester"
+    "270winchester",
+    "270"
    ],
    "source": "SAAMI Z299 cartridge drawing (bullet diameter, test-barrel twist)"
   },
@@ -158,7 +159,8 @@
    "category": "Centerfire Hunting",
    "aliases": [
     "280rem",
-    "280remington"
+    "280remington",
+    "280"
    ],
    "source": "SAAMI Z299 cartridge drawing (bullet diameter, test-barrel twist)"
   },
@@ -342,7 +344,7 @@
    "id": "17wsm",
    "name": ".17 WSM",
    "bulletDiameterIn": 0.172,
-   "defaultTwistIn": 9.0,
+   "defaultTwistIn": 8.0,
    "category": "Rimfire",
    "aliases": [
     "17wsm",
@@ -738,12 +740,12 @@
   {
    "id": "marlin-1895-sbl-4570",
    "make": "Marlin",
-   "model": "1895 SBL",
+   "model": "1895 SBL (70478)",
    "caliberId": "4570",
    "barrelLengthIn": 19.1,
    "twistRateIn": 20,
    "defaultSightHeightIn": 1.75,
-   "sourceUrl": "https://marlinfirearms.com/",
+   "sourceUrl": "https://www.marlinfirearms.com/s/model_70478/",
    "sourceNote": "Manufacturer spec page; sight height is a typical scoped starting point - measure yours."
   },
   {
@@ -765,7 +767,7 @@
    "barrelLengthIn": 24,
    "twistRateIn": 10,
    "defaultSightHeightIn": 1.75,
-   "sourceUrl": "https://weatherby.com/",
+   "sourceUrl": "https://weatherby.com/store/vanguard-sporter/",
    "sourceNote": "Manufacturer spec page; sight height is a typical scoped starting point - measure yours."
   },
   {
@@ -842,7 +844,7 @@
    "barrelLengthIn": 19.25,
    "twistRateIn": 16,
    "defaultSightHeightIn": 1.5,
-   "sourceUrl": "https://www.henryusa.com/rifles/lever-action-22/",
+   "sourceUrl": "https://www.308ammo.com/product-p/h001m.htm",
    "sourceNote": "Retailer listing of the maker spec (barrel/twist); sight height is a typical scoped starting point - measure yours."
   },
   {
@@ -853,7 +855,7 @@
    "barrelLengthIn": 24,
    "twistRateIn": 12,
    "defaultSightHeightIn": 1.75,
-   "sourceUrl": "https://ruger.com/products/hawkeyePredator/models.html",
+   "sourceUrl": "https://gritrsports.com/ruger-hawkeye-predator-204-ruger-24in-bolt-rifle-17123",
    "sourceNote": "Retailer listing of the maker spec (barrel/twist); sight height is a typical scoped starting point - measure yours."
   },
   {
@@ -864,7 +866,7 @@
    "barrelLengthIn": 23.7,
    "twistRateIn": 14,
    "defaultSightHeightIn": 1.75,
-   "sourceUrl": "https://www.tikka.fi/en-us/rifles/t3x-varmint",
+   "sourceUrl": "https://garysgunshop.com/shop/ggs26-00125-tikka-jrtxf314-t3x-varmint-22-250-rem-23-7-stainless-252890",
    "sourceNote": "Retailer listing of the maker spec (barrel/twist); sight height is a typical scoped starting point - measure yours."
   },
   {
@@ -892,7 +894,7 @@
   {
    "id": "browning-xbolt-hunter-243",
    "make": "Browning",
-   "model": "X-Bolt Hunter",
+   "model": "X-Bolt 2 Hunter",
    "caliberId": "243win",
    "barrelLengthIn": 22,
    "twistRateIn": 10,
@@ -914,12 +916,12 @@
   {
    "id": "weatherby-mark-v-257wby",
    "make": "Weatherby",
-   "model": "Mark V",
+   "model": "Mark V Hunter",
    "caliberId": "257wby",
    "barrelLengthIn": 26,
    "twistRateIn": 10,
    "defaultSightHeightIn": 1.75,
-   "sourceUrl": "https://weatherby.com/",
+   "sourceUrl": "https://weatherby.com/store/mark-v-hunter/",
    "sourceNote": "Manufacturer spec page; sight height is a typical scoped starting point - measure yours."
   },
   {
@@ -930,18 +932,18 @@
    "barrelLengthIn": 22.4,
    "twistRateIn": 8,
    "defaultSightHeightIn": 1.75,
-   "sourceUrl": "https://www.sako.fi/",
-   "sourceNote": "Retailer listing of the maker spec (barrel/twist); sight height is a typical scoped starting point - measure yours."
+   "sourceUrl": "https://www.sako.global/rifle/sako-90-hunter",
+   "sourceNote": "Manufacturer spec page; sight height is a typical scoped starting point - measure yours."
   },
   {
    "id": "howa-1500-308",
    "make": "Howa",
-   "model": "1500",
+   "model": "M1500 Standard Hunter",
    "caliberId": "308win",
    "barrelLengthIn": 22,
    "twistRateIn": 10,
    "defaultSightHeightIn": 1.75,
-   "sourceUrl": "https://www.legacysports.com/",
+   "sourceUrl": "https://centerfiresystems.com/products/howa-m1500-standard-hunter-308-win-5-1-22-bolt-action-rifle",
    "sourceNote": "Retailer listing of the maker spec (barrel/twist); sight height is a typical scoped starting point - measure yours."
   },
   {
@@ -969,13 +971,13 @@
   {
    "id": "ruger-american-ranch-762x39",
    "make": "Ruger",
-   "model": "American Ranch (16976)",
+   "model": "American Rifle Gen II Ranch (46921)",
    "caliberId": "762x39",
-   "barrelLengthIn": 16.12,
+   "barrelLengthIn": 16.1,
    "twistRateIn": 9.5,
    "defaultSightHeightIn": 1.75,
-   "sourceUrl": "https://ruger.com/products/americanRifleRanchGenII/models.html",
-   "sourceNote": "Retailer listing of the maker spec (barrel/twist); sight height is a typical scoped starting point - measure yours."
+   "sourceUrl": "https://ruger.com/products/americanRifleRanchGenII/specSheets/46921.html",
+   "sourceNote": "Manufacturer spec page; sight height is a typical scoped starting point - measure yours."
   },
   {
    "id": "winchester-xpr-400legend",
@@ -991,24 +993,24 @@
   {
    "id": "henry-side-gate-360buck",
    "make": "Henry",
-   "model": "Side Gate .360 Buckhammer (H024-360BH)",
+   "model": "H24 Signature Side Gate .360 Buckhammer (H024-360BH)",
    "caliberId": "360buck",
    "barrelLengthIn": 20,
    "twistRateIn": 12,
    "defaultSightHeightIn": 1.75,
-   "sourceUrl": "https://www.henryusa.com/",
-   "sourceNote": "Retailer listing of the maker spec (barrel/twist); sight height is a typical scoped starting point - measure yours."
+   "sourceUrl": "https://www.henryusa.com/firearm/h24-signature-rifle/",
+   "sourceNote": "Manufacturer spec page; sight height is a typical scoped starting point - measure yours."
   },
   {
    "id": "remington-783-308",
    "make": "Remington",
-   "model": "Model 783",
+   "model": "Model 783 Synthetic",
    "caliberId": "308win",
    "barrelLengthIn": 22,
    "twistRateIn": 10,
    "defaultSightHeightIn": 1.75,
-   "sourceUrl": "https://www.remarms.com/rifles/bolt-action/model-783/model-783-synthetic",
-   "sourceNote": "Manufacturer spec page; sight height is a typical scoped starting point - measure yours."
+   "sourceUrl": "https://www.classicfirearms.com/remington-r85837-783-synthetic-308-win-22/",
+   "sourceNote": "Retailer listing of the maker spec (barrel/twist); sight height is a typical scoped starting point - measure yours."
   },
   {
    "id": "bergara-b14-hmr-308",
@@ -5908,20 +5910,6 @@
    "bcG7": null,
    "source": "Federal published product data",
    "sourceUrl": "https://www.federalpremium.com/rimfire/small-game/11-757.html"
-  },
-  {
-   "id": "federal-22wmr-45-personal-defense-punch",
-   "caliberId": "22wmr",
-   "brand": "Federal",
-   "line": "Personal Defense Punch",
-   "bulletName": "Punch Jacket Hollow Point",
-   "bulletWeightGr": 45.0,
-   "muzzleVelocityFps": 1000,
-   "testBarrelIn": null,
-   "bcG1": 0.136,
-   "bcG7": null,
-   "source": "Federal published product data",
-   "sourceUrl": "https://www.federalpremium.com/rimfire/personal-defense-punch-rimfire/11-PD22WMR1.html"
   },
   {
    "id": "hornady-204ruger-32-v-max-superformance",

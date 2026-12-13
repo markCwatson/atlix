@@ -1806,14 +1806,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 if (_is3DEnabled)
                   Positioned(
                     right: 12,
-                    bottom:
-                        MediaQuery.of(context).padding.bottom +
-                        5 +
-                        // offset above the right sidebar buttons: 5 buttons
-                        // (+1 shooter button when ballistics is on), 44px each
-                        // with 8px gaps between them
-                        _sideButtonsHeight +
-                        12,
+                    // 12 pt above the right sidebar buttons (5 buttons, +1
+                    // shooter button when ballistics is on).
+                    bottom: exaggerationSliderBottom(
+                      MediaQuery.of(context).padding,
+                      _sideButtonsHeight,
+                    ),
                     child: _exaggerationSlider(),
                   ),
 

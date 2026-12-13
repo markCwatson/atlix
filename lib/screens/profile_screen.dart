@@ -60,6 +60,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// Chamberings of the last picked rifle preset (listed first in the
   /// calibre picker).
   Set<String> _rifleChamberings = const {};
+
+  /// Cartridge the ammunition values were entered/picked for. When the
+  /// calibre changes away from it, an inline hint asks to pick a matching
+  /// load. Null = unknown (custom calibre).
+  String? _ammoCaliberId;
+  String? _ammoCaliberName;
+  String _ammoTextSnapshot = '';
   String? _rifleChamberingsLabel;
   late TextEditingController _barrelLength;
   late TextEditingController _twistRate;
@@ -133,9 +140,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _initShotgunControllers(ShotgunSetup.default12gaMod());
     }
     _autoName = widget.editProfile == null ? _name.text : '';
+    _ammoTextSnapshot = _ammoText;
+    _bulletWeight.addListener(_onAmmoEdited);
+    _bc.addListener(_onAmmoEdited);
+    _muzzleVelocity.addListener(_onAmmoEdited);
     // Re-evaluate "can calibrate" when load text fields change.
     _loadName.addListener(_onLoadTextChanged);
     _pelletCount.addListener(_onLoadTextChanged);
+  }
+
+  String get _ammoText =>
+      '${_bulletWeight.text}|${_bc.text}|${_muzzleVelocity.text}';
+
+  /// The user typed new ammo values: they now belong to the current calibre.
+  void _onAmmoEdited() {
+    final t = _ammoText;
+    if (t == _ammoTextSnapshot) return; // selection/focus only
+    _ammoTextSnapshot = t;
+    if (_ammoMismatch && mounted) {
+      setState(_markAmmoForCurrentCaliber);
+    }
+  }
+
+  void _markAmmoForCurrentCaliber() {
+    _ammoCaliberId = _customCaliber ? null : _caliberSpec?.id;
+    _ammoCaliberName = _customCaliber ? _caliber.text : _caliberSpec?.name;
+  }
+
+  /// Ammo values were set for a different cartridge than the one selected.
+  bool get _ammoMismatch {
+    final current = _customCaliber ? null : _caliberSpec?.id;
+    if (_ammoCaliberId == null && _ammoCaliberName == null) return false;
+    if (current == null && _ammoCaliberId == null) return false;
+    return current != _ammoCaliberId;
+  }
+
+  /// Text of the "ammo is for another calibre" hint (null when none).
+  String? get ammoCaliberHint {
+    if (!_ammoMismatch) return null;
+    final now = _customCaliber
+        ? (_caliber.text.trim().isEmpty ? 'this calibre' : _caliber.text.trim())
+        : _caliberSpec!.name;
+    return 'Ammo below was set for ${_ammoCaliberName ?? 'another calibre'}. '
+        'Pick a factory load or check bullet weight, BC and velocity for $now.';
   }
 
   void _onLoadTextChanged() {
@@ -145,6 +192,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _initRifleControllers(RifleProfile p) {
     final spec = p.caliberSpec;
     _caliberSpec = spec;
+    _ammoCaliberId = spec?.id;
+    _ammoCaliberName = spec?.name ?? p.caliber;
     _customCaliber = spec == null;
     _caliber = TextEditingController(text: spec == null ? p.caliber : '');
     final d = p.customBulletDiameterInches;
@@ -188,6 +237,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _name.dispose();
     _caliber.dispose();
     _customDiameter.dispose();
+    _bulletWeight.removeListener(_onAmmoEdited);
+    _bc.removeListener(_onAmmoEdited);
+    _muzzleVelocity.removeListener(_onAmmoEdited);
     _barrelLength.dispose();
     _twistRate.dispose();
     _sightHeight.dispose();
@@ -493,6 +545,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _customCaliber = false;
         _legacyDiameterEstimate = false;
       }
+      _ammoCaliberId = cal?.id ?? _caliberSpec?.id;
+      _ammoCaliberName = cal?.name ?? _caliberSpec?.name;
       _bulletWeight.text = _num(a.bulletWeightGr);
       _muzzleVelocity.text = _num(a.muzzleVelocityFps);
       if (_dragModel == DragModel.g7 && a.bcG7 != null) {
@@ -521,7 +575,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         caliber: _customCaliber ? _caliber.text.trim() : _caliberSpec!.name,
         caliberId: _customCaliber ? null : _caliberSpec!.id,
         customBulletDiameterInches: _customCaliber
-            ? double.parse(_customDiameter.text.trim())
+            ? RifleProfile.parseBulletDiameter(_customDiameter.text)
             : null,
         barrelLengthInches: double.parse(_barrelLength.text),
         twistRateInches: double.parse(_twistRate.text),
@@ -721,6 +775,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       const SizedBox(height: 24),
       _section('AMMUNITION'),
+      if (ammoCaliberHint != null)
+        Container(
+          key: const Key('ammo-caliber-hint'),
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Colors.orangeAccent.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: Colors.orangeAccent.withValues(alpha: 0.35),
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(
+                Icons.warning_amber_rounded,
+                color: Colors.orangeAccent,
+                size: 16,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  ammoCaliberHint!,
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        ),
       _field('Muzzle velocity (fps)', _muzzleVelocity, numeric: true),
       _field('Bullet weight (gr)', _bulletWeight, numeric: true),
       _field('Ballistic coefficient', _bc, numeric: true),
@@ -1050,7 +1134,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   labelText: 'Bullet diameter (in)',
                   helperText: _legacyDiameterEstimate
                       ? 'Estimated from your old calibre text - confirm it'
-                      : 'e.g. 0.224 for .22 centerfire (0.170-0.750)',
+                      : 'Inches, e.g. 0.224 or 0,224 (0.170-0.750)',
                   helperStyle: TextStyle(
                     color: _legacyDiameterEstimate
                         ? Colors.orangeAccent

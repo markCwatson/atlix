@@ -22,6 +22,15 @@ double profilePillTop(EdgeInsets padding) => padding.top + kProfilePillTopGap;
 double rightButtonsBottom(EdgeInsets padding) =>
     padding.bottom + kRightButtonsBottomGap;
 
+/// Gap (pt) between the top of the right-hand button column and the 3D
+/// elevation exaggeration slider above it.
+const double kExaggerationSliderGap = 12;
+
+/// Bottom of the 3D exaggeration slider: sits [kExaggerationSliderGap]
+/// above the right-hand button column of height [sideButtonsHeight].
+double exaggerationSliderBottom(EdgeInsets padding, double sideButtonsHeight) =>
+    rightButtonsBottom(padding) + sideButtonsHeight + kExaggerationSliderGap;
+
 /// Scale bar pinned to the bottom-right corner, below the right-hand map
 /// buttons. Android draws edge-to-edge, so the bottom inset is added there;
 /// iOS already lays ornaments out inside the safe area.

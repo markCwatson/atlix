@@ -50,13 +50,44 @@ class CaliberSpec {
       if (c.id == n || normalize(c.name) == n) return c;
     }
     for (final e in _aliasIndex) {
-      if (n.startsWith(e.key)) return e.value;
+      if (!n.startsWith(e.key)) continue;
+      // A bare-number alias ("303", "243") only matches on its own or with
+      // a generic suffix, so ".303 Savage" is not read as .303 British.
+      if (_digitsOnly.hasMatch(e.key)) {
+        final rest = n.substring(e.key.length);
+        if (rest.isNotEmpty && !_genericSuffixes.contains(rest)) continue;
+      }
+      return e.value;
     }
     for (final e in _aliasIndex) {
-      if (e.key.length >= 4 && n.contains(e.key)) return e.value;
+      if (e.key.length < 4) continue;
+      final i = n.indexOf(e.key);
+      // Reject a match preceded by another cartridge number, so
+      // "6.5-300 Wby" (a 6.5 mm wildcat) is not read as .300 Wby.
+      if (i < 0 || _hasDigit.hasMatch(n.substring(0, i))) continue;
+      return e.value;
     }
     return null;
   }
+
+  static final _digitsOnly = RegExp(r'^[0-9]+$');
+  static final _hasDigit = RegExp(r'[0-9]');
+
+  /// Suffixes that don't change the cartridge after a bare-number alias.
+  static const _genericSuffixes = {
+    'win',
+    'winchester',
+    'rem',
+    'remington',
+    'sprg',
+    'springfield',
+    'govt',
+    'government',
+    'nato',
+    'cal',
+    'caliber',
+    'calibre',
+  };
 
   static CaliberSpec? byId(String id) {
     for (final c in kCaliberTable) {
@@ -156,7 +187,7 @@ const List<CaliberSpec> kCaliberTable = [
     bulletDiameterIn: 0.277,
     defaultTwistIn: 10.0,
     category: 'Centerfire Hunting',
-    aliases: ['270win', '270winchester'],
+    aliases: ['270win', '270winchester', '270'],
   ),
   CaliberSpec(
     id: '270wsm',
@@ -180,7 +211,7 @@ const List<CaliberSpec> kCaliberTable = [
     bulletDiameterIn: 0.284,
     defaultTwistIn: 10.0,
     category: 'Centerfire Hunting',
-    aliases: ['280rem', '280remington'],
+    aliases: ['280rem', '280remington', '280'],
   ),
   CaliberSpec(
     id: '7rm',
@@ -304,7 +335,7 @@ const List<CaliberSpec> kCaliberTable = [
     id: '17wsm',
     name: '.17 WSM',
     bulletDiameterIn: 0.172,
-    defaultTwistIn: 9.0,
+    defaultTwistIn: 8.0,
     category: 'Rimfire',
     aliases: ['17wsm', '17winsupermag', '17winchestersupermagnum'],
   ),

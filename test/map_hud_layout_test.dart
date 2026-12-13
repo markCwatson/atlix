@@ -25,6 +25,16 @@ void main() {
     }
   });
 
+  test('3D exaggeration slider keeps a 12 pt gap above the right buttons',
+      () {
+    for (final h in [252.0, 304.0]) {
+      final columnTop = rightButtonsBottom(pad) + h;
+      expect(exaggerationSliderBottom(pad, h) - columnTop, 12);
+      expect(exaggerationSliderBottom(pad, h) - columnTop,
+          kExaggerationSliderGap);
+    }
+  });
+
   test('compass is always visible top-right (no fade at north)', () {
     for (final android in [true, false]) {
       final c = mapCompassSettings(pad, android: android);
