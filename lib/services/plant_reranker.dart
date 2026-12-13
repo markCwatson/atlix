@@ -103,11 +103,11 @@ class PlantReranker {
         partWeight = meta.commonParts.contains(plantPart) ? 1.2 : 0.8;
       }
 
-      final adjustedScore = (pred.confidence *
-              regionWeight *
-              seasonWeight *
-              partWeight)
-          .clamp(0.0, 1.0);
+      final adjustedScore =
+          (pred.confidence * regionWeight * seasonWeight * partWeight).clamp(
+            0.0,
+            1.0,
+          );
 
       return pred.copyWith(
         commonName: meta.commonName,

@@ -159,8 +159,20 @@ class ShotgunBallistics {
 
       // Position update uses the RK4 stage velocities built from the
       // START-of-step velocity (v1), not the already-advanced vx/vy.
-      x += dt / 6.0 * (v1x + 2 * (v1x + 0.5 * dt * a1x) + 2 * (v1x + 0.5 * dt * a2x) + (v1x + dt * a3x));
-      y += dt / 6.0 * (v1y + 2 * (v1y + 0.5 * dt * a1y) + 2 * (v1y + 0.5 * dt * a2y) + (v1y + dt * a3y));
+      x +=
+          dt /
+          6.0 *
+          (v1x +
+              2 * (v1x + 0.5 * dt * a1x) +
+              2 * (v1x + 0.5 * dt * a2x) +
+              (v1x + dt * a3x));
+      y +=
+          dt /
+          6.0 *
+          (v1y +
+              2 * (v1y + 0.5 * dt * a1y) +
+              2 * (v1y + 0.5 * dt * a2y) +
+              (v1y + dt * a3y));
       t += dt;
 
       if (x >= targetDistFt) {
@@ -198,7 +210,11 @@ class ShotgunBallistics {
     double distanceYards, [
     WeatherData? weather,
   ]) {
-    return trajectoryAtDistance(setup, distanceYards, weather: weather).velocityFps;
+    return trajectoryAtDistance(
+      setup,
+      distanceYards,
+      weather: weather,
+    ).velocityFps;
   }
 
   /// Per-pellet kinetic energy (ft-lbs) at [distanceYards].
@@ -207,7 +223,11 @@ class ShotgunBallistics {
     double distanceYards, [
     WeatherData? weather,
   ]) {
-    return trajectoryAtDistance(setup, distanceYards, weather: weather).energyFtLbs;
+    return trajectoryAtDistance(
+      setup,
+      distanceYards,
+      weather: weather,
+    ).energyFtLbs;
   }
 
   /// Per-pellet vertical drop (inches) at [distanceYards].
@@ -216,7 +236,11 @@ class ShotgunBallistics {
     double distanceYards, [
     WeatherData? weather,
   ]) {
-    return trajectoryAtDistance(setup, distanceYards, weather: weather).dropInches;
+    return trajectoryAtDistance(
+      setup,
+      distanceYards,
+      weather: weather,
+    ).dropInches;
   }
 
   /// P(X ≥ k) where X ~ Binomial(n, p).

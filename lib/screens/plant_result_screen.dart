@@ -254,7 +254,8 @@ class _PredictionsListState extends State<_PredictionsList> {
     final selectedDisplayName = selectedPred.commonName != null
         ? selectedPred.commonName!
         : PlantResult.formatSpeciesName(selectedPred.className);
-    final selectedForage = selectedPred.forageInfo ??
+    final selectedForage =
+        selectedPred.forageInfo ??
         PlantForageService.lookup(selectedPred.className);
     final caution = _cautionFor(selectedIdx);
 
@@ -329,8 +330,8 @@ class _PredictionsListState extends State<_PredictionsList> {
               final pct = (pred.displayScore * 100).toStringAsFixed(1);
               final color = _colorForConfidence(pred.displayScore);
               final isSelected = index == selectedIdx;
-              final itemForage = pred.forageInfo ??
-                  PlantForageService.lookup(pred.className);
+              final itemForage =
+                  pred.forageInfo ?? PlantForageService.lookup(pred.className);
 
               return InkWell(
                 borderRadius: BorderRadius.circular(8),
@@ -690,10 +691,7 @@ class _WildlifeForageCard extends StatelessWidget {
             const SizedBox(height: 5),
             Text(
               'Source: ${forage.sourceTitle!}',
-              style: const TextStyle(
-                color: Colors.white38,
-                fontSize: 10,
-              ),
+              style: const TextStyle(color: Colors.white38, fontSize: 10),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
