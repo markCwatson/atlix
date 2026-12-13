@@ -5,6 +5,7 @@ import 'package:atlix/screens/backup_screen.dart';
 import 'package:atlix/services/backup/backup_service.dart';
 import 'package:atlix/widgets/app_restarter.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 int _homeInits = 0;
@@ -171,5 +172,38 @@ void main() {
     expect(keys.toSet().length, greaterThanOrEqualTo(2));
     expect(AppRestarter.navigatorKey, keys.last);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a non-Atlix file opened from Android shows a message', (
+    tester,
+  ) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(BackupIntake.channel, (call) async {
+      throw PlatformException(
+        code: 'not_atlix',
+        message: 'Not an Atlix backup',
+      );
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(BackupIntake.channel, null),
+    );
+    await tester.pumpWidget(
+      AppRestarter(
+        builder: (navigatorKey) => MaterialApp(
+          navigatorKey: navigatorKey,
+          home: const Scaffold(body: Text('home')),
+        ),
+      ),
+    );
+    await tester.runAsync(
+      () => BackupIntake.instance.handle(
+        Uri.parse('content://com.google.android.gm/attachment/42'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text(BackupIntake.notAtlixMessage), findsOneWidget);
+    expect(BackupIntake.instance.pending.value, isNull);
   });
 }

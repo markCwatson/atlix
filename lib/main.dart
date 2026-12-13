@@ -53,9 +53,18 @@ void main() async {
   await Hive.initFlutter();
   // Undo a backup restore that was interrupted (before any box is used),
   // then drop leftover backup temp files from a killed run.
+  // Never let this block the app from starting: log and carry on.
   final backups = BackupService();
-  await backups.recoverInterruptedRestore();
-  await backups.sweepLeftovers();
+  try {
+    await backups.recoverInterruptedRestore();
+  } catch (e) {
+    debugPrint('[main] backup restore recovery failed: $e');
+  }
+  try {
+    await backups.sweepLeftovers();
+  } catch (e) {
+    debugPrint('[main] backup leftover sweep failed: $e');
+  }
   // Migrate saved-photo paths and drop photos no saved record references.
   await cleanupOrphanPhotos();
   await MobileAds.instance.initialize();

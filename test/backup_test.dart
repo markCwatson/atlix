@@ -829,4 +829,446 @@ void main() {
     expect(fresh.existsSync(), isTrue);
     expect(unrelated.existsSync(), isTrue);
   });
+
+  group('re-review (Bill, round 2)', () {
+    Future<void> crashAt(
+      String stage, {
+      BackupImportMode mode = BackupImportMode.replace,
+    }) async {
+      final file = await service.export(passphrase: _pass, app: _app);
+      await putList('poi_pins', 'pins', [
+        poiJson('local', photos: ['local_1.jpg']),
+      ]);
+      await photo(wps, 'local_1.jpg', 400);
+      service.debugStageHook = (s) async {
+        if (s == stage) throw const BackupSimulatedCrash();
+      };
+      final s = await service.open(file, _pass);
+      await expectLater(
+        service.apply(s, mode),
+        throwsA(isA<BackupSimulatedCrash>()),
+      );
+      await s.dispose();
+    }
+
+    Future<BackupService> relaunch() async {
+      await Hive.close();
+      Hive.init('${root.path}/hive');
+      return newService();
+    }
+
+    List<String> docNames() =>
+        docs.listSync().map((e) => SavedPhotoStore.fileName(e.path)).toList()
+          ..sort();
+
+    test(
+      'B1 mid-swap crash (live renamed away, staging not yet live) recovers',
+      () async {
+        await seed();
+        final file = await service.export(passphrase: _pass, app: _app);
+        await putList('poi_pins', 'pins', [
+          poiJson('local', photos: ['local_1.jpg']),
+        ]);
+        await photo(wps, 'local_1.jpg', 400);
+        final before = await deviceState();
+        service.debugStageHook = (s) async {
+          if (s == 'photos') throw const BackupSimulatedCrash();
+        };
+        final s = await service.open(file, _pass);
+        await expectLater(
+          service.apply(s, BackupImportMode.replace),
+          throwsA(isA<BackupSimulatedCrash>()),
+        );
+        await s.dispose();
+        final live = Directory('${docs.path}/waypoint_photos');
+        live.renameSync('${live.path}.staging');
+        final next = await relaunch();
+        expect(await next.recoverInterruptedRestore(), isTrue);
+        expect(await deviceState(), before);
+      },
+    );
+
+    test(
+      'B2 crash after commit, before cleanup: data kept, leftovers removed',
+      () async {
+        await seed();
+        await crashAt('before-commit');
+        final afterData = await service.readAll();
+        File(
+          '${support.path}/backup_restore/journal.json',
+        ).writeAsStringSync(jsonEncode({'state': 'committed'}));
+        final next = await relaunch();
+        expect(await next.recoverInterruptedRestore(), isFalse);
+        expect(await next.readAll(), afterData);
+        expect(
+          docNames().where(
+            (n) => n.endsWith('.rollback') || n.endsWith('.staging'),
+          ),
+          isEmpty,
+        );
+        expect(
+          Directory('${support.path}/backup_restore').existsSync(),
+          isFalse,
+        );
+        expect(await next.recoverInterruptedRestore(), isFalse);
+      },
+    );
+
+    test('B3 torn (empty) journal after all writes rolls back', () async {
+      await seed();
+      await putList('poi_pins', 'pins', []);
+      final file = await service.export(passphrase: _pass, app: _app);
+      await seed();
+      final before = await deviceState();
+      service.debugStageHook = (s) async {
+        if (s == 'before-commit') throw const BackupSimulatedCrash();
+      };
+      final s = await service.open(file, _pass);
+      await expectLater(
+        service.apply(s, BackupImportMode.replace),
+        throwsA(isA<BackupSimulatedCrash>()),
+      );
+      await s.dispose();
+      File('${support.path}/backup_restore/journal.json').writeAsStringSync('');
+      final next = await relaunch();
+      expect(await next.recoverInterruptedRestore(), isTrue);
+      expect(await deviceState(), before);
+    });
+
+    test(
+      'B4 corrupt rollback.json with journal=applying never throws',
+      () async {
+        await seed();
+        await crashAt('write:2');
+        File(
+          '${support.path}/backup_restore/rollback.json',
+        ).writeAsStringSync('{"entr');
+        final next = await relaunch();
+        Object? err1, err2;
+        try {
+          await next.recoverInterruptedRestore();
+        } catch (e) {
+          err1 = e;
+        }
+        try {
+          await next.recoverInterruptedRestore();
+        } catch (e) {
+          err2 = e;
+        }
+        expect(
+          err1,
+          isNull,
+          reason: 'a throw here would stop main() before runApp',
+        );
+        expect(err2, isNull);
+        // The photo folders come back from *.rollback and nothing is left over.
+        expect(docNames(), ['identification_photos', 'waypoint_photos']);
+        final photos = await photoFiles();
+        expect(photos.keys, contains('waypoint_photos/local_1.jpg'));
+        expect(photos.keys, contains('identification_photos/tr-1.jpg'));
+        expect(
+          Directory('${support.path}/backup_restore').existsSync(),
+          isFalse,
+        );
+      },
+    );
+
+    test(
+      'a rollback step that keeps failing is retried, then dropped',
+      () async {
+        await seed();
+        await crashAt('photos');
+        // A file where a .rollback folder must be renamed to makes that step
+        // fail: the live folder can't be removed while it's a read-only parent.
+        final rb = Directory('${docs.path}/waypoint_photos.rollback');
+        expect(rb.existsSync(), isTrue);
+        final live = Directory('${docs.path}/waypoint_photos');
+        Process.runSync('chmod', ['555', live.path]);
+        addTearDown(() => Process.runSync('chmod', ['-R', '755', docs.path]));
+        final journal = File('${support.path}/backup_restore/journal.json');
+        for (var i = 1; i < BackupService.maxRecoveryAttempts; i++) {
+          final next = await relaunch();
+          expect(await next.recoverInterruptedRestore(), isTrue);
+          if (!journal.existsSync()) break; // chmod not enforced (root)
+          expect(
+            (jsonDecode(journal.readAsStringSync()) as Map)['attempts'],
+            i,
+          );
+        }
+        final last = await relaunch();
+        await last.recoverInterruptedRestore();
+        expect(
+          Directory('${support.path}/backup_restore').existsSync(),
+          isFalse,
+        );
+        expect(await last.recoverInterruptedRestore(), isFalse);
+      },
+    );
+
+    test('B5 recovery after a crash at every write index', () async {
+      await seed();
+      final file = await service.export(passphrase: _pass, app: _app);
+      await putList('poi_pins', 'pins', [
+        poiJson('local', photos: ['local_1.jpg']),
+      ]);
+      await photo(wps, 'local_1.jpg', 400);
+      await putList('trips', 'trips', [tripJson('local-trip', name: 'Mine')]);
+      final before = await deviceState();
+      var i = 0;
+      while (true) {
+        final svc = newService();
+        var hit = false;
+        svc.debugStageHook = (s) async {
+          if (s == 'write:$i') {
+            hit = true;
+            throw const BackupSimulatedCrash();
+          }
+        };
+        final s = await svc.open(file, _pass);
+        try {
+          await svc.apply(s, BackupImportMode.replace);
+        } on BackupSimulatedCrash {
+          // expected
+        }
+        await s.dispose();
+        if (!hit) break;
+        final next = await relaunch();
+        expect(
+          await next.recoverInterruptedRestore(),
+          isTrue,
+          reason: 'write:$i',
+        );
+        expect(await deviceState(), before, reason: 'write:$i');
+        i++;
+      }
+      expect(i, greaterThan(10));
+    });
+
+    test(
+      'B6 Merge with duplicate profile ids keeps the picked profile',
+      () async {
+        await putList('profiles', 'profile_list', [
+          rifleJson('dup', name: 'A'),
+          rifleJson('dup', name: 'B'),
+        ]);
+        await (await Hive.openBox<String>('profiles')).put('active_index', '1');
+        final f = await craft({
+          'data/weapon_profiles.json': dom('weapon_profiles', [
+            rifleJson('c', name: 'C'),
+          ]),
+          'data/settings.json': dom('settings', [
+            {'box': 'profiles', 'key': 'active_index', 'value': '0'},
+          ]),
+        });
+        final s = await service.open(f, _pass);
+        await service.apply(s, BackupImportMode.merge);
+        await s.dispose();
+        final p = await Hive.openBox<String>('profiles');
+        expect(p.get('active_index'), '1');
+        expect(jsonDecode(p.get('profile_list')!) as List, hasLength(3));
+      },
+    );
+
+    test(
+      'B7 Merge into empty profiles uses backup active; empty backup is a no-op',
+      () async {
+        final f = await craft({
+          'data/weapon_profiles.json': dom('weapon_profiles', [
+            rifleJson('c', name: 'C'),
+            rifleJson('d', name: 'D'),
+          ]),
+          'data/settings.json': dom('settings', [
+            {'box': 'profiles', 'key': 'active_index', 'value': '1'},
+          ]),
+        });
+        final s = await service.open(f, _pass);
+        await service.apply(s, BackupImportMode.merge);
+        await s.dispose();
+        final p = await Hive.openBox<String>('profiles');
+        expect(p.get('active_index'), '1');
+        final g = await craft({
+          'data/weapon_profiles.json': dom('weapon_profiles', []),
+        });
+        final s2 = await service.open(g, _pass);
+        await service.apply(s2, BackupImportMode.merge);
+        await s2.dispose();
+        expect(p.get('active_index'), '1');
+        expect(jsonDecode(p.get('profile_list')!) as List, hasLength(2));
+      },
+    );
+
+    test(
+      'B8 Replace from a no-photos export keeps local identification photos',
+      () async {
+        await seed();
+        final file = await service.export(
+          passphrase: _pass,
+          app: _app,
+          includePhotos: false,
+        );
+        final s = await service.open(file, _pass);
+        await service.apply(s, BackupImportMode.replace);
+        await s.dispose();
+        final p = await photoFiles();
+        expect(p.containsKey('identification_photos/tr-1.jpg'), isTrue);
+        expect(p.containsKey('identification_photos/pl-1.jpg'), isTrue);
+      },
+    );
+
+    test(
+      'B9 Replace with settings but no owning domain keeps the active pointers',
+      () async {
+        await seed(); // profiles [rf-1, sg-1], active 1; active route r-1
+        final f = await craft({
+          'data/settings.json': dom('settings', [
+            {'box': 'profiles', 'key': 'active_index', 'value': '0'},
+            {'box': 'gpx_routes', 'key': 'active_route_id', 'value': 'other'},
+            {'box': 'settings', 'key': 'units_system', 'value': 'imperial'},
+          ]),
+        });
+        final s = await service.open(f, _pass);
+        await service.apply(s, BackupImportMode.replace);
+        await s.dispose();
+        expect(
+          (await Hive.openBox<String>('profiles')).get('active_index'),
+          '1',
+        );
+        expect(
+          (await Hive.openBox<String>('gpx_routes')).get('active_route_id'),
+          'r-1',
+        );
+        expect(
+          (await Hive.openBox('settings')).get('units_system'),
+          'imperial',
+        );
+      },
+    );
+
+    test(
+      'Replace with the owning domains but no settings resets the pointers',
+      () async {
+        await seed();
+        final f = await craft({
+          'data/weapon_profiles.json': dom('weapon_profiles', [rifleJson('x')]),
+          'data/gpx_routes.json': dom('gpx_routes', [
+            {'key': 'route:r-2', 'value': gpxRouteJson('r-2')},
+          ]),
+        });
+        final s = await service.open(f, _pass);
+        await service.apply(s, BackupImportMode.replace);
+        await s.dispose();
+        expect(
+          (await Hive.openBox<String>('profiles')).containsKey('active_index'),
+          isFalse,
+        );
+        expect(
+          (await Hive.openBox<String>(
+            'gpx_routes',
+          )).containsKey('active_route_id'),
+          isFalse,
+        );
+        // Other settings are untouched: the settings domain isn't in the backup.
+        expect((await Hive.openBox('settings')).get('units_system'), 'metric');
+      },
+    );
+
+    test('B10 Merge crash at photos removes added files on recovery', () async {
+      await seed();
+      final file = await service.export(passphrase: _pass, app: _app);
+      await wipe();
+      await putList('trips', 'trips', [tripJson('local-trip')]);
+      final before = await deviceState();
+      service.debugStageHook = (s) async {
+        if (s == 'photos') throw const BackupSimulatedCrash();
+      };
+      final s = await service.open(file, _pass);
+      await expectLater(
+        service.apply(s, BackupImportMode.merge),
+        throwsA(isA<BackupSimulatedCrash>()),
+      );
+      await s.dispose();
+      final next = await relaunch();
+      expect(await next.recoverInterruptedRestore(), isTrue);
+      expect(await deviceState(), before);
+    });
+
+    test('a cleanup failure after commit is still a success', () async {
+      await seed();
+      final file = await service.export(passphrase: _pass, app: _app);
+      final expected = await service.readAll();
+      await wipe();
+      service.debugStageHook = (s) async {
+        if (s == 'after-commit') throw const FileSystemException('busy');
+      };
+      final s = await service.open(file, _pass);
+      final r = await service.apply(s, BackupImportMode.replace);
+      await s.dispose();
+      expect(r.photosRestored, 4);
+      expect(await service.readAll(), expected);
+      // The committed journal is left for the next launch to clean up.
+      final next = await relaunch();
+      expect(await next.recoverInterruptedRestore(), isFalse);
+      expect(await next.readAll(), expected);
+      expect(Directory('${support.path}/backup_restore').existsSync(), isFalse);
+    });
+
+    test('state files are written atomically (no .tmp left behind)', () async {
+      await seed();
+      await crashAt('write:1');
+      final names = Directory(
+        '${support.path}/backup_restore',
+      ).listSync().map((e) => SavedPhotoStore.fileName(e.path)).toSet();
+      expect(names, {'rollback.json', 'journal.json'});
+    });
+
+    test('manifest counts are checked before migrations', () async {
+      final f = await craft({
+        'data/trips.json': dom('trips', [tripJson('t1')]),
+      });
+      service.debugSchemaTarget = 2;
+      service.debugMigrations = {
+        // A future migration that splits every trip in two.
+        1: (d) => {
+          ...d,
+          'trips': [
+            for (final t in d['trips']!) ...[
+              t,
+              {...(t as Map), 'id': '${t['id']}-b'},
+            ],
+          ],
+        },
+      };
+      final s = await service.open(f, _pass);
+      expect(s.domains['trips'], hasLength(2));
+      await s.dispose();
+    });
+
+    test(
+      'default free-space check never leaves probe files in Documents',
+      () async {
+        final svc = BackupService(
+          photos: ids,
+          waypointPhotos: wps,
+          tempDir: () async => tmp,
+          supportDir: () async => support,
+          kdf: _fastKdf,
+          chunkSize: 4096,
+        );
+        await seed();
+        final file = await svc.export(passphrase: _pass, app: _app);
+        final s = await svc.open(file, _pass);
+        await svc.apply(s, BackupImportMode.replace);
+        await s.dispose();
+        expect(
+          docNames().where((n) => n.startsWith('.atlix_space_probe_')),
+          isEmpty,
+        );
+        final old = File('${docs.path}/.atlix_space_probe_123')
+          ..writeAsStringSync('0');
+        await Process.run('touch', ['-d', '3 hours ago', old.path]);
+        await svc.sweepLeftovers();
+        expect(old.existsSync(), isFalse);
+      },
+    );
+  });
 }
