@@ -34,14 +34,10 @@ const List<FieldGuide> kFieldGuides = [
       'Usual order: first aid → shelter / warmth → signal → water → food. Climate changes the order (see notes).',
     ],
     regionNotes: {
-      B.subarcticTundra:
-          'Shelter and fire come before everything — exposure kills in hours at −30 °C.',
-      B.borealAcadian:
-          'Wet-cold is the killer: get dry and out of the wind first, even in summer rain.',
-      B.aridDesert:
-          'Shade and stopping sweat-loss come first. Rest in shade by day, move only at dawn/dusk.',
-      B.pnwRainforest:
-          'Constant rain: rig a tarp before you get soaked; fire is harder here.',
+      B.subarcticTundra: 'Shelter and fire come before everything — exposure kills in hours at −30 °C.',
+      B.borealAcadian: 'Wet-cold is the killer: get dry and out of the wind first, even in summer rain.',
+      B.aridDesert: 'Shade and stopping sweat-loss come first. Rest in shade by day, move only at dawn/dusk.',
+      B.pnwRainforest: 'Constant rain: rig a tarp before you get soaked; fire is harder here.',
     },
     seasonNotes: {
       S.winter: 'Daylight is short — start shelter by mid-afternoon.',
@@ -73,26 +69,20 @@ const List<FieldGuide> kFieldGuides = [
     priority: 5,
     steps: [
       'Recognize it: shivering, fumbles, mumbles, stumbles, grumbles. Stopped shivering + confusion = severe.',
-      'Get out of wind and wet. Insulate from the ground FIRST (pad, boughs, pack) — the ground steals heat fastest.',
-      'Replace wet clothes with dry ones; add hat and gloves.',
+      'Get out of wind and wet. Insulate from the ground FIRST (pad, boughs, pack) — the ground steals heat fastest — then replace wet clothes with dry ones and add a hat and gloves.',
       'Hypothermia wrap: sleeping bag inside a tarp or emergency blanket, sealed like a burrito.',
       'Give warm, sweet drinks and food ONLY if fully alert and able to swallow.',
       'Put warm (not hot) water bottles at armpits, chest and groin. Handle a severe patient gently and keep them horizontal.',
       'Frostbite: rewarm only if it will not refreeze. Never rub it; use body heat or warm (~38–40 °C) water.',
     ],
     regionNotes: {
-      B.borealAcadian:
-          'Most Nova Scotia / Maine cases happen at 0–10 °C in rain and wind. Wool or synthetics only.',
-      B.subarcticTundra:
-          'Dry, extreme cold: frostbite to exposed skin in minutes below −30 °C with wind. Cover the face.',
-      B.mountainAlpine:
-          'Summer storms above treeline can cause hypothermia in July. Descend out of wind.',
-      B.pnwRainforest:
-          'Constant drizzle soaks cotton and down; carry a synthetic layer and rain shell.',
+      B.borealAcadian: 'Most Nova Scotia / Maine cases happen at 0–10 °C in rain and wind. Wool or synthetics only.',
+      B.subarcticTundra: 'Dry, extreme cold: frostbite to exposed skin in minutes below −30 °C with wind. Cover the face.',
+      B.mountainAlpine: 'Summer storms above treeline can cause hypothermia in July. Descend out of wind.',
+      B.pnwRainforest: 'Constant drizzle soaks cotton and down; carry a synthetic layer and rain shell.',
     },
     seasonNotes: {
-      S.winter:
-          'Breathe through a scarf, keep extra dry socks and mitts inside your jacket.',
+      S.winter: 'Breathe through a scarf, keep extra dry socks and mitts inside your jacket.',
       S.spring:
           'Cold-water immersion is the big risk — ice-out lakes are 0–4 °C.',
       S.fall: 'Shoulder-season rain at 5 °C is the classic hypothermia day.',
@@ -131,17 +121,14 @@ const List<FieldGuide> kFieldGuides = [
       'Rest through the heat of the day; travel at dawn, dusk or night.',
     ],
     regionNotes: {
-      B.aridDesert:
-          'Plan 4–8 L of water per person per day in summer. Shade temp can be 15 °C cooler than ground.',
-      B.southeastCoastal:
-          'High humidity stops sweat from cooling you — watch for heat illness at 30 °C.',
+      B.aridDesert: 'Plan 4–8 L of water per person per day in summer. Shade temp can be 15 °C cooler than ground.',
+      B.southeastCoastal: 'High humidity stops sweat from cooling you — watch for heat illness at 30 °C.',
       B.plainsPrairie:
           'Little natural shade; carry a tarp or umbrella and wide-brim hat.',
     },
     seasonNotes: {
       S.summer: 'Avoid travel 11 am–4 pm. Ration sweat, not water.',
-      S.spring:
-          'People are not heat-acclimatized yet — early heat waves catch hikers out.',
+      S.spring: 'People are not heat-acclimatized yet — early heat waves catch hikers out.',
     },
     mistakes: [
       'Rationing water while it is in your bottle — drink it; it does more good in you.',
@@ -173,14 +160,12 @@ const List<FieldGuide> kFieldGuides = [
       'Check fingers/toes for color, warmth and feeling after splinting. Elevate and rest.',
     ],
     regionNotes: {
-      B.subarcticTundra:
-          'Splinted limbs lose heat fast — wrap the whole limb and insulate from snow.',
+      B.subarcticTundra: 'Splinted limbs lose heat fast — wrap the whole limb and insulate from snow.',
       B.aridDesert:
           'Keep wounds covered from dust and sun; flush with plenty of water.',
     },
     seasonNotes: {
-      S.winter:
-          'Injured people get cold quickly — insulate them before you treat anything minor.',
+      S.winter: 'Injured people get cold quickly — insulate them before you treat anything minor.',
     },
     mistakes: [
       'Lifting the dressing to check — it breaks clots. Add more on top.',
@@ -226,19 +211,15 @@ const List<FieldGuide> kFieldGuides = [
       'Crawl in feet-first and plug the entrance with a debris pile or your pack.',
     ],
     regionNotes: {
-      B.borealAcadian:
-          'Use spruce/fir boughs as shingles over the debris to shed rain; birch and maple leaves insulate well.',
+      B.borealAcadian: 'Use spruce/fir boughs as shingles over the debris to shed rain; birch and maple leaves insulate well.',
       B.easternDeciduous:
           'Oak and maple leaf litter is ideal and plentiful in fall.',
-      B.pnwRainforest:
-          'Debris is often wet — use a tarp layer or thick cedar boughs, and the driest litter under big trees.',
-      B.southeastCoastal:
-          'Check debris for snakes, fire ants and scorpions; pine straw works well.',
+      B.pnwRainforest: 'Debris is often wet — use a tarp layer or thick cedar boughs, and the driest litter under big trees.',
+      B.southeastCoastal: 'Check debris for snakes, fire ants and scorpions; pine straw works well.',
     },
     seasonNotes: {
       S.fall: 'Best season — abundant dry leaves.',
-      S.winter:
-          'Dig to the ground or build on a bough mat; add more thickness than you think.',
+      S.winter: 'Dig to the ground or build on a bough mat; add more thickness than you think.',
       S.spring: 'Leaf litter is damp; use the dry layer from under conifers.',
     },
     mistakes: [
@@ -274,14 +255,11 @@ const List<FieldGuide> kFieldGuides = [
     ],
     regionNotes: {
       B.borealAcadian: 'Balsam fir boughs make the best roof and bed.',
-      B.mountainAlpine:
-          'Watch for fire bans in dry forests; site below treeline away from avalanche runouts.',
-      B.pnwRainforest:
-          'Western red cedar bark sheets shed rain well; build the roof steeper.',
+      B.mountainAlpine: 'Watch for fire bans in dry forests; site below treeline away from avalanche runouts.',
+      B.pnwRainforest: 'Western red cedar bark sheets shed rain well; build the roof steeper.',
     },
     seasonNotes: {
-      S.winter:
-          'Needs a fire all night — gather 3× more wood than you think before dark.',
+      S.winter: 'Needs a fire all night — gather 3× more wood than you think before dark.',
       S.fall: 'Good balance of warmth and dry materials.',
     },
     mistakes: [
@@ -345,20 +323,15 @@ const List<FieldGuide> kFieldGuides = [
       'Let it settle (sinter) at least 1.5–2 hours.',
       'Push 30 cm sticks into the dome all over as thickness guides.',
       'Dig a low entrance and hollow it out; stop at the stick ends. Smooth the ceiling so drips run down the walls.',
-      'Build a raised sleeping bench above the entrance level so cold air sinks into the cold well.',
-      'Poke a fist-sized vent hole in the roof and keep it clear. Keep a shovel inside.',
+      'Build a raised sleeping bench above the entrance level so cold air sinks into the cold well. Poke a fist-sized vent hole in the roof and keep it clear; keep a shovel inside.',
     ],
     regionNotes: {
-      B.subarcticTundra:
-          'Dry, cold snow bonds poorly — mix it well and give extra settle time. Wind-packed tundra snow can be cut into blocks.',
-      B.borealAcadian:
-          'Maritime snow is wet and heavy — it bonds fast but drips; keep walls 30 cm+ and smooth.',
-      B.mountainAlpine:
-          'Never dig on or below avalanche slopes (30–45° slopes and their runouts).',
+      B.subarcticTundra: 'Dry, cold snow bonds poorly — mix it well and give extra settle time. Wind-packed tundra snow can be cut into blocks.',
+      B.borealAcadian: 'Maritime snow is wet and heavy — it bonds fast but drips; keep walls 30 cm+ and smooth.',
+      B.mountainAlpine: 'Never dig on or below avalanche slopes (30–45° slopes and their runouts).',
     },
     seasonNotes: {
-      S.winter:
-          'Inside stays near 0 °C even at −30 °C outside. Mark the shelter for rescuers.',
+      S.winter: 'Inside stays near 0 °C even at −30 °C outside. Mark the shelter for rescuers.',
     },
     mistakes: [
       'No vent hole — CO2 builds up, especially with a candle or stove inside.',
@@ -387,8 +360,7 @@ const List<FieldGuide> kFieldGuides = [
       'Rest in shade during the heat of the day.',
     ],
     regionNotes: {
-      B.aridDesert:
-          'Ground temps exceed 60 °C in summer — sit on a pack, not bare sand. Check for scorpions and snakes.',
+      B.aridDesert: 'Ground temps exceed 60 °C in summer — sit on a pack, not bare sand. Check for scorpions and snakes.',
       B.plainsPrairie:
           'Use creek-bank cutbanks for shade but stay above flood lines.',
     },
@@ -420,31 +392,25 @@ const List<FieldGuide> kFieldGuides = [
       'Take dead wood that snaps cleanly — off standing trees, not the ground.',
       'Process tinder: shred bark, fluff fibers, scrape resin.',
       'Sort by size into piles on a dry surface before striking.',
+      'Build the lay: tinder bundle in the center, a teepee of kindling around it with an opening to light through, fuel stacked close by.',
     ],
     regionNotes: {
-      B.borealAcadian:
-          'Birch bark (burns wet, peel only from dead or fallen trees), spruce resin, balsam fir blisters, old man\'s beard lichen.',
-      B.subarcticTundra:
-          'Dwarf birch and willow twigs, dried grass tussocks, spruce pitch in the taiga.',
-      B.aridDesert:
-          'Sagebrush and juniper bark shredded fine, dried yucca, dead creosote twigs.',
-      B.pnwRainforest:
-          'Western red cedar inner bark, Douglas-fir pitch, dead twigs under big conifers.',
+      B.borealAcadian: 'Birch bark (burns wet, peel only from dead or fallen trees), spruce resin, balsam fir blisters, old man\'s beard lichen.',
+      B.subarcticTundra: 'Dwarf birch and willow twigs, dried grass tussocks, spruce pitch in the taiga.',
+      B.aridDesert: 'Sagebrush and juniper bark shredded fine, dried yucca, dead creosote twigs.',
+      B.pnwRainforest: 'Western red cedar inner bark, Douglas-fir pitch, dead twigs under big conifers.',
       B.mountainAlpine:
           'Pine fatwood from resinous stumps, dry grasses, pine needles.',
       B.easternDeciduous:
           'Tulip poplar and cedar bark, dry grass, cattail fluff.',
-      B.plainsPrairie:
-          'Dry grass, cottonwood bark, cattail fluff, dried dung (historic "buffalo chips").',
-      B.southeastCoastal:
-          'Pine fatwood ("lighter pine"), Spanish moss (dry only), palm fibers.',
+      B.plainsPrairie: 'Dry grass, cottonwood bark, cattail fluff, dried dung (historic "buffalo chips").',
+      B.southeastCoastal: 'Pine fatwood ("lighter pine"), Spanish moss (dry only), palm fibers.',
     },
     seasonNotes: {
       S.spring:
           'Wood is waterlogged — rely on resinous fatwood and birch bark.',
       S.fall: 'Best time to stash dry tinder in a bag.',
-      S.winter:
-          'Look for dead lower branches on conifers ("squaw wood") — dry under the canopy.',
+      S.winter: 'Look for dead lower branches on conifers ("squaw wood") — dry under the canopy.',
     },
     mistakes: [
       'Picking up damp wood from the ground.',
@@ -483,10 +449,8 @@ const List<FieldGuide> kFieldGuides = [
       'Increase fuel slowly; dry the next pieces near the fire.',
     ],
     regionNotes: {
-      B.pnwRainforest:
-          'Western red cedar and Douglas-fir split clean and dry inside even after weeks of rain.',
-      B.borealAcadian:
-          'Spruce and fir split easily; standing dead spruce is the driest wood in a wet forest.',
+      B.pnwRainforest: 'Western red cedar and Douglas-fir split clean and dry inside even after weeks of rain.',
+      B.borealAcadian: 'Spruce and fir split easily; standing dead spruce is the driest wood in a wet forest.',
     },
     seasonNotes: {
       S.winter: 'Wear gloves for batoning; keep your knife hand dry.',
@@ -518,14 +482,12 @@ const List<FieldGuide> kFieldGuides = [
       'Add a second layer of green logs if the platform burns through.',
     ],
     regionNotes: {
-      B.subarcticTundra:
-          'Fuel is scarce on tundra — burn dwarf willow, birch and alder in sheltered gullies.',
+      B.subarcticTundra: 'Fuel is scarce on tundra — burn dwarf willow, birch and alder in sheltered gullies.',
       B.borealAcadian: 'Use green spruce or fir for the platform.',
       B.mountainAlpine: 'Above treeline you may have no fuel — carry a stove.',
     },
     seasonNotes: {
-      S.winter:
-          'Fire is life at −20 °C: prepare everything before taking off your mitts.',
+      S.winter: 'Fire is life at −20 °C: prepare everything before taking off your mitts.',
     },
     mistakes: [
       'Building under snow-laden branches — heat drops the snow and smothers the fire.',
@@ -553,8 +515,7 @@ const List<FieldGuide> kFieldGuides = [
       'When done, drown it, stir and refill both holes.',
     ],
     regionNotes: {
-      B.plainsPrairie:
-          'Ideal in constant prairie wind. Cut and save the sod plug to replace after.',
+      B.plainsPrairie: 'Ideal in constant prairie wind. Cut and save the sod plug to replace after.',
       B.aridDesert: 'Sandy soil collapses — line holes with rocks.',
     },
     seasonNotes: {
@@ -584,8 +545,7 @@ const List<FieldGuide> kFieldGuides = [
       'Friction (bow drill) is a skill to practise at home with dry cedar or basswood — not a plan A.',
     ],
     regionNotes: {
-      B.pnwRainforest:
-          'Carry a backup: a lighter AND ferro rod, plus fire starters (cotton balls with petroleum jelly).',
+      B.pnwRainforest: 'Carry a backup: a lighter AND ferro rod, plus fire starters (cotton balls with petroleum jelly).',
       B.aridDesert:
           'Low humidity helps; yucca and cottonwood work for friction fire.',
     },
@@ -624,20 +584,15 @@ const List<FieldGuide> kFieldGuides = [
       'Collect rain off a tarp. Always treat collected water (see Purifying Water).',
     ],
     regionNotes: {
-      B.aridDesert:
-          'Look for "tinajas" (rock basins) in shaded canyon pockets and seeps below cliffs. Cottonwoods mean water within a few metres.',
-      B.borealAcadian:
-          'Water is everywhere — the challenge is purifying it (beaver fever, giardia).',
-      B.subarcticTundra:
-          'Lakes and ponds are plentiful in summer; in winter melt snow or cut lake ice.',
+      B.aridDesert: 'Look for "tinajas" (rock basins) in shaded canyon pockets and seeps below cliffs. Cottonwoods mean water within a few metres.',
+      B.borealAcadian: 'Water is everywhere — the challenge is purifying it (beaver fever, giardia).',
+      B.subarcticTundra: 'Lakes and ponds are plentiful in summer; in winter melt snow or cut lake ice.',
       B.plainsPrairie:
           'Check for livestock contamination; prefer flowing creeks.',
     },
     seasonNotes: {
-      S.summer:
-          'Many streams dry up — check maps for perennial (solid blue) streams.',
-      S.winter:
-          'Open water under ice is dangerous to approach — chop at the edge of shallow ice.',
+      S.summer: 'Many streams dry up — check maps for perennial (solid blue) streams.',
+      S.winter: 'Open water under ice is dangerous to approach — chop at the edge of shallow ice.',
     },
     mistakes: [
       'Drinking untreated water because it "looks clean".',
@@ -665,8 +620,7 @@ const List<FieldGuide> kFieldGuides = [
     regionNotes: {
       B.borealAcadian:
           'Giardia ("beaver fever") is common in beaver ponds — always treat.',
-      B.plainsPrairie:
-          'Agricultural runoff (chemicals) is not removed by boiling — carry water or use an activated-carbon filter.',
+      B.plainsPrairie: 'Agricultural runoff (chemicals) is not removed by boiling — carry water or use an activated-carbon filter.',
       B.aridDesert: 'Silty water clogs filters — settle and pre-filter first.',
     },
     seasonNotes: {
@@ -697,6 +651,7 @@ const List<FieldGuide> kFieldGuides = [
     seasons: {S.winter},
     priority: 4,
     steps: [
+      "Don't eat snow or ice directly — it chills your core and costs energy. Melt it first.",
       'Start with a little liquid water in the pot ("prime" it) so the pot doesn\'t scorch.',
       'Add clean snow a little at a time, stirring.',
       'Ice gives far more water per fuel than snow — use dense, bluish ice.',
@@ -704,8 +659,7 @@ const List<FieldGuide> kFieldGuides = [
       'Store water in insulated bottles UPSIDE-DOWN so the lid doesn\'t freeze shut; keep one in your sleeping bag at night.',
     ],
     regionNotes: {
-      B.subarcticTundra:
-          'Old sea ice loses salt and turns bluish — new grey sea ice is salty. On land, lake ice is best.',
+      B.subarcticTundra: 'Old sea ice loses salt and turns bluish — new grey sea ice is salty. On land, lake ice is best.',
       B.mountainAlpine:
           'Snow takes ~10× its volume to make water — budget stove fuel.',
     },
@@ -739,8 +693,7 @@ const List<FieldGuide> kFieldGuides = [
       'Yields are small (often < 0.5 L/day) and digging costs sweat — only use when resting anyway.',
     ],
     regionNotes: {
-      B.aridDesert:
-          'Mesquite and other broad-leaf shrubs give the most; avoid oleander and other toxic plants.',
+      B.aridDesert: 'Mesquite and other broad-leaf shrubs give the most; avoid oleander and other toxic plants.',
     },
     seasonNotes: {S.summer: 'Dig only in early morning or evening.'},
     mistakes: [
@@ -827,10 +780,8 @@ const List<FieldGuide> kFieldGuides = [
       'Put ALL scented items in: food, garbage, toothpaste, sunscreen.',
     ],
     regionNotes: {
-      B.subarcticTundra:
-          'No trees — use a bear-resistant canister (often required in AK parks).',
-      B.mountainAlpine:
-          'Grizzly country: canisters or bear lockers are required in many parks.',
+      B.subarcticTundra: 'No trees — use a bear-resistant canister (often required in AK parks).',
+      B.mountainAlpine: 'Grizzly country: canisters or bear lockers are required in many parks.',
       B.pnwRainforest: 'Many parks (e.g. Olympic) require canisters.',
     },
     seasonNotes: {
@@ -888,10 +839,8 @@ const List<FieldGuide> kFieldGuides = [
       'Stay in the open, wear bright colors, and stay put once rescuers are searching.',
     ],
     regionNotes: {
-      B.subarcticTundra:
-          'Stamp symbols into snow and line them with spruce boughs for contrast.',
-      B.aridDesert:
-          'Mirrors can be seen 15+ km in desert sun; use dark rocks on pale sand.',
+      B.subarcticTundra: 'Stamp symbols into snow and line them with spruce boughs for contrast.',
+      B.aridDesert: 'Mirrors can be seen 15+ km in desert sun; use dark rocks on pale sand.',
       B.borealAcadian:
           'Dense forest hides you — move to a lake shore, bog or clearing.',
     },
@@ -931,10 +880,8 @@ const List<FieldGuide> kFieldGuides = [
       'Aim off: aim deliberately to one side of a target on a line feature so you know which way to turn.',
     ],
     regionNotes: {
-      B.borealAcadian:
-          'Flat, dense forest has few landmarks — use bearings and pace counting between lakes.',
-      B.subarcticTundra:
-          'Declination is large (15–20°+) — always correct for it. Whiteouts erase features.',
+      B.borealAcadian: 'Flat, dense forest has few landmarks — use bearings and pace counting between lakes.',
+      B.subarcticTundra: 'Declination is large (15–20°+) — always correct for it. Whiteouts erase features.',
       B.mountainAlpine:
           'Contour lines are your best friend; plan descents to avoid cliffs.',
     },
@@ -964,8 +911,7 @@ const List<FieldGuide> kFieldGuides = [
       'Cassiopeia (a W) sits on the opposite side of Polaris when the Dipper is low.',
     ],
     regionNotes: {
-      B.subarcticTundra:
-          'Polaris is high overhead — less useful far north. Midnight sun in summer.',
+      B.subarcticTundra: 'Polaris is high overhead — less useful far north. Midnight sun in summer.',
       B.southeastCoastal:
           'Polaris is low near the horizon in Florida and Hawaii.',
     },
@@ -998,12 +944,9 @@ const List<FieldGuide> kFieldGuides = [
       'Snakes: watch where you put hands and feet; step around wide. If bitten: stay calm, remove rings, keep limb still at heart level, get to a hospital. No cutting, sucking or tourniquets.',
     ],
     regionNotes: {
-      B.subarcticTundra:
-          'Grizzlies and polar bears (coast) — polar bears are predatory; fight back.',
-      B.borealAcadian:
-          'Black bears and moose; moose are the most dangerous animal in many boreal areas. Ticks (Lyme) are widespread in NS.',
-      B.aridDesert:
-          'Rattlesnakes, scorpions, Gila monsters. Shake out boots in the morning.',
+      B.subarcticTundra: 'Grizzlies and polar bears (coast) — polar bears are predatory; fight back.',
+      B.borealAcadian: 'Black bears and moose; moose are the most dangerous animal in many boreal areas. Ticks (Lyme) are widespread in NS.',
+      B.aridDesert: 'Rattlesnakes, scorpions, Gila monsters. Shake out boots in the morning.',
       B.mountainAlpine:
           'Grizzlies in MT, WY, ID, AB — bear spray and canisters.',
       B.southeastCoastal:
@@ -1049,17 +992,13 @@ const List<FieldGuide> kFieldGuides = [
       'Ice thickness guide: 10 cm clear blue ice for walking, 12–15 cm for a snowmobile. White/grey ice is weaker.',
     ],
     regionNotes: {
-      B.borealAcadian:
-          'Maritime freeze-thaw makes ice unreliable — check thickness every few metres with an auger or spud bar.',
-      B.subarcticTundra:
-          'Rivers have thin ice over currents, springs and inlets even in deep cold.',
+      B.borealAcadian: 'Maritime freeze-thaw makes ice unreliable — check thickness every few metres with an auger or spud bar.',
+      B.subarcticTundra: 'Rivers have thin ice over currents, springs and inlets even in deep cold.',
     },
     seasonNotes: {
       S.spring: 'Candled, rotting ice can look thick but has no strength.',
-      S.fall:
-          'First ice is clear and strong but often thin near shores and outlets.',
-      S.winter:
-          'Snow cover insulates ice and slows thickening — watch near pressure ridges.',
+      S.fall: 'First ice is clear and strong but often thin near shores and outlets.',
+      S.winter: 'Snow cover insulates ice and slows thickening — watch near pressure ridges.',
     },
     mistakes: [
       'Trying to climb straight out vertically.',
@@ -1089,30 +1028,20 @@ const List<FieldGuide> kFieldGuides = [
       'Forage away from roads and sprayed fields; eat a small amount first and wait several hours.',
     ],
     regionNotes: {
-      B.borealAcadian:
-          'Spruce tips, blueberries, rose hips, cattail, dandelion. Beware water hemlock in wet ground.',
-      B.subarcticTundra:
-          'Cloudberry, crowberry, lingonberry, fireweed shoots. Beware baneberry and water hemlock.',
-      B.aridDesert:
-          'Prickly pear pads and fruit, mesquite pods. Beware datura (jimsonweed) and oleander.',
-      B.pnwRainforest:
-          'Salmonberry, huckleberry, thimbleberry, salal berries. Beware water hemlock.',
-      B.mountainAlpine:
-          'Huckleberries, wild strawberries, pine nuts. Beware death camas in meadows.',
-      B.easternDeciduous:
-          'Blackberries, dandelion, wild garlic (ramps — smell it). Beware poison hemlock.',
-      B.plainsPrairie:
-          'Chokecherry fruit (pit removed), wild plum, cattail. Beware death camas.',
-      B.southeastCoastal:
-          'Muscadine grapes, saw palmetto berries, cattail. Beware castor bean.',
+      B.borealAcadian: 'Spruce tips, blueberries, rose hips, cattail, dandelion. Beware water hemlock in wet ground.',
+      B.subarcticTundra: 'Cloudberry, crowberry, lingonberry, fireweed shoots. Beware baneberry and water hemlock.',
+      B.aridDesert: 'Prickly pear pads and fruit, mesquite pods. Beware datura (jimsonweed) and oleander.',
+      B.pnwRainforest: 'Salmonberry, huckleberry, thimbleberry, salal berries. Beware water hemlock.',
+      B.mountainAlpine: 'Huckleberries, wild strawberries, pine nuts. Beware death camas in meadows.',
+      B.easternDeciduous: 'Blackberries, dandelion, wild garlic (ramps — smell it). Beware poison hemlock.',
+      B.plainsPrairie: 'Chokecherry fruit (pit removed), wild plum, cattail. Beware death camas.',
+      B.southeastCoastal: 'Muscadine grapes, saw palmetto berries, cattail. Beware castor bean.',
     },
     seasonNotes: {
-      S.spring:
-          'Shoots and greens (dandelion, cattail shoots, spruce tips) — the season with the most look-alikes.',
+      S.spring: 'Shoots and greens (dandelion, cattail shoots, spruce tips) — the season with the most look-alikes.',
       S.summer: 'Berries ripen. Avoid white and red berries you don\'t know.',
       S.fall: 'Rose hips, nuts, late berries.',
-      S.winter:
-          'Pine/spruce needle tea (vitamin C), inner bark, cattail roots. Avoid yew (red berries, flat needles) — deadly.',
+      S.winter: 'Pine/spruce needle tea (vitamin C), inner bark, cattail roots. Avoid yew (red berries, flat needles) — deadly.',
     },
     mistakes: [
       'Eating any plant in the carrot family — water hemlock is the most toxic plant in North America.',
@@ -1134,8 +1063,7 @@ const List<EdiblePlant> kEdiblePlants = [
     parts: 'Fresh needles; spring tips',
     prep:
         'Steep chopped needles in hot (not boiling) water for tea — vitamin C.',
-    lookAlike:
-        'YEW (flat needles, red berries) is deadly. Avoid ponderosa pine if pregnant.',
+    lookAlike: 'YEW (flat needles, red berries) is deadly. Avoid ponderosa pine if pregnant.',
     regions: {
       B.borealAcadian,
       B.subarcticTundra,
@@ -1158,8 +1086,7 @@ const List<EdiblePlant> kEdiblePlants = [
     name: 'Cattail',
     parts: 'Shoots, roots (rhizomes), green flower heads, pollen',
     prep: 'Peel shoots raw or cooked; roots boiled or roasted for starch.',
-    lookAlike:
-        'Young shoots resemble toxic irises — confirm last year\'s brown cattail heads nearby.',
+    lookAlike: 'Young shoots resemble toxic irises — confirm last year\'s brown cattail heads nearby.',
     regions: {
       B.borealAcadian,
       B.easternDeciduous,
@@ -1175,8 +1102,7 @@ const List<EdiblePlant> kEdiblePlants = [
     name: 'Wild blueberry / huckleberry',
     parts: 'Berries',
     prep: 'Raw.',
-    lookAlike:
-        'Check for a 5-pointed "crown" on the berry end; avoid unknown blue/black berries in clusters.',
+    lookAlike: 'Check for a 5-pointed "crown" on the berry end; avoid unknown blue/black berries in clusters.',
     regions: {
       B.borealAcadian,
       B.subarcticTundra,
@@ -1207,8 +1133,7 @@ const List<EdiblePlant> kEdiblePlants = [
     name: 'Fireweed',
     parts: 'Young shoots, leaves',
     prep: 'Peel and eat shoots raw or steamed.',
-    lookAlike:
-        'Young shoots can resemble dogbane — fireweed has leaf veins that loop at the edge.',
+    lookAlike: 'Young shoots can resemble dogbane — fireweed has leaf veins that loop at the edge.',
     regions: {
       B.subarcticTundra,
       B.borealAcadian,
@@ -1220,8 +1145,7 @@ const List<EdiblePlant> kEdiblePlants = [
   EdiblePlant(
     name: 'Prickly pear',
     parts: 'Pads (nopales), fruit (tunas)',
-    prep:
-        'Burn or scrape off spines and tiny glochids; peel; eat raw or roasted.',
+    prep: 'Burn or scrape off spines and tiny glochids; peel; eat raw or roasted.',
     lookAlike: 'Distinctive; glochids are the real hazard.',
     regions: {B.aridDesert, B.plainsPrairie, B.southeastCoastal},
     seasons: {S.spring, S.summer, S.fall},
@@ -1238,8 +1162,7 @@ const List<EdiblePlant> kEdiblePlants = [
     name: 'Wild blackberry / raspberry / salmonberry',
     parts: 'Berries, young peeled shoots',
     prep: 'Raw.',
-    lookAlike:
-        'Aggregate berries in this family are safe; still confirm thorny canes.',
+    lookAlike: 'Aggregate berries in this family are safe; still confirm thorny canes.',
     regions: {
       B.easternDeciduous,
       B.pnwRainforest,
@@ -1261,8 +1184,7 @@ const List<EdiblePlant> kEdiblePlants = [
     name: 'Muscadine grape',
     parts: 'Fruit',
     prep: 'Raw.',
-    lookAlike:
-        'Canada moonseed (toxic) has a single crescent seed and smooth leaf edges.',
+    lookAlike: 'Canada moonseed (toxic) has a single crescent seed and smooth leaf edges.',
     regions: {B.southeastCoastal, B.easternDeciduous},
     seasons: {S.fall},
   ),
