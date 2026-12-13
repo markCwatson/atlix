@@ -26,12 +26,23 @@ class BackupContainer {
   static const nonceLength = 12;
   static const saltLength = 16;
   static const keyCheckLength = 16;
+  static const hashLength = 64;
 
   /// Upper bounds accepted from a file's header, so a crafted file can't make
-  /// the KDF allocate gigabytes or spin for minutes.
-  static const maxKdfMemoryKiB = 262144;
-  static const maxKdfIterations = 10;
+  /// the pure-Dart KDF exhaust a low-end phone. This build writes 32 MiB / 3.
+  static const maxKdfMemoryKiB = 65536;
+  static const maxKdfIterations = 4;
+  static const maxKdfParallelism = 4;
   static const maxHeaderJsonBytes = 64 * 1024;
+
+  /// True when [bytes] start with the `ATLIX\0` magic.
+  static bool hasMagic(List<int> bytes) {
+    if (bytes.length < magic.length) return false;
+    for (var i = 0; i < magic.length; i++) {
+      if (bytes[i] != magic[i]) return false;
+    }
+    return true;
+  }
 }
 
 /// Argon2id parameters. [recommended] runs in well under a second on a
@@ -59,7 +70,7 @@ class BackupKdfParams {
     'memoryKiB': memoryKiB,
     'iterations': iterations,
     'parallelism': parallelism,
-    'hashLength': 64,
+    'hashLength': BackupContainer.hashLength,
     'salt': base64Encode(salt),
   };
 }
@@ -101,6 +112,26 @@ class BackupUnsupportedVersionException extends BackupException {
       );
 }
 
+class BackupInsufficientSpaceException extends BackupException {
+  const BackupInsufficientSpaceException()
+    : super(
+        "There isn't enough free storage on this phone. Free up some space "
+        'and try again.',
+      );
+}
+
+/// A restore failed and everything was put back as it was.
+class BackupRestoreFailedException extends BackupException {
+  const BackupRestoreFailedException()
+    : super(
+        "Couldn't restore the backup. Nothing on this phone was changed. "
+        'Please try again.',
+      );
+}
+
+/// Progress callback: [fraction] is 0-1, or null when unknown.
+typedef BackupProgress = void Function(String stage, double? fraction);
+
 /// The parsed plaintext header of a `.atlix` file.
 class BackupHeader {
   final int containerVersion;
@@ -130,11 +161,8 @@ class BackupHeader {
   /// position at the first ciphertext byte.
   static Future<BackupHeader> read(RandomAccessFile raf) async {
     final fixed = await raf.read(12);
-    if (fixed.length < 12) throw const BackupNotAtlixFileException();
-    for (var i = 0; i < 6; i++) {
-      if (fixed[i] != BackupContainer.magic[i]) {
-        throw const BackupNotAtlixFileException();
-      }
+    if (fixed.length < 12 || !BackupContainer.hasMagic(fixed)) {
+      throw const BackupNotAtlixFileException();
     }
     final bd = ByteData.sublistView(fixed);
     final version = bd.getUint16(6);
@@ -168,11 +196,14 @@ class BackupHeader {
   ];
 }
 
-/// Keys derived from a passphrase.
+/// Keys derived from a passphrase. Call [destroy] when done.
 class DerivedKeys {
-  final SecretKey encryptionKey;
+  final SecretKeyData encryptionKey;
   final List<int> keyCheck;
   DerivedKeys(this.encryptionKey, this.keyCheck);
+
+  /// Best-effort wipe of the key bytes (Dart can't guarantee no copies).
+  void destroy() => encryptionKey.destroy();
 }
 
 /// Argon2id gives 64 bytes. Bytes 0-31 are the AES key; bytes 32-63 feed the
@@ -191,18 +222,22 @@ Future<DerivedKeys> deriveBackupKeys({
       parallelism: p,
       memory: m,
       iterations: t,
-      hashLength: 64,
+      hashLength: BackupContainer.hashLength,
     ).deriveKeyFromPassword(password: passphrase, nonce: saltCopy);
-    return k.extractBytes();
+    final out = Uint8List.fromList(await k.extractBytes());
+    if (k is SecretKeyData) k.destroy();
+    return out;
   });
   final check = await Sha256().hash([
     ...utf8.encode('atlix-key-check-v1'),
     ...bytes.sublist(32, 64),
   ]);
-  return DerivedKeys(
-    SecretKey(bytes.sublist(0, 32)),
+  final keys = DerivedKeys(
+    SecretKeyData(Uint8List.fromList(bytes.sublist(0, 32))),
     check.bytes.sublist(0, BackupContainer.keyCheckLength),
   );
+  bytes.fillRange(0, bytes.length, 0);
+  return keys;
 }
 
 List<int> randomBytes(int n) {
@@ -249,15 +284,20 @@ Future<void> encryptBackupFile({
   required Map<String, dynamic> headerFields,
   BackupKdfParams params = BackupKdfParams.recommended,
   int chunkSize = BackupContainer.defaultChunkSize,
+  BackupProgress? onProgress,
 }) async {
   final salt = randomBytes(BackupContainer.saltLength);
   final baseNonce = randomBytes(BackupContainer.nonceLength);
+  onProgress?.call('key', null);
   final keys = await deriveBackupKeys(
     passphrase: passphrase,
     salt: salt,
     params: params,
   );
   final total = await plain.length();
+  final chunks = total == 0 ? 1 : (total + chunkSize - 1) ~/ chunkSize;
+  // The counter lives in 4 nonce bytes; unreachable at 1 MiB chunks (4 PiB).
+  assert(chunks < (1 << 32), 'too many chunks for the nonce counter');
   final header = BackupHeader.encode({
     ...headerFields,
     'kdf': params.toJson(salt),
@@ -276,7 +316,6 @@ Future<void> encryptBackupFile({
   final sink = await out.open(mode: FileMode.write);
   try {
     await sink.writeFrom(header);
-    final chunks = total == 0 ? 1 : (total + chunkSize - 1) ~/ chunkSize;
     for (var i = 0; i < chunks; i++) {
       final data = await src.read(chunkSize);
       final box = await aes.encrypt(
@@ -287,9 +326,11 @@ Future<void> encryptBackupFile({
       );
       await sink.writeFrom(box.cipherText);
       await sink.writeFrom(box.mac.bytes);
+      onProgress?.call('encrypt', (i + 1) / chunks);
     }
     await sink.flush();
   } finally {
+    keys.destroy();
     await src.close();
     await sink.close();
   }
@@ -297,7 +338,12 @@ Future<void> encryptBackupFile({
 
 /// Reads just the header of [file] (no passphrase needed).
 Future<BackupHeader> readBackupHeader(File file) async {
-  final raf = await file.open();
+  final RandomAccessFile raf;
+  try {
+    raf = await file.open();
+  } on FileSystemException {
+    throw const BackupNotAtlixFileException();
+  }
   try {
     return await BackupHeader.read(raf);
   } finally {
@@ -306,13 +352,17 @@ Future<BackupHeader> readBackupHeader(File file) async {
 }
 
 /// Decrypts a `.atlix` file into [out] (the zip). Throws a [BackupException].
+/// On any failure [out] is deleted, so no partial plaintext is left behind.
 Future<BackupHeader> decryptBackupFile({
   required File file,
   required File out,
   required String passphrase,
+  BackupProgress? onProgress,
 }) async {
   final raf = await file.open();
   RandomAccessFile? sink;
+  DerivedKeys? keys;
+  var ok = false;
   try {
     final header = await BackupHeader.read(raf);
     final kdf = header.kdf;
@@ -321,14 +371,18 @@ Future<BackupHeader> decryptBackupFile({
       throw const BackupUnsupportedVersionException();
     }
     final List<int> salt, baseNonce, keyCheck;
-    final int memory, iterations, parallelism, chunkSize;
+    final int memory, iterations, parallelism, chunkSize, hashLength;
+    final int? plaintextLength;
     try {
       salt = base64Decode(kdf['salt'] as String);
       memory = (kdf['memoryKiB'] as num).toInt();
       iterations = (kdf['iterations'] as num).toInt();
       parallelism = (kdf['parallelism'] as num).toInt();
+      hashLength =
+          (kdf['hashLength'] as num?)?.toInt() ?? BackupContainer.hashLength;
       baseNonce = base64Decode(cipher['nonce'] as String);
       chunkSize = (cipher['chunkSize'] as num).toInt();
+      plaintextLength = (cipher['plaintextLength'] as num?)?.toInt();
       keyCheck = base64Decode(header.json['keyCheck'] as String);
     } catch (_) {
       throw const BackupCorruptException();
@@ -338,14 +392,17 @@ Future<BackupHeader> decryptBackupFile({
         iterations < 1 ||
         iterations > BackupContainer.maxKdfIterations ||
         parallelism < 1 ||
-        parallelism > 16 ||
+        parallelism > BackupContainer.maxKdfParallelism ||
+        hashLength != BackupContainer.hashLength ||
         baseNonce.length != BackupContainer.nonceLength ||
-        salt.length < 8 ||
+        salt.length != BackupContainer.saltLength ||
+        keyCheck.length != BackupContainer.keyCheckLength ||
         chunkSize < 1024 ||
         chunkSize > 64 * 1024 * 1024) {
       throw const BackupCorruptException();
     }
-    final keys = await deriveBackupKeys(
+    onProgress?.call('key', null);
+    keys = await deriveBackupKeys(
       passphrase: passphrase,
       salt: salt,
       params: BackupKdfParams(
@@ -366,6 +423,7 @@ Future<BackupHeader> decryptBackupFile({
     }
     final chunks = (remaining + full - 1) ~/ full;
     sink = await out.open(mode: FileMode.write);
+    var written = 0;
     for (var i = 0; i < chunks; i++) {
       final buf = await raf.read(full);
       if (buf.length < BackupContainer.tagLength) {
@@ -380,14 +438,31 @@ Future<BackupHeader> decryptBackupFile({
           aad: chunkAad(headerHash, i, i == chunks - 1),
         );
         await sink.writeFrom(plain);
+        written += plain.length;
       } on SecretBoxAuthenticationError {
         throw const BackupCorruptException();
       }
+      onProgress?.call('decrypt', (i + 1) / chunks);
+    }
+    if (plaintextLength != null && plaintextLength != written) {
+      throw const BackupCorruptException();
     }
     await sink.flush();
+    ok = true;
     return header;
+  } on BackupException {
+    rethrow;
+  } catch (_) {
+    // Platform AES errors and I/O problems surface as "damaged".
+    throw const BackupCorruptException();
   } finally {
+    keys?.destroy();
     await raf.close();
     await sink?.close();
+    if (!ok) {
+      try {
+        if (await out.exists()) await out.delete();
+      } catch (_) {}
+    }
   }
 }

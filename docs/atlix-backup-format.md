@@ -38,7 +38,7 @@ Bytes 0 … 12+N-1 are the **header bytes**. They are authenticated: every chunk
 - Argon2id (v1.3), **m = 32 MiB (32768 KiB), t = 3, p = 1**, 64-byte output, 16-byte random salt per export.
 - Measured about 0.2-0.3 s on a desktop CPU (AOT Dart); expected well under ~1 s on a mid-range phone. It runs in a background isolate so the UI never freezes.
 - Output bytes 0-31: AES-256 key. Bytes 32-63: **key check** = first 16 bytes of SHA-256("atlix-key-check-v1" ‖ bytes 32-63). The key check lets import say "wrong passphrase" instead of "damaged file". It gives an attacker nothing beyond what the ciphertext already gives (both need the Argon2id work per guess).
-- On import the KDF parameters come from the header but are capped (memory ≤ 256 MiB, iterations ≤ 10) so a crafted file can't exhaust the phone.
+- On import the KDF parameters come from the header but are checked before Argon2 runs: memory ≤ 64 MiB (65536 KiB), iterations ≤ 4, parallelism 1-4, hashLength exactly 64, salt exactly 16 bytes, key check exactly 16 bytes. Anything else → "damaged or modified". Key bytes are wiped after use.
 
 ### Chunked AES-256-GCM
 
@@ -104,28 +104,35 @@ The **field journal** has no store of its own: it is built from waypoints, plant
 | `settings`: `setback_disclaimer_vintage` | No | legal acknowledgement; the user should see the disclaimer again on the new device |
 | Offline map regions / Mapbox tile store | No | large; downloaded again |
 | `land_packs/`, `setback_packs/` (app support dir) | No | large; downloaded again |
-| Subscription / purchase state | No | restored through the store (Restore Purchases) |
-| Ad state | No | not user data |
-| Temp files, model files, caches | No | regenerated |
+| Subscription / purchase stat## Import
 
-## Import
-
-1. Read and validate the header (magic, container version, bounds). Unknown magic → "not an Atlix backup"; container version > 1 → "made by a newer version of Atlix".
-2. Derive keys, compare the key check → "wrong passphrase".
-3. Decrypt chunk by chunk into a temp zip; any tag failure or truncation → "damaged or modified".
-4. Unzip, verify every SHA-256 in the manifest, extract photos to a temp folder, delete the plaintext zip.
+1. Read and validate the header (magic, container version, bounds, KDF limits). Unknown magic → "not an Atlix backup"; container version > 1 → "made by a newer version of Atlix". Files opened from other apps are header-checked before the passphrase is asked for.
+2. Check free space (about 2× the file size), derive keys, compare the key check → "wrong passphrase".
+3. Decrypt chunk by chunk into a temp zip; any tag failure, truncation or `plaintextLength` mismatch → "damaged or modified", and the partial plaintext is deleted.
+4. Unzip (off the UI thread), verify every SHA-256 in the manifest, extract photos to a temp folder, delete the plaintext zip.
 5. **Migrate**: `BackupMigrations.steps[n]` upgrades schema n → n+1 (v1 is the baseline, no steps yet). A `schemaVersion` newer than the app's → "made by a newer version of Atlix".
-6. Preview counts per domain, then:
-   - **Merge**: add records whose stable id (or key, for keyed domains and settings) isn't on the phone; keep everything local; lists are re-sorted newest first.
-   - **Replace all** (confirmed): clear the included keys and both photo folders, then write the backup. Excluded stores are untouched.
-   Photos are copied before records are written, so an interruption leaves only orphan photos, which startup cleanup removes.
+6. **Validate everything before any write**: per-domain record counts must match the manifest; every record must decode through its model's `fromJson`; keyed keys/values must decode; settings must have the right type and an allowed value; every referenced photo must be in `media/` (or listed in `missingPhotos`) when `includesPhotos`. Unknown domains are ignored. Any failure → nothing changes.
+7. Preview counts per domain, then:
+   - **Merge**: add records whose stable id (or key, for keyed domains and settings) isn't on the phone; keep everything local; lists are re-sorted newest first. Weapon profiles are appended after the local ones and `active_index` is recomputed so the same profile stays active (the backup's active profile is used only when the phone has none). Shotgun calibration sessions merge per key (`sessions_<id>`), not per session.
+   - **Replace all** (confirmed): only domains present in the backup are replaced; others are untouched, along with excluded stores. From a no-photos backup, local photos still referenced by restored records are kept (the confirm dialog says so); others in the replaced folders are deleted.
+8. **Transactional apply** (`<appSupport>/backup_restore/`):
+   1. Precompute every write; check free space.
+   2. Snapshot just the keys being written (and the photo folders involved) to a flushed `rollback.json`.
+   3. `journal.json` = `applying`.
+   4. Photos: build `<folder>.staging`, rename the live and legacy folders to `*.rollback`, rename staging to live (Merge copies new files into the live folder and records them).
+   5. Hive puts, flush, `journal` = `committed`, delete `*.rollback`/`*.staging` and the restore folder.
+   Any error rolls back the snapshot and folders and shows "Nothing on this phone was changed". At startup, before any service opens Hive, a journal still saying `applying` (or unreadable) is rolled back; `committed` just finishes the cleanup.
+9. The app is rebuilt with a fresh navigator key so every screen reloads the restored data and the import screen is gone. Temp files (and the iOS Inbox / Android cache copy) are deleted.
+
+Startup also sweeps leftovers older than an hour: `atlix_export_*` / `atlix_import_*` temp folders, `Atlix-backup-*.atlix` exports, `incoming_backups`, picked `.atlix` copies and `Documents/Inbox/*.atlix`.
+nup removes.
 7. The app tree is rebuilt so every screen reloads the restored data. Temp files (and the iOS Inbox / Android cache copy) are deleted.
 
 ## Opening a file from another app
 
 - iOS: `CFBundleDocumentTypes` + `UTExportedTypeDeclarations` declare `dev.markcwatson.atlix.backup` (extension `atlix`, MIME `application/vnd.markcwatson.atlix-backup`, conforms to `public.data`). `LSSupportsOpeningDocumentsInPlace` is false, so iOS copies the file into `Documents/Inbox` and hands Atlix a `file://` URL via `app_links`.
-- Android: `VIEW` intent filters for the Atlix MIME type, `application/octet-stream` (what Gmail/Drive usually report) and `*.atlix` paths. `app_links` delivers the `content://` URI and `MainActivity` copies it into the cache over the `dev.markcwatson.atlix/backup_files` channel.
+- Android: `VIEW` intent filters for the Atlix MIME type, `application/octet-stream` (what Gmail/Drive usually report) and `*.atlix` paths. `app_links` delivers the `content://` URI and `MainActivity` copies it into the cache over the `dev.markcwatson.atlix/backup_files` channel, on a background thread, only after checking the `ATLIX\0` header, a 2 GB size cap and free space (partial copies are deleted). The filters are not `BROWSABLE`, so web pages can't trigger them. Repeated deliveries of the same URI within 5 s are ignored; opening the same attachment again later works.
 
 ## Export
 
-Passphrase (min 8 characters, strength hint) entered twice, a clear "forgotten passphrase = unrecoverable" warning, an "Include photos" toggle (on by default; off drops waypoint photos and media, identification records keep their file name and show the placeholder), and the estimated size, with a note to use AirDrop/Files/Drive above ~20 MB. The file (`Atlix-backup-YYYY-MM-DD.atlix`) is written to temp storage, shared with the system share sheet, then deleted. The plaintext zip only exists in the app's temp folder during export and is always deleted.
+Passphrase (min 10 characters, strength hint) entered twice, a clear "forgotten passphrase = unrecoverable" warning, an "Include photos" toggle (on by default; off drops waypoint photos and media, identification records keep their file name and show the placeholder), and the estimated size (free space is checked first; progress is shown and back is blocked while busy), with a note to use AirDrop/Files/Drive above ~20 MB. The file (`Atlix-backup-YYYY-MM-DD.atlix`) is written to temp storage, shared with the system share sheet, then deleted. The plaintext zip only exists in the app's temp folder during export and is always deleted.

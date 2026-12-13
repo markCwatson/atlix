@@ -24,6 +24,7 @@ import 'config.dart';
 import 'screens/map/map_screen.dart';
 import 'services/activity_profile_service.dart';
 import 'services/backup/backup_intake.dart';
+import 'services/backup/backup_service.dart';
 import 'services/elevation_service.dart';
 import 'services/gpx/gpx_route_service.dart';
 import 'services/hike_track_service.dart';
@@ -50,6 +51,11 @@ void main() async {
   // Initialization order matters. Hive first (other services may need it),
   //... then ads, then subscriptions, then Mapbox token
   await Hive.initFlutter();
+  // Undo a backup restore that was interrupted (before any box is used),
+  // then drop leftover backup temp files from a killed run.
+  final backups = BackupService();
+  await backups.recoverInterruptedRestore();
+  await backups.sweepLeftovers();
   // Migrate saved-photo paths and drop photos no saved record references.
   await cleanupOrphanPhotos();
   await MobileAds.instance.initialize();
@@ -67,13 +73,23 @@ void main() async {
   BackupIntake.instance.start();
 
   runApp(
-    AppRestarter(child: AtlixApp(subscriptionService: subscriptionService)),
+    AppRestarter(
+      builder: (navigatorKey) => AtlixApp(
+        subscriptionService: subscriptionService,
+        navigatorKey: navigatorKey,
+      ),
+    ),
   );
 }
 
 class AtlixApp extends StatelessWidget {
   final SubscriptionService subscriptionService;
-  const AtlixApp({super.key, required this.subscriptionService});
+  final GlobalKey<NavigatorState>? navigatorKey;
+  const AtlixApp({
+    super.key,
+    required this.subscriptionService,
+    this.navigatorKey,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -133,7 +149,7 @@ class AtlixApp extends StatelessWidget {
         ),
       ],
       child: MaterialApp(
-        navigatorKey: AppRestarter.navigatorKey,
+        navigatorKey: navigatorKey,
         title: 'Atlix Outdoors',
         debugShowCheckedModeBanner: false,
         theme: ThemeData.dark().copyWith(
