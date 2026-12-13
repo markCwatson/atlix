@@ -40,7 +40,6 @@ import '../../models/gpx_route.dart';
 import '../../models/hike_track.dart';
 import '../../services/gpx/route_corridor.dart';
 import '../../services/gpx/route_math.dart';
-import '../../services/scale_bar_units.dart';
 import '../../services/units.dart';
 import '../../widgets/calibrated_sigma_builder.dart';
 import '../../widgets/gpx/active_route_card.dart';
@@ -266,7 +265,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Keep the Mapbox scale bar in the user's units (km/m vs mi/ft).
     _unitsSub = context.read<UnitsCubit>().stream.listen((units) {
       final map = _mapboxMap;
-      if (mounted && map != null) applyScaleBarUnits(map, units);
+      if (mounted && map != null) _applyMapOrnaments(map, units);
     });
     _compassSub = FlutterCompass.events?.listen((event) {
       if (mounted && event.heading != null) {
@@ -608,17 +607,34 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (_windEnabled) _syncCamera();
   }
 
+  /// Bottom ornament strip + scale-bar units in one update. The units are sent
+  /// together with the position because the iOS plugin resets the scale bar to
+  /// top-left whenever a settings update carries no position.
+  Future<void> _applyMapOrnaments(MapboxMap map, Units units) async {
+    final pad = MediaQuery.of(context).padding;
+    final android = Platform.isAndroid;
+    try {
+      await map.logo.updateSettings(mapLogoSettings(pad, android: android));
+      await map.attribution.updateSettings(
+        mapAttributionSettings(pad, android: android),
+      );
+      await map.scaleBar.updateSettings(
+        mapScaleBarSettings(pad, android: android, isMetric: units.isMetric),
+      );
+    } catch (_) {
+      // Cosmetic; the map may already be disposed.
+    }
+  }
+
   void _onMapCreated(MapboxMap map) async {
     _mapboxMap = map;
-    applyScaleBarUnits(map, context.read<UnitsCubit>().state);
-    // Map HUD ornaments (see map_hud_layout.dart): scale bar bottom-right
-    // under the right-hand buttons; compass always visible top-right so the
-    // top-right HUD column (topRightHudTop) sits cleanly below it. Android
-    // draws edge-to-edge, so the safe-area insets are added there.
+    // Map HUD ornaments (see map_hud_layout.dart): bottom strip with the
+    // Mapbox wordmark (left), scale bar (right of it) and (i) (right); compass
+    // always visible top-right so the top-right HUD column (topRightHudTop)
+    // sits cleanly below it. Android draws edge-to-edge, so the safe-area
+    // insets are added there.
     final pad = MediaQuery.of(context).padding;
-    map.scaleBar.updateSettings(
-      mapScaleBarSettings(pad, android: Platform.isAndroid),
-    );
+    _applyMapOrnaments(map, context.read<UnitsCubit>().state);
     map.compass.updateSettings(
       mapCompassSettings(pad, android: Platform.isAndroid),
     );
@@ -1277,7 +1293,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 // Tool buttons (left side)
                 Positioned(
                   left: 12,
-                  bottom: MediaQuery.of(context).padding.bottom + 5,
+                  // Same elevation as the right-hand column, above the
+                  // bottom ornament strip (Mapbox wordmark, scale bar, (i)).
+                  bottom: leftButtonsBottom(MediaQuery.of(context).padding),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -1778,7 +1796,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
                 Positioned(
                   right: 12,
-                  // Leaves room for the scale bar in the bottom-right corner.
+                  // Same elevation as the left-hand column, above the bottom
+                  // ornament strip.
                   bottom: rightButtonsBottom(MediaQuery.of(context).padding),
                   child: Column(
                     children: [
