@@ -96,6 +96,7 @@ import '../../widgets/shot_pick_banner.dart';
 import '../../widgets/toolbar_sheets.dart';
 import '../../widgets/wind_overlay.dart';
 import '../../widgets/weather/location_weather_sheet.dart';
+import '../../widgets/weather/wind_pill.dart';
 import '../plant_result_screen.dart';
 import '../pattern_result_screen.dart';
 import '../hike_summary_screen.dart';
@@ -612,8 +613,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (Platform.isAndroid) {
       final topInset = MediaQuery.of(context).padding.top;
       map.scaleBar.updateSettings(ScaleBarSettings(marginTop: topInset + 8));
-      map.compass.updateSettings(CompassSettings(marginTop: topInset + 8));
     }
+    // Pin the compass margins on both platforms so the top-right HUD column
+    // (topRightHudTop) always clears it. Android needs the inset added;
+    // iOS already lays ornaments out inside the safe area.
+    final compassTop = Platform.isAndroid
+        ? MediaQuery.of(context).padding.top + kMapCompassMargin
+        : kMapCompassMargin;
+    map.compass.updateSettings(
+      CompassSettings(marginTop: compassTop, marginRight: kMapCompassMargin),
+    );
     // Quiet land-data prefetch once the map and location have settled.
     Future.delayed(const Duration(seconds: 6), _landPrefetch);
 
@@ -1619,7 +1628,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                           (c) => c.state.session,
                         );
                     return Positioned(
-                      top: MediaQuery.of(context).padding.top + 0,
+                      // Below the Mapbox compass (top-right ornament).
+                      top: topRightHudTop(MediaQuery.of(context).padding),
                       right: 12,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
@@ -1627,6 +1637,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                           // Live weather pill (map focus; tap → sheet)
                           if (_showWeatherPill) ...[
                             _weatherPill(),
+                            const SizedBox(height: 6),
+                          ],
+                          // Active ballistics wind (overlay / manual)
+                          if (_windEnabled) ...[
+                            WindPill(
+                              speedMph: _windSpeedMph,
+                              bearingDeg: _windBearingDeg,
+                              manual: _windManual,
+                              onTap: _openLocationWeatherAtFocus,
+                            ),
                             const SizedBox(height: 6),
                           ],
                           // Minimized trip HUD (tap → big card again)
