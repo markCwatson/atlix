@@ -26,9 +26,18 @@ void main() {
       final im = img.Image(width: 300, height: 300);
       img.fill(im, color: img.ColorRgb8(120, 130, 140));
       final t = preprocessPlantImage(Uint8List.fromList(img.encodePng(im)));
-      expect(t[0][112][112][0], closeTo((120 / 255 - _mean[0]) / _std[0], 1e-6));
-      expect(t[0][112][112][1], closeTo((130 / 255 - _mean[1]) / _std[1], 1e-6));
-      expect(t[0][112][112][2], closeTo((140 / 255 - _mean[2]) / _std[2], 1e-6));
+      expect(
+        t[0][112][112][0],
+        closeTo((120 / 255 - _mean[0]) / _std[0], 1e-6),
+      );
+      expect(
+        t[0][112][112][1],
+        closeTo((130 / 255 - _mean[1]) / _std[1], 1e-6),
+      );
+      expect(
+        t[0][112][112][2],
+        closeTo((140 / 255 - _mean[2]) / _std[2], 1e-6),
+      );
     });
 
     test('center-crops the short side to 224/256 of its length', () {
@@ -50,12 +59,14 @@ void main() {
         final im = img.Image(width: w, height: h);
         img.fill(im, color: img.ColorRgb8(0, 0, 255));
         final s = (math.min(w, h) * 0.4).round();
-        img.fillRect(im,
-            x1: (w - s) ~/ 2,
-            y1: (h - s) ~/ 2,
-            x2: (w + s) ~/ 2,
-            y2: (h + s) ~/ 2,
-            color: img.ColorRgb8(255, 0, 0));
+        img.fillRect(
+          im,
+          x1: (w - s) ~/ 2,
+          y1: (h - s) ~/ 2,
+          x2: (w + s) ~/ 2,
+          y2: (h + s) ~/ 2,
+          color: img.ColorRgb8(255, 0, 0),
+        );
         return im;
       }
 
@@ -73,15 +84,19 @@ void main() {
 
       for (final dims in [
         [1600, 1200],
-        [1200, 1600]
+        [1200, 1600],
       ]) {
         final t = preprocessPlantImage(
-            Uint8List.fromList(img.encodePng(make(dims[0], dims[1]))));
+          Uint8List.fromList(img.encodePng(make(dims[0], dims[1]))),
+        );
         final hx = redExtent(t, true);
         final vy = redExtent(t, false);
         final wpx = hx[1] - hx[0] + 1, hpx = vy[1] - vy[0] + 1;
-        expect((wpx - hpx).abs(), lessThanOrEqualTo(2),
-            reason: 'square became $wpx x $hpx for ${dims[0]}x${dims[1]}');
+        expect(
+          (wpx - hpx).abs(),
+          lessThanOrEqualTo(2),
+          reason: 'square became $wpx x $hpx for ${dims[0]}x${dims[1]}',
+        );
       }
     });
   });

@@ -210,7 +210,10 @@ void main() {
       );
       expect(sol.spinDriftInches, closeTo(2.05, 0.3));
       expect(sol.windDriftInches, closeTo(2.05, 0.3));
-      expect(sol.windDirection, 'LEFT'); // Bullet drifts right, shooter dials LEFT
+      expect(
+        sol.windDirection,
+        'LEFT',
+      ); // Bullet drifts right, shooter dials LEFT
     });
 
     test('Left twist reverses spin drift direction', () {
@@ -237,7 +240,10 @@ void main() {
       );
       expect(sol.spinDriftInches, closeTo(-2.05, 0.3));
       expect(sol.windDriftInches, closeTo(-2.05, 0.3));
-      expect(sol.windDirection, 'RIGHT'); // Bullet drifts left, shooter dials RIGHT
+      expect(
+        sol.windDirection,
+        'RIGHT',
+      ); // Bullet drifts left, shooter dials RIGHT
     });
 
     test('Default twist rate is inferred by caliber when not set', () {
@@ -250,11 +256,12 @@ void main() {
         zeroDistanceYards: 100,
         clickValueMoa: 0.25,
         muzzleVelocityFps: 3000,
-        bulletWeightGrains: 69,
+        bulletWeightGrains: 55, // 1:12 SAAMI twist stabilises 55 gr
         ballisticCoefficient: 0.170,
         dragModel: DragModel.g7,
       );
-      expect(uncalibrated.effectiveTwistRate, 8.0);
+      // Falls back to the SAAMI test-barrel twist from the caliber table.
+      expect(uncalibrated.effectiveTwistRate, 12.0);
       expect(uncalibrated.bulletDiameterInches, 0.224);
       expect(uncalibrated.gyroscopicStability, greaterThan(1.0));
     });
@@ -280,25 +287,31 @@ void main() {
       expect(da, closeTo(5000, 50));
     });
 
-    test('Hot day at sea level produces realistic positive DA (not negative)', () {
-      // 90°F at sea level (29.92 inHg, 50% RH)
-      final da = densityAltitude(
-        tempF: 90.0,
-        pressureInHg: 29.92,
-        humidityPercent: 50.0,
-      );
-      expect(da, greaterThan(2000));
-      expect(da, lessThan(4000));
-    });
+    test(
+      'Hot day at sea level produces realistic positive DA (not negative)',
+      () {
+        // 90°F at sea level (29.92 inHg, 50% RH)
+        final da = densityAltitude(
+          tempF: 90.0,
+          pressureInHg: 29.92,
+          humidityPercent: 50.0,
+        );
+        expect(da, greaterThan(2000));
+        expect(da, lessThan(4000));
+      },
+    );
   });
 
   group('Free Tier Atmosphere at Elevation', () {
-    test('Standard atmosphere at 5000 ft has lower temperature and pressure', () {
-      final w5k = WeatherData.standard(altitudeFt: 5000);
-      expect(w5k.altitudeFt, 5000);
-      expect(w5k.temperatureF, closeTo(41.17, 0.5));
-      expect(w5k.pressureInHg, closeTo(24.90, 0.2));
-    });
+    test(
+      'Standard atmosphere at 5000 ft has lower temperature and pressure',
+      () {
+        final w5k = WeatherData.standard(altitudeFt: 5000);
+        expect(w5k.altitudeFt, 5000);
+        expect(w5k.temperatureF, closeTo(41.17, 0.5));
+        expect(w5k.pressureInHg, closeTo(24.90, 0.2));
+      },
+    );
 
     test('Shooting at 5000 ft has less bullet drop than sea level', () {
       final profile = RifleProfile.default308();
@@ -317,7 +330,10 @@ void main() {
         shootingAzimuthDeg: 0,
       );
       // Thinner air at 5000 ft reduces aerodynamic drag → bullet retains more velocity and drops less
-      expect(sol5k.velocityAtTargetFps, greaterThan(solSea.velocityAtTargetFps));
+      expect(
+        sol5k.velocityAtTargetFps,
+        greaterThan(solSea.velocityAtTargetFps),
+      );
       expect(sol5k.dropInches.abs(), lessThan(solSea.dropInches.abs()));
     });
   });

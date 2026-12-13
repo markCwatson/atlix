@@ -65,6 +65,7 @@ flutter:
     - assets/models/
     - assets/images/
     - assets/icons/waypoints/
+    - assets/ballistics/
     - assets/images/field_manual/
   # assets:
   #   - images/a_dot_burr.jpeg

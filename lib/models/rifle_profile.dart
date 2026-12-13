@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'ballistics_catalog.dart';
 import 'weapon_profile.dart';
 
 enum DragModel { g1, g7 }
@@ -55,7 +56,11 @@ class RifleProfile extends WeaponProfile {
   WeaponType get weaponType => WeaponType.rifle;
 
   /// Default twist rate (1:X inches) by rifle caliber if not explicitly configured.
+  /// Catalog calibers use their SAAMI twist; unknown text falls back to a
+  /// heuristic.
   static double defaultTwistRateForCaliber(String caliber) {
+    final spec = CaliberSpec.lookup(caliber);
+    if (spec != null) return spec.defaultTwistIn;
     final c = caliber.toLowerCase();
     if (c.contains('223') || c.contains('5.56') || c.contains('.22')) return 8.0;
     if (c.contains('243') || c.contains('6mm') || c.contains('.24')) return 9.25;
@@ -68,7 +73,11 @@ class RifleProfile extends WeaponProfile {
   }
 
   /// Bullet diameter in inches derived from caliber.
+  /// Catalog calibers resolve their exact SAAMI bullet diameter; unknown
+  /// text falls back to a heuristic.
   static double bulletDiameterForCaliber(String caliber) {
+    final spec = CaliberSpec.lookup(caliber);
+    if (spec != null) return spec.bulletDiameterIn;
     final c = caliber.toLowerCase();
     if (c.contains('223') || c.contains('5.56') || c.contains('.22')) return 0.224;
     if (c.contains('243') || c.contains('6mm') || c.contains('.24')) return 0.243;

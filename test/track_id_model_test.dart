@@ -17,8 +17,14 @@ import 'package:atlix/services/atlix_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  final exp = jsonDecode(File('test/fixtures/track_id/expected.json').readAsStringSync()) as Map<String, dynamic>;
-  final meta = AtlixModelMeta.fromJson(File('assets/models/atlix_classes.json').readAsStringSync());
+  final exp =
+      jsonDecode(
+            File('test/fixtures/track_id/expected.json').readAsStringSync(),
+          )
+          as Map<String, dynamic>;
+  final meta = AtlixModelMeta.fromJson(
+    File('assets/models/atlix_classes.json').readAsStringSync(),
+  );
   final prior = GeoPrior.fromBytes(
     File('assets/models/atlix_geo_prior.json').readAsStringSync(),
     File('assets/models/atlix_geo_prior.bin').readAsBytesSync(),
@@ -39,9 +45,16 @@ void main() {
   for (final s in samples) {
     final file = s['file'] as String, cat = s['category'] as String;
     test('$file preprocessing matches the PC', () {
-      final x = preprocessAtlixImage(File('test/fixtures/track_id/$file').readAsBytesSync(), size: meta.size, mean: meta.mean, std: meta.std);
+      final x = preprocessAtlixImage(
+        File('test/fixtures/track_id/$file').readAsBytesSync(),
+        size: meta.size,
+        mean: meta.mean,
+        std: meta.std,
+      );
       final n = meta.size * meta.size;
-      final pcMean = (s['pc_tensor_channel_mean'] as List).map((e) => (e as num).toDouble()).toList();
+      final pcMean = (s['pc_tensor_channel_mean'] as List)
+          .map((e) => (e as num).toDouble())
+          .toList();
       for (var c = 0; c < 3; c++) {
         var sum = 0.0;
         for (var i = 0; i < n; i++) {
@@ -51,13 +64,25 @@ void main() {
       }
       if (dump != null) {
         Directory(dump).createSync(recursive: true);
-        File('$dump/${file.replaceAll('.jpg', '.f32')}').writeAsBytesSync(Uint8List.view(x.buffer));
+        File(
+          '$dump/${file.replaceAll('.jpg', '.f32')}',
+        ).writeAsBytesSync(Uint8List.view(x.buffer));
       }
     });
     test('$file top-1 matches the PC with and without the location prior', () {
-      final logits = (s['pc_slice_logits'] as List).map((e) => (e as num).toDouble()).toList();
+      final logits = (s['pc_slice_logits'] as List)
+          .map((e) => (e as num).toDouble())
+          .toList();
       final plain = rankSlice(logits);
-      final withPrior = rankSlice(logits, logPrior: prior.logPrior(cat, (s['lat'] as num).toDouble(), (s['lng'] as num).toDouble()), w: prior.w);
+      final withPrior = rankSlice(
+        logits,
+        logPrior: prior.logPrior(
+          cat,
+          (s['lat'] as num).toDouble(),
+          (s['lng'] as num).toDouble(),
+        ),
+        w: prior.w,
+      );
       expect(plain.first.index, s['pc_top1_plain'], reason: 'plain');
       expect(withPrior.first.index, s['pc_top1_prior'], reason: 'with prior');
       expect([for (final r in withPrior.take(5)) r.index], s['pc_top5_prior']);

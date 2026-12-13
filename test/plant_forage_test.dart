@@ -82,28 +82,31 @@ void main() {
       expect(rawForage.length, greaterThan(100));
     });
 
-    test('Every entry has non-empty animals, source_type, and source_title', () {
-      for (final entry in rawForage.entries) {
-        final data = entry.value as Map<String, dynamic>;
-        final animals = (data['animals'] as List).cast<String>();
+    test(
+      'Every entry has non-empty animals, source_type, and source_title',
+      () {
+        for (final entry in rawForage.entries) {
+          final data = entry.value as Map<String, dynamic>;
+          final animals = (data['animals'] as List).cast<String>();
 
-        expect(
-          animals,
-          isNotEmpty,
-          reason: '${entry.key} must list at least one animal',
-        );
-        expect(
-          data['source_type'],
-          isNotNull,
-          reason: '${entry.key} must have source_type',
-        );
-        expect(
-          data['source_title'],
-          isNotNull,
-          reason: '${entry.key} must have source_title',
-        );
-      }
-    });
+          expect(
+            animals,
+            isNotEmpty,
+            reason: '${entry.key} must list at least one animal',
+          );
+          expect(
+            data['source_type'],
+            isNotNull,
+            reason: '${entry.key} must have source_type',
+          );
+          expect(
+            data['source_title'],
+            isNotNull,
+            reason: '${entry.key} must have source_title',
+          );
+        }
+      },
+    );
 
     test('Key hunter-relevant species have verified forage associations', () {
       // White Oak
@@ -143,29 +146,32 @@ void main() {
       expect(sunAnimals, contains('White-tailed Deer'));
     });
 
-    test('Known toxic and avoided species are excluded from plant_forage.json', () {
-      const toxicSpecies = [
-        'conium_maculatum', // Poison Hemlock
-        'cicuta_maculata', // Water Hemlock
-        'datura_stramonium', // Jimsonweed
-        'actaea_pachypoda', // White Baneberry
-        'digitalis_purpurea', // Foxglove
-        'ageratina_altissima', // White Snakeroot
-        'ricinus_communis', // Castor Bean
-        'chelidonium_majus', // Greater Celandine
-        'solanum_carolinense', // Carolina Horsenettle
-        'apocynum_cannabinum', // Hemp Dogbane
-        'asclepias_syriaca', // Common Milkweed
-      ];
+    test(
+      'Known toxic and avoided species are excluded from plant_forage.json',
+      () {
+        const toxicSpecies = [
+          'conium_maculatum', // Poison Hemlock
+          'cicuta_maculata', // Water Hemlock
+          'datura_stramonium', // Jimsonweed
+          'actaea_pachypoda', // White Baneberry
+          'digitalis_purpurea', // Foxglove
+          'ageratina_altissima', // White Snakeroot
+          'ricinus_communis', // Castor Bean
+          'chelidonium_majus', // Greater Celandine
+          'solanum_carolinense', // Carolina Horsenettle
+          'apocynum_cannabinum', // Hemp Dogbane
+          'asclepias_syriaca', // Common Milkweed
+        ];
 
-      for (final species in toxicSpecies) {
-        expect(
-          rawForage.containsKey(species),
-          isFalse,
-          reason: '$species is toxic/avoided and must not have forage data',
-        );
-      }
-    });
+        for (final species in toxicSpecies) {
+          expect(
+            rawForage.containsKey(species),
+            isFalse,
+            reason: '$species is toxic/avoided and must not have forage data',
+          );
+        }
+      },
+    );
   });
 
   group('PlantForageService Lookup Tests', () {
@@ -178,22 +184,26 @@ void main() {
           forageValue: 'Exceptional',
           sourceType: 'USDA FEIS',
           sourceTitle: 'USDA FEIS: Quercus alba',
-          sourceUrl: 'https://www.fs.usda.gov/database/feis/plants/tree/quealb/all.html',
+          sourceUrl:
+              'https://www.fs.usda.gov/database/feis/plants/tree/quealb/all.html',
         ),
       });
     });
 
-    test('lookup resolves case-insensitively and handles spaces/underscores', () {
-      final match1 = PlantForageService.lookup('quercus_alba');
-      expect(match1, isNotNull);
-      expect(match1!.animals, contains('White-tailed Deer'));
+    test(
+      'lookup resolves case-insensitively and handles spaces/underscores',
+      () {
+        final match1 = PlantForageService.lookup('quercus_alba');
+        expect(match1, isNotNull);
+        expect(match1!.animals, contains('White-tailed Deer'));
 
-      final match2 = PlantForageService.lookup('Quercus Alba');
-      expect(match2, isNotNull);
-      expect(match2!.animals, contains('Wild Turkey'));
+        final match2 = PlantForageService.lookup('Quercus Alba');
+        expect(match2, isNotNull);
+        expect(match2!.animals, contains('Wild Turkey'));
 
-      final missing = PlantForageService.lookup('conium_maculatum');
-      expect(missing, isNull);
-    });
+        final missing = PlantForageService.lookup('conium_maculatum');
+        expect(missing, isNull);
+      },
+    );
   });
 }
