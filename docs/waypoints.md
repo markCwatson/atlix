@@ -6,8 +6,24 @@ opens a searchable grid of all types.
 
 ## Add Waypoint sheet
 
-- **Types:** 52 hunting and outdoors types (tree stand, trail camera, blind,
-  food plot, parking, camp and so on), defined in `lib/models/waypoint_types.dart`.
+- **Types:** 101 types: all 97 onX waypoint types plus Grouse, Trailhead,
+  Bridge and Fence (kept from earlier builds), defined in
+  `lib/models/waypoint_types.dart`. Every type id from earlier builds still
+  loads with its own icon.
+- **Categories:** the All Types grid is split into sections: General, Big
+  Game, Small Game & Predators, Birds & Waterfowl, Hunting Sign & Stands,
+  Vehicles, Trails & Access, Camp & Structures, Terrain & Water, and Fishing &
+  Foraging. Search filters within the sections (and matches section names).
+- **Color:** a row of swatches (orange default, red-orange, red, amber, lime,
+  forest green, teal, aqua, blue, purple, pink, brown, black, white). The
+  choice is saved on the pin as `color` ("#RRGGBB"); pins without it use the
+  default orange. Light colours (white, aqua, amber) get a dark glyph.
+- **Photos:** any number of photos per pin, shown as a thumbnail strip with an
+  Add tile and an x on each photo; tap a photo for a swipeable fullscreen
+  viewer. Pins store `photoPaths` (and still write the first photo as
+  `photoPath` for older builds); pins saved with only `photoPath` load as a
+  one-photo list. Removed photos are deleted from storage after the pin is
+  saved.
 - **Recently Used:** the last four types saved, kept in Hive (`waypoint_prefs`
   box). New installs start with a default set.
 - **All types:** a search field above a 5-column grid.
@@ -22,8 +38,11 @@ opens a searchable grid of all types.
 
 ## Pins
 
-Saved pins are orange teardrops with the type's white icon and the name under
-them, drawn by `lib/screens/map/waypoint_pin_renderer.dart`.
+Saved pins are teardrops in the pin's colour (orange by default) with the
+type's icon and the name under them, drawn by
+`lib/screens/map/waypoint_pin_renderer.dart`. Default-colour pins use the style
+image `wp-<type>`; custom colours are rendered on demand as `wp-<type>-RRGGBB`
+and cached per type and colour.
 
 Pins saved before types existed are migrated the first time they load: each
 is mapped to the closest new type from its old one. The untouched original list is copied once to the Hive
@@ -52,12 +71,17 @@ map replaces it. Long-press still places the ballistics target.
 
 ## Icons
 
-Icons are white glyphs from three open sets. Their SVGs are in
+Icons are glyphs from open sets, tinted at draw time. Their SVGs are in
 `assets/icons/waypoints/`:
 
 - game-icons.net, CC BY 3.0 (most icons)
-- Phosphor Icons, MIT
-- Tabler Icons, MIT
+- Phosphor Icons, Tabler Icons and Fluent Emoji High Contrast, MIT
+- Material Design Icons, Apache 2.0
+- Temaki, CC0
+
+A few variants are composites made by the generator: a glyph with a letter
+badge (Doe, Cow Elk, Elk Shed, Turkey Gobbler / Hen / Jake) or a glyph in a
+ring (Turkey Strut Zone).
 
 Credits and licence texts are in the repo's `NOTICE` file, and the sheet has an
 "Icon credits" link that opens the same list in the app.

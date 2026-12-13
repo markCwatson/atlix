@@ -7,11 +7,17 @@ extension _MapScreenPoi on _MapScreenState {
   /// Pin icon size on the map (the bitmap is 48x62 pt at 3x).
   static const double _waypointIconSize = 0.9;
 
+  /// Pin images added to the current style (default-colour ones plus any
+  /// custom-colour ones created on demand).
+  static final Set<String> _registeredPinImages = {};
+
   /// Adds one accent teardrop pin image per waypoint type to the map style.
   Future<void> _registerPoiIcons() async {
     final map = _mapboxMap;
     if (map == null) return;
+    _registeredPinImages.clear();
     for (final type in WaypointTypes.all) {
+      _registeredPinImages.add('wp-${type.id}');
       final img = await WaypointPinRenderer.render(type);
       await map.style.addStyleImage(
         'wp-${type.id}',
@@ -23,6 +29,35 @@ extension _MapScreenPoi on _MapScreenState {
         null,
       );
     }
+  }
+
+  /// Style image id for [typeId] in [colorHex], registering the coloured pin
+  /// the first time it is needed (cached by type + colour).
+  Future<String> _pinImageFor(String typeId, String? colorHex) async {
+    final id = WaypointPinRenderer.imageId(typeId, colorHex);
+    final map = _mapboxMap;
+    if (map == null || _registeredPinImages.contains(id)) return id;
+    _registeredPinImages.add(id);
+    try {
+      final img = await WaypointPinRenderer.render(
+        WaypointTypes.byId(typeId),
+        color: WaypointColors.resolve(colorHex),
+      );
+      await map.style.addStyleImage(
+        id,
+        img.pixelRatio,
+        MbxImage(width: img.width, height: img.height, data: img.png),
+        false,
+        [],
+        [],
+        null,
+      );
+    } catch (e) {
+      _registeredPinImages.remove(id);
+      debugPrint('[Poi] pin image $id failed: $e');
+      return 'wp-$typeId';
+    }
+    return id;
   }
 
   /// Opens the Add Waypoint sheet for a tapped map point. A preview pin is
@@ -42,6 +77,8 @@ extension _MapScreenPoi on _MapScreenState {
     if (!mounted) return;
 
     final geometry = Point(coordinates: Position(lon, lat));
+    var previewType = WaypointTypes.defaultId;
+    String? previewColor;
     PointAnnotation? preview;
     CameraState? previousCamera;
     if (map != null) {
@@ -81,10 +118,18 @@ extension _MapScreenPoi on _MapScreenState {
       userLongitude: _effectiveLon,
       trips: trips,
       initialTripIds: {?defaultTrip},
-      onTypeChanged: (type) {
+      onTypeChanged: (type) async {
+        previewType = type.id;
         final pin = preview;
         if (pin == null) return;
-        pin.iconImage = 'wp-${type.id}';
+        pin.iconImage = await _pinImageFor(type.id, previewColor);
+        _poiManager?.update(pin);
+      },
+      onColorChanged: (color) async {
+        previewColor = WaypointColors.toHex(color);
+        final pin = preview;
+        if (pin == null) return;
+        pin.iconImage = await _pinImageFor(previewType, previewColor);
         _poiManager?.update(pin);
       },
     );
@@ -111,7 +156,8 @@ extension _MapScreenPoi on _MapScreenState {
       lon,
       name: result.name,
       note: result.note,
-      tempPhotoPath: result.newPhotoPath,
+      tempPhotoPaths: result.newPhotoPaths,
+      colorHex: result.colorHex,
     );
     final tripIds = result.tripIds;
     if (tripIds != null && tripIds.isNotEmpty && mounted) {
@@ -149,7 +195,8 @@ extension _MapScreenPoi on _MapScreenState {
       userLatitude: _effectiveLat,
       userLongitude: _effectiveLon,
       initialNote: poi.note,
-      initialPhotoPath: poi.photoPath,
+      initialPhotoPaths: poi.photoPaths,
+      initialColorHex: poi.colorHex,
       trips: trips,
       initialTripIds: inTrips,
     );
@@ -162,10 +209,16 @@ extension _MapScreenPoi on _MapScreenState {
       typeId: result.typeId,
       note: result.note,
       clearNote: result.note == null,
+      colorHex: result.colorHex,
+      clearColor: result.colorHex == null,
     );
-    if (result.newPhotoPath != null || result.removePhoto) {
-      // Saves the new photo first, then deletes the old stored copy.
-      await _poiService.replacePhoto(edited, result.newPhotoPath);
+    if (result.photosChangedFrom(poi.photoPaths)) {
+      // Saves new photos first, then deletes stored copies that were removed.
+      await _poiService.updatePhotos(
+        edited,
+        keep: result.keptPhotoPaths,
+        newSources: result.newPhotoPaths,
+      );
     } else {
       await _poiService.update(edited);
     }
@@ -212,15 +265,16 @@ extension _MapScreenPoi on _MapScreenState {
     double lon, {
     String? name,
     String? note,
-    String? tempPhotoPath,
+    List<String> tempPhotoPaths = const [],
+    String? colorHex,
   }) async {
     final id = DateTime.now().millisecondsSinceEpoch.toString();
     final hikeId = context.read<HikeTrackCubit>().activeHikeId;
 
-    // Copy photo to permanent storage if provided
-    String? photoPath;
-    if (tempPhotoPath != null) {
-      photoPath = await _poiService.savePhoto(tempPhotoPath, id);
+    // Copy photos to permanent storage.
+    final photoPaths = <String>[];
+    for (final temp in tempPhotoPaths) {
+      photoPaths.add(await _poiService.savePhoto(temp, id));
     }
 
     final poi = Poi(
@@ -231,7 +285,8 @@ extension _MapScreenPoi on _MapScreenState {
       longitude: lon,
       timestamp: DateTime.now(),
       note: note,
-      photoPath: photoPath,
+      photoPaths: photoPaths,
+      colorHex: colorHex,
       hikeId: hikeId,
     );
 
@@ -242,10 +297,11 @@ extension _MapScreenPoi on _MapScreenState {
 
   Future<void> _addPoiAnnotation(Poi poi) async {
     final label = poi.displayName;
+    final iconImage = await _pinImageFor(poi.typeId, poi.colorHex);
     final annotation = await _poiManager?.create(
       PointAnnotationOptions(
         geometry: Point(coordinates: Position(poi.longitude, poi.latitude)),
-        iconImage: 'wp-${poi.typeId}',
+        iconImage: iconImage,
         iconSize: _waypointIconSize,
         iconAnchor: IconAnchor.BOTTOM,
         textField: label,
@@ -277,9 +333,13 @@ extension _MapScreenPoi on _MapScreenState {
         poi: poi,
         timestampLabel: _formatTimestamp(poi.timestamp),
         backcountrySection: _pinBackcountrySection(ctx, poi),
-        onPhotoTap: poi.photoPath == null
+        onPhotoTapAt: poi.photoPaths.isEmpty
             ? null
-            : () => _showFullPhoto(poi.photoPath!),
+            : (i) => WaypointPhotoGallery.open(
+                context,
+                poi.photoPaths,
+                initialIndex: i,
+              ),
         onEdit: () {
           Navigator.pop(ctx);
           _editWaypoint(poi);
@@ -370,8 +430,8 @@ extension _MapScreenPoi on _MapScreenState {
     );
     if (xFile == null) return;
 
-    // Saves the new photo first, then deletes the old stored copy.
-    await _poiService.replacePhoto(poi, xFile.path);
+    // Adds the photo after the waypoint's existing ones.
+    await _poiService.addPhotos(poi, [xFile.path]);
     _refreshPoiAnnotations();
   }
 
@@ -385,28 +445,6 @@ extension _MapScreenPoi on _MapScreenState {
   void _openDirections(double lat, double lon) {
     // Shared Apple Maps / Google Maps chooser (remembers the user's choice).
     MapsDirections.navigateTo(context, lat, lon);
-  }
-
-  void _showFullPhoto(String photoPath) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          backgroundColor: Colors.black,
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            iconTheme: const IconThemeData(color: Colors.white),
-          ),
-          body: Center(
-            child: InteractiveViewer(
-              child: Image.file(
-                File(photoPath),
-                errorBuilder: (_, _, _) => const MissingPhotoPlaceholder(),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   String _formatTimestamp(DateTime dt) {

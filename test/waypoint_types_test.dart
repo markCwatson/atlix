@@ -11,71 +11,120 @@ import 'package:atlix/services/waypoint_recents_service.dart';
 
 void main() {
   group('catalogue', () {
-    test('has 40-60 unique types, Location first, rest alphabetical', () {
-      final all = WaypointTypes.all;
-      expect(all.length, inInclusiveRange(40, 60));
-      expect(all.map((t) => t.id).toSet().length, all.length);
-      expect(all.first.id, 'location');
-      final labels = all.skip(1).map((t) => t.label.toLowerCase()).toList();
-      expect(labels, [...labels]..sort());
-    });
+    test(
+      'has every onX type plus extras, unique, Location first, rest alphabetical',
+      () {
+        final all = WaypointTypes.all;
+        expect(all.length, inInclusiveRange(97, 110));
+        expect(all.map((t) => t.id).toSet().length, all.length);
+        expect(all.first.id, 'location');
+        final labels = all.skip(1).map((t) => t.label.toLowerCase()).toList();
+        expect(labels, [...labels]..sort());
+      },
+    );
 
-    test('contains the required hunting types', () {
+    test('contains every onX waypoint type (97)', () {
+      final labels = WaypointTypes.all.map((t) => t.label).toSet();
       const required = [
         'Location',
         '4x4',
         'Access',
-        'ATV',
         'Antelope',
         'Arrow',
+        'ATV',
         'Bait',
         'Bear',
         'Bedding Area',
         'Bike',
         'Blind',
-        'Blood Trail',
+        'Blood',
         'Boat Ramp',
         'Bobcat',
         'Buck',
-        'Mule Deer',
-        'Whitetail',
+        'Buck Mule Deer',
+        'Buck Whitetail',
         'Cabin',
         'Camp',
         'Caribou',
+        'Chukar',
+        'Cow Elk',
         'Coyote',
-        'Duck',
+        'Crossing',
+        'Deadhead',
+        'Deer Feeder',
+        'Doe',
+        'Dog',
+        'Dove',
+        'Ducks',
         'Elk',
-        'Feeder',
+        'Elk Shed',
+        'Feeding Area',
         'Fish',
+        'Fishing',
         'Food Plot',
+        'Food Source',
+        'Fox',
         'Gate',
-        'Goose',
-        'Grouse',
+        'Gear',
+        'Geese',
+        'Glassing Area',
         'Hazard',
+        'Hell Hole',
+        'Hiker',
         'Hog',
-        'Moose',
-        'Parking',
-        'Photo',
-        'Rub',
-        'Scrape',
-        'Sheep',
-        'Shed',
-        'Stand',
-        'Tree Stand',
-        'Trail Camera',
-        'Trailhead',
-        'Turkey',
-        'Water',
-        'Wallow',
-        'Harvest',
+        'Horseback',
+        'House',
+        'Javelina',
+        'Junction',
+        'Ladder Stand',
         'Lookout',
-        'Roost',
-        'Track',
+        'Meat',
+        'Mineral Site',
+        'Moose',
+        'Mountain Goat',
+        'Mountain Lion',
+        'Mushroom',
+        'Oryx',
+        'Pack',
+        'Parking',
+        'Pheasant',
+        'Photo',
+        'Pinch Point',
+        'Plane',
+        'Point of Interest',
+        'Prepped Tree',
+        'Quail',
+        'Rabbit',
+        'Raccoon',
+        'Roost Tree',
+        'Rub',
+        'Saddle',
+        'Sandhill Crane',
+        'Sasquatch',
         'Scat',
-        'Fence',
-        'Bridge',
+        'Scrape',
+        'Shed Antler',
+        'Sheep',
+        'Shot',
+        'Squirrel',
+        'Tracks',
+        'Trail',
+        'Trail Cam',
+        'Trap',
+        'Tree Stand',
+        'Truck',
+        'Turkey',
+        'Turkey Gobbler',
+        'Turkey Hen',
+        'Turkey Jake',
+        'Turkey Strut Zone',
+        'Turn Here',
+        'Upland',
+        'Wallow',
+        'Water Source',
+        'Wolf',
       ];
-      final labels = WaypointTypes.all.map((t) => t.label).toSet();
+      expect(required.length, 97);
       expect(required.where((r) => !labels.contains(r)), isEmpty);
     });
 

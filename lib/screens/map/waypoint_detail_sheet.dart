@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/poi.dart';
+import '../../models/waypoint_colors.dart';
 import '../../widgets/poi_photo_thumbnail.dart';
 import 'waypoint_editor_sheet.dart' show WaypointGlyph;
 import 'waypoint_pin_renderer.dart' show kWaypointAccent;
@@ -46,6 +47,10 @@ class WaypointDetailSheet extends StatelessWidget {
   final Widget? backcountrySection;
 
   final VoidCallback? onPhotoTap;
+
+  /// Opens photo [index] fullscreen (multi-photo strip); falls back to
+  /// [onPhotoTap] when null.
+  final void Function(int index)? onPhotoTapAt;
   final VoidCallback onEdit;
   final VoidCallback onMove;
   final VoidCallback onEditNotes;
@@ -70,6 +75,7 @@ class WaypointDetailSheet extends StatelessWidget {
     required this.onDelete,
     this.backcountrySection,
     this.onPhotoTap,
+    this.onPhotoTapAt,
     this.onClose,
   });
 
@@ -129,11 +135,18 @@ class WaypointDetailSheet extends StatelessWidget {
             width: 44,
             height: 44,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: kWaypointAccent,
+              color: poi.color,
+              border: WaypointColors.isLight(poi.color)
+                  ? Border.all(color: Colors.white54)
+                  : null,
             ),
-            child: WaypointGlyph(type: poi.waypointType, size: 26),
+            child: WaypointGlyph(
+              type: poi.waypointType,
+              size: 26,
+              color: WaypointColors.glyphOn(poi.color),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -184,12 +197,35 @@ class WaypointDetailSheet extends StatelessWidget {
   }
 
   List<Widget> _body() {
+    final photos = poi.photoPaths;
     final photoPath = poi.photoPath;
     final note = poi.note;
+    void tap(int i) =>
+        onPhotoTapAt != null ? onPhotoTapAt!(i) : onPhotoTap?.call();
     return [
-      if (photoPath != null) ...[
+      if (photos.length == 1) ...[
         const SizedBox(height: 4),
-        PoiPhotoThumbnail(photoPath: photoPath, onTap: onPhotoTap ?? () {}),
+        PoiPhotoThumbnail(photoPath: photos.first, onTap: () => tap(0)),
+      ] else if (photos.length > 1) ...[
+        const SizedBox(height: 4),
+        SizedBox(
+          key: const ValueKey('poi-photo-strip'),
+          height: 160,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: photos.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (_, i) => SizedBox(
+              width: 160,
+              child: PoiPhotoThumbnail(
+                key: ValueKey('poi-photo-$i'),
+                photoPath: photos[i],
+                height: 160,
+                onTap: () => tap(i),
+              ),
+            ),
+          ),
+        ),
       ],
       if (note != null && note.isNotEmpty) ...[
         const SizedBox(height: 16),
@@ -234,7 +270,7 @@ class WaypointDetailSheet extends StatelessWidget {
       const SizedBox(height: 8),
       _actionButton(
         icon: Icons.camera_alt,
-        label: photoPath != null ? 'Change Photo' : 'Add Photo',
+        label: photoPath != null ? 'Add Another Photo' : 'Add Photo',
         color: Colors.lightBlue,
         onTap: onChangePhoto,
       ),

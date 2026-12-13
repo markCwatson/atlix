@@ -38,6 +38,13 @@ class PoiService {
     return _photos.displayPath(name);
   }
 
+  /// Delete every stored copy of each photo in [paths].
+  Future<void> deletePhotos(Iterable<String> paths) async {
+    for (final p in paths) {
+      await deletePhoto(p);
+    }
+  }
+
   /// Delete every stored copy of a photo (store, legacy folder, old path).
   Future<void> deletePhoto(String? photoPath) async {
     if (photoPath == null) return;
@@ -51,7 +58,7 @@ class PoiService {
         ? null
         : await savePhoto(sourcePath, poi.id);
     final updated = newPath == null
-        ? poi.copyWith(clearPhoto: true)
+        ? poi.copyWith(photoPaths: poi.photoPaths.skip(1).toList())
         : poi.copyWith(photoPath: newPath);
     await update(updated);
     final old = poi.photoPath;
@@ -63,13 +70,51 @@ class PoiService {
     return updated;
   }
 
+  /// Sets [poi]'s photos to [keep] (photos it already has, in order) followed
+  /// by copies of [newSources] (temporary files from the camera or library),
+  /// saves the pin, and only then deletes stored photos that were dropped.
+  /// Returns the updated pin.
+  Future<Poi> updatePhotos(
+    Poi poi, {
+    required List<String> keep,
+    List<String> newSources = const [],
+  }) async {
+    final added = <String>[];
+    for (final src in newSources) {
+      added.add(await savePhoto(src, poi.id));
+    }
+    final updated = poi.copyWith(photoPaths: [...keep, ...added]);
+    await update(updated);
+    final kept = {
+      for (final p in updated.photoPaths) SavedPhotoStore.fileName(p),
+    };
+    await deletePhotos(
+      poi.photoPaths.where((p) => !kept.contains(SavedPhotoStore.fileName(p))),
+    );
+    return updated;
+  }
+
+  /// Adds copies of [sources] after [poi]'s existing photos.
+  Future<Poi> addPhotos(Poi poi, List<String> sources) =>
+      updatePhotos(poi, keep: poi.photoPaths, newSources: sources);
+
+  /// Removes one photo from [poi] and deletes its stored copy.
+  Future<Poi> removePhoto(Poi poi, String photoPath) => updatePhotos(
+    poi,
+    keep: [
+      for (final p in poi.photoPaths)
+        if (SavedPhotoStore.fileName(p) != SavedPhotoStore.fileName(photoPath))
+          p,
+    ],
+  );
+
   /// File names of the photos saved pins reference. Throws if the pins can't
   /// be read, so callers never clean up on a guess.
   Future<Set<String>> referencedPhotoNames() async {
     final pois = await loadAll();
     return {
       for (final p in pois)
-        if (p.photoPath != null) SavedPhotoStore.fileName(p.photoPath!),
+        for (final path in p.photoPaths) SavedPhotoStore.fileName(path),
     };
   }
 
@@ -93,17 +138,20 @@ class PoiService {
     // folder, temp) and rebuild display paths from the current directory.
     final pois = <Poi>[];
     for (final p in stored) {
-      final path = p.photoPath;
-      if (path == null) {
+      if (p.photoPaths.isEmpty) {
         pois.add(p);
         continue;
       }
-      final adopted = await _photos.adopt(path, p.id);
-      if (adopted != null && adopted != path) changed = true;
-      if (adopted == null) debugPrint('[PoiService] photo missing for ${p.id}');
-      pois.add(
-        p.copyWith(photoPath: await _photos.displayPath(adopted ?? path)),
-      );
+      final paths = <String>[];
+      for (final path in p.photoPaths) {
+        final adopted = await _photos.adopt(path, p.id);
+        if (adopted != null && adopted != path) changed = true;
+        if (adopted == null) {
+          debugPrint('[PoiService] photo missing for ${p.id}');
+        }
+        paths.add(await _photos.displayPath(adopted ?? path));
+      }
+      pois.add(p.copyWith(photoPaths: paths));
     }
     if (changed) await _saveAll(pois);
     return pois;
@@ -142,7 +190,7 @@ class PoiService {
   Future<void> delete(String id) async {
     final all = await loadAll();
     final match = all.where((p) => p.id == id).firstOrNull;
-    if (match != null) await deletePhoto(match.photoPath);
+    if (match != null) await deletePhotos(match.photoPaths);
     all.removeWhere((p) => p.id == id);
     await _saveAll(all);
   }
@@ -152,11 +200,14 @@ class PoiService {
     final json = jsonEncode(
       pois
           .map(
-            (p) => p.photoPath == null
+            (p) => p.photoPaths.isEmpty
                 ? p.toJson()
                 : p
                       .copyWith(
-                        photoPath: SavedPhotoStore.fileName(p.photoPath!),
+                        photoPaths: [
+                          for (final path in p.photoPaths)
+                            SavedPhotoStore.fileName(path),
+                        ],
                       )
                       .toJson(),
           )
