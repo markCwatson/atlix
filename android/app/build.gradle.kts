@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -24,7 +25,7 @@ if (hasReleaseKey) {
 // don't trigger Play's car app review until we're ready.
 val carEnabled: Boolean = (project.findProperty("dart-defines") as String?)
     ?.split(",")
-    ?.map { String(java.util.Base64.getDecoder().decode(it)) }
+    ?.map { String(Base64.getDecoder().decode(it)) }
     ?.any { it == "CARPLAY_ENABLED=true" } ?: false
 
 android {

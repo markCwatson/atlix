@@ -40,13 +40,7 @@ class AtlixModelMeta {
   final List<double> mean;
   final List<double> std;
   final Map<String, AtlixCategory> categories;
-  const AtlixModelMeta(
-    this.model,
-    this.size,
-    this.mean,
-    this.std,
-    this.categories,
-  );
+  const AtlixModelMeta(this.model, this.size, this.mean, this.std, this.categories);
 
   factory AtlixModelMeta.fromJson(String source) {
     final j = jsonDecode(source) as Map<String, dynamic>;
@@ -65,15 +59,8 @@ class AtlixModelMeta {
       }).toList();
       cats[name] = AtlixCategory(name, (c['offset'] as num).toInt(), classes);
     });
-    List<double> d(dynamic l) =>
-        (l as List).map((e) => (e as num).toDouble()).toList();
-    return AtlixModelMeta(
-      j['model'] as String? ?? '',
-      (input['size'] as num).toInt(),
-      d(input['mean_rgb']),
-      d(input['std_rgb']),
-      cats,
-    );
+    List<double> d(dynamic l) => (l as List).map((e) => (e as num).toDouble()).toList();
+    return AtlixModelMeta(j['model'] as String? ?? '', (input['size'] as num).toInt(), d(input['mean_rgb']), d(input['std_rgb']), cats);
   }
 }
 
@@ -93,9 +80,7 @@ Float32List preprocessAtlixImage(
 }) {
   final decoded = img.decodeImage(bytes);
   if (decoded == null) throw ArgumentError('Could not decode image');
-  final rgb = img
-      .bakeOrientation(decoded)
-      .convert(format: img.Format.uint8, numChannels: 3);
+  final rgb = img.bakeOrientation(decoded).convert(format: img.Format.uint8, numChannels: 3);
   final w = rgb.width, h = rgb.height;
   final src = rgb.getBytes(order: img.ChannelOrder.rgb);
   final s = min(w, h).toDouble();
@@ -174,17 +159,7 @@ int _clip8(int v) {
 
 /// Pillow-equivalent bicubic resize of the box (x0, y0, x1, y1) of an RGB
 /// uint8 image to outW x outH. Returns interleaved RGB uint8.
-Uint8List resizeBicubicBox(
-  Uint8List src,
-  int w,
-  int h,
-  double x0,
-  double y0,
-  double x1,
-  double y1,
-  int outW,
-  int outH,
-) {
+Uint8List resizeBicubicBox(Uint8List src, int w, int h, double x0, double y0, double x1, double y1, int outW, int outH) {
   final hc = _coeffs(w, x0, x1, outW);
   final vc = _coeffs(h, y0, y1, outH);
   final yFirst = vc.bounds[0];
@@ -196,9 +171,7 @@ Uint8List resizeBicubicBox(
   for (var y = 0; y < rows; y++) {
     final rowOff = (y + yFirst) * w * 3;
     for (var xx = 0; xx < outW; xx++) {
-      final xmin = hc.bounds[xx * 2],
-          xcnt = hc.bounds[xx * 2 + 1],
-          ko = xx * hc.ksize;
+      final xmin = hc.bounds[xx * 2], xcnt = hc.bounds[xx * 2 + 1], ko = xx * hc.ksize;
       var r = half, g = half, b = half;
       for (var x = 0; x < xcnt; x++) {
         final p = rowOff + (x + xmin) * 3, kv = hc.kk[ko + x];
@@ -215,9 +188,7 @@ Uint8List resizeBicubicBox(
   // vertical pass
   final out = Uint8List(outW * outH * 3);
   for (var yy = 0; yy < outH; yy++) {
-    final ymin = vc.bounds[yy * 2] - yFirst,
-        ycnt = vc.bounds[yy * 2 + 1],
-        ko = yy * vc.ksize;
+    final ymin = vc.bounds[yy * 2] - yFirst, ycnt = vc.bounds[yy * 2 + 1], ko = yy * vc.ksize;
     for (var xx = 0; xx < outW; xx++) {
       var r = half, g = half, b = half;
       for (var y = 0; y < ycnt; y++) {
@@ -253,13 +224,7 @@ double _halfToDouble(int hbits) {
 class _GeoCat {
   final int nCells, nEntries, nClasses, byteOffset;
   final List<double> globalPrior;
-  _GeoCat(
-    this.nCells,
-    this.nEntries,
-    this.nClasses,
-    this.byteOffset,
-    this.globalPrior,
-  );
+  _GeoCat(this.nCells, this.nEntries, this.nClasses, this.byteOffset, this.globalPrior);
 }
 
 /// Location prior from atlix_geo_prior.bin/.json: per 2-degree grid cell,
@@ -271,15 +236,7 @@ class GeoPrior {
   final double alpha, w;
   final ByteData _bin;
   final Map<String, _GeoCat> _cats;
-  GeoPrior._(
-    this.deg,
-    this.nLat,
-    this.nLon,
-    this.alpha,
-    this.w,
-    this._bin,
-    this._cats,
-  );
+  GeoPrior._(this.deg, this.nLat, this.nLon, this.alpha, this.w, this._bin, this._cats);
 
   factory GeoPrior.fromBytes(String json, Uint8List bin) {
     final j = jsonDecode(json) as Map<String, dynamic>;
@@ -288,23 +245,11 @@ class GeoPrior {
     final cats = <String, _GeoCat>{};
     (j['categories'] as Map<String, dynamic>).forEach((k, v) {
       final c = v as Map<String, dynamic>;
-      cats[k] = _GeoCat(
-        (c['n_cells'] as num).toInt(),
-        (c['n_entries'] as num).toInt(),
-        (c['n_classes'] as num).toInt(),
-        (c['byte_offset'] as num).toInt(),
-        (c['global_prior'] as List).map((e) => (e as num).toDouble()).toList(),
-      );
+      cats[k] = _GeoCat((c['n_cells'] as num).toInt(), (c['n_entries'] as num).toInt(), (c['n_classes'] as num).toInt(), (c['byte_offset'] as num).toInt(),
+          (c['global_prior'] as List).map((e) => (e as num).toDouble()).toList());
     });
-    return GeoPrior._(
-      (g['deg'] as num).toDouble(),
-      (g['n_lat'] as num).toInt(),
-      (g['n_lon'] as num).toInt(),
-      (comb['alpha'] as num).toDouble(),
-      (comb['w'] as num).toDouble(),
-      ByteData.sublistView(bin),
-      cats,
-    );
+    return GeoPrior._((g['deg'] as num).toDouble(), (g['n_lat'] as num).toInt(), (g['n_lon'] as num).toInt(), (comb['alpha'] as num).toDouble(),
+        (comb['w'] as num).toDouble(), ByteData.sublistView(bin), cats);
   }
 
   int cellOf(double lat, double lng) {
@@ -318,8 +263,7 @@ class GeoPrior {
     final c = _cats[category]!;
     final cell = cellOf(lat, lng);
     final o = c.byteOffset;
-    final a = _bin.getUint32(o + 4 * cell, Endian.little),
-        b = _bin.getUint32(o + 4 * (cell + 1), Endian.little);
+    final a = _bin.getUint32(o + 4 * cell, Endian.little), b = _bin.getUint32(o + 4 * (cell + 1), Endian.little);
     final clsOff = o + 4 * (c.nCells + 1), cntOff = clsOff + 2 * c.nEntries;
     final counts = Float64List(c.nClasses);
     var total = 0.0;
@@ -348,11 +292,7 @@ class RankedClass {
 /// Ranks one category slice of logits. With [logPrior] (location known) the
 /// score is log_softmax + w * logPrior, otherwise the plain softmax. Returns
 /// classes sorted best first with renormalised probabilities.
-List<RankedClass> rankSlice(
-  List<double> slice, {
-  Float64List? logPrior,
-  double w = 0,
-}) {
+List<RankedClass> rankSlice(List<double> slice, {Float64List? logPrior, double w = 0}) {
   final n = slice.length;
   var m = slice.reduce(max);
   final ls = Float64List(n);
@@ -369,7 +309,6 @@ List<RankedClass> rankSlice(
   for (var i = 0; i < n; i++) {
     sum += exp(ls[i] - m);
   }
-  final idx = List<int>.generate(n, (i) => i)
-    ..sort((a, b) => ls[b].compareTo(ls[a]));
+  final idx = List<int>.generate(n, (i) => i)..sort((a, b) => ls[b].compareTo(ls[a]));
   return [for (final i in idx) RankedClass(i, exp(ls[i] - m) / sum)];
 }
