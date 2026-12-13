@@ -3,6 +3,14 @@
 Notable changes to Atlix Outdoors. Build numbers are the `+N` part of the
 `pubspec.yaml` version; each one was uploaded to TestFlight.
 
+## 1.0.24 (build 29) - 2026-12-13
+
+### Map HUD
+
+- Mapbox scale bar no longer runs off the right edge on iPhone: it now sits in the bottom row to the right of the Mapbox wordmark, with the (i) attribution button bottom-right.
+- Left and right map button columns now sit at the same height, above the bottom row (the AI button no longer covers the Mapbox wordmark).
+- Changing units keeps the scale bar in place.
+
 ## 1.0.23 (build 28) - 2026-12-13
 
 ### Map HUD

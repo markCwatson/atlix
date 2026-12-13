@@ -1,7 +1,7 @@
 name: atlix
 description: 'Offline hunting map + ballistics calculator'
 publish_to: 'none'
-version: 1.0.23+28
+version: 1.0.24+29
 
 environment:
   sdk: ^3.11.3
