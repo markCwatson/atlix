@@ -3,7 +3,7 @@
 Notable changes to Atlix Outdoors. Build numbers are the `+N` part of the
 `pubspec.yaml` version; each one was uploaded to TestFlight.
 
-## Unreleased
+## 1.0.23 (build 28) - 2026-12-13
 
 ### Map HUD
 
@@ -17,7 +17,7 @@ Notable changes to Atlix Outdoors. Build numbers are the `+N` part of the
 - Picking a rifle preset lists that rifle's chamberings first.
 - "Custom calibre" for wildcats requires a name and a bullet diameter between 0.170" and 0.750".
 - Saved profiles with typed calibres migrate automatically; unrecognised text opens as a custom calibre with the old estimate to confirm.
-- Catalog grows to 50 calibres (adds .204 Ruger, .22 WMR, .17 WSM, .17 Mach 2, .22 Hornet, .222 Rem, .220 Swift, .224 Valkyrie, 6mm ARC, .260 Rem, 6.5x55, .280 AI, 7.62x39, .300 Savage, .303 British, .257/.300 Wby Mag, .300 RUM, .338 Lapua, .35 Whelen, .375 H&H, .360 Buckhammer, .400 Legend, .444 Marlin), 35 rifle presets and 424 Hornady/Federal factory loads.
+- Catalog grows to 50 calibres (adds .204 Ruger, .22 WMR, .17 WSM, .17 Mach 2, .22 Hornet, .222 Rem, .220 Swift, .224 Valkyrie, 6mm ARC, .260 Rem, 6.5x55, .280 AI, 7.62x39, .300 Savage, .303 British, .257/.300 Wby Mag, .300 RUM, .338 Lapua, .35 Whelen, .375 H&H, .360 Buckhammer, .400 Legend, .444 Marlin), 35 rifle presets and 423 Hornady/Federal factory loads.
 
 ## 1.0.22 (build 27) - 2026-12-13
 
