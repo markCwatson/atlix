@@ -285,7 +285,10 @@ extension _MapScreenWeather on _MapScreenState {
 
       if (weather.source == WeatherSource.estimated) {
         setState(() => _windLoading = false);
-        AppNotification.warning(context, 'Offline: No network connection. Use manual wind entry or saved profiles in the field.');
+        AppNotification.warning(
+          context,
+          'Offline: No network connection. Use manual wind entry or saved profiles in the field.',
+        );
         return;
       }
 
@@ -312,7 +315,10 @@ extension _MapScreenWeather on _MapScreenState {
     } catch (_) {
       if (!mounted) return;
       setState(() => _windLoading = false);
-      AppNotification.warning(context, 'Offline: Could not connect to weather service. Use manual wind entry or saved profiles.');
+      AppNotification.warning(
+        context,
+        'Offline: Could not connect to weather service. Use manual wind entry or saved profiles.',
+      );
     }
   }
 
@@ -355,7 +361,10 @@ extension _MapScreenWeather on _MapScreenState {
     } catch (_) {
       if (!mounted) return;
       setState(() => _windLoading = false);
-      AppNotification.warning(context, 'Offline: Forecast wind requires an active internet connection.');
+      AppNotification.warning(
+        context,
+        'Offline: Forecast wind requires an active internet connection.',
+      );
     }
   }
 
@@ -406,7 +415,11 @@ extension _MapScreenWeather on _MapScreenState {
       _windPickLocation = true;
       _windForecastTime = forecastTime;
     });
-    AppNotification.info(context, 'Tap a location on the map', duration: const Duration(seconds: 3));
+    AppNotification.info(
+      context,
+      'Tap a location on the map',
+      duration: const Duration(seconds: 3),
+    );
   }
 
   /// Handle a map tap when in location-pick mode.
@@ -476,9 +489,9 @@ extension _MapScreenWeather on _MapScreenState {
 
   // ── Location weather: top-right pill + sheet ─────────────────────────
 
-  /// Show the top-right pill when we have live weather for the map focus,
-  /// or when ballistics wind (manual / overlay) is active.
-  bool get _showWeatherPill => _focusWeather != null || _windEnabled;
+  /// Show the top-right weather pill when we have live weather for the map
+  /// focus. Active ballistics wind gets its own WindPill underneath.
+  bool get _showWeatherPill => _focusWeather != null;
 
   /// Debounced refresh of the pill after the camera settles.
   void _scheduleFocusWeather() {
@@ -515,20 +528,15 @@ extension _MapScreenWeather on _MapScreenState {
     if (w != _focusWeather) setState(() => _focusWeather = w);
   }
 
-  /// Compact pill: `[icon] 32°F · 11 N` (+ ✎ for manual wind), in the
-  /// user's temperature and speed units (e.g. `0°C · 18 N`).
+  /// Compact pill for the map focus: `[icon] 32°F · 11 mph N`, in the
+  /// user's temperature and speed units (e.g. `0°C · 18 km/h N`).
   Widget _weatherPill() {
-    final w = _focusWeather;
+    final w = _focusWeather!;
     final units = context.units;
-    // Manual / overlay wind drives ballistics, so it wins over focus wind.
-    final useBallisticWind = _windEnabled && (_windManual || w == null);
-    final speed = useBallisticWind ? _windSpeedMph : w!.current.windSpeedMph;
-    final dir = useBallisticWind
-        ? _windBearingDeg
-        : w!.current.windDirectionDeg;
     final parts = <String>[
-      if (w != null) units.temperatureFromF(w.current.temperatureF),
-      '${units.speedValueFromMph(speed).round()} ${_compassLabel(dir)}${_windManual && _windEnabled ? ' ✎' : ''}',
+      units.temperatureFromF(w.current.temperatureF),
+      '${units.speedFromMph(w.current.windSpeedMph)} '
+          '${_compassLabel(w.current.windDirectionDeg)}',
     ];
     return GestureDetector(
       key: const ValueKey('weather-pill'),
@@ -542,14 +550,11 @@ extension _MapScreenWeather on _MapScreenState {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (w != null)
-              Icon(
-                w.current.condition.icon,
-                color: Colors.orangeAccent,
-                size: 14,
-              )
-            else
-              WindArrow(directionDeg: dir, size: 13),
+            Icon(
+              w.current.condition.icon,
+              color: Colors.orangeAccent,
+              size: 14,
+            ),
             const SizedBox(width: 5),
             Text(
               parts.join(' · '),
