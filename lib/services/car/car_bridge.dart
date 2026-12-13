@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -42,10 +43,25 @@ CarRecording carRecordingFor(HikeTrackState s, {required bool canStart}) {
   return CarRecording(canStart: canStart);
 }
 
+/// Replaces any access_token value in [text] (URIs inside exceptions).
+String redactCarSecrets(String text) =>
+    text.replaceAll(RegExp(r'access_token=[^&\s#]*'), 'access_token=REDACTED');
+
+/// Debug-only, token-free logging.
+void _log(String message) {
+  if (kDebugMode) debugPrint('[CarBridge] ${redactCarSecrets(message)}');
+}
+
 /// Feeds CarPlay / Android Auto from the app's existing state. Read-only:
 /// it reads the saved pins and Back-to target straight from Hive (watching
 /// for changes) and listens to the cubits; it only writes through the
 /// hike cubit's normal start/stop when the driver taps those buttons.
+///
+/// Messages to native:
+/// - snapshot: the full data (pins, camp, routes, units, recording), sent
+///   only when its content changed.
+/// - recording: just the recording status, for the per-second hike ticks
+///   (sent at most every 5 s while recording).
 class CarBridge {
   final HikeTrackCubit hike;
   final TripSessionCubit trips;
@@ -54,10 +70,23 @@ class CarBridge {
   final UnitsCubit units;
   final MethodChannel _channel;
   final http.Client _http;
+  final String _token;
+
+  /// The bridge that currently owns the native->Dart handler. A remount
+  /// (AppRestarter) starts the new bridge before the old one is disposed, so
+  /// only the owner may clear the handler.
+  static CarBridge? _owner;
+
+  /// Visible for tests.
+  static CarBridge? get owner => _owner;
 
   final List<StreamSubscription<dynamic>> _subs = [];
   Timer? _debounce;
-  DateTime _lastRecordingPush = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _disposed = false;
+  final Stopwatch _sinceRecordingPush = Stopwatch();
+  String? _lastSnapshot;
+  String? _lastRecording;
+  bool _canStart = false;
 
   CarBridge({
     required this.hike,
@@ -67,48 +96,76 @@ class CarBridge {
     required this.units,
     MethodChannel? channel,
     http.Client? client,
+    String? mapboxToken,
   }) : _channel = channel ?? const MethodChannel(CarConfig.channel),
-       _http = client ?? http.Client();
+       _http = client ?? http.Client(),
+       _token = mapboxToken ?? AppConfig.mapboxPublicToken;
+
+  bool get isDisposed => _disposed;
 
   Future<void> start() async {
+    if (_disposed) return;
+    _owner = this;
     _channel.setMethodCallHandler(_onCall);
     _subs.add(trips.stream.listen((_) => _schedule()));
     _subs.add(gpx.stream.listen((_) => _schedule()));
     _subs.add(subscription.stream.listen((_) => _schedule()));
     _subs.add(units.stream.listen((_) => _schedule()));
-    _subs.add(
-      hike.stream.listen((s) {
-        // Recording ticks every second; the car only needs ~every 5 s.
-        final now = DateTime.now();
-        final ticking = s is HikeTrackRecording;
-        if (!ticking || now.difference(_lastRecordingPush).inSeconds >= 5) {
-          _lastRecordingPush = now;
-          _schedule();
-        }
-      }),
-    );
+    _subs.add(hike.stream.listen(_onHike));
     try {
       final pins = await Hive.openBox<String>('poi_pins');
+      if (_disposed) return;
       _subs.add(pins.watch().listen((_) => _schedule()));
       final settings = await Hive.openBox(HiveCampTargetStore.boxName);
+      if (_disposed) return;
       _subs.add(
         settings.watch(key: HiveCampTargetStore.key).listen((_) => _schedule()),
       );
     } catch (e) {
-      debugPrint('[CarBridge] watch failed: $e');
+      _log('watch failed: ${e.runtimeType}');
     }
+    if (_disposed) return;
     _schedule();
   }
 
   void dispose() {
+    _disposed = true;
     _debounce?.cancel();
+    _debounce = null;
     for (final s in _subs) {
       s.cancel();
     }
-    _channel.setMethodCallHandler(null);
+    _subs.clear();
+    if (identical(_owner, this)) {
+      _channel.setMethodCallHandler(null);
+      _owner = null;
+    }
+  }
+
+  void _onHike(HikeTrackState s) {
+    if (_disposed) return;
+    if (s is HikeTrackRecording) {
+      // Recording ticks every second; the car only needs ~every 5 s, and
+      // only the small recording message (no pins/routes).
+      if (_sinceRecordingPush.isRunning &&
+          _sinceRecordingPush.elapsed < const Duration(seconds: 5)) {
+        return;
+      }
+      _sinceRecordingPush
+        ..reset()
+        ..start();
+      pushRecording();
+      return;
+    }
+    // Status changes (start, pause, stop, save) can change canStart too.
+    _sinceRecordingPush
+      ..stop()
+      ..reset();
+    _schedule();
   }
 
   void _schedule() {
+    if (_disposed) return;
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 400), push);
   }
@@ -142,7 +199,7 @@ class CarBridge {
     try {
       pins = await _readPins();
     } catch (e) {
-      debugPrint('[CarBridge] pins read failed: $e');
+      _log('pins read failed: ${e.runtimeType}');
     }
     final camp = await const HiveCampTargetStore().load();
     final routes = <CarRouteLine>[];
@@ -154,65 +211,109 @@ class CarBridge {
         ]),
       );
     }
+    _canStart = await _canStartFromCar();
     return CarSnapshot(
       waypoints: [for (final p in pins) CarWaypoint.fromPoi(p)],
       camp: camp == null ? null : carCampJson(camp),
-      recording: carRecordingFor(
-        hike.state,
-        canStart: await _canStartFromCar(),
-      ),
+      recording: carRecordingFor(hike.state, canStart: _canStart),
       routes: routes,
       activeTripName: trips.state.session?.name,
       metric: units.state.isMetric,
-      mapboxToken: AppConfig.mapboxPublicToken,
       generatedAt: DateTime.now(),
     );
   }
 
+  /// Sends the full snapshot when its content (ignoring the timestamp)
+  /// changed since the last send.
   Future<void> push() async {
+    if (_disposed) return;
     try {
       final snap = await buildSnapshot();
-      await _channel.invokeMethod('snapshot', jsonEncode(snap.toJson()));
+      if (_disposed) return;
+      final json = snap.toJson();
+      final key = jsonEncode({...json, 'generatedAt': null});
+      if (key == _lastSnapshot) return;
+      await _channel.invokeMethod('snapshot', jsonEncode(json));
+      _lastSnapshot = key;
+      _lastRecording = jsonEncode(snap.recording.toJson());
     } on MissingPluginException {
       // Native side not registered (tests, unsupported platform).
     } catch (e) {
-      debugPrint('[CarBridge] push failed: $e');
+      _log('push failed: ${e.runtimeType}');
     }
   }
 
-  Future<String?> fetchRoute(Map<dynamic, dynamic> a) async {
-    double d(String k) => (a[k] as num).toDouble();
+  /// Sends only the recording status (hike ticks).
+  Future<void> pushRecording() async {
+    if (_disposed) return;
+    final json = jsonEncode(
+      carRecordingFor(hike.state, canStart: _canStart).toJson(),
+    );
+    if (json == _lastRecording) return;
+    try {
+      await _channel.invokeMethod('recording', json);
+      _lastRecording = json;
+    } on MissingPluginException {
+      // Native side not registered.
+    } catch (e) {
+      _log('recording push failed: ${e.runtimeType}');
+    }
+  }
+
+  /// Mapbox Directions for the car. Returns route JSON, or null for bad
+  /// arguments, no route, HTTP errors and network failures.
+  Future<String?> fetchRoute(Object? args) async {
+    if (args is! Map) return null;
+    double? d(String k) {
+      final v = args[k];
+      return v is num && v.isFinite ? v.toDouble() : null;
+    }
+
+    final fromLat = d('fromLat'), fromLon = d('fromLon');
     final toLat = d('toLat'), toLon = d('toLon');
+    if (fromLat == null || fromLon == null || toLat == null || toLon == null) {
+      return null;
+    }
+    final token = _token;
+    if (token.isEmpty) return null;
     final uri = carDirectionsUri(
-      fromLat: d('fromLat'),
-      fromLon: d('fromLon'),
+      fromLat: fromLat,
+      fromLon: fromLon,
       toLat: toLat,
       toLon: toLon,
-      token: AppConfig.mapboxPublicToken,
+      token: token,
     );
     try {
       final res = await _http.get(uri).timeout(const Duration(seconds: 12));
-      if (res.statusCode != 200) return null;
+      if (res.statusCode != 200) {
+        _log('directions HTTP ${res.statusCode}');
+        return null;
+      }
+      final targetId = args['targetId'];
       final route = parseCarDirections(
         res.body,
-        targetId: (a['targetId'] as String?) ?? '',
+        targetId: targetId is String ? targetId : '',
         targetLat: toLat,
         targetLon: toLon,
       );
       return route == null ? null : jsonEncode(route.toJson());
     } catch (e) {
-      debugPrint('[CarBridge] directions failed: $e');
+      // Never log the exception text: http.ClientException includes the URI
+      // with the access token.
+      _log('directions failed: ${e.runtimeType}');
       return null;
     }
   }
 
   Future<dynamic> _onCall(MethodCall call) async {
+    if (_disposed) return null;
     switch (call.method) {
       case 'requestSnapshot':
+        _lastSnapshot = null; // native asked: always resend
         await push();
         return true;
       case 'requestRoute':
-        return fetchRoute(call.arguments as Map);
+        return fetchRoute(call.arguments);
       case 'startRecording':
         if (!await _canStartFromCar()) {
           return 'Start your first hike from the phone (Pro and location access are needed).';
@@ -231,10 +332,19 @@ class CarBridge {
   }
 }
 
-/// Starts [CarBridge] under the app's cubits when [CarConfig.enabled].
+/// Starts [CarBridge] under the app's cubits when [enabled]
+/// (default [CarConfig.enabled]).
 class CarBridgeHost extends StatefulWidget {
   final Widget child;
-  const CarBridgeHost({super.key, required this.child});
+
+  /// Overridable for tests; production uses the CARPLAY_ENABLED define.
+  final bool enabled;
+
+  const CarBridgeHost({
+    super.key,
+    required this.child,
+    this.enabled = CarConfig.enabled,
+  });
 
   @override
   State<CarBridgeHost> createState() => _CarBridgeHostState();
@@ -246,7 +356,7 @@ class _CarBridgeHostState extends State<CarBridgeHost> {
   @override
   void initState() {
     super.initState();
-    if (!CarConfig.enabled) return;
+    if (!widget.enabled) return;
     _bridge = CarBridge(
       hike: context.read<HikeTrackCubit>(),
       trips: context.read<TripSessionCubit>(),

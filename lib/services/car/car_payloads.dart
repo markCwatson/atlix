@@ -129,6 +129,8 @@ List<T> downsample<T>(List<T> points, int max) {
 
 /// Everything the car screens show, sent over the bridge and saved by the
 /// native side so CarPlay / Android Auto can start without the phone UI.
+/// It never carries the Mapbox token: native reads that from its own build
+/// config (iOS MBXAccessToken, Android string resource).
 class CarSnapshot {
   final List<CarWaypoint> waypoints;
   final Map<String, dynamic>? camp;
@@ -136,14 +138,12 @@ class CarSnapshot {
   final List<CarRouteLine> routes;
   final String? activeTripName;
   final bool metric;
-  final String mapboxToken;
   final DateTime generatedAt;
 
   const CarSnapshot({
     required this.waypoints,
     required this.recording,
     required this.metric,
-    required this.mapboxToken,
     required this.generatedAt,
     this.camp,
     this.routes = const [],
@@ -154,7 +154,6 @@ class CarSnapshot {
     'version': kCarSnapshotVersion,
     'generatedAt': generatedAt.toUtc().toIso8601String(),
     'metric': metric,
-    'mapboxToken': mapboxToken,
     'waypoints': [for (final w in waypoints) w.toJson()],
     'camp': camp,
     'recording': recording.toJson(),
