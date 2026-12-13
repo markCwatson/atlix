@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../blocs/profile_cubit.dart';
 import '../blocs/shotgun_pattern_cubit.dart';
 import '../blocs/subscription_cubit.dart';
+import '../models/ballistics_catalog.dart';
 import '../models/calibration_record.dart';
 import '../models/rifle_profile.dart';
 import '../models/shotgun_setup.dart';
@@ -15,6 +16,7 @@ import '../services/shotgun_service.dart';
 import '../widgets/calibration_setup_sheet.dart';
 import 'calibration_result_screen.dart';
 import '../widgets/app_notification.dart';
+import '../widgets/ballistics_preset_sheet.dart';
 
 /// The two-class pattern:
 /// Flutter rebuilds widgets frequently, but state needs to persist across
@@ -71,6 +73,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   CalibrationRecord? _calibrationRecord;
   bool _calibrating = false;
 
+  // ── Preset prefill ──
+  /// Name the form started with (or last set by a preset); a preset may
+  /// replace the name only while it still equals this.
+  String _autoName = '';
+  String? _prefillNote;
+
   @override
   void initState() {
     super.initState();
@@ -107,6 +115,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       // Init shotgun controllers to defaults (unused but must exist)
       _initShotgunControllers(ShotgunSetup.default12gaMod());
     }
+    _autoName = widget.editProfile == null ? _name.text : '';
     // Re-evaluate "can calibrate" when load text fields change.
     _loadName.addListener(_onLoadTextChanged);
     _pelletCount.addListener(_onLoadTextChanged);
@@ -355,6 +364,75 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  static String _num(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
+
+  Future<void> _pickRiflePreset() async {
+    final catalog = await BallisticsCatalog.load();
+    if (!mounted) return;
+    final preset = await RiflePresetSheet.show(context, catalog);
+    if (preset == null || !mounted) return;
+    applyRiflePreset(preset);
+  }
+
+  Future<void> _pickAmmoPreset() async {
+    final catalog = await BallisticsCatalog.load();
+    if (!mounted) return;
+    final preset = await AmmoPresetSheet.show(
+      context,
+      catalog,
+      caliberId: CaliberSpec.lookup(_caliber.text)?.id,
+    );
+    if (preset == null || !mounted) return;
+    applyAmmoPreset(preset);
+  }
+
+  /// Prefill rifle fields from a preset. Every field stays editable.
+  void applyRiflePreset(RiflePreset p) {
+    setState(() {
+      final cal = p.caliber;
+      final name = '${p.displayName} · ${cal?.name ?? p.caliberId}';
+      final trimmed = _name.text.trim();
+      if (trimmed.isEmpty || trimmed == _autoName.trim()) {
+        _name.text = name;
+        _autoName = name;
+      }
+      if (cal != null) _caliber.text = cal.name;
+      _barrelLength.text = _num(p.barrelLengthIn);
+      _twistRate.text = _num(p.twistRateIn);
+      _sightHeight.text = _num(p.defaultSightHeightIn);
+      _prefillNote =
+          'Prefilled from ${p.displayName} (${_num(p.barrelLengthIn)}" barrel, '
+          '1:${_num(p.twistRateIn)}" twist). All fields remain editable - '
+          'measure your actual sight height.';
+    });
+  }
+
+  /// Prefill ammunition fields from a factory load. Uses the G7 BC only when
+  /// the maker publishes one and G7 is already selected; otherwise G1.
+  void applyAmmoPreset(AmmoPreset a) {
+    setState(() {
+      final cal = a.caliber;
+      if (cal != null && CaliberSpec.lookup(_caliber.text)?.id != cal.id) {
+        _caliber.text = cal.name;
+      }
+      _bulletWeight.text = _num(a.bulletWeightGr);
+      _muzzleVelocity.text = _num(a.muzzleVelocityFps);
+      if (_dragModel == DragModel.g7 && a.bcG7 != null) {
+        _bc.text = a.bcG7.toString();
+      } else {
+        _dragModel = DragModel.g1;
+        _bc.text = a.bcG1.toString();
+      }
+      final barrel = a.testBarrelIn != null
+          ? ' (${_num(a.testBarrelIn!)}" test barrel)'
+          : '';
+      _prefillNote =
+          'Prefilled from ${a.displayName}$barrel. All fields remain '
+          'editable - update muzzle velocity if chronographed.';
+    });
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -491,6 +569,67 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   List<Widget> _rifleFields() {
     return [
+      const SizedBox(height: 4),
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const Key('pick-rifle-preset'),
+              icon: const Icon(Icons.list_alt, size: 18),
+              label: const Text('Pick Rifle Preset'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.orangeAccent,
+                side: const BorderSide(color: Colors.orangeAccent),
+              ),
+              onPressed: _pickRiflePreset,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const Key('pick-ammo-preset'),
+              icon: const Icon(Icons.inventory_2_outlined, size: 18),
+              label: const Text('Pick Factory Ammo'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.orangeAccent,
+                side: const BorderSide(color: Colors.orangeAccent),
+              ),
+              onPressed: _pickAmmoPreset,
+            ),
+          ),
+        ],
+      ),
+      if (_prefillNote != null)
+        Container(
+          key: const Key('prefill-note'),
+          margin: const EdgeInsets.only(top: 10),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Colors.orangeAccent.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: Colors.orangeAccent.withValues(alpha: 0.35),
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(
+                Icons.info_outline,
+                color: Colors.orangeAccent,
+                size: 16,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _prefillNote!,
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        ),
+      const SizedBox(height: 16),
       _section('RIFLE'),
       _field('Caliber', _caliber),
       _field('Barrel length (in)', _barrelLength, numeric: true),

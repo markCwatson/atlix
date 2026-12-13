@@ -44,9 +44,11 @@ void main() {
     });
 
     test('metadata regions use codes the lookup can return', () {
-      final meta = jsonDecode(
-        File('assets/models/plant_metadata.json').readAsStringSync(),
-      ) as List;
+      final meta =
+          jsonDecode(
+                File('assets/models/plant_metadata.json').readAsStringSync(),
+              )
+              as List;
       final codes = <String>{};
       for (final e in meta) {
         codes.addAll((e['regions'] as List).cast<String>());
