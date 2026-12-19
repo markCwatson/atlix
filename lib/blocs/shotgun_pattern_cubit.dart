@@ -8,7 +8,9 @@ import '../models/calibration_record.dart';
 import '../models/calibration_session.dart';
 import '../models/pattern_result.dart';
 import '../models/shotgun_setup.dart';
+import '../models/weapon_profile.dart';
 import '../services/pattern_calibrator.dart';
+import '../ballistics/max_range.dart';
 import '../ballistics/pattern_engine.dart';
 import '../services/calibration_blender.dart';
 import '../services/shotgun_service.dart';
@@ -135,6 +137,10 @@ class ShotgunPatternCubit extends Cubit<ShotgunPatternState> {
     bool customOrigin = false,
   }) async {
     emit(const PatternComputing());
+    if (exceedsMaxRange(distanceYards, WeaponType.shotgun)) {
+      emit(PatternError(targetTooFarMessage(WeaponType.shotgun)));
+      return;
+    }
     try {
       // Calibration is looked up strictly by this profile's own id.
       final calibration = await _loadCal(setup);
@@ -288,6 +294,11 @@ class ShotgunPatternCubit extends Cubit<ShotgunPatternState> {
       calibration: tentative,
     );
   }
+
+  /// Shows the "too far" error banner without computing a shot. Used by the
+  /// map when a target is beyond the weapon's maximum range, before any pin
+  /// or line is drawn.
+  void showTooFar(String message) => emit(PatternError(message));
 
   void clear() => emit(const PatternIdle());
 

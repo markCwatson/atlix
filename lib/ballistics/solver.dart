@@ -7,6 +7,16 @@ import 'atmosphere.dart';
 import 'conversions.dart';
 import 'drag_tables.dart';
 
+/// Thrown when the trajectory integration hits its time limit (10 s) before
+/// the bullet reaches the requested distance, i.e. the target is beyond what
+/// the solver can compute for this load.
+class TargetNotReachedException implements Exception {
+  const TargetNotReachedException();
+
+  @override
+  String toString() => 'Target not reached within the integration time limit';
+}
+
 /// Point-mass 3-DoF ballistic solver using RK4 integration.
 /// Ported from pyballistic (py-ballisticcalc) RK4 engine.
 class BallisticSolver {
@@ -312,6 +322,13 @@ class BallisticSolver {
         }
         break;
       }
+    }
+
+    // Safety net: the loop also stops at the integration time limit. If the
+    // bullet never reached the target, the state here is from somewhere short
+    // of it, so fail explicitly instead of reporting it as the target state.
+    if (x < targetDistFt - 1e-6) {
+      throw const TargetNotReachedException();
     }
 
     final velocity = sqrt(vx * vx + vy * vy + vz * vz);

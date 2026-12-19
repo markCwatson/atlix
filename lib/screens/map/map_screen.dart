@@ -58,6 +58,7 @@ import '../../models/track_result.dart';
 import '../../models/weather_data.dart';
 import '../../models/location_weather.dart';
 import '../../ballistics/conversions.dart';
+import '../../ballistics/max_range.dart';
 import '../../models/weather_profile.dart';
 import '../../models/wind_data.dart';
 import '../../services/ad_service.dart';
@@ -972,6 +973,20 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       if (p is ShotgunSetup) setupById[p.id] = p;
     }
     for (final saved in lines) {
+      // Shots saved before the max-range limit existed: don't redraw ones
+      // beyond the weapon's limit (their stored solution can be bogus).
+      // They stay in storage untouched.
+      final savedType = saved.type == SavedLineType.shotgun
+          ? WeaponType.shotgun
+          : WeaponType.rifle;
+      final savedRangeYds = haversineYards(
+        saved.shooterLat,
+        saved.shooterLon,
+        saved.targetLat,
+        saved.targetLon,
+      );
+      if (exceedsMaxRange(savedRangeYds, savedType)) continue;
+
       // Draw pin at target
       final pin = await _annotationManager?.create(
         PointAnnotationOptions(

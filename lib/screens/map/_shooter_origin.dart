@@ -283,6 +283,22 @@ extension _MapScreenShooterOrigin on _MapScreenState {
       return;
     }
     final (shooterLat, shooterLon) = origin;
+
+    // Max range: refuse shots farther than the weapon's limit before the old
+    // shot is replaced or a new pin / line is drawn and saved. Covers the
+    // long-press (GPS or custom origin) flow and the point-to-point picks.
+    final weaponType = profileState.profile.weaponType;
+    final rangeYds = haversineYards(shooterLat, shooterLon, lat, lon);
+    if (exceedsMaxRange(rangeYds, weaponType)) {
+      final message = targetTooFarMessage(weaponType);
+      if (profileState.profile is ShotgunSetup) {
+        context.read<ShotgunPatternCubit>().showTooFar(message);
+      } else {
+        context.read<SolutionCubit>().showTooFar(message);
+      }
+      return;
+    }
+
     if (replacingLineId != null) _deleteEntry(replacingLineId);
 
     // Shotgun profiles → compute pattern, drop pin & line like rifle

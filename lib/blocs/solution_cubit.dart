@@ -1,9 +1,11 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
 
+import '../ballistics/max_range.dart';
 import '../ballistics/shot_geometry.dart';
 import '../ballistics/solver.dart';
 import '../models/rifle_profile.dart';
+import '../models/weapon_profile.dart';
 import '../models/shot_solution.dart';
 import '../models/weather_data.dart';
 import '../services/elevation_service.dart';
@@ -157,6 +159,11 @@ class SolutionCubit extends Cubit<SolutionState> {
         return;
       }
 
+      if (exceedsMaxRange(geometry.horizontalRangeYards, WeaponType.rifle)) {
+        emit(SolutionError(targetTooFarMessage(WeaponType.rifle)));
+        return;
+      }
+
       final solution = BallisticSolver.solve(
         profile: profile,
         weather: weather,
@@ -173,10 +180,18 @@ class SolutionCubit extends Cubit<SolutionState> {
           elevationAvailable: elevationAvailable,
         ),
       );
+    } on TargetNotReachedException {
+      // Solver safety net: the bullet could not reach the target in time.
+      emit(SolutionError(targetTooFarMessage(WeaponType.rifle)));
     } catch (e) {
       emit(SolutionError('Computation failed: $e'));
     }
   }
+
+  /// Shows the "too far" error banner without computing a shot. Used by the
+  /// map when a target is beyond the weapon's maximum range, before any pin
+  /// or line is drawn.
+  void showTooFar(String message) => emit(SolutionError(message));
 
   void clear() => emit(const SolutionIdle());
 
