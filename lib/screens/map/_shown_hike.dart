@@ -118,6 +118,8 @@ extension _MapScreenShownHike on _MapScreenState {
 
   /// Frame the whole hike (also what tapping the pill does).
   Future<void> _fitShownHike([HikeTrack? hike]) async {
+    // The shown hike frames the map: don't recentre on a later GPS fix.
+    _noteStartupExplicitTarget();
     final map = _mapboxMap;
     hike ??= _shownHikeCubit.track;
     if (map == null || hike == null || hike.points.isEmpty) return;

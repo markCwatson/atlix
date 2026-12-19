@@ -93,6 +93,7 @@ extension _MapScreenPoi on _MapScreenState {
       );
       if (!mounted) return;
       // Centre the pin in the map area left visible above the sheet.
+      _noteStartupExplicitTarget();
       map.flyTo(
         CameraOptions(
           center: geometry,

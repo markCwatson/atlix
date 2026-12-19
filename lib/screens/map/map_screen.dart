@@ -82,7 +82,9 @@ import 'waypoint_pin_renderer.dart';
 import '../../services/profile_service.dart';
 import '../../services/weather_profile_service.dart';
 import '../../services/weather_service.dart';
+import '../../services/last_location_store.dart';
 import '../../services/location_weather_service.dart';
+import '../../services/startup_camera_controller.dart';
 import '../../ballistics/shotgun_ballistics.dart';
 import '../../widgets/bullet_arc_overlay.dart';
 import '../../widgets/compass_overlay.dart';
@@ -244,6 +246,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   double? get _effectiveLat => _locationOverride ? _overrideLat : _userLat;
   double? get _effectiveLon => _locationOverride ? _overrideLon : _userLon;
 
+  // ── Startup camera (open on the user's location, not the USA centre) ──
+  final StartupCameraController _startupCamera = StartupCameraController();
+  final LastLocationStore _lastLocationStore = const LastLocationStore();
+  bool _initialCameraResolved = false; // last known location lookup finished
+  DateTime? _lastLocationSavedAt;
+  LatLonPoint? _lastLocationSaved;
+  Timer? _viewportSaveTimer;
+  MapViewport? _lastSeenViewport; // latest camera read from the map
+
   // ── Hike tracking state ───────────────────────────────────────────
   bool _hikeTrackLayerReady = false; // true once GeoJSON source + layers exist
   StreamSubscription<HikeTrackState>? _hikeTrackSub;
@@ -259,6 +270,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _resolveInitialCamera();
     _initLocation();
     _initSharedWaypointLinks();
     _attachHikerTools();
@@ -344,8 +356,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           _userLon = last.lon;
           if (!_locationReady) {
             setState(() => _locationReady = true);
-            _flyToUser();
           }
+          _onLiveFix(last.lat, last.lon);
         }
         _updateHikeTrackPath(state.points);
         setState(() {});
@@ -366,6 +378,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _viewportSaveTimer?.cancel();
+      _saveViewportNow();
+    }
     if (state == AppLifecycleState.resumed) {
       // iOS may reclaim the loopback socket while suspended.
       if (_landPackIds.isNotEmpty || _setbackPackIds.isNotEmpty) {
@@ -387,6 +406,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _viewportSaveTimer?.cancel();
+    // The map view may already be gone; persist the last camera we saw.
+    final seen = _lastSeenViewport;
+    if (seen != null && _startupCamera.shouldSaveViewport(seen)) {
+      _lastLocationStore.saveViewport(seen);
+    }
     _landViewTimer?.cancel();
     _setbackViewTimer?.cancel();
     _focusWeatherTimer?.cancel();
@@ -460,11 +485,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             _userLon = pos.longitude;
             _maybeLandPrefetchOnMove(pos.latitude, pos.longitude);
             _reportTripPosition();
-            // First position from stream → mark ready & fly
+            // First position from stream → mark ready & centre (once)
             if (!_locationReady) {
               setState(() => _locationReady = true);
-              _flyToUser();
             }
+            _onLiveFix(pos.latitude, pos.longitude);
             // Use GPS bearing when moving (speed >= 2 m/s) and bearing is valid
             if (_speed >= 2 && pos.heading >= 0) {
               _gpsHeading = pos.heading;
@@ -506,11 +531,217 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         _userLon = pos.longitude;
         if (!_locationReady) {
           setState(() => _locationReady = true);
-          _flyToUser();
         }
+        _onLiveFix(pos.latitude, pos.longitude);
       }
     } catch (_) {
-      // Stream-based fallback handles the initial fly.
+      // Stream-based fallback handles the initial centring.
+    }
+  }
+
+  /// Loads the persisted / OS cached location before the map is built so the
+  /// map's initial camera can open there instead of the middle of the USA.
+  Future<void> _resolveInitialCamera() async {
+    // Never hold the map back for long if storage or the OS cache is slow.
+    final timeout = Timer(const Duration(seconds: 2), () {
+      if (mounted && !_initialCameraResolved) {
+        setState(() => _initialCameraResolved = true);
+      }
+    });
+    SavedLocation? best;
+    MapViewport? viewport;
+    try {
+      viewport = await _lastLocationStore.loadViewport();
+      best = await _lastLocationStore.load();
+      final permission = await geo.Geolocator.checkPermission();
+      if (permission == geo.LocationPermission.always ||
+          permission == geo.LocationPermission.whileInUse) {
+        final cached = await geo.Geolocator.getLastKnownPosition();
+        if (cached != null) {
+          best = newestSavedLocation(
+            best,
+            SavedLocation(
+              LatLonPoint(cached.latitude, cached.longitude),
+              cached.timestamp,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('[MapScreen] last known location unavailable: $e');
+    }
+    if (!mounted) return;
+    _startupCamera.setSavedViewport(viewport);
+    if (best != null) _startupCamera.setLastKnown(best.point);
+    timeout.cancel();
+    if (!_initialCameraResolved) {
+      setState(() => _initialCameraResolved = true);
+    }
+    // If the 2 s timeout already built the map at the fallback camera, the
+    // saved viewport / last known location is applied now.
+    _applyStartupCamera();
+  }
+
+  /// A live position arrived (stream, getCurrentPosition or hike track).
+  void _onLiveFix(double lat, double lon) {
+    _persistLastLocation(LatLonPoint(lat, lon));
+    _startupCamera.setLiveFix(LatLonPoint(lat, lon));
+    _applyStartupCamera();
+  }
+
+  /// Saves the last known location, at most once a minute unless it moved.
+  void _persistLastLocation(LatLonPoint point) {
+    if (!point.isValid) return;
+    final now = DateTime.now();
+    final prev = _lastLocationSaved;
+    final prevAt = _lastLocationSavedAt;
+    if (prev != null &&
+        prevAt != null &&
+        now.difference(prevAt) < const Duration(minutes: 1) &&
+        (prev.lat - point.lat).abs() < 0.001 &&
+        (prev.lon - point.lon).abs() < 0.001) {
+      return;
+    }
+    _lastLocationSaved = point;
+    _lastLocationSavedAt = now;
+    _lastLocationStore.save(point, recordedAt: now);
+  }
+
+  double _startupZoom() {
+    final ps = context.read<ProfileCubit>().state;
+    return ps is ProfileLoaded && ps.profile is ShotgunSetup ? 17.0 : 15.0;
+  }
+
+  /// Applies whatever startup camera move is pending (idempotent).
+  Future<void> _applyStartupCamera() async {
+    final map = _mapboxMap;
+    if (map == null || !mounted) return;
+    final move = _startupCamera.takeNextMove();
+    if (move == StartupCameraMove.none) return;
+    if (move == StartupCameraMove.restoreViewport) {
+      final vp = _startupCamera.savedViewport;
+      if (vp == null) return;
+      await _setStartupCamera(map, vp.center, live: false, zoom: vp.zoom);
+      return;
+    }
+    final target = move == StartupCameraMove.centerOnLiveFix
+        ? _startupCamera.liveFix
+        : _startupCamera.lastKnown;
+    if (target == null) return;
+    await _setStartupCamera(
+      map,
+      target,
+      live: move == StartupCameraMove.centerOnLiveFix,
+    );
+  }
+
+  Future<void> _setStartupCamera(
+    MapboxMap map,
+    LatLonPoint target, {
+    required bool live,
+    double? zoom,
+  }) async {
+    final lat = _locationOverride ? (_overrideLat ?? target.lat) : target.lat;
+    final lon = _locationOverride ? (_overrideLon ?? target.lon) : target.lon;
+    final camera = CameraOptions(
+      center: Point(coordinates: Position(lon, lat)),
+      zoom: zoom ?? _startupZoom(),
+      bearing: _compassEnabled && _heading != null ? _heading! : null,
+    );
+    try {
+      if (live && _startupCamera.lastKnown != null) {
+        // Already showing the last known spot: animate to the fresh fix.
+        await map.flyTo(camera, MapAnimationOptions(duration: 800));
+      } else {
+        await map.setCamera(camera);
+      }
+    } catch (e) {
+      debugPrint('[MapScreen] startup camera failed: $e');
+    }
+  }
+
+  /// Re-applies the startup camera once the style has loaded, in case an
+  /// earlier camera change was dropped (style not loaded yet, or the iOS
+  /// platform view not sized yet when the map was created).
+  Future<void> _onStyleLoaded(StyleLoadedEventData _) async {
+    final map = _mapboxMap;
+    if (map == null || !mounted) return;
+    await _applyStartupCamera();
+    final applied = _startupCamera.appliedTarget;
+    if (applied == null || !mounted) return;
+    try {
+      final cam = await map.getCameraState();
+      final c = cam.center.coordinates;
+      final off =
+          (c.lat.toDouble() - applied.lat).abs() > 0.01 ||
+          (c.lng.toDouble() - applied.lon).abs() > 0.01;
+      // Only correct a camera that fell back to the default view; never
+      // fight a camera the user or another feature has moved.
+      if (off && cam.zoom <= 4.5 && !_startupCamera.suppressed) {
+        await _setStartupCamera(
+          map,
+          applied,
+          live: false,
+          zoom: _startupCamera.restoredViewport
+              ? _startupCamera.savedViewport?.zoom
+              : null,
+        );
+      }
+    } catch (e) {
+      debugPrint('[MapScreen] startup camera check failed: $e');
+    }
+  }
+
+  void _onUserMovedMap(MapContentGestureContext _) {
+    _startupCamera.markUserMovedMap();
+  }
+
+  /// Initial camera: the live fix or last known location if already known,
+  /// otherwise the previous fallback (middle of the USA, zoomed out).
+  CameraOptions _initialCameraOptions() {
+    final c = _startupCamera.initialCenter;
+    if (c == null) {
+      return CameraOptions(
+        center: Point(coordinates: Position(-98.5795, 39.8283)),
+        zoom: 4.0,
+      );
+    }
+    return CameraOptions(
+      center: Point(coordinates: Position(c.lon, c.lat)),
+      zoom: _startupCamera.initialZoom ?? _startupZoom(),
+    );
+  }
+
+  /// Another feature is centring the map on a specific target.
+  void _noteStartupExplicitTarget() => _startupCamera.markExplicitTarget();
+
+  /// Debounced save of the current map viewport after the camera settles.
+  void _scheduleViewportSave() {
+    _viewportSaveTimer?.cancel();
+    _viewportSaveTimer = Timer(
+      const Duration(milliseconds: 800),
+      _saveViewportNow,
+    );
+  }
+
+  /// Saves where the map is looking (centre + zoom) so the next launch opens
+  /// there. Never saves the untouched middle-of-USA fallback.
+  Future<void> _saveViewportNow() async {
+    final map = _mapboxMap;
+    if (map == null) return;
+    try {
+      final cam = await map.getCameraState();
+      final c = cam.center.coordinates;
+      final vp = MapViewport(
+        LatLonPoint(c.lat.toDouble(), c.lng.toDouble()),
+        cam.zoom,
+      );
+      _lastSeenViewport = vp;
+      if (_startupCamera.shouldSaveViewport(vp)) {
+        await _lastLocationStore.saveViewport(vp);
+      }
+    } catch (e) {
+      debugPrint('[MapScreen] viewport save failed: $e');
     }
   }
 
@@ -567,6 +798,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     } else {
       _flyToUser();
     }
+    _startupCamera.markShowingRealPlace();
+    _scheduleViewportSave();
   }
 
   void _handleMyLocationLongPress() {
@@ -734,8 +967,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       },
     );
 
-    // If location already arrived before map was created, fly now
-    if (_locationReady) _flyToUser();
+    // Centre on the user (or last known location) if it is already known;
+    // otherwise the next fix / style load applies it.
+    _startupCamera.markMapReady();
+    await _applyStartupCamera();
 
     // Register custom POI pin images
     await _registerPoiIcons();
@@ -1216,29 +1451,35 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           Expanded(
             child: Stack(
               children: [
-                // Map
-                MapWidget(
-                  key: const ValueKey('mapWidget'),
-                  cameraOptions: CameraOptions(
-                    center: Point(coordinates: Position(-98.5795, 39.8283)),
-                    zoom: 4.0,
+                // Map. Built only once the last known location lookup has
+                // finished so its initial camera opens there (the creation
+                // camera can't be changed afterwards without a jump).
+                if (!_initialCameraResolved)
+                  const Positioned.fill(child: ColoredBox(color: Colors.black))
+                else
+                  MapWidget(
+                    key: const ValueKey('mapWidget'),
+                    cameraOptions: _initialCameraOptions(),
+                    styleUri: MapboxStyles.SATELLITE_STREETS,
+                    onMapCreated: _onMapCreated,
+                    onStyleLoadedListener: _onStyleLoaded,
+                    onScrollListener: _onUserMovedMap,
+                    onZoomListener: _onUserMovedMap,
+                    onTapListener: _onMapTap,
+                    onLongTapListener: _onMapLongTap,
+                    onCameraChangeListener: (_) {
+                      if (_windEnabled || _is3DEnabled) _syncCamera();
+                      _onLandMapIdle(); // debounced; no-op when overlay is off
+                      _onSetbackMapIdle();
+                      _scheduleFocusWeather(); // debounced weather pill
+                    },
+                    onMapIdleListener: (_) {
+                      _scheduleViewportSave();
+                      _onLandMapIdle();
+                      _onSetbackMapIdle();
+                      _scheduleFocusWeather();
+                    },
                   ),
-                  styleUri: MapboxStyles.SATELLITE_STREETS,
-                  onMapCreated: _onMapCreated,
-                  onTapListener: _onMapTap,
-                  onLongTapListener: _onMapLongTap,
-                  onCameraChangeListener: (_) {
-                    if (_windEnabled || _is3DEnabled) _syncCamera();
-                    _onLandMapIdle(); // debounced; no-op when overlay is off
-                    _onSetbackMapIdle();
-                    _scheduleFocusWeather(); // debounced weather pill
-                  },
-                  onMapIdleListener: (_) {
-                    _onLandMapIdle();
-                    _onSetbackMapIdle();
-                    _scheduleFocusWeather();
-                  },
-                ),
 
                 // Profile indicator (top left) — tappable when profiles exist
                 Positioned(

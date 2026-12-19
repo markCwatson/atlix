@@ -407,6 +407,7 @@ extension _MapScreenTrip on _MapScreenState {
       debugPrint('[Trip] overlay failed: $e');
     }
     if (coords.isEmpty) return;
+    _noteStartupExplicitTarget();
     var south = coords.first.$1, north = south;
     var west = coords.first.$2, east = west;
     for (final c in coords) {

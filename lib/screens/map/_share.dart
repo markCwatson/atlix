@@ -42,6 +42,8 @@ extension _MapScreenShare on _MapScreenState {
   Future<void> _showSharedWaypoint(SharedWaypoint waypoint) async {
     final map = _mapboxMap;
     if (map == null) return;
+    // A shared waypoint link is an explicit target: don't recentre on GPS.
+    _noteStartupExplicitTarget();
     final geometry = Point(
       coordinates: Position(waypoint.longitude, waypoint.latitude),
     );

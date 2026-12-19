@@ -152,7 +152,10 @@ extension _MapScreenGpxRoute on _MapScreenState {
     g.ready = true;
     g.routeId = route.id;
     g.profile = RouteProfile.fromRoute(route);
-    if (isNew) await _flyToGpxRoute(route);
+    if (isNew) {
+      _noteStartupExplicitTarget();
+      await _flyToGpxRoute(route);
+    }
   }
 
   String _ptFeature(double lon, double lat, String kind) =>
