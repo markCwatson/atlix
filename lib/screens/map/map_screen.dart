@@ -88,6 +88,7 @@ import '../../services/startup_camera_controller.dart';
 import '../../ballistics/shotgun_ballistics.dart';
 import '../../widgets/bullet_arc_overlay.dart';
 import '../../widgets/compass_overlay.dart';
+import '../../widgets/zoom_scale_bar.dart';
 import '../../widgets/lethal_range_overlay.dart';
 import '../../widgets/ai_placement_banner.dart';
 import '../../services/ai_placement_controller.dart';
@@ -255,6 +256,29 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   Timer? _viewportSaveTimer;
   MapViewport? _lastSeenViewport; // latest camera read from the map
 
+  // Zoom-only scale bar under the top-left profile pill (see ZoomScaleBar).
+  final ZoomScaleVisibility _zoomScale = ZoomScaleVisibility();
+  double _scaleZoom = 14;
+  double _scaleLat = 0;
+
+  void _onScaleCameraChanged(CameraChangedEventData e) {
+    final cam = e.cameraState;
+    final lat = cam.center.coordinates.lat.toDouble();
+    final wasVisible = _zoomScale.visible;
+    _zoomScale.onCameraChanged(cam.zoom);
+    final moved = cam.zoom != _scaleZoom || lat != _scaleLat;
+    if (!mounted) return;
+    if (_zoomScale.visible && (moved || !wasVisible)) {
+      setState(() {
+        _scaleZoom = cam.zoom;
+        _scaleLat = lat;
+      });
+    } else {
+      _scaleZoom = cam.zoom;
+      _scaleLat = lat;
+    }
+  }
+
   // ── Hike tracking state ───────────────────────────────────────────
   bool _hikeTrackLayerReady = false; // true once GeoJSON source + layers exist
   StreamSubscription<HikeTrackState>? _hikeTrackSub;
@@ -276,7 +300,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _attachHikerTools();
     _attachTripTools();
     _attachShownHikeTools();
-    // Keep the Mapbox scale bar in the user's units (km/m vs mi/ft).
+    // Keep the native Mapbox scale bar disabled if units change.
     _unitsSub = context.read<UnitsCubit>().stream.listen((units) {
       final map = _mapboxMap;
       if (mounted && map != null) _applyMapOrnaments(map, units);
@@ -407,6 +431,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _viewportSaveTimer?.cancel();
+    _zoomScale.dispose();
     // The map view may already be gone; persist the last camera we saw.
     final seen = _lastSeenViewport;
     if (seen != null && _startupCamera.shouldSaveViewport(seen)) {
@@ -864,7 +889,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void _onMapCreated(MapboxMap map) async {
     _mapboxMap = map;
     // Map HUD ornaments (see map_hud_layout.dart): bottom strip with the
-    // Mapbox wordmark (left), scale bar (right of it) and (i) (right); compass
+    // Mapbox wordmark (left) and a subtle (i) beside it; native scale bar
+    // off (the app draws a zoom-only one top-left); compass
     // always visible top-right so the top-right HUD column (topRightHudTop)
     // sits cleanly below it. Android draws edge-to-edge, so the safe-area
     // insets are added there.
@@ -1467,13 +1493,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     onZoomListener: _onUserMovedMap,
                     onTapListener: _onMapTap,
                     onLongTapListener: _onMapLongTap,
-                    onCameraChangeListener: (_) {
+                    onCameraChangeListener: (e) {
+                      _onScaleCameraChanged(e);
                       if (_windEnabled || _is3DEnabled) _syncCamera();
                       _onLandMapIdle(); // debounced; no-op when overlay is off
                       _onSetbackMapIdle();
                       _scheduleFocusWeather(); // debounced weather pill
                     },
                     onMapIdleListener: (_) {
+                      _zoomScale.onMapIdle();
                       _scheduleViewportSave();
                       _onLandMapIdle();
                       _onSetbackMapIdle();
@@ -1547,11 +1575,24 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   ),
                 ),
 
+                // Zoom-only scale bar (top left, under the profile pill):
+                // shows while zooming and fades out 3 s after zooming stops.
+                Positioned(
+                  top: zoomScaleBarTop(MediaQuery.of(context).padding),
+                  left: 12,
+                  child: ZoomScaleBar(
+                    visibility: _zoomScale,
+                    zoom: _scaleZoom,
+                    latitude: _scaleLat,
+                    units: context.units,
+                  ),
+                ),
+
                 // Tool buttons (left side)
                 Positioned(
                   left: 12,
                   // Same elevation as the right-hand column, above the
-                  // bottom ornament strip (Mapbox wordmark, scale bar, (i)).
+                  // bottom ornament strip (Mapbox wordmark and (i)).
                   bottom: leftButtonsBottom(MediaQuery.of(context).padding),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,

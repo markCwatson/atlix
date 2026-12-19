@@ -13,29 +13,23 @@ void main() {
 
   const widths = [360.0, 375.0, 390.0, 393.0, 412.0, 430.0];
 
-  test('scale bar is bottom-left, right of the Mapbox wordmark', () {
-    // BOTTOM_RIGHT is mis-laid-out by the iOS SDK (bars run off screen), so
-    // the bar is left-anchored beside the logo.
+  test('native Mapbox scale bar is always disabled', () {
     for (final android in [true, false]) {
-      final s = mapScaleBarSettings(pad, android: android);
-      expect(s.position, OrnamentPosition.BOTTOM_LEFT);
-      expect(s.enabled, isTrue);
-      expect(s.marginLeft, kMapScaleBarMarginLeft);
-      expect(s.marginBottom, (android ? 34 : 0) + kMapScaleBarMarginBottom);
-      // Starts clear of the wordmark.
-      expect(
-        s.marginLeft! - (kMapOrnamentMargin + kMapLogoWidth),
-        greaterThanOrEqualTo(kMapOrnamentGap),
-      );
+      expect(mapScaleBarSettings(pad, android: android).enabled, isFalse);
     }
     expect(
       mapScaleBarSettings(pad, android: false, isMetric: true).isMetricUnits,
       isTrue,
     );
     expect(mapScaleBarSettings(pad, android: false).isMetricUnits, isNull);
+    // A units toggle re-sends settings; it must still disable the bar.
+    expect(
+      mapScaleBarSettings(pad, android: true, isMetric: false).enabled,
+      isFalse,
+    );
   });
 
-  test('logo bottom-left and (i) bottom-right on both platforms', () {
+  test('logo and subtle (i) tucked together bottom-left on both platforms', () {
     for (final android in [true, false]) {
       final inset = android ? 34 : 0;
       final l = mapLogoSettings(pad, android: android);
@@ -43,20 +37,28 @@ void main() {
       expect(l.marginLeft, kMapOrnamentMargin);
       expect(l.marginBottom, inset + kMapOrnamentMargin);
       final a = mapAttributionSettings(pad, android: android);
-      expect(a.position, OrnamentPosition.BOTTOM_RIGHT);
-      expect(a.marginRight, kMapOrnamentMargin);
-      expect(a.marginBottom, inset + kMapOrnamentMargin);
+      expect(a.position, OrnamentPosition.BOTTOM_LEFT);
+      expect(a.marginLeft, kMapOrnamentMargin + kMapLogoWidth + 6);
+      expect(a.marginLeft, kMapAttributionMarginLeft);
+      // Vertically centred on the wordmark.
+      expect(
+        a.marginBottom! + kMapAttributionHeight / 2,
+        closeTo(l.marginBottom! + kMapLogoHeight / 2, 0.01),
+      );
+      // Subtle, but still shown and tappable (attribution sheet).
+      expect(a.iconColor, kMapAttributionIconColor);
+      expect(a.enabled, isTrue);
+      expect(a.clickable, isTrue);
     }
   });
 
-  test('widest scale bar stays on screen and clear of (i) on 360-430 pt', () {
+  test('(i) sits right of the wordmark without overlapping it', () {
+    const logoRight = kMapOrnamentMargin + kMapLogoWidth;
+    expect(kMapAttributionLeft, greaterThanOrEqualTo(logoRight));
+    expect(kMapAttributionLeft - logoRight, kMapAttributionGap);
+    // Whole strip is well inside the narrowest phone.
     for (final w in widths) {
-      expect(mapScaleBarMaxRight(w), lessThan(w), reason: 'on screen @ $w');
-      expect(
-        mapAttributionLeft(w) - mapScaleBarMaxRight(w),
-        greaterThanOrEqualTo(kMapOrnamentGap / 2),
-        reason: 'clear of (i) @ $w',
-      );
+      expect(kMapBottomStripRight, lessThan(w / 2), reason: '@ $w');
     }
   });
 
