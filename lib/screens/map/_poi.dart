@@ -296,21 +296,14 @@ extension _MapScreenPoi on _MapScreenState {
   }
 
   Future<void> _addPoiAnnotation(Poi poi) async {
-    final label = poi.displayName;
     final iconImage = await _pinImageFor(poi.typeId, poi.colorHex);
+    // Icon only: waypoint names are not drawn on the map (labels overlap).
     final annotation = await _poiManager?.create(
-      PointAnnotationOptions(
-        geometry: Point(coordinates: Position(poi.longitude, poi.latitude)),
+      waypointMapAnnotationOptions(
+        latitude: poi.latitude,
+        longitude: poi.longitude,
         iconImage: iconImage,
         iconSize: _waypointIconSize,
-        iconAnchor: IconAnchor.BOTTOM,
-        textField: label,
-        textSize: 11,
-        textColor: Colors.white.toARGB32(),
-        textHaloColor: Colors.black.toARGB32(),
-        textHaloWidth: 1.0,
-        textAnchor: TextAnchor.TOP,
-        textOffset: [0.0, 0.5],
       ),
     );
     if (annotation != null) {

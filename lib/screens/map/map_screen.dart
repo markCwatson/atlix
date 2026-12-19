@@ -77,6 +77,7 @@ import '../../services/waypoint_share_service.dart';
 import 'shared_waypoint_sheet.dart';
 import 'waypoint_detail_sheet.dart';
 import 'waypoint_editor_sheet.dart';
+import 'waypoint_map_annotation.dart';
 import 'waypoint_pin_renderer.dart';
 import '../../services/profile_service.dart';
 import '../../services/weather_profile_service.dart';
