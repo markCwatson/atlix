@@ -6,8 +6,9 @@ opens a searchable grid of all types.
 
 ## Add Waypoint sheet
 
-- **Types:** 101 types: all 97 onX waypoint types plus Grouse, Trailhead,
-  Bridge and Fence (kept from earlier builds), defined in
+- **Types:** 103 types: all 97 onX waypoint types plus Grouse, Trailhead,
+  Bridge and Fence (kept from earlier builds), and Coyote Stand and
+  Electronic Caller (both under Hunting Sign & Stands), defined in
   `lib/models/waypoint_types.dart`. Every type id from earlier builds still
   loads with its own icon.
 - **Categories:** the All Types grid is split into sections: General, Big
@@ -80,8 +81,9 @@ Icons are glyphs from open sets, tinted at draw time. Their SVGs are in
 - Temaki, CC0
 
 A few variants are composites made by the generator: a glyph with a letter
-badge (Doe, Cow Elk, Elk Shed, Turkey Gobbler / Hen / Jake) or a glyph in a
-ring (Turkey Strut Zone).
+badge (Doe, Cow Elk, Elk Shed, Turkey Gobbler / Hen / Jake), a glyph in a
+ring (Turkey Strut Zone), or a glyph with a smaller second glyph in the
+bottom right corner (Coyote Stand: the coyote head with a crosshair).
 
 Credits and licence texts are in the repo's `NOTICE` file, and the sheet has an
 "Icon credits" link that opens the same list in the app.

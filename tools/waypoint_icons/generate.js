@@ -9,7 +9,8 @@
 //
 // mapping.json: id -> [label, iconRef, keywords, category]. iconRef is "<set>:<name>" or a
 // composite: "badge:<set>:<name>|<set>:<letter>" (glyph with a letter badge, bottom right) or
-// "ring:<set>:<name>" (glyph inside a ring).
+// "ring:<set>:<name>" (glyph inside a ring) or
+// "combo:<set>:<name>|<set>:<name>" (glyph with a smaller second glyph, bottom right).
 const fs = require('fs');
 const path = require('path');
 const src = process.argv[2];
@@ -72,6 +73,13 @@ for (const [id, [, ref]] of Object.entries(mapping)) {
     use(base); use(letter);
     const bold = letter.body.replace(/stroke-width="[\d.]+"/g, 'stroke-width="3.4"');
     svg = head + place(base, 0, 0, 18.5) + place({ ...letter, body: bold }, 12.5, 12.5, 11.5) + '</svg>';
+  } else if (ref.startsWith('combo:')) {
+    // A glyph with a smaller second glyph in the bottom right corner (same
+    // layout as the letter badge, but the second glyph is not bolded).
+    const [baseRef, smallRef] = ref.slice(6).split('|');
+    const base = icon(baseRef), small = icon(smallRef);
+    use(base); use(small);
+    svg = head + place(base, 0, 0, 18.5) + place(small, 12.5, 12.5, 11.5) + '</svg>';
   } else if (ref.startsWith('ring:')) {
     const base = icon(ref.slice(5));
     use(base);
