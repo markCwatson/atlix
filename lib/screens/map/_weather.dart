@@ -304,14 +304,6 @@ extension _MapScreenWeather on _MapScreenState {
         _windForecastTime = null;
       });
       _syncCamera();
-      // Auto-save as a profile
-      _autoSaveProfile(
-        targetLat,
-        targetLon,
-        weather.windSpeedMph,
-        weather.windDirectionDeg,
-        DateTime.now(),
-      );
     } catch (_) {
       if (!mounted) return;
       setState(() => _windLoading = false);
@@ -351,13 +343,6 @@ extension _MapScreenWeather on _MapScreenState {
         _windForecastTime = targetUtc;
       });
       _syncCamera();
-      _autoSaveProfile(
-        lat,
-        lon,
-        result.speedMph,
-        result.directionDeg,
-        targetUtc,
-      );
     } catch (_) {
       if (!mounted) return;
       setState(() => _windLoading = false);
@@ -366,45 +351,6 @@ extension _MapScreenWeather on _MapScreenState {
         'Offline: Forecast wind requires an active internet connection.',
       );
     }
-  }
-
-  /// Apply a saved weather profile directly (offline).
-  void _applyWindProfile(WeatherProfile p) {
-    final speedKmh = mphToKmh(p.windSpeedMph);
-    setState(() {
-      _windSpeedMph = p.windSpeedMph;
-      _windBearingDeg = p.windDirectionDeg;
-      _windField = UniformWindField(
-        WindVector(speedKmh: speedKmh, bearingDeg: p.windDirectionDeg),
-      );
-      _windEnabled = true;
-      _windForecastTime = null;
-    });
-    _syncCamera();
-  }
-
-  /// Auto-save the current wind fetch as a WeatherProfile.
-  Future<void> _autoSaveProfile(
-    double lat,
-    double lon,
-    double speedMph,
-    double dirDeg,
-    DateTime target,
-  ) async {
-    final label =
-        '${_compassLabel(dirDeg)} ${speedMph.round()} mph — '
-        '${target.month}/${target.day} ${target.hour}:${target.minute.toString().padLeft(2, '0')}';
-    final profile = WeatherProfile(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      label: label,
-      latitude: lat,
-      longitude: lon,
-      windSpeedMph: speedMph,
-      windDirectionDeg: dirDeg,
-      targetTime: target,
-      fetchedAt: DateTime.now(),
-    );
-    await _weatherProfileService.save(profile);
   }
 
   /// Enter "pick location" mode. User taps the map to choose a wind location.
@@ -478,11 +424,16 @@ extension _MapScreenWeather on _MapScreenState {
     _startLocationPick(forecastTime: target);
   }
 
+  /// Saved Weather list (Pro). Tapping a profile plays it back on the map.
   void _openSavedWeather() {
+    final pro = context.read<SubscriptionCubit>().isPro;
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) =>
-            SavedWeatherScreen(onApply: (p) => _applyWindProfile(p)),
+        builder: (_) => SavedWeatherScreen(
+          isPro: pro,
+          onUpgrade: () => _showUpgradeSheet(context),
+          onApply: (p) => _startSavedWeatherPlayback(p),
+        ),
       ),
     );
   }
@@ -579,6 +530,8 @@ extension _MapScreenWeather on _MapScreenState {
 
   /// Location Weather Sheet for [lat]/[lon] (map focus, picked spot or pin).
   void _openLocationWeather(double lat, double lon, {String? title}) {
+    // Opening live weather ends any saved snapshot playback.
+    if (_savedPlayback != null) _exitSavedWeatherPlayback();
     final subs = context.read<SubscriptionCubit>();
     LocationWeatherSheet.show(
       context,
@@ -599,6 +552,8 @@ extension _MapScreenWeather on _MapScreenState {
           onSavedProfiles: _openSavedWeather,
           onForecastTime: _pickForecastDateTime,
           onPickOnMap: _startWeatherPick,
+          onSaveSnapshot: (w) =>
+              _saveWeatherSnapshot(lat, lon, w, title: title),
         ),
       ),
     );
@@ -627,7 +582,6 @@ extension _MapScreenWeather on _MapScreenState {
       _windForecastTime = null;
     });
     _syncCamera();
-    _autoSaveProfile(lat, lon, speed, dir, DateTime.now());
   }
 
   /// Turns off ballistics wind (overlay or manual).

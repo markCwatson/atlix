@@ -37,6 +37,20 @@ class LocationWeatherSheet extends StatefulWidget {
   final VoidCallback? onForecastTime;
   final VoidCallback? onPickOnMap;
 
+  /// Saved snapshot to play back offline. When set, the sheet shows the
+  /// snapshot instead of fetching live weather, shows a "Saved weather"
+  /// banner, and lets the user pick an hour (drives the wind overlay).
+  final WeatherProfile? savedProfile;
+
+  /// Explicit "Save for offline" (Pro). Null hides the button (saved mode).
+  final Future<void> Function(LocationWeather weather)? onSaveSnapshot;
+
+  /// Saved mode: the user picked an hour in the forecast.
+  final void Function(HourlyWeather hour)? onHourSelected;
+
+  /// Saved mode: initially selected hour.
+  final DateTime? initialHour;
+
   /// Override "now" for sun times (tests / previews).
   final DateTime? now;
 
@@ -56,6 +70,10 @@ class LocationWeatherSheet extends StatefulWidget {
     this.onSavedProfiles,
     this.onForecastTime,
     this.onPickOnMap,
+    this.savedProfile,
+    this.onSaveSnapshot,
+    this.onHourSelected,
+    this.initialHour,
     this.now,
   });
 
@@ -113,16 +131,40 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
   bool _loading = true;
   String? _selectedDay;
   late bool _overlayOn = widget.windOverlayActive;
-  late final DateTime _now = widget.now ?? DateTime.now();
+  DateTime? _selectedHour;
+  bool _saving = false;
+  bool get _savedMode => widget.savedProfile != null;
+  late final DateTime _now = _initialNow();
   late final SunTimes _sun = SunMoonCalc.sunTimes(
     _now,
     widget.latitude,
     widget.longitude,
   );
 
+  DateTime _initialNow() {
+    if (widget.now != null) return widget.now!;
+    final saved = widget.savedProfile;
+    if (saved != null) {
+      // Sun/moon for the day the snapshot was saved, at the saved spot.
+      return saved.savedTimeUtc;
+    }
+    return DateTime.now();
+  }
+
   @override
   void initState() {
     super.initState();
+    _selectedHour = widget.initialHour;
+    final snapshot = widget.savedProfile?.weather;
+    if (snapshot != null) {
+      _weather = snapshot;
+      _loading = false;
+      return;
+    }
+    if (_savedMode) {
+      _loading = false;
+      return;
+    }
     final cached = _service.peek(widget.latitude, widget.longitude);
     if (cached != null) {
       _weather = cached;
@@ -139,6 +181,8 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
   }
 
   String get _title {
+    final saved = widget.savedProfile;
+    if (saved != null) return saved.displayName;
     if (widget.title != null && widget.title!.isNotEmpty) return widget.title!;
     final region = RegionLookup.lookup(widget.latitude, widget.longitude);
     final coords = LocationWeatherSheet.formatCoords(
@@ -190,6 +234,7 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
             ),
             const SizedBox(height: 8),
             _header(),
+            if (_savedMode) ...[const SizedBox(height: 8), _savedBanner()],
             const SizedBox(height: 12),
             if (_loading)
               const Padding(
@@ -235,7 +280,31 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
           ),
         ),
       ),
-      if (widget.onPickOnMap != null)
+      if (!_savedMode && widget.onSaveSnapshot != null)
+        IconButton(
+          key: const ValueKey('save-weather-snapshot'),
+          tooltip: 'Save for offline',
+          visualDensity: VisualDensity.compact,
+          icon: _saving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.orangeAccent,
+                  ),
+                )
+              : Icon(
+                  widget.isPro
+                      ? Icons.bookmark_add_outlined
+                      : Icons.lock_outline,
+                  color: widget.isPro && _weather != null
+                      ? Colors.orangeAccent
+                      : Colors.white38,
+                ),
+          onPressed: _saving ? null : _saveSnapshot,
+        ),
+      if (widget.onPickOnMap != null && !_savedMode)
         IconButton(
           tooltip: 'Pick on map',
           visualDensity: VisualDensity.compact,
@@ -251,16 +320,94 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
     ],
   );
 
+  Future<void> _saveSnapshot() async {
+    if (!widget.isPro) {
+      widget.onUpgrade();
+      return;
+    }
+    final w = _weather;
+    if (w == null) return;
+    setState(() => _saving = true);
+    try {
+      await widget.onSaveSnapshot?.call(w);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  String _savedStamp(WeatherProfile p) {
+    final offset = p.utcOffsetSeconds ?? p.weather?.utcOffsetSeconds;
+    final t = offset != null
+        ? p.savedTimeUtc.add(Duration(seconds: offset))
+        : p.savedTimeUtc.toLocal();
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    final time = MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay(hour: t.hour, minute: t.minute),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    return '${months[t.month - 1]} ${t.day}, $time';
+  }
+
+  Widget _savedBanner() {
+    final p = widget.savedProfile!;
+    final km = p.radiusMeters / 1000;
+    final radius = km == km.roundToDouble()
+        ? km.toStringAsFixed(0)
+        : km.toStringAsFixed(1);
+    final coords = LocationWeatherSheet.formatCoords(p.latitude, p.longitude);
+    return Container(
+      key: const ValueKey('saved-weather-banner'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.orangeAccent.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.bookmark, color: Colors.orangeAccent, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  p.hasSnapshot
+                      ? 'Saved weather · $radius km area'
+                      : 'Saved wind only (legacy) · $radius km area',
+                  style: const TextStyle(
+                    color: Colors.orangeAccent,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+                Text(
+                  '$coords · saved ${_savedStamp(p)}',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _offlineNote() => Container(
     padding: const EdgeInsets.all(12),
     decoration: _card(),
-    child: const Row(
+    child: Row(
       children: [
-        Icon(Icons.cloud_off, color: Colors.white38, size: 20),
-        SizedBox(width: 10),
+        const Icon(Icons.cloud_off, color: Colors.white38, size: 20),
+        const SizedBox(width: 10),
         Expanded(
           child: Text(
-            'Weather unavailable offline. Sun times and wind tools still work.',
+            _savedMode
+                ? 'This legacy profile only saved wind. Refresh it from Saved Weather to get the full forecast.'
+                : 'Weather unavailable offline. Sun times and wind tools still work.',
             style: TextStyle(color: Colors.white54, fontSize: 13),
           ),
         ),
@@ -471,7 +618,24 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
             scrollDirection: Axis.horizontal,
             itemCount: hours.length,
             separatorBuilder: (_, _) => const SizedBox(width: 6),
-            itemBuilder: (_, i) => _HourCard(hour: hours[i], use24h: use24h),
+            itemBuilder: (_, i) {
+              final h = hours[i];
+              final card = _HourCard(
+                hour: h,
+                use24h: use24h,
+                selected: _savedMode && _selectedHour == h.time,
+              );
+              if (!_savedMode) return card;
+              return GestureDetector(
+                key: ValueKey('saved-hour-$i'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  setState(() => _selectedHour = h.time);
+                  widget.onHourSelected?.call(h);
+                },
+                child: card,
+              );
+            },
           ),
         ),
       ],
@@ -479,7 +643,7 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
   }
 
   Widget _dayTab(String key, int index, bool selected) {
-    final locked = index > 0 && !widget.isPro;
+    final locked = index > 0 && !widget.isPro && !_savedMode;
     return GestureDetector(
       key: ValueKey('day-tab-$index'),
       onTap: () {
@@ -589,13 +753,28 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
             onTap: () => _leave(widget.onManualWind),
           ),
           ListTile(
-            leading: const Icon(Icons.bookmark, color: Colors.orangeAccent),
-            title: const Text(
-              'Saved Weather Profiles',
-              style: TextStyle(color: Colors.white),
+            key: const ValueKey('saved-weather-profiles-tile'),
+            leading: Icon(
+              Icons.bookmark,
+              color: isPro ? Colors.orangeAccent : Colors.white24,
             ),
-            trailing: const Icon(Icons.chevron_right, color: Colors.white38),
-            onTap: () => _leave(widget.onSavedProfiles),
+            title: Text(
+              'Saved Weather Profiles',
+              style: TextStyle(color: isPro ? Colors.white : Colors.white38),
+            ),
+            subtitle: Text(
+              'Forecast snapshots saved for a 10 km area',
+              style: TextStyle(
+                color: isPro ? Colors.white54 : Colors.white24,
+                fontSize: 12,
+              ),
+            ),
+            trailing: isPro
+                ? const Icon(Icons.chevron_right, color: Colors.white38)
+                : const Icon(Icons.lock, color: Colors.white24, size: 16),
+            onTap: isPro
+                ? () => _leave(widget.onSavedProfiles)
+                : widget.onUpgrade,
           ),
           ListTile(
             leading: Icon(
@@ -658,8 +837,13 @@ class WindArrow extends StatelessWidget {
 class _HourCard extends StatelessWidget {
   final HourlyWeather hour;
   final bool use24h;
+  final bool selected;
 
-  const _HourCard({required this.hour, required this.use24h});
+  const _HourCard({
+    required this.hour,
+    required this.use24h,
+    this.selected = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -674,6 +858,15 @@ class _HourCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.grey[850],
         borderRadius: BorderRadius.circular(10),
+        // Outline drawn outside the box so selecting an hour doesn't
+        // shrink the content (and overflow the wind row).
+        border: selected
+            ? Border.all(
+                color: Colors.orangeAccent,
+                width: 1.5,
+                strokeAlign: BorderSide.strokeAlignOutside,
+              )
+            : null,
       ),
       child: Column(
         children: [

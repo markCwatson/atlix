@@ -83,8 +83,8 @@ void main() {
   ) async {
     await pump(tester, isPro: false);
     expect(find.byKey(const ValueKey('hourly-2026-12-11')), findsOneWidget);
-    // 6 locked day tabs + overlay + forecast time.
-    expect(find.byIcon(Icons.lock), findsNWidgets(8));
+    // 6 locked day tabs + overlay + forecast time + saved profiles.
+    expect(find.byIcon(Icons.lock), findsNWidgets(9));
 
     await tester.tap(find.byKey(const ValueKey('day-tab-1')));
     await tester.pump();

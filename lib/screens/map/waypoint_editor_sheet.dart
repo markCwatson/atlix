@@ -364,6 +364,7 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
     if (!mounted || meters == null || !meters.isFinite) return;
     setState(() => _elevationMeters = meters);
   }
+
   late final Set<String> _tripIds = {...widget.initialTripIds};
 
   @override
@@ -414,7 +415,7 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
     final base = (uLat == null || uLng == null)
         ? coords
         : '${PinDirectionsMath.formatDistance(PinDirectionsMath.distanceYards(uLat, uLng, lat, lng), context.units)} · '
-              '${PinDirectionsMath.formatBearing(PinDirectionsMath.bearingDegrees(uLat, uLng, lat, lng))} from you · $coords';
+              '${PinDirectionsMath.formatBearing(PinDirectionsMath.bearingDegrees(uLat, uLng, lat, lng))} · $coords';
     final elev = _elevationMeters;
     if (elev == null) return base;
     return '$base · ${context.units.elevation(elev)}';
@@ -780,11 +781,18 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
               const Icon(Icons.near_me, size: 14, color: Colors.white54),
               const SizedBox(width: 6),
               Expanded(
-                child: Text(
-                  _distanceLine!,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white60, fontSize: 12.5),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _distanceLine!,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: const TextStyle(
+                      color: Colors.white60,
+                      fontSize: 12.5,
+                    ),
+                  ),
                 ),
               ),
             ],

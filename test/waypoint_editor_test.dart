@@ -92,7 +92,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.text('Directions'), findsOneWidget);
-    expect(find.textContaining('from you'), findsOneWidget);
+    expect(find.textContaining('from you'), findsNothing);
     expect(find.textContaining('90° E'), findsOneWidget);
     expect(find.textContaining('44.65000, -63.57000'), findsOneWidget);
     expect(find.text('Save'), findsNWidgets(2));
@@ -230,7 +230,7 @@ void main() {
         find.textContaining('45.60396, -63.75695 · 466 ft'),
         findsOneWidget,
       );
-      expect(find.textContaining('from you'), findsOneWidget);
+      expect(find.textContaining('from you'), findsNothing);
     });
 
     testWidgets('omits elevation when the lookup fails (offline)', (

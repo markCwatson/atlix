@@ -114,6 +114,37 @@ class CurrentWeather {
     required this.windDirectionDeg,
   });
 
+  Map<String, dynamic> toJson() => {
+    'time': time.toIso8601String(),
+    'temperatureF': temperatureF,
+    'feelsLikeF': feelsLikeF,
+    'weatherCode': weatherCode,
+    'isDay': isDay,
+    'precipitationIn': precipitationIn,
+    'pressureInHg': pressureInHg,
+    'windSpeedMph': windSpeedMph,
+    'windDirectionDeg': windDirectionDeg,
+  };
+
+  /// Reads [toJson] output. Null when required fields are missing.
+  static CurrentWeather? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final time = DateTime.tryParse('${json['time']}');
+    final temp = _num(json['temperatureF']);
+    if (time == null || temp == null) return null;
+    return CurrentWeather(
+      time: time,
+      temperatureF: temp,
+      feelsLikeF: _num(json['feelsLikeF']) ?? temp,
+      weatherCode: _num(json['weatherCode'])?.round() ?? 0,
+      isDay: json['isDay'] != false,
+      precipitationIn: _num(json['precipitationIn']) ?? 0,
+      pressureInHg: _num(json['pressureInHg']) ?? 29.92,
+      windSpeedMph: _num(json['windSpeedMph']) ?? 0,
+      windDirectionDeg: _num(json['windDirectionDeg']) ?? 0,
+    );
+  }
+
   WeatherCondition get condition =>
       WeatherCondition.fromWmo(weatherCode, isDay: isDay);
 }
@@ -151,6 +182,46 @@ class HourlyWeather {
     this.pressureInHg,
   });
 
+  Map<String, dynamic> toJson() => {
+    'time': time.toIso8601String(),
+    'dateKey': dateKey,
+    'temperatureF': temperatureF,
+    'weatherCode': weatherCode,
+    'isDay': isDay,
+    'precipitationIn': precipitationIn,
+    'rainIn': rainIn,
+    'snowfallIn': snowfallIn,
+    if (precipitationProbability != null)
+      'precipitationProbability': precipitationProbability,
+    'windSpeedMph': windSpeedMph,
+    'windDirectionDeg': windDirectionDeg,
+    if (pressureInHg != null) 'pressureInHg': pressureInHg,
+  };
+
+  /// Reads [toJson] output. Null when required fields are missing.
+  static HourlyWeather? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final time = DateTime.tryParse('${json['time']}');
+    final temp = _num(json['temperatureF']);
+    if (time == null || temp == null) return null;
+    return HourlyWeather(
+      time: time,
+      dateKey: json['dateKey'] is String
+          ? json['dateKey'] as String
+          : LocationWeather.dateKeyOf(time),
+      temperatureF: temp,
+      weatherCode: _num(json['weatherCode'])?.round() ?? 0,
+      isDay: json['isDay'] != false,
+      precipitationIn: _num(json['precipitationIn']) ?? 0,
+      rainIn: _num(json['rainIn']) ?? 0,
+      snowfallIn: _num(json['snowfallIn']) ?? 0,
+      precipitationProbability: _num(json['precipitationProbability'])?.round(),
+      windSpeedMph: _num(json['windSpeedMph']) ?? 0,
+      windDirectionDeg: _num(json['windDirectionDeg']) ?? 0,
+      pressureInHg: _num(json['pressureInHg']),
+    );
+  }
+
   WeatherCondition get condition =>
       WeatherCondition.fromWmo(weatherCode, isDay: isDay);
 
@@ -174,6 +245,33 @@ class DailyWeather {
     required this.precipitationIn,
   });
 }
+
+extension DailyWeatherJson on DailyWeather {
+  Map<String, dynamic> toJson() => {
+    'dateKey': dateKey,
+    'highF': highF,
+    'lowF': lowF,
+    'weatherCode': weatherCode,
+    'precipitationIn': precipitationIn,
+  };
+}
+
+DailyWeather? _dailyFromJson(Object? json) {
+  if (json is! Map) return null;
+  final key = json['dateKey'];
+  final hi = _num(json['highF']);
+  final lo = _num(json['lowF']);
+  if (key is! String || hi == null || lo == null) return null;
+  return DailyWeather(
+    dateKey: key,
+    highF: hi,
+    lowF: lo,
+    weatherCode: _num(json['weatherCode'])?.round() ?? 0,
+    precipitationIn: _num(json['precipitationIn']) ?? 0,
+  );
+}
+
+double? _num(Object? v) => v is num ? v.toDouble() : null;
 
 /// Current conditions + hourly/daily forecast for one spot, parsed from an
 /// Open-Meteo `/v1/forecast` response requested with `timezone=auto` and
@@ -199,6 +297,53 @@ class LocationWeather {
     required this.daily,
     required this.pressureTrend,
   });
+
+  /// Serializes the whole snapshot (saved weather profiles, backups).
+  Map<String, dynamic> toJson() => {
+    'latitude': latitude,
+    'longitude': longitude,
+    'utcOffsetSeconds': utcOffsetSeconds,
+    'current': current.toJson(),
+    'hourly': [for (final h in hourly) h.toJson()],
+    'daily': [for (final d in daily) d.toJson()],
+    'pressureTrend': pressureTrend.name,
+  };
+
+  /// Reads [toJson] output. Null when the snapshot can't be read.
+  static LocationWeather? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final current = CurrentWeather.fromJson(json['current']);
+    if (current == null) return null;
+    final hourly = <HourlyWeather>[];
+    final hr = json['hourly'];
+    if (hr is List) {
+      for (final h in hr) {
+        final parsed = HourlyWeather.fromJson(h);
+        if (parsed != null) hourly.add(parsed);
+      }
+    }
+    final daily = <DailyWeather>[];
+    final dl = json['daily'];
+    if (dl is List) {
+      for (final d in dl) {
+        final parsed = _dailyFromJson(d);
+        if (parsed != null) daily.add(parsed);
+      }
+    }
+    PressureTrend? trend;
+    for (final t in PressureTrend.values) {
+      if (t.name == json['pressureTrend']) trend = t;
+    }
+    return LocationWeather(
+      latitude: _num(json['latitude']) ?? 0,
+      longitude: _num(json['longitude']) ?? 0,
+      utcOffsetSeconds: _num(json['utcOffsetSeconds'])?.round() ?? 0,
+      current: current,
+      hourly: hourly,
+      daily: daily,
+      pressureTrend: trend ?? pressureTrendOf(hourly, current.time),
+    );
+  }
 
   /// Local calendar date of [current], `YYYY-MM-DD`.
   String get todayKey => dateKeyOf(current.time);

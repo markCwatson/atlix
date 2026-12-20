@@ -84,6 +84,8 @@ import '../../services/weather_profile_service.dart';
 import '../../services/weather_service.dart';
 import '../../services/last_location_store.dart';
 import '../../services/location_weather_service.dart';
+import '../../services/saved_weather_area.dart';
+import '../../services/region_lookup.dart';
 import '../../services/startup_camera_controller.dart';
 import '../../ballistics/shotgun_ballistics.dart';
 import '../../widgets/bullet_arc_overlay.dart';
@@ -143,6 +145,7 @@ part '_gpx_route.dart';
 part '_shooter_origin.dart';
 part '_trip.dart';
 part '_shown_hike.dart';
+part '_saved_weather.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -213,6 +216,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   LocationWeather? _focusWeather; // live weather at the map focus
   (double, double)? _focusCenter; // where _focusWeather was requested
   Timer? _focusWeatherTimer; // debounces pill refreshes
+
+  // ── Saved weather playback (see _saved_weather.dart) ─────────────
+  WeatherProfile? _savedPlayback; // snapshot being played back, if any
+  HourlyWeather? _savedPlaybackHour; // hour selected in the saved sheet
+  (double, double)? _savedCamCenter; // camera centre during playback
 
   // ── 3D terrain state ──────────────────────────────────────────────
   bool _is3DEnabled = false;
@@ -691,6 +699,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   Future<void> _onStyleLoaded(StyleLoadedEventData _) async {
     final map = _mapboxMap;
     if (map == null || !mounted) return;
+    // Style (re)loads drop custom layers: restore the saved-area circle.
+    final savedPlayback = _savedPlayback;
+    if (savedPlayback != null) unawaited(_drawSavedArea(savedPlayback));
     await _applyStartupCamera();
     final applied = _startupCamera.appliedTarget;
     if (applied == null || !mounted) return;
@@ -1389,6 +1400,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     setState(() {
       _mapBearing = cam.bearing;
       _mapZoom = cam.zoom;
+      if (_savedPlayback != null) {
+        _savedCamCenter = (
+          cam.center.coordinates.lat.toDouble(),
+          cam.center.coordinates.lng.toDouble(),
+        );
+      }
     });
   }
 
@@ -1500,18 +1517,31 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     onLongTapListener: _onMapLongTap,
                     onCameraChangeListener: (e) {
                       _onScaleCameraChanged(e);
-                      if (_windEnabled || _is3DEnabled) _syncCamera();
+                      if (_windEnabled ||
+                          _is3DEnabled ||
+                          _savedPlayback != null) {
+                        _syncCamera();
+                      }
                       _onLandMapIdle(); // debounced; no-op when overlay is off
                       _onSetbackMapIdle();
                       _scheduleFocusWeather(); // debounced weather pill
                     },
                     onMapIdleListener: (_) {
                       _zoomScale.onMapIdle();
+                      if (_savedPlayback != null) _updateSavedCamCenter();
                       _scheduleViewportSave();
                       _onLandMapIdle();
                       _onSetbackMapIdle();
                       _scheduleFocusWeather();
                     },
+                  ),
+
+                // Saved weather playback pill (name + 10 km area / return / exit)
+                if (_savedPlayback != null)
+                  _savedWeatherPlaybackPill(
+                    // Below the top-left profile pill + zoom scale bar band
+                    // and below the top-right weather / wind pills.
+                    zoomScaleBarTop(MediaQuery.of(context).padding) + 84,
                   ),
 
                 // Profile indicator (top left) — tappable when profiles exist
@@ -1720,12 +1750,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 if (_compassEnabled && _heading != null)
                   CompassOverlay(heading: _heading!),
 
-                // Wind particle overlay
+                // Wind particle overlay (scoped to the saved 10 km area
+                // while a saved snapshot is played back)
                 if (_windEnabled && _windField != null)
-                  WindOverlay(
-                    windField: _windField!,
-                    mapBearingDeg: _mapBearing,
-                    zoom: _mapZoom,
+                  AnimatedOpacity(
+                    opacity: _savedWindOpacity,
+                    duration: const Duration(milliseconds: 250),
+                    child: WindOverlay(
+                      windField: _windField!,
+                      mapBearingDeg: _mapBearing,
+                      zoom: _mapZoom,
+                    ),
                   ),
 
                 // Bullet arc animation for active solution
