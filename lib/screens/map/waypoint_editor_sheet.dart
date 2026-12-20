@@ -7,6 +7,8 @@ import 'package:image_picker/image_picker.dart';
 import '../../blocs/units_cubit.dart';
 import '../../models/waypoint_colors.dart';
 import '../../models/waypoint_types.dart';
+import '../../services/elevation_service.dart';
+import '../../services/measure_controller.dart' show ElevationLookup;
 import '../../services/navigation_launcher.dart';
 import '../../services/pin_directions_math.dart';
 import '../../widgets/missing_photo_placeholder.dart';
@@ -192,6 +194,10 @@ class WaypointEditorSheet extends StatefulWidget {
   final double? userLatitude;
   final double? userLongitude;
 
+  /// Terrain elevation lookup for the metadata line (metres, null when
+  /// unavailable). Defaults to [ElevationService]; injectable for tests.
+  final ElevationLookup? elevationLookup;
+
   /// Existing description and photo (absolute path) when editing.
   final String? initialNote;
   final String? initialPhotoPath;
@@ -226,6 +232,7 @@ class WaypointEditorSheet extends StatefulWidget {
     this.longitude,
     this.userLatitude,
     this.userLongitude,
+    this.elevationLookup,
     this.initialNote,
     this.initialPhotoPath,
     this.initialPhotoPaths = const [],
@@ -259,6 +266,7 @@ class WaypointEditorSheet extends StatefulWidget {
     double? longitude,
     double? userLatitude,
     double? userLongitude,
+    ElevationLookup? elevationLookup,
     String? initialNote,
     String? initialPhotoPath,
     List<String> initialPhotoPaths = const [],
@@ -286,6 +294,7 @@ class WaypointEditorSheet extends StatefulWidget {
         longitude: longitude,
         userLatitude: userLatitude,
         userLongitude: userLongitude,
+        elevationLookup: elevationLookup,
         initialNote: initialNote,
         initialPhotoPath: initialPhotoPath,
         initialPhotoPaths: initialPhotoPaths,
@@ -328,6 +337,33 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
   late String _typeId = widget.initialTypeId;
   bool _expanded = false;
   String _query = '';
+
+  /// Terrain elevation (metres) at the waypoint, once looked up.
+  double? _elevationMeters;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.latitude != null && widget.longitude != null) {
+      _loadElevation(widget.latitude!, widget.longitude!);
+    }
+  }
+
+  /// Looks up the terrain elevation without blocking the sheet from opening;
+  /// the line simply gains " · 142 m" (or ft) when the answer arrives, and
+  /// stays as it was when the lookup fails (offline).
+  Future<void> _loadElevation(double lat, double lon) async {
+    final lookup =
+        widget.elevationLookup ?? ElevationService().getElevationMetersOrNull;
+    double? meters;
+    try {
+      meters = await lookup(lat, lon);
+    } catch (_) {
+      meters = null;
+    }
+    if (!mounted || meters == null || !meters.isFinite) return;
+    setState(() => _elevationMeters = meters);
+  }
   late final Set<String> _tripIds = {...widget.initialTripIds};
 
   @override
@@ -375,11 +411,13 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
     final lat = widget.latitude!, lng = widget.longitude!;
     final uLat = widget.userLatitude, uLng = widget.userLongitude;
     final coords = PinDirectionsMath.formatCoordinates(lat, lng);
-    if (uLat == null || uLng == null) return coords;
-    final yards = PinDirectionsMath.distanceYards(uLat, uLng, lat, lng);
-    final bearing = PinDirectionsMath.bearingDegrees(uLat, uLng, lat, lng);
-    return '${PinDirectionsMath.formatDistance(yards, context.units)} · '
-        '${PinDirectionsMath.formatBearing(bearing)} from you · $coords';
+    final base = (uLat == null || uLng == null)
+        ? coords
+        : '${PinDirectionsMath.formatDistance(PinDirectionsMath.distanceYards(uLat, uLng, lat, lng), context.units)} · '
+              '${PinDirectionsMath.formatBearing(PinDirectionsMath.bearingDegrees(uLat, uLng, lat, lng))} from you · $coords';
+    final elev = _elevationMeters;
+    if (elev == null) return base;
+    return '$base · ${context.units.elevation(elev)}';
   }
 
   void _save() {
@@ -744,7 +782,7 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
               Expanded(
                 child: Text(
                   _distanceLine!,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white60, fontSize: 12.5),
                 ),

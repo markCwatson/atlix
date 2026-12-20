@@ -158,6 +158,31 @@ void main() {
       expect(v.visible, isFalse);
     });
 
+    test('user zoom gesture settles startup when the map never goes idle',
+        () {
+      // iOS: onMapIdle may never fire; without the gesture the bar would
+      // stay hidden forever.
+      v.onCameraChanged(15);
+      v.onCameraChanged(15.2);
+      expect(v.visible, isFalse);
+      v.onUserZoomGesture();
+      v.onCameraChanged(15.4);
+      expect(v.visible, isTrue);
+    });
+
+    test('startup placement before any gesture or idle stays hidden', () {
+      v.onCameraChanged(4);
+      v.onCameraChanged(15); // startup fly to the user location
+      expect(v.visible, isFalse);
+    });
+
+    test('pans after a user zoom gesture do not show the bar', () {
+      v.onCameraChanged(15);
+      v.onUserZoomGesture();
+      v.onCameraChanged(15.002);
+      expect(v.visible, isFalse);
+    });
+
     test('dispose cancels the hold timer', () {
       final d = ZoomScaleVisibility();
       d.onCameraChanged(14);

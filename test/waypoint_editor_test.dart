@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -171,4 +173,104 @@ void main() {
       });
     },
   );
+
+  group('elevation on the metadata line', () {
+    Future<void> open(
+      WidgetTester tester, {
+      required Future<double?> Function(double, double) lookup,
+      bool withPosition = true,
+    }) async {
+      tester.view.physicalSize = const Size(1179, 2556);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => WaypointEditorSheet.show(
+                    context,
+                    initialName: 'Waypoint',
+                    initialTypeId: 'location',
+                    recentTypeIds: const ['location'],
+                    latitude: withPosition ? 45.60396 : null,
+                    longitude: withPosition ? -63.75695 : null,
+                    userLatitude: withPosition ? 44.6500 : null,
+                    userLongitude: withPosition ? -63.5800 : null,
+                    elevationLookup: lookup,
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows elevation right after the GPS coordinates (ft)', (
+      tester,
+    ) async {
+      var calls = 0;
+      await open(
+        tester,
+        lookup: (lat, lon) async {
+          calls++;
+          expect(lat, 45.60396);
+          expect(lon, -63.75695);
+          return 142.0;
+        },
+      );
+      expect(calls, 1);
+      expect(
+        find.textContaining('45.60396, -63.75695 · 466 ft'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('from you'), findsOneWidget);
+    });
+
+    testWidgets('omits elevation when the lookup fails (offline)', (
+      tester,
+    ) async {
+      await open(tester, lookup: (lat, lon) async => null);
+      expect(find.textContaining('45.60396, -63.75695'), findsOneWidget);
+      expect(find.textContaining(' ft'), findsNothing);
+      expect(find.textContaining('NaN'), findsNothing);
+    });
+
+    testWidgets('omits elevation when the lookup throws', (tester) async {
+      await open(tester, lookup: (lat, lon) async => throw Exception('x'));
+      expect(find.textContaining('45.60396, -63.75695'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('no lookup without a position', (tester) async {
+      var calls = 0;
+      await open(
+        tester,
+        withPosition: false,
+        lookup: (lat, lon) async {
+          calls++;
+          return 10;
+        },
+      );
+      expect(calls, 0);
+    });
+
+    testWidgets('closing the sheet before the lookup returns is safe', (
+      tester,
+    ) async {
+      final c = Completer<double?>();
+      await open(tester, lookup: (lat, lon) => c.future);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      c.complete(100);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  });
 }

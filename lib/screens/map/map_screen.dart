@@ -1490,7 +1490,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     onMapCreated: _onMapCreated,
                     onStyleLoadedListener: _onStyleLoaded,
                     onScrollListener: _onUserMovedMap,
-                    onZoomListener: _onUserMovedMap,
+                    onZoomListener: (g) {
+                      // Pinch / double-tap / quick zoom: startup is over, so
+                      // later camera zoom changes may show the scale bar.
+                      _zoomScale.onUserZoomGesture();
+                      _onUserMovedMap(g);
+                    },
                     onTapListener: _onMapTap,
                     onLongTapListener: _onMapLongTap,
                     onCameraChangeListener: (e) {
@@ -2165,6 +2170,50 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   },
                 ),
 
+                // Shot errors ("Target too far", "Target too close",
+                // computation failures) show as the dark auto-dismissing
+                // AppNotification toast instead of a static red card, and the
+                // cubit is reset to idle so the toast never sticks and a
+                // repeated out-of-range long press shows it again.
+                BlocListener<SolutionCubit, SolutionState>(
+                  listenWhen: (_, state) => state is SolutionError,
+                  listener: (context, state) {
+                    final message = (state as SolutionError).message;
+                    if (isRangeLimitMessage(message)) {
+                      AppNotification.warning(context, message);
+                    } else {
+                      AppNotification.error(context, message);
+                    }
+                    final cubit = context.read<SolutionCubit>();
+                    // Reset after this emission has reached every listener
+                    // (e.g. the shot-line listener that discards the line).
+                    scheduleMicrotask(() {
+                      if (!cubit.isClosed && cubit.state is SolutionError) {
+                        cubit.clear();
+                      }
+                    });
+                  },
+                  child: const SizedBox.shrink(),
+                ),
+                BlocListener<ShotgunPatternCubit, ShotgunPatternState>(
+                  listenWhen: (_, state) => state is PatternError,
+                  listener: (context, state) {
+                    final message = (state as PatternError).message;
+                    if (isRangeLimitMessage(message)) {
+                      AppNotification.warning(context, message);
+                    } else {
+                      AppNotification.error(context, message);
+                    }
+                    final cubit = context.read<ShotgunPatternCubit>();
+                    scheduleMicrotask(() {
+                      if (!cubit.isClosed && cubit.state is PatternError) {
+                        cubit.clear();
+                      }
+                    });
+                  },
+                  child: const SizedBox.shrink(),
+                ),
+
                 // Solution card (bottom sheet)
                 BlocBuilder<SolutionCubit, SolutionState>(
                   builder: (context, state) {
@@ -2196,23 +2245,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               ? () => _swapShooterAndTarget(state.lineId)
                               : null,
                           onUseGps: () => _useGpsOrigin(lineId: state.lineId),
-                        ),
-                      );
-                    }
-                    if (state is SolutionError) {
-                      return Positioned(
-                        left: 16,
-                        right: 16,
-                        bottom: MediaQuery.of(context).padding.bottom + 90,
-                        child: Card(
-                          color: Colors.red[900],
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Text(
-                              state.message,
-                              style: const TextStyle(color: Colors.white),
-                            ),
-                          ),
                         ),
                       );
                     }
@@ -2251,23 +2283,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               ? () => _swapShooterAndTarget(state.lineId)
                               : null,
                           onUseGps: () => _useGpsOrigin(lineId: state.lineId),
-                        ),
-                      );
-                    }
-                    if (state is PatternError) {
-                      return Positioned(
-                        left: 16,
-                        right: 16,
-                        bottom: MediaQuery.of(context).padding.bottom + 90,
-                        child: Card(
-                          color: Colors.red[900],
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Text(
-                              state.message,
-                              style: const TextStyle(color: Colors.white),
-                            ),
-                          ),
                         ),
                       );
                     }

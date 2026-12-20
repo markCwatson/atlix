@@ -36,3 +36,8 @@ String targetTooFarMessage(WeaponType type) {
       : '$max';
   return 'Target too far (max $text yd)';
 }
+
+/// True for the range-limit messages ("Target too far (max ...)", "Target
+/// too close"), which are shown as warnings; other shot errors are failures.
+bool isRangeLimitMessage(String message) =>
+    message.startsWith('Target too far') || message == 'Target too close';

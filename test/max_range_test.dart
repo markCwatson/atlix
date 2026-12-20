@@ -292,4 +292,38 @@ void main() {
       expect(s.timeOfFlightSec, lessThan(10));
     });
   });
+
+  group('shot error messages', () {
+    test('range-limit messages are warnings, failures are not', () {
+      expect(
+        isRangeLimitMessage(targetTooFarMessage(WeaponType.rifle)),
+        isTrue,
+      );
+      expect(
+        isRangeLimitMessage(targetTooFarMessage(WeaponType.shotgun)),
+        isTrue,
+      );
+      expect(isRangeLimitMessage('Target too close'), isTrue);
+      expect(isRangeLimitMessage('Computation failed: boom'), isFalse);
+      expect(isRangeLimitMessage('Pattern prediction failed: boom'), isFalse);
+    });
+
+    test('after clear(), the same too-far message is emitted again', () async {
+      final c = _solutionCubit();
+      final seen = <SolutionState>[];
+      final sub = c.stream.listen(seen.add);
+      final msg = targetTooFarMessage(WeaponType.rifle);
+      c.showTooFar(msg);
+      c.showTooFar(msg); // identical state: suppressed while still in error
+      await Future<void>.delayed(Duration.zero);
+      expect(seen.whereType<SolutionError>().length, 1);
+      c.clear();
+      c.showTooFar(msg);
+      await Future<void>.delayed(Duration.zero);
+      expect(seen.whereType<SolutionError>().length, 2);
+      expect(seen.last, isA<SolutionError>());
+      await sub.cancel();
+      await c.close();
+    });
+  });
 }

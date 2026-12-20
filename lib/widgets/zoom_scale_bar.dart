@@ -19,7 +19,9 @@ const Duration kZoomScaleFadeOut = Duration(milliseconds: 350);
 /// Hidden until the zoom actually changes. The first camera callback (and
 /// any camera movement before the map first goes idle, i.e. the startup
 /// camera placement) only records the zoom, so the bar never flashes on
-/// launch. Pans at constant zoom never show it.
+/// launch. Pans at constant zoom never show it. Startup ends at the first
+/// idle or, because idle is not guaranteed on iOS, at the first user zoom
+/// gesture.
 class ZoomScaleVisibility extends ChangeNotifier {
   ZoomScaleVisibility({this.hold = kZoomScaleHold});
 
@@ -36,6 +38,14 @@ class ZoomScaleVisibility extends ChangeNotifier {
   /// Call when the map goes idle; startup camera moves are over after the
   /// first idle.
   void onMapIdle() => _startupSettled = true;
+
+  /// Call on a user zoom gesture (pinch, double-tap zoom, quick zoom).
+  ///
+  /// On iOS the map's idle event may never arrive (observed on the iOS 27
+  /// simulator with mapbox_maps_flutter 2.20.0), which left startup
+  /// "unsettled" forever and swallowed every zoom change, so the bar never
+  /// appeared. A user zoom gesture unambiguously means startup is over.
+  void onUserZoomGesture() => _startupSettled = true;
 
   /// Feed every camera change's zoom.
   void onCameraChanged(double zoom) {
