@@ -3,20 +3,32 @@
 Build offline PMTiles v3 private-property parcel packs for Atlix Outdoors.
 
 Downloads verified open-data parcel datasets, normalizes attributes to a
-compact schema, splits large jurisdictions into ~10-30 MB bounding-box chunks,
+compact schema, splits large jurisdictions into ~10-70 MB bounding-box chunks,
 compiles each chunk into a PMTiles v3 vector tile archive (z12-z14, layer
 parcels) via tippecanoe, and writes parcels-index.json.
 
-Supported prototype jurisdictions:
-  - us-vt : Vermont Statewide Standardized Parcel Data (VCGI, Open Data)
-            Includes owner name, SPAN parcel ID, acreage, address, property type.
+Supported jurisdictions:
+  - ca-bc : British Columbia ParcelMap BC Parcel Fabric (OGL-BC).
+            Boundaries, PID, owner_type, acreage, municipality/regional district.
   - ca-nb : New Brunswick Digital Property Maps (GeoNB / Service New Brunswick,
-            Open Government Licence - New Brunswick). Boundaries, PID, acreage,
-            county (no owner names per Canadian privacy law).
+            OGL-NB). Boundaries, PID, acreage, county (no owner names).
+  - us-me : Maine GeoLibrary Statewide Standardized Parcels (Organized Towns,
+            Public Data). Boundaries, parcel ID, address, town/county, acreage.
+  - us-mt : Montana MSDI Statewide Cadastral Parcels (Public Domain).
+            Boundaries, owner name, parcel ID, acreage, address, county, type.
+  - us-nd : North Dakota GIS Hub Statewide Parcels (Public Data).
+            Boundaries, GISID, acreage, county, township, ownership type.
+  - us-nj : New Jersey NJGIN Statewide Parcels Composite (Public Data).
+            Boundaries, PAMS_PIN, block/lot, acreage.
+  - us-vt : Vermont Statewide Standardized Parcel Data (VCGI, Public Domain).
+            Boundaries, owner name, SPAN parcel ID, acreage, address, type.
+  - us-wi : Wisconsin SCO Statewide Parcels V12 2026 (Public Domain).
+            Boundaries, owner name, parcel ID, acreage, address, county, class.
 
 Usage:
-  python3 tools/build_parcel_tiles.py --out /tmp/parcel-build --regions us-vt ca-nb
-  python3 tools/build_parcel_tiles.py --out /tmp/parcel-build --regions us-vt --release-tag parcels-v1
+  python3 tools/build_parcel_tiles.py --out /tmp/parcel-build --regions ca-bc us-mt
+  python3 tools/build_parcel_tiles.py --out /tmp/parcel-build --regions ca-bc \
+      --merge-index /tmp/live-parcels-index.json --release-tag parcels-v1
 
 Requirements:
   - tippecanoe >= 2.17 (with native .pmtiles v3 output)
@@ -39,23 +51,56 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-from typing import Any
+import zipfile
+from typing import Any, Callable
 
 SQM_PER_ACRE = 4046.8564224
+SQFT_PER_ACRE = 43560.0
 DEFAULT_REPO = "markCwatson/atlix-land-data"
 DEFAULT_TAG = "parcels-v1"
 
-# Vermont VCGI ArcGIS Hub item for Statewide Standardized Parcel Polygons
+# Source URLs (all open / public domain / OGL)
 VT_HUB_ITEM_ID = "09cf47e1cf82465e99164762a04f3ce6"
 VT_HUB_DOWNLOAD_API = (
     f"https://hub.arcgis.com/api/download/v1/items/{VT_HUB_ITEM_ID}/geopackage"
     "?redirect=false&layers=0"
 )
-
-# New Brunswick GeoNB ArcGIS MapServer for Land Registry Parcels (OGL-NB)
 NB_PARCELS_QUERY_URL = (
     "https://geonb.snb.ca/arcgis/rest/services/GeoNB_SNB_Parcels/MapServer/0/query"
 )
+BC_FGDB_ZIP_URL = (
+    "https://pub.data.gov.bc.ca/datasets/4cf233c2-f020-4f7a-9b87-1923252fbc24/"
+    "pmbc_parcel_fabric_poly_svw.zip"
+)
+MT_FGDB_ZIP_URL = (
+    "https://ftpgeoinfo.msl.mt.gov/data/Spatial/MSDI/Cadastral/Parcels/Statewide/"
+    "MTParcels_GDB.zip"
+)
+ME_FGDB_ZIP_URL = (
+    "https://www.arcgis.com/sharing/rest/content/items/"
+    "54cdfff41b214264997d291b76d69886/data"
+)
+ND_HUB_ITEM_ID = "ac6da1176038457db16e8debe3f1abaf"
+ND_HUB_DOWNLOAD_API = (
+    f"https://hub.arcgis.com/api/download/v1/items/{ND_HUB_ITEM_ID}/geopackage"
+    "?redirect=false&layers=0"
+)
+WI_FGDB_ZIP_URL = (
+    "https://web.s3.wisc.edu/parcels/v12_parcels/"
+    "V12.0.0_Wisconsin_Parcels_2026_10.3_Uncompressed.zip"
+)
+NJ_FGDB_ZIP_URL = "https://geoapps.nj.gov/njgin/parcel/parcelsStatewide.gdb.zip"
+
+WI_PROPCLASS_MAP = {
+    "1": "Residential",
+    "2": "Commercial",
+    "3": "Manufacturing",
+    "4": "Agricultural",
+    "5": "Undeveloped",
+    "5M": "Agricultural Forest",
+    "6": "Productive Forest",
+    "7": "Other",
+}
 
 USER_AGENT = "AtlixOutdoors-ParcelBuilder/1.0"
 
@@ -78,7 +123,7 @@ def http_get_json(url: str, timeout: int = 60, retries: int = 5) -> dict[str, An
     raise RuntimeError(f"GET JSON failed for {url}: {last_err}")
 
 
-def download_file(url: str, dest: pathlib.Path, timeout: int = 300) -> pathlib.Path:
+def download_file(url: str, dest: pathlib.Path, timeout: int = 600) -> pathlib.Path:
     if dest.exists() and dest.stat().st_size > 0:
         log(f"Using cached download: {dest} ({dest.stat().st_size / 1e6:.1f} MB)")
         return dest
@@ -106,6 +151,26 @@ def download_file(url: str, dest: pathlib.Path, timeout: int = 300) -> pathlib.P
     return dest
 
 
+def ensure_unzipped_gdb(
+    zip_url: str,
+    zip_path: pathlib.Path,
+    extract_dir: pathlib.Path,
+) -> pathlib.Path:
+    existing = sorted(extract_dir.rglob("*.gdb")) if extract_dir.exists() else []
+    if existing:
+        log(f"Using cached FGDB: {existing[0]}")
+        return existing[0]
+    download_file(zip_url, zip_path)
+    extract_dir.mkdir(parents=True, exist_ok=True)
+    log(f"Extracting {zip_path.name} -> {extract_dir}")
+    with zipfile.ZipFile(zip_path) as zf:
+        zf.extractall(extract_dir)
+    gdbs = sorted(extract_dir.rglob("*.gdb"))
+    if not gdbs:
+        raise RuntimeError(f"No .gdb directory found inside {zip_path}")
+    return gdbs[0]
+
+
 def sha256_file(path: pathlib.Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -121,6 +186,16 @@ def clean_str(val: Any) -> str:
     if val is None:
         return ""
     return " ".join(str(val).strip().split())
+
+
+def pos_float(val: Any) -> float | None:
+    if val is None:
+        return None
+    try:
+        f = float(val)
+        return f if math.isfinite(f) and f > 0 else None
+    except (TypeError, ValueError):
+        return None
 
 
 def geom_bbox(geom: dict[str, Any]) -> tuple[float, float, float, float] | None:
@@ -228,66 +303,63 @@ def make_pack_entry(
     }
 
 
-def build_vermont(
+def stream_ogr_to_pmtiles(
+    *,
+    region: str,
+    src_path: pathlib.Path,
+    layer: str | None,
+    select_fields: list[str],
+    chunk_names: dict[str, str],
+    chunk_fn: Callable[[float, float], str],
+    normalize_fn: Callable[[dict[str, Any]], dict[str, Any]],
+    has_owner: bool,
+    source_name: str,
+    license_name: str,
+    attribution: str,
     work_dir: pathlib.Path,
     out_dir: pathlib.Path,
     repo: str,
     release_tag: str,
+    cleanup_seq: bool = True,
 ) -> list[dict[str, Any]]:
-    """Download VCGI statewide parcels GeoPackage and split into North/South chunks."""
-    source_name = "Vermont Center for Geographic Information (VCGI)"
-    license_name = "Vermont Open Data (Public Domain)"
-    attribution = "© Vermont Center for Geographic Information (VCGI)"
-
-    gpkg_path = work_dir / "us-vt-parcels.gpkg"
-    if not gpkg_path.exists():
-        log("Resolving Vermont VCGI GeoPackage download URL...")
-        meta = http_get_json(VT_HUB_DOWNLOAD_API)
-        result_url = meta.get("resultUrl")
-        if not result_url:
-            raise RuntimeError(f"Unexpected VCGI download response: {meta}")
-        download_file(result_url, gpkg_path)
-
-    raw_seq = work_dir / "us-vt-raw.geojsonseq"
-    if not raw_seq.exists():
-        log("Converting Vermont GeoPackage -> WGS84 GeoJSONSeq via ogr2ogr...")
-        cmd = [
-            "ogr2ogr",
-            "-f", "GeoJSONSeq",
-            "-t_srs", "EPSG:4326",
-            "-select", "SPAN,OWNER1,ACRESGL,PROPTYPE,E911ADDR,TNAME,DESCPROP",
-            "-lco", "COORDINATE_PRECISION=6",
-            str(raw_seq),
-            str(gpkg_path),
-        ]
-        res = subprocess.run(cmd, capture_output=True, text=True)
-        if res.returncode != 0:
-            raise RuntimeError(f"ogr2ogr failed for VT:\n{res.stderr[-2000:]}")
-
-    split_lat = 43.90
-    chunks = {
-        "us-vt-north": {
-            "name": "Vermont (North)",
-            "path": work_dir / "us-vt-north.geojsonseq",
+    """Stream an OGR dataset directly to chunked GeoJSONSeq, then compile to PMTiles v3."""
+    chunks: dict[str, dict[str, Any]] = {
+        cid: {
+            "name": cname,
+            "path": work_dir / f"{cid}.geojsonseq",
             "count": 0,
             "bbox": [float("inf"), float("inf"), float("-inf"), float("-inf")],
-        },
-        "us-vt-south": {
-            "name": "Vermont (South)",
-            "path": work_dir / "us-vt-south.geojsonseq",
-            "count": 0,
-            "bbox": [float("inf"), float("inf"), float("-inf"), float("-inf")],
-        },
+        }
+        for cid, cname in chunk_names.items()
     }
 
-    log("Normalizing and splitting Vermont parcels into North/South chunks...")
-    with (
-        open(raw_seq, "r", encoding="utf-8") as src,
-        open(chunks["us-vt-north"]["path"], "w", encoding="utf-8") as f_north,
-        open(chunks["us-vt-south"]["path"], "w", encoding="utf-8") as f_south,
-    ):
-        writers = {"us-vt-north": f_north, "us-vt-south": f_south}
-        for line in src:
+    cmd = [
+        "ogr2ogr",
+        "-f", "GeoJSONSeq",
+        "-t_srs", "EPSG:4326",
+        "-skipfailures",
+        "-lco", "COORDINATE_PRECISION=6",
+    ]
+    if select_fields:
+        cmd.extend(["-select", ",".join(select_fields)])
+    cmd.extend(["/vsistdout/", str(src_path)])
+    if layer:
+        cmd.append(layer)
+
+    log(f"Streaming {region} via ogr2ogr ({src_path.name})...")
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        bufsize=1 << 20,
+    )
+    assert proc.stdout is not None and proc.stderr is not None
+
+    writers = {cid: open(c["path"], "w", encoding="utf-8") for cid, c in chunks.items()}
+    total_written = 0
+    try:
+        for line in proc.stdout:
             line = line.strip().lstrip("\x1e")
             if not line:
                 continue
@@ -298,44 +370,49 @@ def build_vermont(
             bb = geom_bbox(geom)
             if bb is None:
                 continue
+            # Sanity-check WGS84 bounds to filter corrupt geometries
+            if bb[0] < -180 or bb[2] > 180 or bb[1] < -90 or bb[3] > 90:
+                continue
             raw_p = feat.get("properties") or {}
-            props: dict[str, Any] = {"region": "us-vt"}
-            pid = clean_str(raw_p.get("SPAN"))
-            if pid:
-                props["pid"] = pid
-            owner = clean_str(raw_p.get("OWNER1"))
-            if owner:
-                props["owner"] = owner
-            acres = raw_p.get("ACRESGL")
-            if isinstance(acres, (int, float)) and acres > 0:
-                props["acres"] = round(float(acres), 2)
-            ptype = clean_str(raw_p.get("PROPTYPE")) or clean_str(raw_p.get("DESCPROP"))
-            if ptype:
-                props["owner_type"] = ptype
-            addr = clean_str(raw_p.get("E911ADDR"))
-            town = clean_str(raw_p.get("TNAME"))
-            if addr and town and town.lower() not in addr.lower():
-                props["address"] = f"{addr}, {town}, VT"
-            elif addr:
-                props["address"] = addr
-            if town:
-                props["county"] = town
+            props = normalize_fn(raw_p)
+            props["region"] = region
 
+            mid_lon = (bb[0] + bb[2]) / 2.0
             mid_lat = (bb[1] + bb[3]) / 2.0
-            cid = "us-vt-north" if mid_lat >= split_lat else "us-vt-south"
+            cid = chunk_fn(mid_lon, mid_lat)
             c = chunks[cid]
             c["count"] += 1
             b = c["bbox"]
-            b[0] = min(b[0], bb[0])
-            b[1] = min(b[1], bb[1])
-            b[2] = max(b[2], bb[2])
-            b[3] = max(b[3], bb[3])
+            if bb[0] < b[0]:
+                b[0] = bb[0]
+            if bb[1] < b[1]:
+                b[1] = bb[1]
+            if bb[2] > b[2]:
+                b[2] = bb[2]
+            if bb[3] > b[3]:
+                b[3] = bb[3]
             out_feat = {"type": "Feature", "geometry": geom, "properties": props}
             writers[cid].write(json.dumps(out_feat, separators=(",", ":")) + "\n")
+            total_written += 1
+            if total_written % 250000 == 0:
+                log(f"  {region}: streamed {total_written:,} parcels...")
+    finally:
+        for w in writers.values():
+            w.close()
 
-    entries = []
-    for cid, c in chunks.items():
-        log(f"  {cid}: {c['count']:,} parcels, bounds={c['bbox']}")
+    stderr_txt = proc.stderr.read()
+    rc = proc.wait()
+    if rc != 0:
+        raise RuntimeError(f"ogr2ogr failed for {region} (rc={rc}):\n{stderr_txt[-2000:]}")
+    log(f"Streamed {total_written:,} parcels for {region} into {len(chunks)} chunks")
+
+    def _tile_one(cid: str) -> dict[str, Any] | None:
+        c = chunks[cid]
+        if c["count"] == 0:
+            if cleanup_seq and c["path"].exists():
+                c["path"].unlink()
+            return None
+        log(f"  {cid}: {c['count']:,} parcels, bounds={[round(x, 3) for x in c['bbox']]}")
         pm_path = out_dir / f"{cid}.pmtiles"
         run_tippecanoe(
             c["path"],
@@ -344,22 +421,556 @@ def build_vermont(
             description=f"Private property parcel boundaries for {c['name']}",
             attribution=attribution,
         )
-        entries.append(
-            make_pack_entry(
-                pack_id=cid,
-                region="us-vt",
-                name=c["name"],
-                pmtiles_path=pm_path,
-                bounds=c["bbox"],
-                parcel_count=c["count"],
-                has_owner=True,
-                source=source_name,
-                license_name=license_name,
-                repo=repo,
-                release_tag=release_tag,
-            )
+        if cleanup_seq and c["path"].exists():
+            c["path"].unlink()
+        return make_pack_entry(
+            pack_id=cid,
+            region=region,
+            name=c["name"],
+            pmtiles_path=pm_path,
+            bounds=c["bbox"],
+            parcel_count=c["count"],
+            has_owner=has_owner,
+            source=source_name,
+            license_name=license_name,
+            repo=repo,
+            release_tag=release_tag,
         )
+
+    entries: list[dict[str, Any]] = []
+    # Run 2 tippecanoe jobs concurrently to utilize multi-core CPU without RAM spikes
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+        for entry in ex.map(_tile_one, list(chunks.keys())):
+            if entry is not None:
+                entries.append(entry)
     return entries
+
+
+def build_british_columbia(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build British Columbia ParcelMap BC Parcel Fabric (OGL-BC) in 6 chunks."""
+    gdb_path = ensure_unzipped_gdb(
+        BC_FGDB_ZIP_URL, work_dir / "ca-bc.zip", work_dir / "ca-bc-raw"
+    )
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("PID_FORMATTED")) or clean_str(raw_p.get("PID"))
+        if not pid and raw_p.get("PIN") is not None:
+            pid = f"PIN {raw_p.get('PIN')}"
+        if pid:
+            props["pid"] = pid
+        area_sqm = pos_float(raw_p.get("FEATURE_AREA_SQM"))
+        if area_sqm is not None:
+            props["acres"] = round(area_sqm / SQM_PER_ACRE, 2)
+        otype = clean_str(raw_p.get("OWNER_TYPE"))
+        pclass = clean_str(raw_p.get("PARCEL_CLASS"))
+        if otype and pclass and pclass.lower() not in otype.lower():
+            props["owner_type"] = f"{otype} ({pclass})"
+        elif otype or pclass:
+            props["owner_type"] = otype or pclass
+        muni = clean_str(raw_p.get("MUNICIPALITY"))
+        rd = clean_str(raw_p.get("REGIONAL_DISTRICT"))
+        if muni and muni.lower() != "rural":
+            props["county"] = f"{muni}, {rd}" if rd and rd.lower() not in muni.lower() else muni
+        elif rd:
+            props["county"] = rd
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lat >= 53.5:
+            return "ca-bc-north"
+        if lon < -123.30 and lat < 51.2:
+            return "ca-bc-van-island"
+        if -123.30 <= lon < -121.40 and lat < 50.2:
+            return "ca-bc-lower-mainland"
+        if -121.40 <= lon < -118.30 and lat < 51.5:
+            return "ca-bc-south-central"
+        if lon >= -118.30 and lat < 51.5:
+            return "ca-bc-southeast"
+        return "ca-bc-central"
+
+    return stream_ogr_to_pmtiles(
+        region="ca-bc",
+        src_path=gdb_path,
+        layer="PMBC_PARCEL_FABRIC_POLY_SVW",
+        select_fields=[
+            "PID_FORMATTED",
+            "PID",
+            "PIN",
+            "OWNER_TYPE",
+            "PARCEL_CLASS",
+            "MUNICIPALITY",
+            "REGIONAL_DISTRICT",
+            "FEATURE_AREA_SQM",
+        ],
+        chunk_names={
+            "ca-bc-van-island": "British Columbia (Vancouver Island & Coast)",
+            "ca-bc-lower-mainland": "British Columbia (Lower Mainland)",
+            "ca-bc-south-central": "British Columbia (Thompson-Okanagan)",
+            "ca-bc-southeast": "British Columbia (Kootenays)",
+            "ca-bc-central": "British Columbia (Central Interior)",
+            "ca-bc-north": "British Columbia (Northern BC)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=False,
+        source_name="ParcelMap BC / GeoBC",
+        license_name="Open Government Licence - British Columbia",
+        attribution="© Province of British Columbia (ParcelMap BC, OGL-BC)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
+
+
+def build_montana(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Montana MSDI Statewide Cadastral Parcels (Public Domain) in 4 chunks."""
+    gdb_path = ensure_unzipped_gdb(
+        MT_FGDB_ZIP_URL, work_dir / "us-mt.zip", work_dir / "us-mt-raw"
+    )
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("PARCELID"))
+        if pid:
+            props["pid"] = pid
+        owner = clean_str(raw_p.get("OwnerName"))
+        if owner:
+            props["owner"] = owner
+        acres = pos_float(raw_p.get("TotalAcres")) or pos_float(raw_p.get("GISAcres"))
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        ptype = clean_str(raw_p.get("PropType"))
+        if ptype:
+            props["owner_type"] = ptype
+        addr1 = clean_str(raw_p.get("AddressLine1"))
+        csz = clean_str(raw_p.get("CityStateZip"))
+        if addr1 and csz:
+            props["address"] = f"{addr1}, {csz}"
+        elif addr1:
+            props["address"] = addr1
+        county = clean_str(raw_p.get("CountyName"))
+        if county:
+            props["county"] = f"{county} County"
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lon < -111.5:
+            return "us-mt-nw" if lat >= 46.8 else "us-mt-sw"
+        if lon < -108.5:
+            return "us-mt-central"
+        return "us-mt-east"
+
+    return stream_ogr_to_pmtiles(
+        region="us-mt",
+        src_path=gdb_path,
+        layer="OwnerParcel",
+        select_fields=[
+            "PARCELID",
+            "OwnerName",
+            "TotalAcres",
+            "GISAcres",
+            "PropType",
+            "AddressLine1",
+            "CityStateZip",
+            "CountyName",
+        ],
+        chunk_names={
+            "us-mt-nw": "Montana (Northwest)",
+            "us-mt-sw": "Montana (Southwest)",
+            "us-mt-central": "Montana (Central)",
+            "us-mt-east": "Montana (East)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=True,
+        source_name="Montana State Library (MSDI Cadastral)",
+        license_name="Montana Open Data (Public Domain)",
+        attribution="© Montana State Library / MSDI Cadastral",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
+
+
+def build_maine(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Maine GeoLibrary Organized Towns Parcels (Public Data) in 3 chunks."""
+    gdb_path = ensure_unzipped_gdb(
+        ME_FGDB_ZIP_URL, work_dir / "us-me.zip", work_dir / "us-me-raw"
+    )
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("STATE_ID")) or clean_str(raw_p.get("MAP_BK_LOT"))
+        if pid:
+            props["pid"] = pid
+        area_sqm = pos_float(raw_p.get("Shape_Area"))
+        if area_sqm is not None:
+            props["acres"] = round(area_sqm / SQM_PER_ACRE, 2)
+        ptype = clean_str(raw_p.get("TYPE"))
+        if ptype:
+            props["owner_type"] = ptype
+        addr = clean_str(raw_p.get("PROP_LOC"))
+        town = clean_str(raw_p.get("TOWN"))
+        county = clean_str(raw_p.get("COUNTY"))
+        if addr and town:
+            props["address"] = f"{addr}, {town}, ME"
+        elif addr:
+            props["address"] = addr
+        if town and county:
+            props["county"] = f"{town}, {county} County"
+        elif county:
+            props["county"] = f"{county} County"
+        elif town:
+            props["county"] = town
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lat < 44.15:
+            return "us-me-south"
+        if lat < 45.10:
+            return "us-me-central"
+        return "us-me-north"
+
+    return stream_ogr_to_pmtiles(
+        region="us-me",
+        src_path=gdb_path,
+        layer="Parcels",
+        select_fields=[
+            "STATE_ID",
+            "MAP_BK_LOT",
+            "PROP_LOC",
+            "TOWN",
+            "COUNTY",
+            "TYPE",
+            "Shape_Area",
+        ],
+        chunk_names={
+            "us-me-south": "Maine (South)",
+            "us-me-central": "Maine (Central)",
+            "us-me-north": "Maine (North)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=False,
+        source_name="Maine GeoLibrary (Organized Towns)",
+        license_name="Maine Open Data (Public Domain)",
+        attribution="© Maine GeoLibrary",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
+
+
+def build_north_dakota(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build North Dakota GIS Hub Statewide Parcels (Public Data) in 3 chunks."""
+    gpkg_path = work_dir / "us-nd.gpkg"
+    if not gpkg_path.exists():
+        log("Resolving North Dakota GIS Hub GeoPackage download URL...")
+        meta = http_get_json(ND_HUB_DOWNLOAD_API)
+        result_url = meta.get("resultUrl")
+        if not result_url:
+            raise RuntimeError(f"Unexpected ND Hub response: {meta}")
+        download_file(result_url, gpkg_path)
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("GISID")) or clean_str(raw_p.get("UniqueGISID"))
+        if pid:
+            props["pid"] = pid
+        acres = pos_float(raw_p.get("CalculatedAcres"))
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        own = clean_str(raw_p.get("Ownership"))
+        ftype = clean_str(raw_p.get("FeatureType"))
+        if own and ftype and ftype.lower() not in own.lower():
+            props["owner_type"] = f"{own} ({ftype})"
+        elif own or ftype:
+            props["owner_type"] = own or ftype
+        county = clean_str(raw_p.get("CountyName"))
+        twp = clean_str(raw_p.get("TownshipName"))
+        if twp and county:
+            props["county"] = f"{twp}, {county} County"
+        elif county:
+            props["county"] = f"{county} County"
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lon < -101.2:
+            return "us-nd-west"
+        if lon < -98.5:
+            return "us-nd-central"
+        return "us-nd-east"
+
+    return stream_ogr_to_pmtiles(
+        region="us-nd",
+        src_path=gpkg_path,
+        layer="Parcels",
+        select_fields=[
+            "GISID",
+            "UniqueGISID",
+            "CountyName",
+            "TownshipName",
+            "CalculatedAcres",
+            "Ownership",
+            "FeatureType",
+        ],
+        chunk_names={
+            "us-nd-west": "North Dakota (West)",
+            "us-nd-central": "North Dakota (Central)",
+            "us-nd-east": "North Dakota (East)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=False,
+        source_name="North Dakota GIS Hub",
+        license_name="North Dakota Open Data (Public Domain)",
+        attribution="© North Dakota GIS Hub",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
+
+
+def build_wisconsin(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Wisconsin SCO Statewide Parcels V12 2026 (Public Domain) in 8 chunks."""
+    gdb_path = ensure_unzipped_gdb(
+        WI_FGDB_ZIP_URL, work_dir / "us-wi.zip", work_dir / "us-wi-raw"
+    )
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("PARCELID")) or clean_str(raw_p.get("STATEID"))
+        if pid:
+            props["pid"] = pid
+        owner = clean_str(raw_p.get("OWNERNME1"))
+        if owner:
+            props["owner"] = owner
+        acres = (
+            pos_float(raw_p.get("GISACRES"))
+            or pos_float(raw_p.get("ASSDACRES"))
+            or pos_float(raw_p.get("DEEDACRES"))
+        )
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        pclass = clean_str(raw_p.get("PROPCLASS"))
+        if pclass:
+            # Map first class code if numeric/standard (e.g. "1" -> "Residential")
+            code = pclass.split(",")[0].strip().upper()
+            props["owner_type"] = WI_PROPCLASS_MAP.get(code, pclass)
+        addr = clean_str(raw_p.get("SITEADRESS"))
+        place = clean_str(raw_p.get("PLACENAME"))
+        if addr and place and place.lower() not in addr.lower():
+            props["address"] = f"{addr}, {place}, WI"
+        elif addr:
+            props["address"] = addr
+        county = clean_str(raw_p.get("CONAME"))
+        if county:
+            props["county"] = f"{county.title()} County"
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lat >= 45.0:
+            return "us-wi-nw" if lon < -90.0 else "us-wi-ne"
+        if lat >= 43.7:
+            return "us-wi-wc" if lon < -90.0 else "us-wi-ec"
+        if lon < -89.6:
+            return "us-wi-sw"
+        if lon < -88.4:
+            return "us-wi-sc"
+        return "us-wi-se-north" if lat >= 43.05 else "us-wi-se-south"
+
+    return stream_ogr_to_pmtiles(
+        region="us-wi",
+        src_path=gdb_path,
+        layer="V1200_WisconsinParcels_2026",
+        select_fields=[
+            "PARCELID",
+            "STATEID",
+            "OWNERNME1",
+            "SITEADRESS",
+            "PLACENAME",
+            "PROPCLASS",
+            "GISACRES",
+            "ASSDACRES",
+            "DEEDACRES",
+            "CONAME",
+        ],
+        chunk_names={
+            "us-wi-nw": "Wisconsin (Northwest)",
+            "us-wi-ne": "Wisconsin (Northeast)",
+            "us-wi-wc": "Wisconsin (West Central)",
+            "us-wi-ec": "Wisconsin (East Central)",
+            "us-wi-sw": "Wisconsin (Southwest)",
+            "us-wi-sc": "Wisconsin (South Central)",
+            "us-wi-se-north": "Wisconsin (Southeast - North)",
+            "us-wi-se-south": "Wisconsin (Southeast - South)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=True,
+        source_name="Wisconsin State Cartographer's Office (V12 2026)",
+        license_name="Wisconsin Open Data (Public Domain)",
+        attribution="© Wisconsin State Cartographer's Office / WI DOA",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
+
+
+def build_new_jersey(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build New Jersey NJGIN Statewide Parcels Composite (Public Data) in 6 chunks."""
+    gdb_path = ensure_unzipped_gdb(
+        NJ_FGDB_ZIP_URL, work_dir / "us-nj.zip", work_dir / "us-nj-raw"
+    )
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("PAMS_PIN"))
+        if pid:
+            props["pid"] = pid
+        area_sqft = pos_float(raw_p.get("SHAPE_Area"))
+        if area_sqft is not None:
+            props["acres"] = round(area_sqft / SQFT_PER_ACRE, 2)
+        block = clean_str(raw_p.get("BLOCK"))
+        lot = clean_str(raw_p.get("LOT"))
+        if block and lot:
+            props["address"] = f"Block {block}, Lot {lot}"
+        mun = clean_str(raw_p.get("MUN"))
+        if mun:
+            props["county"] = f"Municipality {mun}"
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lat >= 40.55:
+            if lon < -74.55:
+                return "us-nj-nw"
+            return "us-nj-ne-north" if lat >= 40.82 else "us-nj-ne-south"
+        if lat >= 40.00:
+            return "us-nj-central-west" if lon < -74.45 else "us-nj-central-east"
+        return "us-nj-south"
+
+    return stream_ogr_to_pmtiles(
+        region="us-nj",
+        src_path=gdb_path,
+        layer="Cad_parcel",
+        select_fields=["PAMS_PIN", "MUN", "BLOCK", "LOT", "SHAPE_Area"],
+        chunk_names={
+            "us-nj-nw": "New Jersey (Northwest)",
+            "us-nj-ne-north": "New Jersey (Northeast - North)",
+            "us-nj-ne-south": "New Jersey (Northeast - South)",
+            "us-nj-central-west": "New Jersey (Central West)",
+            "us-nj-central-east": "New Jersey (Central East)",
+            "us-nj-south": "New Jersey (South)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=False,
+        source_name="NJ Office of GIS (NJGIN)",
+        license_name="New Jersey Open Data (Public Domain)",
+        attribution="© New Jersey Office of GIS (NJGIN)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
+
+
+def build_vermont(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Download VCGI statewide parcels GeoPackage and split into North/South chunks."""
+    gpkg_path = work_dir / "us-vt-parcels.gpkg"
+    if not gpkg_path.exists():
+        log("Resolving Vermont VCGI GeoPackage download URL...")
+        meta = http_get_json(VT_HUB_DOWNLOAD_API)
+        result_url = meta.get("resultUrl")
+        if not result_url:
+            raise RuntimeError(f"Unexpected VCGI download response: {meta}")
+        download_file(result_url, gpkg_path)
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("SPAN"))
+        if pid:
+            props["pid"] = pid
+        owner = clean_str(raw_p.get("OWNER1"))
+        if owner:
+            props["owner"] = owner
+        acres = pos_float(raw_p.get("ACRESGL"))
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        ptype = clean_str(raw_p.get("PROPTYPE")) or clean_str(raw_p.get("DESCPROP"))
+        if ptype:
+            props["owner_type"] = ptype
+        addr = clean_str(raw_p.get("E911ADDR"))
+        town = clean_str(raw_p.get("TNAME"))
+        if addr and town and town.lower() not in addr.lower():
+            props["address"] = f"{addr}, {town}, VT"
+        elif addr:
+            props["address"] = addr
+        if town:
+            props["county"] = town
+        return props
+
+    return stream_ogr_to_pmtiles(
+        region="us-vt",
+        src_path=gpkg_path,
+        layer=None,
+        select_fields=["SPAN", "OWNER1", "ACRESGL", "PROPTYPE", "E911ADDR", "TNAME", "DESCPROP"],
+        chunk_names={
+            "us-vt-north": "Vermont (North)",
+            "us-vt-south": "Vermont (South)",
+        },
+        chunk_fn=lambda _lon, lat: "us-vt-north" if lat >= 43.90 else "us-vt-south",
+        normalize_fn=normalize,
+        has_owner=True,
+        source_name="Vermont Center for Geographic Information (VCGI)",
+        license_name="Vermont Open Data (Public Domain)",
+        attribution="© Vermont Center for Geographic Information (VCGI)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
 
 
 def _fetch_nb_page(offset: int, page_size: int) -> list[dict[str, Any]]:
@@ -466,9 +1077,9 @@ def build_new_brunswick(
                             pid = clean_str(raw_p.get("PID"))
                             if pid:
                                 props["pid"] = pid
-                            area = raw_p.get("Shape_Area")
-                            if isinstance(area, (int, float)) and area > 0:
-                                props["acres"] = round(float(area) / SQM_PER_ACRE, 2)
+                            area = pos_float(raw_p.get("Shape_Area"))
+                            if area is not None:
+                                props["acres"] = round(area / SQM_PER_ACRE, 2)
                             county = clean_str(raw_p.get("COUNTY"))
                             if county:
                                 props["county"] = f"{county} County"
@@ -544,8 +1155,14 @@ def build_new_brunswick(
 
 
 BUILDERS = {
-    "us-vt": build_vermont,
+    "ca-bc": build_british_columbia,
     "ca-nb": build_new_brunswick,
+    "us-me": build_maine,
+    "us-mt": build_montana,
+    "us-nd": build_north_dakota,
+    "us-nj": build_new_jersey,
+    "us-vt": build_vermont,
+    "us-wi": build_wisconsin,
 }
 
 
@@ -570,6 +1187,12 @@ def main() -> int:
         choices=sorted(BUILDERS.keys()),
         help="Jurisdictions to build",
     )
+    parser.add_argument(
+        "--merge-index",
+        type=pathlib.Path,
+        default=None,
+        help="Optional existing parcels-index.json whose packs will be preserved and merged",
+    )
     parser.add_argument("--repo", default=DEFAULT_REPO, help="GitHub repo hosting releases")
     parser.add_argument("--release-tag", default=DEFAULT_TAG, help="GitHub Release tag")
     args = parser.parse_args()
@@ -583,12 +1206,20 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     work_dir.mkdir(parents=True, exist_ok=True)
 
-    packs: list[dict[str, Any]] = []
+    merged_by_id: dict[str, dict[str, Any]] = {}
+    if args.merge_index and args.merge_index.exists():
+        existing = json.loads(args.merge_index.read_text(encoding="utf-8"))
+        for p in existing.get("packs", []):
+            merged_by_id[p["id"]] = p
+        log(f"Loaded {len(merged_by_id)} existing packs from {args.merge_index}")
+
     for region in args.regions:
         log(f"=== Building {region} ===")
-        packs.extend(BUILDERS[region](work_dir, out_dir, args.repo, args.release_tag))
+        built = BUILDERS[region](work_dir, out_dir, args.repo, args.release_tag)
+        for p in built:
+            merged_by_id[p["id"]] = p
 
-    packs.sort(key=lambda p: p["id"])
+    packs = sorted(merged_by_id.values(), key=lambda p: p["id"])
     index = {
         "version": 1,
         "generated": dt.date.today().isoformat(),
