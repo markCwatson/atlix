@@ -79,6 +79,12 @@ Supported jurisdictions:
   - us-mn : Minnesota Parcels Compiled from Opt-In Open Data Counties
             (Minnesota Geospatial Commons, 60 of 87 counties). Boundaries,
             owner name, parcel ID, acreage, address, county, use class.
+  - us-fl : Florida Statewide Cadastral (Florida Department of Revenue /
+            Florida GIO, Public Records). Boundaries, owner name, parcel ID,
+            acreage, address, county, DOR use code.
+  - us-tx : Texas StratMap Land Parcels (Texas Geographic Information
+            Office, hosted statewide copy, Public Data). Boundaries, owner name, parcel ID, acreage,
+            address, county, land use.
 
 Usage:
   python3 tools/build_parcel_tiles.py --out /tmp/parcel-build --regions ca-bc us-mt
@@ -237,6 +243,44 @@ OH_PARCELS_QUERY_URL = (
     "https://services2.arcgis.com/MlJ0G8iWUyC7jAmu/arcgis/rest/services/"
     "OhioStatewidePacels_full_view/FeatureServer/0/query"
 )
+FL_PARCELS_QUERY_URL = (
+    "https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/"
+    "Florida_Statewide_Cadastral/FeatureServer/0/query"
+)
+TX_PARCELS_ZIP_URL = (
+    "https://data.geographic.texas.gov/1d33dafb-6e9c-40ac-887d-f4577909ed9b/"
+    "resources/stratmap26-landparcels_48_lp.zip"
+)
+# data.geographic.texas.gov (CloudFront) returns 403 unless the request carries
+# a Referer from its own site.
+TX_DOWNLOAD_REFERER = "https://data.geographic.texas.gov/"
+
+# Hosted ArcGIS Online copy of the TxGIO StratMap statewide land parcels
+# (compiled by BIS Consultants from county appraisal districts, acquired by
+# TxGIO July 2024). Used because the TxGIO DataHub bulk downloads on
+# data.geographic.texas.gov currently return HTTP 403 from CloudFront.
+TX_PARCELS_QUERY_URL = (
+    "https://services2.arcgis.com/iDGPUUUgFO4fjN9P/arcgis/rest/services/"
+    "Texas_Land_Parcels/FeatureServer/0/query"
+)
+
+FL_COUNTY_MAP = {
+    11: "Alachua", 12: "Baker", 13: "Bay", 14: "Bradford", 15: "Brevard",
+    16: "Broward", 17: "Calhoun", 18: "Charlotte", 19: "Citrus", 20: "Clay",
+    21: "Collier", 22: "Columbia", 23: "Miami-Dade", 24: "DeSoto", 25: "Dixie",
+    26: "Duval", 27: "Escambia", 28: "Flagler", 29: "Franklin", 30: "Gadsden",
+    31: "Gilchrist", 32: "Glades", 33: "Gulf", 34: "Hamilton", 35: "Hardee",
+    36: "Hendry", 37: "Hernando", 38: "Highlands", 39: "Hillsborough",
+    40: "Holmes", 41: "Indian River", 42: "Jackson", 43: "Jefferson",
+    44: "Lafayette", 45: "Lake", 46: "Lee", 47: "Leon", 48: "Levy",
+    49: "Liberty", 50: "Madison", 51: "Manatee", 52: "Marion", 53: "Martin",
+    54: "Monroe", 55: "Nassau", 56: "Okaloosa", 57: "Okeechobee", 58: "Orange",
+    59: "Osceola", 60: "Palm Beach", 61: "Pasco", 62: "Pinellas", 63: "Polk",
+    64: "Putnam", 65: "St. Johns", 66: "St. Lucie", 67: "Santa Rosa",
+    68: "Sarasota", 69: "Seminole", 70: "Sumter", 71: "Suwannee", 72: "Taylor",
+    73: "Union", 74: "Volusia", 75: "Wakulla", 76: "Walton", 77: "Washington",
+}
+
 MN_PARCELS_QUERY_URL = (
     "https://enterprise.gisdata.mn.gov/aghost/rest/services/"
     "us_mn_state_mngeo/plan_parcels_open/FeatureServer/0/query"
@@ -535,6 +579,40 @@ def geom_bbox(geom: dict[str, Any]) -> tuple[float, float, float, float] | None:
     if not math.isfinite(minx):
         return None
     return (minx, miny, maxx, maxy)
+
+
+def dedupe_identical_geometries(geojsonseq_path: pathlib.Path) -> tuple[int, int]:
+    """Drop features whose geometry exactly repeats an earlier feature's geometry.
+
+    Some sources stack many records on one footprint (e.g. Texas gulf-central had
+    101,970 identical copies of a single polygon, and Florida condo towers stack
+    units the same way). tippecanoe slows to a crawl on such stacks, while the
+    rendered boundaries are unchanged by keeping only the first copy. Matching is
+    by blake2b hash of the compact geometry JSON. Returns (kept, removed) and
+    rewrites the file in place.
+    """
+    seen: set[bytes] = set()
+    kept = 0
+    removed = 0
+    tmp_path = geojsonseq_path.with_suffix(geojsonseq_path.suffix + ".dedup")
+    with geojsonseq_path.open("rb") as src, tmp_path.open("wb") as dst:
+        for line in src:
+            line = line.strip().lstrip(b"\x1e")
+            if not line:
+                continue
+            geom = json.loads(line).get("geometry")
+            key = hashlib.blake2b(
+                json.dumps(geom, separators=(",", ":"), sort_keys=True).encode("utf-8"),
+                digest_size=16,
+            ).digest()
+            if key in seen:
+                removed += 1
+                continue
+            seen.add(key)
+            kept += 1
+            dst.write(line + b"\n")
+    tmp_path.replace(geojsonseq_path)
+    return kept, removed
 
 
 def run_tippecanoe(
@@ -1485,6 +1563,7 @@ def stream_arcgis_rest_to_pmtiles(
     oid_field: str = "OBJECTID",
     valid_bbox: tuple[float, float, float, float] | None = None,
     extra_query_urls: list[str] | None = None,
+    dedupe_geometries: bool = False,
 ) -> list[dict[str, Any]]:
     """Paginate an ArcGIS FeatureServer/MapServer into chunked GeoJSONSeq -> PMTiles v3.
 
@@ -1684,6 +1763,11 @@ def _stream_arcgis_pages(
             if cleanup_seq and c["path"].exists():
                 c["path"].unlink()
             return None
+        if dedupe_geometries:
+            kept, removed = dedupe_identical_geometries(c["path"])
+            if removed:
+                log(f"  {cid}: dropped {removed:,} features with duplicate geometry")
+            c["count"] = kept
         log(f"  {cid}: {c['count']:,} parcels, bounds={[round(x, 3) for x in c['bbox']]}")
         pm_path = out_dir / f"{cid}.pmtiles"
         run_tippecanoe(
@@ -3407,6 +3491,339 @@ def build_minnesota(
         valid_bbox=(-97.30, 43.40, -89.40, 49.45),
     )
 
+
+FL_PAR_BASE_URL = (
+    "https://floridarevenue.com/property/dataportal/Documents/"
+    "PTO%20Data%20Portal/Map%20Data/2026F/2026F%20PAR"
+)
+# FDOR county file stems (2026 preliminary PAR shapefiles, one zip per county).
+# The Miami-Dade / St. Johns condo files are attribute-only DBF tables and are
+# not included.
+FL_PAR_COUNTIES = [
+    "alachua", "baker", "bay", "bradford", "brevard", "broward", "calhoun",
+    "charlotte", "citrus", "clay", "collier", "columbia", "desoto", "dixie",
+    "duval", "escambia", "flagler", "franklin", "gadsden", "gilchrist",
+    "glades", "gulf", "hamilton", "hardee", "hendry", "hernando", "highlands",
+    "hillsborough", "holmes", "indianriver", "jackson", "jefferson",
+    "lafayette", "lake", "lee", "leon", "levy", "liberty", "madison",
+    "manatee", "marion", "martin", "miamidade", "monroe", "nassau",
+    "okaloosa", "okeechobee", "orange", "osceola", "palmbeach", "pasco",
+    "pinellas", "polk", "putnam", "santarosa", "sarasota", "seminole",
+    "stjohns", "stlucie", "sumter", "suwannee", "taylor", "union", "volusia",
+    "wakulla", "walton", "washington",
+]
+
+
+def build_florida(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Florida Statewide Cadastral (FDOR 2026 PAR county shapefiles, with owner names) in 13 chunks.
+
+    Uses the Florida Department of Revenue Property Tax Oversight bulk county
+    PAR shapefile zips (parcel polygons joined with the NAL roll). The hosted
+    Florida GIO ArcGIS REST copy of the same data paginates far too slowly
+    (~5 hours for 10.9M parcels).
+    """
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("PARCEL_ID")) or clean_str(raw_p.get("PARCELNO"))
+        if pid:
+            props["pid"] = pid
+        owner = clean_str(raw_p.get("OWN_NAME"))
+        if owner:
+            props["owner"] = owner
+        # FDOR PAR shapefiles carry land area in square feet (no Shape__Area)
+        sqft = pos_float(raw_p.get("LND_SQFOOT"))
+        if sqft is not None:
+            props["acres"] = round(sqft / 43560.0, 2)
+        addr = clean_str(raw_p.get("PHY_ADDR1"))
+        city = clean_str(raw_p.get("PHY_CITY"))
+        if addr and city:
+            props["address"] = f"{addr}, {city.title()}, FL"
+        elif addr:
+            props["address"] = addr
+        try:
+            cname = FL_COUNTY_MAP.get(int(raw_p.get("CO_NO")))
+        except (TypeError, ValueError):
+            cname = None
+        if cname:
+            props["county"] = f"{cname} County"
+        uc = clean_str(raw_p.get("DOR_UC"))
+        if uc:
+            props["owner_type"] = f"DOR use code {uc}"
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lon < -84.85 and lat >= 29.40:
+            if lon < -86.60:
+                return "us-fl-panhandle-west"
+            return "us-fl-panhandle-central" if lon < -85.45 else "us-fl-panhandle-east"
+        if lat >= 29.40:
+            if lon < -82.60:
+                return "us-fl-north-central"
+            return "us-fl-northeast-south" if lat < 30.15 else "us-fl-northeast"
+        if lat >= 28.00:
+            if lon < -82.30:
+                return "us-fl-tampa-north"
+            if lon < -81.35:
+                return "us-fl-central"
+            return "us-fl-east-central"
+        if lat >= 26.95:
+            return "us-fl-southwest" if lon < -81.55 else "us-fl-southeast-north"
+        return "us-fl-southwest-south" if lon < -81.30 else "us-fl-southeast"
+
+    chunk_names = {
+            "us-fl-panhandle-west": "Florida (Western Panhandle / Pensacola)",
+            "us-fl-panhandle-central": "Florida (Central Panhandle / Fort Walton Beach)",
+            "us-fl-panhandle-east": "Florida (Eastern Panhandle / Tallahassee)",
+            "us-fl-north-central": "Florida (North Central / Gainesville & Ocala)",
+            "us-fl-northeast": "Florida (Northeast / Jacksonville)",
+            "us-fl-northeast-south": "Florida (Northeast / St. Augustine & Palm Coast)",
+            "us-fl-tampa-north": "Florida (Tampa Bay / Pinellas, Pasco & Hernando)",
+            "us-fl-central": "Florida (Central / Orlando, Lakeland & Polk)",
+            "us-fl-east-central": "Florida (East Central / Daytona, Space Coast & Treasure Coast)",
+            "us-fl-southwest": "Florida (Southwest / Sarasota & Manatee)",
+            "us-fl-southwest-south": "Florida (Southwest / Fort Myers & Naples)",
+            "us-fl-southeast-north": "Florida (Southeast / Palm Beach)",
+            "us-fl-southeast": "Florida (Southeast / Broward, Miami-Dade & Keys)",
+        }
+
+    fl_dir = work_dir / "fl-par"
+    fl_dir.mkdir(parents=True, exist_ok=True)
+    shp_paths: list[pathlib.Path] = []
+    for county in FL_PAR_COUNTIES:
+        fname = f"{county}_2026Ppar.zip"
+        shp = ensure_unzipped_shp(
+            f"{FL_PAR_BASE_URL}/{fname}",
+            fl_dir / fname,
+            fl_dir / county,
+        )
+        shp_paths.append(shp)
+    log(f"us-fl: {len(shp_paths)} county PAR shapefiles ready")
+
+    chunks: dict[str, dict[str, Any]] = {
+        cid: {
+            "name": cname,
+            "path": work_dir / f"{cid}.geojsonseq",
+            "count": 0,
+            "bbox": [float("inf"), float("inf"), float("-inf"), float("-inf")],
+        }
+        for cid, cname in chunk_names.items()
+    }
+    writers = {cid: open(c["path"], "w", encoding="utf-8") for cid, c in chunks.items()}
+    total_written = 0
+    valid_bbox = (-87.70, 24.40, -79.90, 31.10)
+    try:
+        for shp in shp_paths:
+            cmd = [
+                "ogr2ogr", "-f", "GeoJSONSeq", "-t_srs", "EPSG:4326", "-dim", "XY",
+                "-skipfailures", "-lco", "COORDINATE_PRECISION=6",
+                "-select", "PARCEL_ID,PARCELNO,OWN_NAME,PHY_ADDR1,PHY_CITY,CO_NO,DOR_UC,LND_SQFOOT",
+                "/vsistdout/", str(shp),
+            ]
+            proc = subprocess.Popen(
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1 << 20
+            )
+            assert proc.stdout is not None and proc.stderr is not None
+            county_written = 0
+            for line in proc.stdout:
+                line = line.strip().lstrip("\x1e")
+                if not line:
+                    continue
+                feat = json.loads(line)
+                geom = feat.get("geometry")
+                if not geom or geom.get("type") not in ("Polygon", "MultiPolygon"):
+                    continue
+                bb = geom_bbox(geom)
+                if bb is None:
+                    continue
+                if (
+                    bb[0] < valid_bbox[0] or bb[2] > valid_bbox[2]
+                    or bb[1] < valid_bbox[1] or bb[3] > valid_bbox[3]
+                ):
+                    continue
+                props = normalize(feat.get("properties") or {})
+                props["region"] = "us-fl"
+                cid = pick_chunk((bb[0] + bb[2]) / 2.0, (bb[1] + bb[3]) / 2.0)
+                c = chunks[cid]
+                c["count"] += 1
+                b = c["bbox"]
+                b[0] = min(b[0], bb[0])
+                b[1] = min(b[1], bb[1])
+                b[2] = max(b[2], bb[2])
+                b[3] = max(b[3], bb[3])
+                writers[cid].write(
+                    json.dumps({"type": "Feature", "geometry": geom, "properties": props}, separators=(",", ":")) + "\n"
+                )
+                county_written += 1
+            stderr_txt = proc.stderr.read()
+            rc = proc.wait()
+            if rc != 0:
+                raise RuntimeError(f"ogr2ogr failed for {shp.name} (rc={rc}):\n{stderr_txt[-2000:]}")
+            total_written += county_written
+            log(f"  us-fl {shp.stem}: {county_written:,} parcels (total {total_written:,})")
+            # Free disk: drop this county's extracted shapefile and zip.
+            shutil.rmtree(shp.parent, ignore_errors=True)
+            zip_path = fl_dir / f"{shp.stem}.zip"
+            if zip_path.exists():
+                zip_path.unlink()
+    finally:
+        for w in writers.values():
+            w.close()
+    log(f"Streamed {total_written:,} parcels for us-fl into {len(chunks)} chunks")
+
+    def _tile_one(cid: str) -> dict[str, Any] | None:
+        c = chunks[cid]
+        if c["count"] == 0:
+            if c["path"].exists():
+                c["path"].unlink()
+            return None
+        kept, removed = dedupe_identical_geometries(c["path"])
+        if removed:
+            log(f"  {cid}: dropped {removed:,} features with duplicate geometry")
+        c["count"] = kept
+        log(f"  {cid}: {c['count']:,} parcels, bounds={[round(x, 3) for x in c['bbox']]}")
+        pm_path = out_dir / f"{cid}.pmtiles"
+        run_tippecanoe(
+            c["path"],
+            pm_path,
+            name=f"Atlix Parcels - {c['name']}",
+            description=f"Private property parcel boundaries for {c['name']}",
+            attribution="Florida Department of Revenue Property Tax Oversight & county property appraisers",
+        )
+        if c["path"].exists():
+            c["path"].unlink()
+        return make_pack_entry(
+            pack_id=cid,
+            region="us-fl",
+            name=c["name"],
+            pmtiles_path=pm_path,
+            bounds=c["bbox"],
+            parcel_count=c["count"],
+            has_owner=True,
+            source="Florida Department of Revenue / Florida GIO (Statewide Cadastral 2026)",
+            license_name="Florida Public Records (Public Data)",
+            repo=repo,
+            release_tag=release_tag,
+        )
+
+    entries: list[dict[str, Any]] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+        for entry in ex.map(_tile_one, list(chunks.keys())):
+            if entry is not None:
+                entries.append(entry)
+    shutil.rmtree(fl_dir, ignore_errors=True)
+    return entries
+
+
+def build_texas(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Texas StratMap Land Parcels (TxGIO, hosted statewide copy, with owner names) in 16 chunks."""
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("Prop_ID")) or clean_str(raw_p.get("GEO_ID"))
+        if pid:
+            props["pid"] = pid
+        owner = clean_str(raw_p.get("OWNER_NAME"))
+        if owner:
+            props["owner"] = owner
+        unit = (clean_str(raw_p.get("GIS_AREA_UNIT")) or "").lower()
+        gis_area = pos_float(raw_p.get("GIS_AREA"))
+        legal_unit = (clean_str(raw_p.get("LGL_AREA_UNIT")) or "").lower()
+        legal_area = pos_float(raw_p.get("LEGAL_AREA"))
+        if gis_area is not None and unit.startswith("acre"):
+            props["acres"] = round(gis_area, 2)
+        elif legal_area is not None and legal_unit.startswith("acre"):
+            props["acres"] = round(legal_area, 2)
+        addr = clean_str(raw_p.get("SITUS_ADDR"))
+        if addr:
+            props["address"] = " ".join(addr.split())
+        county = clean_str(raw_p.get("COUNTY"))
+        if county and county.replace(" ", "").isalpha() and len(county) > 3 and county.upper() not in {
+            "GGG", "GHT", "GTR", "KINGCAD",
+        }:
+            props["county"] = f"{county.title()} County"
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lat < 31.08:
+            if lon < -98.615:
+                return "us-tx-southwest"
+            if lon < -98.133:
+                return "us-tx-south-central-west"
+            if lon < -96.941:
+                return "us-tx-gulf-south" if lat < 29.959 else "us-tx-austin"
+            if lon < -95.582:
+                if lat < 29.101:
+                    return "us-tx-gulf-central"
+                return "us-tx-houston-west" if lat < 30.148 else "us-tx-east-central-west"
+            if lat < 30.148:
+                return "us-tx-houston-central" if lon < -95.299 else "us-tx-houston-east"
+            if lat < 32.544:
+                return "us-tx-east-central-west" if lon < -95.426 else "us-tx-east"
+            return "us-tx-dallas-west" if lon < -96.607 else "us-tx-northeast"
+        if lon < -101.884:
+            return "us-tx-west"
+        if lon < -98.495:
+            return "us-tx-north-central-west"
+        if lon < -96.941:
+            return "us-tx-fort-worth-south" if lat < 32.741 else "us-tx-fort-worth-north"
+        if lat < 32.544:
+            return "us-tx-east-central-west" if lon < -95.426 else "us-tx-east"
+        return "us-tx-dallas-west" if lon < -96.607 else "us-tx-northeast"
+
+    return stream_arcgis_rest_to_pmtiles(
+        region="us-tx",
+        query_url=TX_PARCELS_QUERY_URL,
+        out_fields=(
+            "Prop_ID,GEO_ID,OWNER_NAME,GIS_AREA,GIS_AREA_UNIT,LEGAL_AREA,"
+            "LGL_AREA_UNIT,SITUS_ADDR,COUNTY"
+        ),
+        chunk_names={
+            "us-tx-southwest": "Texas (Southwest / San Antonio West & Laredo)",
+            "us-tx-south-central-west": "Texas (South Central / San Antonio East & Valley West)",
+            "us-tx-gulf-south": "Texas (Gulf Coast South / Corpus Christi & Rio Grande Valley)",
+            "us-tx-austin": "Texas (Central / Austin & Williamson)",
+            "us-tx-west": "Texas (West / El Paso, Permian Basin & Panhandle West)",
+            "us-tx-north-central-west": "Texas (North Central West / Abilene, San Angelo & Panhandle East)",
+            "us-tx-fort-worth-south": "Texas (Fort Worth South & Waco)",
+            "us-tx-fort-worth-north": "Texas (Fort Worth North & Denton West)",
+            "us-tx-gulf-central": "Texas (Gulf Coast / Brazoria West)",
+            "us-tx-houston-west": "Texas (Houston West / Fort Bend)",
+            "us-tx-houston-central": "Texas (Houston Central & Brazoria)",
+            "us-tx-houston-east": "Texas (Houston East / Galveston & Beaumont)",
+            "us-tx-east-central-west": "Texas (East Central / Montgomery, Brazos & East of Dallas South)",
+            "us-tx-east": "Texas (East / Tyler, Lufkin & Liberty)",
+            "us-tx-dallas-west": "Texas (Dallas West, Collin & Denton East)",
+            "us-tx-northeast": "Texas (Northeast / Dallas East & Texarkana)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=True,
+        source_name="Texas Geographic Information Office (TxGIO) StratMap Land Parcels",
+        license_name="Public Data (TxGIO StratMap, CC0)",
+        attribution="Texas Geographic Information Office (TxGIO) StratMap & county appraisal districts",
+        dedupe_geometries=True,
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+        page_size=2000,
+        workers=12,
+        valid_bbox=(-106.70, 25.80, -93.50, 36.55),
+    )
+
+
+
 BUILDERS = {
     "ca-bc": build_british_columbia,
     "ca-nb": build_new_brunswick,
@@ -3439,6 +3856,8 @@ BUILDERS = {
     "us-md": build_maryland,
     "us-oh": build_ohio,
     "us-mn": build_minnesota,
+    "us-fl": build_florida,
+    "us-tx": build_texas,
 }
 
 
