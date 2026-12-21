@@ -234,6 +234,7 @@ extension _MapScreenLandOverlay on _MapScreenState {
     if (_activityProfile.showSetback) {
       unawaited(SetbackPackService.instance.prefetch(pts));
     }
+    unawaited(ParcelPackService.instance.prefetch(pts));
     await LandPackService.instance.prefetch(pts);
     // Show anything new right away if the overlay is on.
     if (mounted && _landOverlayEnabled) {

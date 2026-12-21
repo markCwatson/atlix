@@ -6,6 +6,7 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart'
 
 import '../config.dart';
 import 'land_pack_service.dart';
+import 'parcel_pack_service.dart';
 import 'setback_pack_service.dart';
 
 /// Progress callback for offline tile region downloads.
@@ -105,6 +106,8 @@ class OfflineRegionService {
     unawaited(LandPackService.instance.prefetchBounds(bounds));
     // ...and the setback (no-hunt zone) packs.
     unawaited(SetbackPackService.instance.prefetchBounds(bounds));
+    // ...and any private-property parcel packs covering the area.
+    unawaited(ParcelPackService.instance.prefetchBounds(bounds));
 
     // Build the bounding-box polygon geometry (GeoJSON-like map)
     final south = bounds[0];

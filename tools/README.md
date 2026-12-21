@@ -249,3 +249,24 @@ How the app downloads and serves the packs is described in [docs/land-overlay.md
 | `lib/screens/map/_land_overlay.dart` | Fill + line layers, colours, filter sheet, Pro-gated toggle |
 | `tools/build_land_tiles.py` | Data pipeline |
 | `tools/land_data/` | Working directory (gitignored) |
+
+---
+
+## Offline Parcel Boundary Packs (`build_parcel_tiles.py`)
+
+Builds regional **PMTiles v3** private-property parcel packs and `parcels-index.json` from verified open-data sources for the offline **Property Lines** overlay (see `docs/parcel-overlay.md`).
+
+### Requirements
+
+```bash
+sudo apt-get install tippecanoe gdal-bin
+```
+
+### Build & Publish to GitHub Releases
+
+```bash
+python3 tools/build_parcel_tiles.py --out /tmp/parcel-build --regions us-vt ca-nb --release-tag parcels-v1
+gh release create parcels-v1 /tmp/parcel-build/*.pmtiles /tmp/parcel-build/parcels-index.json \
+  --repo markCwatson/atlix-land-data \
+  --title "Parcel Boundary Packs v1 (Prototype)"
+```

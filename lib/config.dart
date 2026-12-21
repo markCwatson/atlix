@@ -32,4 +32,15 @@ class AppConfig {
     defaultValue:
         'https://github.com/markCwatson/atlix-land-data/releases/download/setbacks-latest/setback-manifest.json',
   );
+
+  /// URL of `parcels-index.json`, which lists downloadable private-property
+  /// parcel boundary PMTiles chunks (`us-vt-north.pmtiles`, `ca-nb-nw.pmtiles`,
+  /// ...) with bounding boxes, sha256 hashes, and attribution metadata.
+  /// Published on the atlix-land-data GitHub Releases under `parcels-v1`.
+  /// Set to an empty string to disable parcel packs.
+  static const String parcelIndexUrl = String.fromEnvironment(
+    'PARCEL_INDEX_URL',
+    defaultValue:
+        'https://github.com/markCwatson/atlix-land-data/releases/download/parcels-v1/parcels-index.json',
+  );
 }
