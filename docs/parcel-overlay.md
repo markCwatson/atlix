@@ -9,6 +9,7 @@ Atlix Outdoors renders private property parcel boundaries completely offline usi
 | `ca-bc` | British Columbia | 6 | 2,505,208 | 229.75 | No (`owner_type` only) | ParcelMap BC / GeoBC — Open Government Licence - British Columbia |
 | `ca-nb` | New Brunswick | 4 | 605,467 | 94.67 | No | GeoNB / Service New Brunswick — Open Government Licence - New Brunswick |
 | `us-ar` | Arkansas | 4 | 2,149,448 | 364.05 | Yes | Arkansas GIS Office (Statewide CAMP Parcels) — Arkansas Open Data (Public Domain) |
+| `us-co` | Colorado (Open Counties) | 5 | 2,609,548 | 347.12 | Yes | Colorado Governor's Office of Information Technology (Public Parcels, 45 of 64 open counties incl. Kit Carson) — Colorado Public Data (State of Colorado, provided as-is) |
 | `us-ct` | Connecticut | 3 | 1,320,660 | 215.00 | Yes | CT GIS Office / OPM (Statewide CAMA & Parcel Layer) — Connecticut Open Data (Public Domain) |
 | `us-dc` | District of Columbia | 1 | 137,396 | 12.96 | Yes | Open Data DC / OCTO (Common Ownership Lots) — Open Data DC (CC0 / Public Domain) |
 | `us-de` | Delaware | 2 | 455,811 | 41.30 | No | Delaware FirstMap (State Parcels 2.0) — Delaware Open Data (Public Domain) |
@@ -17,8 +18,11 @@ Atlix Outdoors renders private property parcel boundaries completely offline usi
 | `us-id` | Idaho | 3 | 1,166,865 | 138.83 | No | Idaho Dept. of Water Resources (Public Parcels) — Idaho Open Data (Public Domain) |
 | `us-in` | Indiana | 6 | 3,698,897 | 397.62 | No | Indiana Geographic Information Office (IGIO Current Parcels) — Indiana Open Data (Public Domain) |
 | `us-ma` | Massachusetts | 4 | 2,197,695 | 366.02 | Yes | MassGIS (Level 3 Property Tax Parcels) — Massachusetts Open Data (Public Domain) |
+| `us-md` | Maryland | 4 | 2,293,824 | 280.74 | No | Maryland iMAP / MDP / SDAT (Parcel Boundaries, MDProperty View) — Maryland Open Data (Public Data) |
 | `us-me` | Maine (Organized Towns) | 3 | 708,413 | 103.65 | No | Maine GeoLibrary (Organized Towns) — Maine Open Data (Public Domain) |
+| `us-ms` | Mississippi | 4 | 2,006,049 | 356.17 | Yes | Mississippi Department of Environmental Quality (MDEQ Statewide Parcels August 2024) — Mississippi Public GIS Data (Public Records) |
 | `us-mt` | Montana | 4 | 921,439 | 238.29 | Yes | Montana State Library (MSDI Cadastral) — Montana Open Data (Public Domain) |
+| `us-nc` | North Carolina | 8 | 5,945,205 | 1035.04 | Yes | NC OneMap (Statewide Parcels) — North Carolina Open Data (Public Domain) |
 | `us-nd` | North Dakota | 3 | 739,978 | 111.01 | No (`owner_type` only) | North Dakota GIS Hub — North Dakota Open Data (Public Domain) |
 | `us-ne` | Nebraska | 3 | 1,154,898 | 163.91 | No | NebraskaMap / OCIO (Statewide Parcels) — Nebraska Open Data (Public Domain) |
 | `us-nh` | New Hampshire | 2 | 617,065 | 94.65 | No | NH GRANIT (UNH) Statewide Parcel Mosaic — New Hampshire Open Data (Public Domain) |
@@ -31,7 +35,7 @@ Atlix Outdoors renders private property parcel boundaries completely offline usi
 | `us-wa` | Washington | 6 | 3,321,713 | 381.91 | No | WA GeoServices / WaTech (Current Parcels 2026) — Washington Open Data (Public Domain) |
 | `us-wi` | Wisconsin | 8 | 3,574,644 | 569.68 | Yes | Wisconsin State Cartographer's Office (V12 2026) — Wisconsin Open Data (Public Domain) |
 | `us-wv` | West Virginia | 4 | 1,394,081 | 263.90 | Yes | WV GIS Technical Center (Tax Parcels 2026) — West Virginia Open Data (Public Domain) |
-| **Total** | **25 jurisdictions** | **103** | **45,086,988** | **6130.17** | — | — |
+| **Total** | **29 jurisdictions** | **124** | **57,941,614** | **8149.24** | — | — |
 
 ## Architecture
 

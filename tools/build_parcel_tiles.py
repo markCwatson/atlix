@@ -63,6 +63,16 @@ Supported jurisdictions:
             Boundaries, parcel ID, acreage, locality/county.
   - us-wa : Washington Statewide Current Parcels 2026 (WA GeoServices / OCIO,
             Public Domain). Boundaries, parcel ID, acreage, address, county.
+  - us-nc : North Carolina OneMap Statewide Parcels (Public Domain).
+            Boundaries, owner name, parcel ID, acreage, address, county, use.
+  - us-co : Colorado Public Parcels (OIT, open counties only - 44 of 64,
+            Public). Boundaries, owner name, parcel ID, acreage, address,
+            county, land use.
+  - us-ms : Mississippi MDEQ Statewide Parcels August 2024 (Public Data).
+            Boundaries, owner name, parcel ID, acreage, address, county,
+            tax status.
+  - us-md : Maryland iMAP Parcel Boundaries / MDProperty View (Public Data).
+            Boundaries, account ID, acreage, address, jurisdiction, land use.
 
 Usage:
   python3 tools/build_parcel_tiles.py --out /tmp/parcel-build --regions ca-bc us-mt
@@ -193,6 +203,44 @@ TN_PARCELS_QUERY_URL = (
     "https://services1.arcgis.com/YuVBSS7Y1of2Qud1/arcgis/rest/services/"
     "Tennessee_Property_Boundaries_Public_Use/FeatureServer/0/query"
 )
+
+NC_FGDB_ZIP_URL = (
+    "https://dit-cgia-gis-data.s3.amazonaws.com/NCOM-data/parcels/"
+    "nc-parcels-gdb-most-recent.zip"
+)
+CO_FGDB_ZIP_URL = (
+    "https://www.arcgis.com/sharing/rest/content/items/"
+    "3245c94414124882b331e35c14bb23a4/data"
+)
+MS_PARCELS_QUERY_URLS = [
+    (
+        "https://gis.mississippi.edu/server/rest/services/Cadastral/"
+        "MS_Parcels_August_2024/MapServer/1/query"
+    ),
+    (
+        "https://gis.mississippi.edu/server/rest/services/Cadastral/"
+        "MS_Parcels_August_2024/MapServer/2/query"
+    ),
+]
+MD_PARCELS_QUERY_URL = (
+    "https://mdgeodata.md.gov/imap/rest/services/"
+    "PlanningCadastre/MD_ParcelBoundaries/MapServer/0/query"
+)
+
+MD_JURS_MAP = {
+    "ALLE": "Allegany County", "ANNE": "Anne Arundel County",
+    "BACI": "Baltimore City", "BACO": "Baltimore County",
+    "CALV": "Calvert County", "CARO": "Caroline County",
+    "CARR": "Carroll County", "CECI": "Cecil County",
+    "CHAR": "Charles County", "DORC": "Dorchester County",
+    "FRED": "Frederick County", "GARR": "Garrett County",
+    "HARF": "Harford County", "HOWA": "Howard County",
+    "KENT": "Kent County", "MONT": "Montgomery County",
+    "PRIN": "Prince George's County", "QUEE": "Queen Anne's County",
+    "SOME": "Somerset County", "STMA": "St. Mary's County",
+    "TALB": "Talbot County", "WASH": "Washington County",
+    "WICO": "Wicomico County", "WORC": "Worcester County",
+}
 
 WA_COUNTY_FIPS_MAP = {
     "001": "Adams", "003": "Asotin", "005": "Benton", "007": "Chelan",
@@ -395,6 +443,7 @@ def ensure_unzipped_gdb(
     gdbs = sorted(extract_dir.rglob("*.gdb"))
     if not gdbs:
         raise RuntimeError(f"No .gdb directory found inside {zip_path}")
+    return gdbs[0]
 
 
 def ensure_unzipped_shp(
@@ -413,7 +462,6 @@ def ensure_unzipped_shp(
     if shps:
         return shps[0]
     raise RuntimeError(f"No .shp file found inside {zip_path}")
-    return gdbs[0]
 
 
 def sha256_file(path: pathlib.Path) -> str:
@@ -1421,8 +1469,47 @@ def stream_arcgis_rest_to_pmtiles(
     cleanup_seq: bool = True,
     oid_field: str = "OBJECTID",
     valid_bbox: tuple[float, float, float, float] | None = None,
+    extra_query_urls: list[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Paginate an ArcGIS FeatureServer/MapServer into chunked GeoJSONSeq -> PMTiles v3."""
+    """Paginate an ArcGIS FeatureServer/MapServer into chunked GeoJSONSeq -> PMTiles v3.
+
+    extra_query_urls lets one jurisdiction span several layers with the same
+    schema (e.g. Mississippi West + East); their pages are appended after the
+    primary layer's pages.
+    """
+    offsets: list[Any] = []
+    total = 0
+    for layer_url in [query_url, *(extra_query_urls or [])]:
+        layer_total, layer_offsets = _plan_arcgis_pages(layer_url, oid_field, page_size)
+        total += layer_total
+        offsets.extend((layer_url, key) for key in layer_offsets)
+    log(f"Downloading {total:,} {region} parcels ({len(offsets)} pages, {workers} workers)...")
+    return _stream_arcgis_pages(
+        region=region,
+        offsets=offsets,
+        out_fields=out_fields,
+        chunk_names=chunk_names,
+        chunk_fn=chunk_fn,
+        normalize_fn=normalize_fn,
+        has_owner=has_owner,
+        source_name=source_name,
+        license_name=license_name,
+        attribution=attribution,
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+        workers=workers,
+        cleanup_seq=cleanup_seq,
+        oid_field=oid_field,
+        valid_bbox=valid_bbox,
+        page_size=page_size,
+    )
+
+
+def _plan_arcgis_pages(
+    query_url: str, oid_field: str, page_size: int
+) -> tuple[int, list[Any]]:
     count_url = f"{query_url}?where=1%3D1&returnCountOnly=true&f=json"
     total = int(http_get_json(count_url)["count"])
 
@@ -1448,13 +1535,50 @@ def stream_arcgis_rest_to_pmtiles(
     except Exception:
         oid_ranges = None
 
-    if oid_ranges is not None:
-        offsets: list[Any] = oid_ranges
-        log(f"Downloading {total:,} {region} parcels ({len(offsets)} OID-range pages, {workers} workers)...")
-    else:
-        offsets = list(range(0, total, page_size))
-        log(f"Downloading {total:,} {region} parcels ({len(offsets)} offset pages, {workers} workers)...")
+    if oid_ranges is None:
+        # Some MapServer layers (e.g. Mississippi MDEQ) reject statistics and
+        # offset pagination; fall back to the OBJECTID list, which is small.
+        try:
+            idata = http_get_json(
+                f"{query_url}?where=1%3D1&returnIdsOnly=true&f=json", timeout=120, retries=3
+            )
+            ids = sorted(int(i) for i in (idata.get("objectIds") or []))
+            if ids and len(ids) == total:
+                oid_ranges = [
+                    (ids[i], ids[min(i + page_size, len(ids)) - 1])
+                    for i in range(0, len(ids), page_size)
+                ]
+                log(f"  {query_url.rsplit('/rest/', 1)[-1]}: paging by OBJECTID list ({len(ids):,} ids)")
+        except Exception:
+            oid_ranges = None
 
+    if oid_ranges is not None:
+        return total, list(oid_ranges)
+    return total, list(range(0, total, page_size))
+
+
+def _stream_arcgis_pages(
+    *,
+    region: str,
+    offsets: list[Any],
+    out_fields: str,
+    chunk_names: dict[str, str],
+    chunk_fn: Callable[[float, float], str],
+    normalize_fn: Callable[[dict[str, Any]], dict[str, Any]],
+    has_owner: bool,
+    source_name: str,
+    license_name: str,
+    attribution: str,
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+    page_size: int,
+    workers: int,
+    cleanup_seq: bool,
+    oid_field: str,
+    valid_bbox: tuple[float, float, float, float] | None,
+) -> list[dict[str, Any]]:
     chunks: dict[str, dict[str, Any]] = {
         cid: {
             "name": cname,
@@ -1465,7 +1589,8 @@ def stream_arcgis_rest_to_pmtiles(
         for cid, cname in chunk_names.items()
     }
 
-    def _fetch_page(page_key: Any) -> list[dict[str, Any]]:
+    def _fetch_page(page: Any) -> list[dict[str, Any]]:
+        query_url, page_key = page
         if isinstance(page_key, tuple):
             lo, hi = page_key
             params = urllib.parse.urlencode({
@@ -2799,6 +2924,313 @@ def build_nebraska(
         valid_bbox=(-104.2, 39.9, -95.2, 43.1),
     )
 
+
+def build_north_carolina(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build North Carolina OneMap Statewide Parcels (Public Domain, with owner names) in 8 chunks."""
+    gdb_path = ensure_unzipped_gdb(
+        NC_FGDB_ZIP_URL, work_dir / "us-nc.zip", work_dir / "us-nc-raw"
+    )
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("parno")) or clean_str(raw_p.get("altparno"))
+        if pid:
+            props["pid"] = pid
+        owner = clean_str(raw_p.get("ownname"))
+        owner2 = clean_str(raw_p.get("ownname2"))
+        if owner and owner2 and owner2.lower() not in owner.lower():
+            props["owner"] = f"{owner} / {owner2}"
+        elif owner:
+            props["owner"] = owner
+        acres = pos_float(raw_p.get("gisacres"))
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        addr = clean_str(raw_p.get("siteadd"))
+        city = clean_str(raw_p.get("scity"))
+        if addr and city:
+            props["address"] = f"{addr}, {city.title()}, NC"
+        elif addr:
+            props["address"] = addr
+        county = clean_str(raw_p.get("cntyname"))
+        if county:
+            props["county"] = county if "county" in county.lower() else f"{county} County"
+        use = clean_str(raw_p.get("parusedesc"))
+        if use:
+            props["owner_type"] = use
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lon < -80.90:
+            return "us-nc-mountains" if lat >= 35.45 else "us-nc-sw"
+        if lon < -79.40:
+            return "us-nc-triad" if lat >= 35.55 else "us-nc-charlotte"
+        if lon < -77.90:
+            return "us-nc-north-central" if lat >= 35.75 else "us-nc-south-central"
+        return "us-nc-northeast" if lat >= 35.45 else "us-nc-southeast"
+
+    return stream_ogr_to_pmtiles(
+        region="us-nc",
+        src_path=gdb_path,
+        layer="nc_parcels_poly",
+        select_fields=[
+            "parno", "altparno", "ownname", "ownname2", "gisacres",
+            "siteadd", "scity", "cntyname", "parusedesc",
+        ],
+        chunk_names={
+            "us-nc-mountains": "North Carolina (Mountains / Asheville & Boone)",
+            "us-nc-sw": "North Carolina (Southwest Foothills)",
+            "us-nc-triad": "North Carolina (Piedmont Triad / Winston-Salem & Greensboro)",
+            "us-nc-charlotte": "North Carolina (Charlotte Metro)",
+            "us-nc-north-central": "North Carolina (North Central / Raleigh & Durham)",
+            "us-nc-south-central": "North Carolina (South Central / Fayetteville & Sandhills)",
+            "us-nc-northeast": "North Carolina (Northeast & Outer Banks)",
+            "us-nc-southeast": "North Carolina (Southeast / Wilmington & Crystal Coast)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=True,
+        source_name="NC OneMap (Statewide Parcels)",
+        license_name="North Carolina Open Data (Public Domain)",
+        attribution="NC OneMap / NC Center for Geographic Information and Analysis (Public Domain)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
+
+
+def build_colorado(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Colorado Public Parcels (open counties only: 44 of 64, with owner names) in 5 chunks."""
+    gdb_path = ensure_unzipped_gdb(
+        CO_FGDB_ZIP_URL, work_dir / "us-co.zip", work_dir / "us-co-raw"
+    )
+    # The composite layer omits Kit Carson County, which is published only as its
+    # own layer in the same FGDB; merge it in so every open county is included.
+    merged = work_dir / "us-co-merged.gpkg"
+    if merged.exists():
+        merged.unlink()
+    subprocess.run(
+        ["ogr2ogr", "-f", "GPKG", str(merged), str(gdb_path), "Colorado_Public_Parcel_Composite",
+         "-nln", "co_parcels", "-nlt", "PROMOTE_TO_MULTI"],
+        check=True, capture_output=True, text=True,
+    )
+    subprocess.run(
+        ["ogr2ogr", "-f", "GPKG", "-update", "-append", str(merged), str(gdb_path), "KitCarson",
+         "-nln", "co_parcels"],
+        check=True, capture_output=True, text=True,
+    )
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("parcel_id")) or clean_str(raw_p.get("account"))
+        if pid:
+            props["pid"] = pid
+        owner = clean_str(raw_p.get("owner"))
+        owner2 = clean_str(raw_p.get("owner2"))
+        if owner and owner2 and owner2.lower() not in owner.lower():
+            props["owner"] = f"{owner} / {owner2}"
+        elif owner:
+            props["owner"] = owner
+        acres = pos_float(raw_p.get("landAcres"))
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        addr = clean_str(raw_p.get("situsAdd"))
+        city = clean_str(raw_p.get("sitAddCty"))
+        if addr and city:
+            props["address"] = f"{addr}, {city.title()}, CO"
+        elif addr:
+            props["address"] = addr
+        county = clean_str(raw_p.get("countyName"))
+        if county:
+            props["county"] = county if county.lower().endswith(("county", "city")) else f"{county} County"
+        use = clean_str(raw_p.get("landUseDsc"))
+        if use:
+            props["owner_type"] = use
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lon < -106.60:
+            return "us-co-west"
+        if lat >= 39.75:
+            return "us-co-north-central" if lon < -104.60 else "us-co-northeast"
+        if lon < -104.60:
+            return "us-co-south-central"
+        return "us-co-front-range-south"
+
+    entries = stream_ogr_to_pmtiles(
+        region="us-co",
+        src_path=merged,
+        layer="co_parcels",
+        select_fields=[
+            "parcel_id", "account", "owner", "owner2", "landAcres", "situsAdd",
+            "sitAddCty", "countyName", "landUseDsc",
+        ],
+        chunk_names={
+            "us-co-west": "Colorado (Open Counties — Western Slope)",
+            "us-co-north-central": "Colorado (Open Counties — North Central Mountains)",
+            "us-co-northeast": "Colorado (Open Counties — Denver Metro & Northeast)",
+            "us-co-south-central": "Colorado (Open Counties — South Central & San Luis Valley)",
+            "us-co-front-range-south": "Colorado (Open Counties — Southeast & Southern Front Range)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=True,
+        source_name="Colorado Governor's Office of Information Technology (Public Parcels, Open Counties)",
+        license_name="Colorado Public Data (State of Colorado, provided as-is)",
+        attribution="State of Colorado Governor's Office of Information Technology (OIT GIS)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
+    if merged.exists():
+        merged.unlink()
+    return entries
+
+
+def build_mississippi(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Mississippi MDEQ Statewide Parcels August 2024 (Public Data, with owner names) in 4 chunks."""
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("PARNO")) or clean_str(raw_p.get("PPIN"))
+        if pid:
+            props["pid"] = pid
+        owner = clean_str(raw_p.get("OWNNAME"))
+        if owner:
+            props["owner"] = owner
+        acres = pos_float(raw_p.get("GISACRES")) or pos_float(raw_p.get("TAXACRES"))
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        addr = clean_str(raw_p.get("SITEADD"))
+        city = clean_str(raw_p.get("SCITY"))
+        if addr and city:
+            props["address"] = f"{addr}, {city.title()}, MS"
+        elif addr:
+            props["address"] = addr
+        county = clean_str(raw_p.get("CNTYNAME"))
+        if county:
+            c_title = county.title()
+            props["county"] = c_title if "county" in c_title.lower() else f"{c_title} County"
+        status = clean_str(raw_p.get("TAXSTATUS"))
+        if status:
+            props["owner_type"] = f"Tax status {status}"
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lat >= 33.60:
+            return "us-ms-north"
+        if lat >= 32.20:
+            return "us-ms-central"
+        return "us-ms-southwest" if lon < -89.45 else "us-ms-southeast"
+
+    return stream_arcgis_rest_to_pmtiles(
+        region="us-ms",
+        query_url=MS_PARCELS_QUERY_URLS[0],
+        extra_query_urls=MS_PARCELS_QUERY_URLS[1:],
+        out_fields="PARNO,PPIN,OWNNAME,SITEADD,SCITY,GISACRES,TAXACRES,CNTYNAME,TAXSTATUS",
+        chunk_names={
+            "us-ms-north": "Mississippi (North / Tupelo, Oxford & Southaven)",
+            "us-ms-central": "Mississippi (Central / Jackson & Meridian)",
+            "us-ms-southwest": "Mississippi (Southwest / Natchez & Vicksburg)",
+            "us-ms-southeast": "Mississippi (Southeast / Gulf Coast & Hattiesburg)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=True,
+        source_name="Mississippi Department of Environmental Quality (MDEQ Statewide Parcels August 2024)",
+        license_name="Mississippi Public GIS Data (Public Records)",
+        attribution="Mississippi Department of Environmental Quality / MARIS (Public Data)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+        page_size=2000,
+        workers=12,
+        oid_field="FID",
+        valid_bbox=(-91.75, 30.10, -88.05, 35.05),
+    )
+
+
+def build_maryland(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Maryland iMAP Parcel Boundaries / MDProperty View (Public Data) in 4 chunks."""
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("ACCTID"))
+        if pid:
+            props["pid"] = pid
+        acres = pos_float(raw_p.get("ACRES")) or pos_float(raw_p.get("POLYACRES"))
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        addr = clean_str(raw_p.get("ADDRESS"))
+        city = clean_str(raw_p.get("CITY"))
+        if addr and city:
+            props["address"] = f"{addr}, {city.title()}, MD"
+        elif addr:
+            props["address"] = addr
+        jurs = clean_str(raw_p.get("JURSCODE")).upper()
+        if jurs:
+            props["county"] = MD_JURS_MAP.get(jurs, jurs)
+        use = clean_str(raw_p.get("DESCLU"))
+        if use:
+            props["owner_type"] = use
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lon < -77.45:
+            return "us-md-west"
+        if lon < -76.75:
+            return "us-md-central"
+        if lon < -76.15:
+            return "us-md-chesapeake-west"
+        return "us-md-eastern-shore"
+
+    return stream_arcgis_rest_to_pmtiles(
+        region="us-md",
+        query_url=MD_PARCELS_QUERY_URL,
+        out_fields="ACCTID,ADDRESS,CITY,ACRES,POLYACRES,JURSCODE,DESCLU",
+        chunk_names={
+            "us-md-west": "Maryland (Western / Hagerstown, Cumberland & Frederick)",
+            "us-md-central": "Maryland (Central / Montgomery, Howard & Baltimore)",
+            "us-md-chesapeake-west": "Maryland (Southern & Chesapeake West Shore)",
+            "us-md-eastern-shore": "Maryland (Eastern Shore)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=False,
+        source_name="Maryland iMAP / MDP / SDAT (Parcel Boundaries, MDProperty View)",
+        license_name="Maryland Open Data (Public Data)",
+        attribution="Maryland iMAP, Maryland Department of Planning & SDAT (Public Data)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+        page_size=1000,
+        workers=14,
+        valid_bbox=(-79.55, 37.85, -74.95, 39.75),
+    )
+
 BUILDERS = {
     "ca-bc": build_british_columbia,
     "ca-nb": build_new_brunswick,
@@ -2825,6 +3257,10 @@ BUILDERS = {
     "us-va": build_virginia,
     "us-wa": build_washington,
     "us-wv": build_west_virginia,
+    "us-nc": build_north_carolina,
+    "us-co": build_colorado,
+    "us-ms": build_mississippi,
+    "us-md": build_maryland,
 }
 
 
