@@ -13,6 +13,7 @@ Atlix Outdoors renders private property parcel boundaries completely offline usi
 | `us-ct` | Connecticut | 3 | 1,320,660 | 215.00 | Yes | CT GIS Office / OPM (Statewide CAMA & Parcel Layer) — Connecticut Open Data (Public Domain) |
 | `us-dc` | District of Columbia | 1 | 137,396 | 12.96 | Yes | Open Data DC / OCTO (Common Ownership Lots) — Open Data DC (CC0 / Public Domain) |
 | `us-de` | Delaware | 2 | 455,811 | 41.30 | No | Delaware FirstMap (State Parcels 2.0) — Delaware Open Data (Public Domain) |
+| `us-fl` | Florida | 13 | 9,830,051 | 1207.00 | Yes | Florida Department of Revenue / Florida GIO (Statewide Cadastral 2026) — Florida Public Records (Public Data) |
 | `us-hi` | Hawaii | 2 | 384,035 | 34.69 | No | Hawaii State Office of Planning & Sustainable Development (DBEDT) — Hawaii Open Data (Public Domain) |
 | `us-ia` | Iowa | 4 | 2,450,462 | 338.62 | Yes | Iowa Geodata (Statewide Parcels) — Iowa Open Data (Public Domain) |
 | `us-id` | Idaho | 3 | 1,166,865 | 138.83 | No | Idaho Dept. of Water Resources (Public Parcels) — Idaho Open Data (Public Domain) |
@@ -31,13 +32,14 @@ Atlix Outdoors renders private property parcel boundaries completely offline usi
 | `us-ny` | New York | 8 | 3,827,530 | 551.12 | Yes | NYS GIS Program Office (Statewide Tax Parcels Public) — New York State Open Data (Public Domain) |
 | `us-oh` | Ohio | 8 | 6,308,400 | 663.84 | No | Ohio Geographically Referenced Information Program (OGRIP Statewide Parcels) — Ohio Public Data (State of Ohio, provided as-is) |
 | `us-tn` | Tennessee | 5 | 2,145,657 | 409.83 | Yes | TN STS GIS (Property Boundaries Public Use) — Tennessee Open Data (Public Domain) |
+| `us-tx` | Texas | 16 | 13,614,848 | 1815.13 | Yes | Texas Geographic Information Office (TxGIO) StratMap Land Parcels (2024) — Public Data (TxGIO StratMap, CC0) |
 | `us-ut` | Utah | 4 | 1,605,480 | 168.97 | No (`owner_type` only) | Utah Geospatial Resource Center (UGRC Open SGID) — Utah Open Data (CC0 / Public Domain) |
 | `us-va` | Virginia | 6 | 4,178,658 | 441.22 | No | Virginia Geographic Information Network (VGIN 2026Q4) — Virginia Open Data (Public Domain) |
 | `us-vt` | Vermont | 2 | 344,248 | 87.83 | Yes | Vermont Center for Geographic Information (VCGI) — Vermont Open Data (Public Domain) |
 | `us-wa` | Washington | 6 | 3,321,713 | 381.91 | No | WA GeoServices / WaTech (Current Parcels 2026) — Washington Open Data (Public Domain) |
 | `us-wi` | Wisconsin | 8 | 3,574,644 | 569.68 | Yes | Wisconsin State Cartographer's Office (V12 2026) — Wisconsin Open Data (Public Domain) |
 | `us-wv` | West Virginia | 4 | 1,394,081 | 263.90 | Yes | WV GIS Technical Center (Tax Parcels 2026) — West Virginia Open Data (Public Domain) |
-| **Total** | **31 jurisdictions** | **137** | **66,964,551** | **9240.25** | — | — |
+| **Total** | **33 jurisdictions** | **166** | **90,409,450** | **12262.38** | — | — |
 
 ## Architecture
 
