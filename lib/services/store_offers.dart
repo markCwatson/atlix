@@ -96,3 +96,66 @@ String? trialLabelFromBillingPeriod(String period) {
   if (weeks > 0) return label(weeks, 'week');
   return days == 7 ? '1-week' : label(days, 'day');
 }
+
+/// Offline fallback prices, used until the store products load. Keep these in
+/// sync with the prices configured in App Store Connect / Google Play Console.
+const String kFallbackYearlyPrice = '\$12.99';
+const String kFallbackMonthlyPrice = '\$2.99';
+
+/// Savings of the yearly plan against 12 months of the monthly plan, shown
+/// when the store products (or their prices) aren't available: $12.99/yr vs
+/// $2.99/mo x 12 = $35.88/yr.
+const int kFallbackYearlySavingsPercent = 64;
+
+/// Recurring raw price of a product. On Google Play the product's [rawPrice]
+/// is the *first* pricing phase, which is 0 ("Free") for a free-trial offer,
+/// so read the last (recurring) phase there, matching [recurringPriceOf].
+double recurringRawPriceOf(ProductDetails product) {
+  final offer = playOfferOf(product);
+  if (offer == null || offer.pricingPhases.isEmpty) return product.rawPrice;
+  return offer.pricingPhases.last.priceAmountMicros / 1000000.0;
+}
+
+/// Percentage saved by paying [yearlyRaw] once a year instead of
+/// [monthlyRaw] every month, rounded to a whole percent. Returns
+/// [kFallbackYearlySavingsPercent] when either price is missing, or when the
+/// yearly plan isn't actually cheaper.
+int yearlySavingsPercent({double? monthlyRaw, double? yearlyRaw}) {
+  if (monthlyRaw == null || yearlyRaw == null) {
+    return kFallbackYearlySavingsPercent;
+  }
+  final monthlyYear = monthlyRaw * 12;
+  if (monthlyRaw > 0 && yearlyRaw > 0 && yearlyRaw < monthlyYear) {
+    return ((1 - yearlyRaw / monthlyYear) * 100).round();
+  }
+  return kFallbackYearlySavingsPercent;
+}
+
+/// [yearlySavingsPercent] computed from the live store products.
+int yearlySavingsPercentForProducts({
+  ProductDetails? monthlyProduct,
+  ProductDetails? yearlyProduct,
+}) => yearlySavingsPercent(
+  monthlyRaw: monthlyProduct == null
+      ? null
+      : recurringRawPriceOf(monthlyProduct),
+  yearlyRaw: yearlyProduct == null ? null : recurringRawPriceOf(yearlyProduct),
+);
+
+/// Per-month cost of the yearly plan (e.g. "$1.08"), formatted like the
+/// product's own localized recurring price. Falls back to the USD offline
+/// value when the yearly product isn't loaded or its price is unknown.
+String yearlyPerMonthPriceOf(ProductDetails? yearlyProduct) {
+  const fallback = '\$1.08';
+  if (yearlyProduct == null) return fallback;
+  final raw = recurringRawPriceOf(yearlyProduct);
+  if (raw <= 0) return fallback;
+  final localized = recurringPriceOf(yearlyProduct);
+  final amount = (raw / 12).toStringAsFixed(2);
+  // Keep the localized number format (e.g. "12,99" -> comma decimals).
+  final decimalComma = RegExp(r'\d,\d{2}(?!\d)').hasMatch(localized);
+  final shown = decimalComma ? amount.replaceAll('.', ',') : amount;
+  final m = RegExp(r'^(\D*)[\d.,\u00a0\s]*\d(\D*)$').firstMatch(localized);
+  if (m == null) return '${yearlyProduct.currencySymbol}$shown';
+  return '${m.group(1)}$shown${m.group(2)}';
+}

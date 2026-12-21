@@ -270,12 +270,16 @@ class _UpgradeSheetContentState extends State<_UpgradeSheetContent> {
         final trialInfo = FreeTrialOfferInfo.fromProduct(selectedProduct);
         final yearlyPrice =
             (yearlyProduct == null ? null : recurringPriceOf(yearlyProduct)) ??
-            '\$19.99';
+            kFallbackYearlyPrice;
         final monthlyPrice =
             (monthlyProduct == null
                 ? null
                 : recurringPriceOf(monthlyProduct)) ??
-            '\$2.99';
+            kFallbackMonthlyPrice;
+        final yearlySavings = yearlySavingsPercentForProducts(
+          monthlyProduct: monthlyProduct,
+          yearlyProduct: yearlyProduct,
+        );
 
         return SafeArea(
           child: SingleChildScrollView(
@@ -355,12 +359,13 @@ class _UpgradeSheetContentState extends State<_UpgradeSheetContent> {
 
                 // Subscription Plan Selector (Yearly vs Monthly)
                 if (hasAnyProduct) ...[
-                  // 1. Annual Plan (Selected by default, Save 44% badge)
+                  // 1. Annual Plan (Selected by default, savings badge)
                   _PlanCard(
                     title: 'Annual Plan',
                     priceText: '$yearlyPrice / year',
-                    subText: '1-week free trial included  •  \$1.67/mo',
-                    badge: 'SAVE 44%',
+                    subText:
+                        '1-week free trial included  •  ${yearlyPerMonthPriceOf(yearlyProduct)}/mo',
+                    badge: 'SAVE $yearlySavings%',
                     badgeColor: Colors.teal,
                     isSelected: isYearlySelected,
                     onTap: isPurchasing
@@ -436,7 +441,7 @@ class _UpgradeSheetContentState extends State<_UpgradeSheetContent> {
                     trialInfo.hasFreeTrial
                         ? '${trialInfo.trialDuration.replaceAll('-', ' ')} free, then ${isYearlySelected ? "$yearlyPrice / year" : "$monthlyPrice / month"}'
                         : (isYearlySelected
-                              ? '$yearlyPrice per year (Save 44%)'
+                              ? '$yearlyPrice per year (Save $yearlySavings%)'
                               : '$monthlyPrice per month'),
                     style: const TextStyle(
                       color: Colors.orangeAccent,

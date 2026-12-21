@@ -10,7 +10,7 @@ import 'store_offers.dart';
 ///
 /// Product IDs — registered in App Store Connect / Google Play Console:
 /// - atlix_pro_monthly ($2.99/mo with 1-week free trial)
-/// - atlix_pro_yearly ($19.99/yr with 1-week free trial, Save 44%)
+/// - atlix_pro_yearly ($12.99/yr with 1-week free trial; savings vs monthly shown dynamically)
 const String kProMonthlySubscriptionId = 'atlix_pro_monthly';
 const String kProYearlySubscriptionId = 'atlix_pro_yearly';
 const Set<String> kProSubscriptionIds = {
