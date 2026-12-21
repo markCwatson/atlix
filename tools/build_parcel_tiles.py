@@ -24,6 +24,35 @@ Supported jurisdictions:
             Boundaries, owner name, SPAN parcel ID, acreage, address, type.
   - us-wi : Wisconsin SCO Statewide Parcels V12 2026 (Public Domain).
             Boundaries, owner name, parcel ID, acreage, address, county, class.
+  - us-ar : Arkansas GIS Office Statewide CAMP Parcels (Public Domain).
+            Boundaries, owner name, parcel ID, acreage, address, county, type.
+  - us-de : Delaware FirstMap State Parcels 2.0 (Public Domain).
+            Boundaries, PIN, acreage, county.
+  - us-id : Idaho Dept. of Water Resources Public Parcels (Public Domain).
+            Boundaries, PIN, acreage, county.
+  - us-ma : MassGIS Level 3 Property Tax Parcels (Public Domain).
+            Boundaries, owner name (joined from L3_ASSESS), parcel ID, acreage,
+            address, municipality, land-use class.
+  - us-nh : New Hampshire GRANIT Statewide Parcel Mosaic (Public Domain).
+            Boundaries, NH_GIS_ID / PID, acreage, address, town, land-use class.
+  - us-wv : West Virginia WVGISTC Tax Parcels 2026 (Public Domain).
+            Boundaries, owner name, parcel ID, acreage, physical address, county.
+  - us-ct : Connecticut Statewide CAMA & Parcel Layer (CT GIS Office / OPM,
+            Public Domain). Boundaries, owner name, parcel ID, acreage, address,
+            town, state use description.
+  - us-dc : District of Columbia Common Ownership Lots (Open Data DC / OCTO,
+            CC0 / Public Domain). Boundaries, owner name, SSL, acreage, address,
+            neighborhood, property type.
+  - us-hi : Hawaii Statewide Tax Map Key (TMK) Parcels (Hawaii DBEDT / OPSD,
+            Public Domain). Boundaries, TMK parcel ID, acreage, county/island.
+  - us-in : Indiana Statewide Parcel Boundaries (Indiana Geographic Information
+            Office / IGIO, Public Domain). Boundaries, parcel ID, acreage,
+            address, county, property class.
+  - us-ny : New York Statewide Tax Parcels Public (NYS GIS Program Office,
+            Public Domain). Boundaries, owner name, PRINT_KEY/SBL, acreage,
+            address, municipality/county, owner type.
+  - us-ut : Utah Statewide Parcels (UGRC Open SGID, CC0 / Public Domain).
+            Boundaries, parcel ID, acreage, address, county, ownership type.
 
 Usage:
   python3 tools/build_parcel_tiles.py --out /tmp/parcel-build --regions ca-bc us-mt
@@ -40,6 +69,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import csv
 import datetime as dt
 import hashlib
 import json
@@ -90,6 +120,155 @@ WI_FGDB_ZIP_URL = (
     "V12.0.0_Wisconsin_Parcels_2026_10.3_Uncompressed.zip"
 )
 NJ_FGDB_ZIP_URL = "https://geoapps.nj.gov/njgin/parcel/parcelsStatewide.gdb.zip"
+NH_FGDB_ZIP_URL = (
+    "https://ftp.granit.unh.edu/GRANIT_Data/Vector_Data/"
+    "Administrative_and_Political_Boundaries/ParcelMosaic/"
+    "20260601_NHParcelMosaic_Distributed_Geodatabase.zip"
+)
+AR_FGDB_ZIP_URL = (
+    "https://geostor-vectors.s3.amazonaws.com/Planning_Cadastre/FGDB/"
+    "PARCEL_POLYGON_CAMP.gdb.zip"
+)
+MA_FGDB_ZIP_URL = (
+    "https://s3.us-east-1.amazonaws.com/download.massgis.digital.mass.gov/"
+    "gdbs/l3parcels/MassGIS_L3_Parcels_gdb.zip"
+)
+WV_FGDB_ZIP_URL = (
+    "https://data.wvgis.wvu.edu/pub/Clearinghouse/planningLanduseCadastres/"
+    "Parcels/WVGISTC_2026/WV_WVGISTC_Tax_2026.gdb.zip"
+)
+DE_PARCELS_QUERY_URL = (
+    "https://enterprise.firstmap.delaware.gov/arcgis/rest/services/"
+    "PlanningCadastre/DE_StateParcels/FeatureServer/0/query"
+)
+ID_PARCELS_QUERY_URL = (
+    "https://gis.idwr.idaho.gov/hosting/rest/services/"
+    "Reference/Parcels/FeatureServer/0/query"
+)
+CT_HUB_ITEM_ID = "82a733423a244c43a9d4bf552954cea9"
+CT_HUB_DOWNLOAD_API = (
+    f"https://hub.arcgis.com/api/download/v1/items/{CT_HUB_ITEM_ID}/geopackage"
+    "?redirect=false&layers=0"
+)
+DC_PARCELS_QUERY_URL = (
+    "https://maps2.dcgis.dc.gov/DCGIS/rest/services/"
+    "DCGIS_DATA/Property_and_Land_WebMercator/FeatureServer/40/query"
+)
+HI_SHP_ZIP_URL = "https://files.hawaii.gov/dbedt/op/gis/data/tmk_state.shp.zip"
+IN_PARCELS_QUERY_URL = (
+    "https://gisdata.in.gov/server/rest/services/Hosted/"
+    "Parcel_Boundaries_of_Indiana_Current/FeatureServer/0/query"
+)
+NY_PARCELS_QUERY_URL = (
+    "https://nysgeohub.ny.gov/arcgis/rest/services/"
+    "Parcels/NYS_Tax_Parcels_Public/FeatureServer/1/query"
+)
+UT_PARCELS_BASE_URL = (
+    "https://services1.arcgis.com/99lidPhWCzftIe9K/ArcGIS/rest/services"
+)
+UT_COUNTIES = [
+    ("Beaver", "Beaver County"),
+    ("BoxElder", "Box Elder County"),
+    ("Cache", "Cache County"),
+    ("Carbon", "Carbon County"),
+    ("Daggett", "Daggett County"),
+    ("Davis", "Davis County"),
+    ("Duchesne", "Duchesne County"),
+    ("Emery", "Emery County"),
+    ("Garfield", "Garfield County"),
+    ("Grand", "Grand County"),
+    ("Iron", "Iron County"),
+    ("Juab", "Juab County"),
+    ("Kane", "Kane County"),
+    ("Millard", "Millard County"),
+    ("Morgan", "Morgan County"),
+    ("Piute", "Piute County"),
+    ("Rich", "Rich County"),
+    ("SaltLake", "Salt Lake County"),
+    ("SanJuan", "San Juan County"),
+    ("Sanpete", "Sanpete County"),
+    ("Sevier", "Sevier County"),
+    ("Summit", "Summit County"),
+    ("Tooele", "Tooele County"),
+    ("Uintah", "Uintah County"),
+    ("Utah", "Utah County"),
+    ("Wasatch", "Wasatch County"),
+    ("Washington", "Washington County"),
+    ("Wayne", "Wayne County"),
+    ("Weber", "Weber County"),
+]
+
+NY_OWNER_TYPE_MAP = {
+    "1": "Federal",
+    "2": "State",
+    "3": "County",
+    "4": "City",
+    "5": "Town",
+    "6": "Village",
+    "7": "Mixed Government",
+    "8": "Private",
+    "9": "Public School District / BOCES",
+    "10": "Road Right of Way",
+}
+
+AR_PARCEL_TYPE_MAP = {
+    "RI": "Residential (Improved)",
+    "RV": "Residential (Vacant)",
+    "AI": "Agricultural (Improved)",
+    "AV": "Agricultural (Vacant)",
+    "CI": "Commercial (Improved)",
+    "CV": "Commercial (Vacant)",
+    "II": "Industrial (Improved)",
+    "IV": "Industrial (Vacant)",
+    "EX": "Exempt / Public",
+    "PS": "Public Service / Utility",
+    "TM": "Timber",
+    "MR": "Mineral",
+}
+
+NH_SLUC_MAP = {
+    "11": "Residential (Single Family)",
+    "12": "Residential (Multi-Family)",
+    "13": "Residential (Vacant / Land)",
+    "14": "Residential (Condo / Manufactured)",
+    "21": "Commercial",
+    "22": "Agricultural / Farm / Forest",
+    "23": "Industrial",
+    "24": "Utilities / Transportation",
+    "31": "Exempt / Municipal / State",
+    "32": "Exempt / Federal / Institutional",
+    "99": "Other / Unclassified",
+}
+
+MA_USE_CODE_PREFIX_MAP = {
+    "0": "Mixed Use",
+    "1": "Residential",
+    "2": "Open Space",
+    "3": "Commercial",
+    "4": "Industrial",
+    "5": "Personal Property",
+    "6": "Forest Land",
+    "7": "Agricultural / Horticultural",
+    "8": "Recreational Land",
+    "9": "Exempt / Public",
+}
+
+WV_COUNTY_MAP = {
+    "01": "Barbour", "02": "Berkeley", "03": "Boone", "04": "Braxton",
+    "05": "Brooke", "06": "Cabell", "07": "Calhoun", "08": "Clay",
+    "09": "Doddridge", "10": "Fayette", "11": "Gilmer", "12": "Grant",
+    "13": "Greenbrier", "14": "Hampshire", "15": "Hancock", "16": "Hardy",
+    "17": "Harrison", "18": "Jackson", "19": "Jefferson", "20": "Kanawha",
+    "21": "Lewis", "22": "Lincoln", "23": "Logan", "24": "Marion",
+    "25": "Marshall", "26": "Mason", "27": "McDowell", "28": "Mercer",
+    "29": "Mineral", "30": "Mingo", "31": "Monongalia", "32": "Monroe",
+    "33": "Morgan", "34": "Nicholas", "35": "Ohio", "36": "Pendleton",
+    "37": "Pleasants", "38": "Pocahontas", "39": "Preston", "40": "Putnam",
+    "41": "Raleigh", "42": "Randolph", "43": "Ritchie", "44": "Roane",
+    "45": "Summers", "46": "Taylor", "47": "Tucker", "48": "Tyler",
+    "49": "Upshur", "50": "Wayne", "51": "Webster", "52": "Wetzel",
+    "53": "Wirt", "54": "Wood", "55": "Wyoming",
+}
 
 WI_PROPCLASS_MAP = {
     "1": "Residential",
@@ -156,6 +335,9 @@ def ensure_unzipped_gdb(
     zip_path: pathlib.Path,
     extract_dir: pathlib.Path,
 ) -> pathlib.Path:
+    if extract_dir.suffix == ".gdb" and (extract_dir / "a00000001.gdbtable").exists():
+        log(f"Using cached FGDB: {extract_dir}")
+        return extract_dir
     existing = sorted(extract_dir.rglob("*.gdb")) if extract_dir.exists() else []
     if existing:
         log(f"Using cached FGDB: {existing[0]}")
@@ -165,9 +347,29 @@ def ensure_unzipped_gdb(
     log(f"Extracting {zip_path.name} -> {extract_dir}")
     with zipfile.ZipFile(zip_path) as zf:
         zf.extractall(extract_dir)
+    if extract_dir.suffix == ".gdb" and (extract_dir / "a00000001.gdbtable").exists():
+        return extract_dir
     gdbs = sorted(extract_dir.rglob("*.gdb"))
     if not gdbs:
         raise RuntimeError(f"No .gdb directory found inside {zip_path}")
+
+
+def ensure_unzipped_shp(
+    zip_url: str, zip_path: pathlib.Path, extract_dir: pathlib.Path
+) -> pathlib.Path:
+    """Download and unzip a Shapefile archive, returning the first .shp path."""
+    existing = list(extract_dir.rglob("*.shp")) if extract_dir.exists() else []
+    if existing:
+        return existing[0]
+    download_file(zip_url, zip_path)
+    log(f"Extracting {zip_path.name} ...")
+    extract_dir.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zip_path) as zf:
+        zf.extractall(extract_dir)
+    shps = list(extract_dir.rglob("*.shp"))
+    if shps:
+        return shps[0]
+    raise RuntimeError(f"No .shp file found inside {zip_path}")
     return gdbs[0]
 
 
@@ -337,6 +539,7 @@ def stream_ogr_to_pmtiles(
         "ogr2ogr",
         "-f", "GeoJSONSeq",
         "-t_srs", "EPSG:4326",
+        "-dim", "XY",
         "-skipfailures",
         "-lco", "COORDINATE_PRECISION=6",
     ]
@@ -982,7 +1185,7 @@ def _fetch_nb_page(offset: int, page_size: int) -> list[dict[str, Any]]:
             "geometryPrecision": "6",
             "resultOffset": str(offset),
             "resultRecordCount": str(page_size),
-            "orderByFields": "OBJECTID ASC",
+            "orderByFields": f"{oid_field} ASC",
             "f": "geojson",
         }
     )
@@ -1154,15 +1357,1100 @@ def build_new_brunswick(
     return entries
 
 
+def stream_arcgis_rest_to_pmtiles(
+    *,
+    region: str,
+    query_url: str,
+    out_fields: str,
+    chunk_names: dict[str, str],
+    chunk_fn: Callable[[float, float], str],
+    normalize_fn: Callable[[dict[str, Any]], dict[str, Any]],
+    has_owner: bool,
+    source_name: str,
+    license_name: str,
+    attribution: str,
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+    page_size: int = 2000,
+    workers: int = 12,
+    cleanup_seq: bool = True,
+    oid_field: str = "OBJECTID",
+) -> list[dict[str, Any]]:
+    """Paginate an ArcGIS FeatureServer/MapServer into chunked GeoJSONSeq -> PMTiles v3."""
+    count_url = f"{query_url}?where=1%3D1&returnCountOnly=true&f=json"
+    total = int(http_get_json(count_url)["count"])
+
+    # Prefer O(1) indexed OBJECTID range paging when OIDs are dense/contiguous
+    oid_ranges: list[tuple[int, int]] | None = None
+    try:
+        stats_param = urllib.parse.quote(json.dumps([
+            {"statisticType": "min", "onStatisticField": oid_field, "outStatisticFieldName": "min_oid"},
+            {"statisticType": "max", "onStatisticField": oid_field, "outStatisticFieldName": "max_oid"},
+        ]))
+        sdata = http_get_json(f"{query_url}?where=1%3D1&outStatistics={stats_param}&f=json", timeout=30, retries=2)
+        attrs = (sdata.get("features") or [{}])[0].get("attributes") or {}
+        min_oid, max_oid = attrs.get("min_oid"), attrs.get("max_oid")
+        if (
+            min_oid is not None
+            and max_oid is not None
+            and (int(max_oid) - int(min_oid) + 1) <= max(total * 2, total + 10000)
+        ):
+            oid_ranges = [
+                (lo, min(lo + page_size - 1, int(max_oid)))
+                for lo in range(int(min_oid), int(max_oid) + 1, page_size)
+            ]
+    except Exception:
+        oid_ranges = None
+
+    if oid_ranges is not None:
+        offsets: list[Any] = oid_ranges
+        log(f"Downloading {total:,} {region} parcels ({len(offsets)} OID-range pages, {workers} workers)...")
+    else:
+        offsets = list(range(0, total, page_size))
+        log(f"Downloading {total:,} {region} parcels ({len(offsets)} offset pages, {workers} workers)...")
+
+    chunks: dict[str, dict[str, Any]] = {
+        cid: {
+            "name": cname,
+            "path": work_dir / f"{cid}.geojsonseq",
+            "count": 0,
+            "bbox": [float("inf"), float("inf"), float("-inf"), float("-inf")],
+        }
+        for cid, cname in chunk_names.items()
+    }
+
+    def _fetch_page(page_key: Any) -> list[dict[str, Any]]:
+        if isinstance(page_key, tuple):
+            lo, hi = page_key
+            params = urllib.parse.urlencode({
+                "where": f"{oid_field} >= {lo} AND {oid_field} <= {hi}",
+                "outFields": out_fields,
+                "outSR": "4326",
+                "geometryPrecision": "6",
+                "f": "geojson",
+            })
+        else:
+            params = urllib.parse.urlencode({
+                "where": "1=1",
+                "outFields": out_fields,
+                "outSR": "4326",
+                "resultOffset": str(page_key),
+                "resultRecordCount": str(page_size),
+                "orderByFields": f"{oid_field} ASC",
+                "geometryPrecision": "6",
+                "f": "geojson",
+            })
+        data = http_get_json(f"{query_url}?{params}", timeout=120, retries=6)
+        return data.get("features", [])
+
+    writers = {cid: open(c["path"], "w", encoding="utf-8") for cid, c in chunks.items()}
+    try:
+        done_pages = 0
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
+            batch_size = workers * 4
+            for start in range(0, len(offsets), batch_size):
+                batch = offsets[start : start + batch_size]
+                futs = [ex.submit(_fetch_page, off) for off in batch]
+                for fut in futs:
+                    for feat in fut.result():
+                        geom = feat.get("geometry")
+                        if not geom or geom.get("type") not in ("Polygon", "MultiPolygon"):
+                            continue
+                        bb = geom_bbox(geom)
+                        if bb is None:
+                            continue
+                        if bb[0] < -180 or bb[2] > 180 or bb[1] < -90 or bb[3] > 90:
+                            continue
+                        raw_p = feat.get("properties") or {}
+                        props = normalize_fn(raw_p)
+                        props["region"] = region
+                        mid_lon = (bb[0] + bb[2]) / 2.0
+                        mid_lat = (bb[1] + bb[3]) / 2.0
+                        cid = chunk_fn(mid_lon, mid_lat)
+                        c = chunks[cid]
+                        c["count"] += 1
+                        b = c["bbox"]
+                        if bb[0] < b[0]:
+                            b[0] = bb[0]
+                        if bb[1] < b[1]:
+                            b[1] = bb[1]
+                        if bb[2] > b[2]:
+                            b[2] = bb[2]
+                        if bb[3] > b[3]:
+                            b[3] = bb[3]
+                        out_feat = {"type": "Feature", "geometry": geom, "properties": props}
+                        writers[cid].write(json.dumps(out_feat, separators=(",", ":")) + "\n")
+                    done_pages += 1
+                if done_pages % 48 == 0 or done_pages == len(offsets):
+                    got = sum(c["count"] for c in chunks.values())
+                    log(f"  {region} progress: {done_pages}/{len(offsets)} pages ({got:,} parcels)")
+    finally:
+        for w in writers.values():
+            w.close()
+
+    def _tile_one(cid: str) -> dict[str, Any] | None:
+        c = chunks[cid]
+        if c["count"] == 0:
+            if cleanup_seq and c["path"].exists():
+                c["path"].unlink()
+            return None
+        log(f"  {cid}: {c['count']:,} parcels, bounds={[round(x, 3) for x in c['bbox']]}")
+        pm_path = out_dir / f"{cid}.pmtiles"
+        run_tippecanoe(
+            c["path"],
+            pm_path,
+            name=f"Atlix Parcels - {c['name']}",
+            description=f"Private property parcel boundaries for {c['name']}",
+            attribution=attribution,
+        )
+        if cleanup_seq and c["path"].exists():
+            c["path"].unlink()
+        return make_pack_entry(
+            pack_id=cid,
+            region=region,
+            name=c["name"],
+            pmtiles_path=pm_path,
+            bounds=c["bbox"],
+            parcel_count=c["count"],
+            has_owner=has_owner,
+            source=source_name,
+            license_name=license_name,
+            repo=repo,
+            release_tag=release_tag,
+        )
+
+    entries: list[dict[str, Any]] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+        for entry in ex.map(_tile_one, list(chunks.keys())):
+            if entry is not None:
+                entries.append(entry)
+    return entries
+
+
+def build_new_hampshire(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build New Hampshire GRANIT Statewide Parcel Mosaic (Public Domain) in 2 chunks."""
+    gdb_path = ensure_unzipped_gdb(
+        NH_FGDB_ZIP_URL, work_dir / "us-nh.zip", work_dir / "us-nh-raw"
+    )
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("NH_GIS_ID")) or clean_str(raw_p.get("PID"))
+        if pid:
+            props["pid"] = pid
+        area_sqft = pos_float(raw_p.get("Shape_Area"))
+        if area_sqft is not None:
+            props["acres"] = round(area_sqft / SQFT_PER_ACRE, 2)
+        sluc = clean_str(raw_p.get("SLUC")) or clean_str(raw_p.get("SLU"))
+        if sluc:
+            props["owner_type"] = NH_SLUC_MAP.get(sluc, f"Land Use {sluc}")
+        addr = clean_str(raw_p.get("StreetAddress"))
+        town = clean_str(raw_p.get("Town"))
+        if addr and town:
+            props["address"] = f"{addr}, {town}, NH"
+        elif addr:
+            props["address"] = addr
+        if town:
+            props["county"] = town
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        return "us-nh-north" if lat >= 43.55 else "us-nh-south"
+
+    return stream_ogr_to_pmtiles(
+        region="us-nh",
+        src_path=gdb_path,
+        layer="ParcelCama",
+        select_fields=["NH_GIS_ID", "PID", "Town", "SLUC", "SLU", "StreetAddress", "Shape_Area"],
+        chunk_names={
+            "us-nh-north": "New Hampshire (North)",
+            "us-nh-south": "New Hampshire (South)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=False,
+        source_name="NH GRANIT (UNH) Statewide Parcel Mosaic",
+        license_name="New Hampshire Open Data (Public Domain)",
+        attribution="NH GRANIT / University of New Hampshire (Public Domain)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
+
+
+def build_delaware(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Delaware FirstMap State Parcels 2.0 (Public Domain) in 2 chunks."""
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("PIN"))
+        if pid:
+            props["pid"] = pid
+        acres = pos_float(raw_p.get("ACRES"))
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        county = clean_str(raw_p.get("COUNTY"))
+        if county:
+            props["county"] = county if "county" in county.lower() else f"{county} County"
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        return "us-de-north" if lat >= 39.25 else "us-de-south"
+
+    return stream_arcgis_rest_to_pmtiles(
+        region="us-de",
+        query_url=DE_PARCELS_QUERY_URL,
+        out_fields="PIN,ACRES,COUNTY",
+        chunk_names={
+            "us-de-north": "Delaware (North / New Castle)",
+            "us-de-south": "Delaware (Central & South)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=False,
+        source_name="Delaware FirstMap (State Parcels 2.0)",
+        license_name="Delaware Open Data (Public Domain)",
+        attribution="Delaware FirstMap / State of Delaware (Public Domain)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
+
+
+def build_west_virginia(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build West Virginia WVGISTC Tax Parcels 2026 (Public Domain) in 4 chunks."""
+    gdb_path = ensure_unzipped_gdb(
+        WV_FGDB_ZIP_URL, work_dir / "us-wv.zip", work_dir / "us-wv.gdb"
+    )
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("GISPID")) or clean_str(raw_p.get("CleanParcelID"))
+        if pid:
+            props["pid"] = pid
+        owner = clean_str(raw_p.get("FullOwnerName")) or clean_str(raw_p.get("OWNER1"))
+        if owner:
+            props["owner"] = owner
+        acres = pos_float(raw_p.get("CALC_ACRE"))
+        if acres is None:
+            area_sqm = pos_float(raw_p.get("Shape_Area"))
+            if area_sqm is not None:
+                acres = area_sqm / SQM_PER_ACRE
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        addr = clean_str(raw_p.get("FullPhysicalAddress"))
+        if addr:
+            props["address"] = addr
+        ccode = clean_str(raw_p.get("COUNTY")).zfill(2)
+        cname = WV_COUNTY_MAP.get(ccode)
+        if cname:
+            props["county"] = f"{cname} County"
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        ns = "n" if lat >= 38.80 else "s"
+        ew = "w" if lon < -80.65 else "e"
+        return f"us-wv-{ns}{ew}"
+
+    return stream_ogr_to_pmtiles(
+        region="us-wv",
+        src_path=gdb_path,
+        layer="MasterSurfWV_2026",
+        select_fields=[
+            "GISPID",
+            "CleanParcelID",
+            "FullOwnerName",
+            "OWNER1",
+            "CALC_ACRE",
+            "FullPhysicalAddress",
+            "COUNTY",
+            "Shape_Area",
+        ],
+        chunk_names={
+            "us-wv-nw": "West Virginia (Northwest)",
+            "us-wv-ne": "West Virginia (Northeast)",
+            "us-wv-sw": "West Virginia (Southwest)",
+            "us-wv-se": "West Virginia (Southeast)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=True,
+        source_name="WV GIS Technical Center (Tax Parcels 2026)",
+        license_name="West Virginia Open Data (Public Domain)",
+        attribution="WV GIS Technical Center / WV Property Valuation (Public Domain)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
+
+
+def build_arkansas(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Arkansas GIS Office Statewide CAMP Parcels (Public Domain) in 4 chunks."""
+    gdb_path = ensure_unzipped_gdb(
+        AR_FGDB_ZIP_URL, work_dir / "us-ar.zip", work_dir / "us-ar-raw"
+    )
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("ParcelId")) or clean_str(raw_p.get("CountyId"))
+        if pid:
+            props["pid"] = pid
+        owner = clean_str(raw_p.get("OwnerName"))
+        if owner:
+            props["owner"] = owner
+        acres = pos_float(raw_p.get("TaxArea"))
+        if acres is None:
+            area_sqm = pos_float(raw_p.get("Shape_Area"))
+            if area_sqm is not None:
+                acres = area_sqm / SQM_PER_ACRE
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        ptype = clean_str(raw_p.get("ParcelType")).upper()
+        if ptype:
+            props["owner_type"] = AR_PARCEL_TYPE_MAP.get(ptype, ptype)
+        addr = clean_str(raw_p.get("AdrLabel"))
+        city = clean_str(raw_p.get("AdrCity"))
+        if addr and city and city.lower() != "rural":
+            props["address"] = f"{addr}, {city}, AR"
+        elif addr:
+            props["address"] = addr
+        county = clean_str(raw_p.get("County"))
+        if county:
+            props["county"] = county if "county" in county.lower() else f"{county} County"
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        ns = "n" if lat >= 35.15 else "s"
+        ew = "w" if lon < -92.45 else "e"
+        return f"us-ar-{ns}{ew}"
+
+    return stream_ogr_to_pmtiles(
+        region="us-ar",
+        src_path=gdb_path,
+        layer="planning_cadastre_PARCEL_POLYGON_CAMP",
+        select_fields=[
+            "ParcelId",
+            "CountyId",
+            "OwnerName",
+            "TaxArea",
+            "ParcelType",
+            "AdrLabel",
+            "AdrCity",
+            "County",
+            "Shape_Area",
+        ],
+        chunk_names={
+            "us-ar-nw": "Arkansas (Northwest)",
+            "us-ar-ne": "Arkansas (Northeast)",
+            "us-ar-sw": "Arkansas (Southwest)",
+            "us-ar-se": "Arkansas (Southeast)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=True,
+        source_name="Arkansas GIS Office (Statewide CAMP Parcels)",
+        license_name="Arkansas Open Data (Public Domain)",
+        attribution="Arkansas GIS Office (Public Domain)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
+
+
+def build_massachusetts(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build MassGIS Level 3 Property Tax Parcels (Public Domain) in 4 chunks."""
+    gdb_path = ensure_unzipped_gdb(
+        MA_FGDB_ZIP_URL, work_dir / "us-ma.zip", work_dir / "us-ma-raw"
+    )
+
+    # Stream L3_ASSESS into a compact lookup dict keyed by LOC_ID for owner names
+    log("Loading MassGIS L3_ASSESS table for owner/address join...")
+    assess: dict[str, tuple[str, str, str, float | None, str]] = {}
+    csv_proc = subprocess.Popen(
+        [
+            "ogr2ogr",
+            "-f", "CSV",
+            "-select", "LOC_ID,OWNER1,SITE_ADDR,CITY,LOT_SIZE,USE_CODE",
+            "/vsistdout/",
+            str(gdb_path),
+            "L3_ASSESS",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        bufsize=1 << 20,
+    )
+    assert csv_proc.stdout is not None and csv_proc.stderr is not None
+    reader = csv.DictReader(csv_proc.stdout)
+    for row in reader:
+        loc_id = clean_str(row.get("LOC_ID"))
+        if not loc_id or loc_id in assess:
+            continue
+        owner = clean_str(row.get("OWNER1"))
+        addr = clean_str(row.get("SITE_ADDR"))
+        city = clean_str(row.get("CITY"))
+        lot_size = pos_float(row.get("LOT_SIZE"))
+        uc = clean_str(row.get("USE_CODE"))
+        assess[loc_id] = (owner, addr, city, lot_size, uc)
+    csv_err = csv_proc.stderr.read()
+    csv_rc = csv_proc.wait()
+    if csv_rc != 0:
+        raise RuntimeError(f"Failed to read L3_ASSESS (rc={csv_rc}): {csv_err[-1000:]}")
+    log(f"Loaded {len(assess):,} MassGIS assessor records")
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        loc_id = clean_str(raw_p.get("LOC_ID"))
+        pid = clean_str(raw_p.get("MAP_PAR_ID")) or loc_id
+        if pid:
+            props["pid"] = pid
+        rec = assess.get(loc_id) if loc_id else None
+        acres: float | None = None
+        if rec:
+            owner, addr, city, lot_size, uc = rec
+            if owner:
+                props["owner"] = owner
+            if lot_size is not None:
+                acres = lot_size
+            if addr and city:
+                props["address"] = f"{addr}, {city}, MA"
+            elif addr:
+                props["address"] = addr
+            if city:
+                props["county"] = city
+            if uc:
+                props["owner_type"] = MA_USE_CODE_PREFIX_MAP.get(uc[0], f"Use {uc}")
+        if acres is None:
+            area_sqm = pos_float(raw_p.get("SHAPE_Area"))
+            if area_sqm is not None:
+                acres = area_sqm / SQM_PER_ACRE
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lon < -72.10:
+            return "us-ma-west"
+        if lon < -71.35:
+            return "us-ma-central"
+        return "us-ma-ne" if lat >= 42.30 else "us-ma-se"
+
+    return stream_ogr_to_pmtiles(
+        region="us-ma",
+        src_path=gdb_path,
+        layer="L3_TAXPAR_POLY",
+        select_fields=["MAP_PAR_ID", "LOC_ID", "POLY_TYPE", "SHAPE_Area"],
+        chunk_names={
+            "us-ma-west": "Massachusetts (Western)",
+            "us-ma-central": "Massachusetts (Central)",
+            "us-ma-ne": "Massachusetts (Northeast / Metro North)",
+            "us-ma-se": "Massachusetts (Southeast & Cape)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=True,
+        source_name="MassGIS (Level 3 Property Tax Parcels)",
+        license_name="Massachusetts Open Data (Public Domain)",
+        attribution="MassGIS / Bureau of Geographic Information (Public Domain)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
+
+
+def build_idaho(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Idaho Dept. of Water Resources Public Parcels (Public Domain) in 3 chunks."""
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("PIN"))
+        if pid:
+            props["pid"] = pid
+        area_sqm = pos_float(raw_p.get("Shape__Area"))
+        if area_sqm is not None:
+            props["acres"] = round(area_sqm / SQM_PER_ACRE, 2)
+        county = clean_str(raw_p.get("COUNTY"))
+        if county:
+            props["county"] = county if "county" in county.lower() else f"{county} County"
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lat >= 45.30:
+            return "us-id-north"
+        return "us-id-sw" if lon < -114.40 else "us-id-se"
+
+    return stream_arcgis_rest_to_pmtiles(
+        region="us-id",
+        query_url=ID_PARCELS_QUERY_URL,
+        out_fields="PIN,COUNTY,Shape__Area",
+        chunk_names={
+            "us-id-north": "Idaho (Panhandle & North)",
+            "us-id-sw": "Idaho (Southwest / Treasure Valley)",
+            "us-id-se": "Idaho (Southeast & Magic Valley)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=False,
+        source_name="Idaho Dept. of Water Resources (Public Parcels)",
+        license_name="Idaho Open Data (Public Domain)",
+        attribution="Idaho Dept. of Water Resources / IDWR (Public Domain)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
+
+
+
+def build_hawaii(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Hawaii Statewide TMK Parcels (Public Domain) in 2 chunks."""
+    shp_path = ensure_unzipped_shp(
+        HI_SHP_ZIP_URL, work_dir / "us-hi.zip", work_dir / "us-hi-raw"
+    )
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("TMK_txt")) or clean_str(raw_p.get("TMK"))
+        if pid:
+            props["pid"] = pid
+        acres = pos_float(raw_p.get("GISAcres"))
+        if acres is None:
+            area_sqm = pos_float(raw_p.get("Shape_Area"))
+            if area_sqm is not None:
+                acres = area_sqm / SQM_PER_ACRE
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        county = clean_str(raw_p.get("county"))
+        if county:
+            props["county"] = county if "county" in county.lower() else f"{county} County"
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        return "us-hi-oahu-kauai" if lon < -157.50 else "us-hi-maui-hawaii"
+
+    return stream_ogr_to_pmtiles(
+        region="us-hi",
+        src_path=shp_path,
+        layer=shp_path.stem,
+        select_fields=["TMK_txt", "TMK", "county", "GISAcres", "Shape_Area"],
+        chunk_names={
+            "us-hi-oahu-kauai": "Hawaii (Oahu & Kauai)",
+            "us-hi-maui-hawaii": "Hawaii (Maui & Hawaii Island)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=False,
+        source_name="Hawaii State Office of Planning & Sustainable Development (DBEDT)",
+        license_name="Hawaii Open Data (Public Domain)",
+        attribution="Hawaii State Office of Planning & Sustainable Development (Public Domain)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
+
+
+def build_connecticut(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Connecticut Statewide CAMA & Parcel Layer (Public Domain) in 3 chunks."""
+    gpkg_path = work_dir / "us-ct.gpkg"
+    if not gpkg_path.exists():
+        log("Resolving Connecticut GIS Office GeoPackage download URL...")
+        meta = http_get_json(CT_HUB_DOWNLOAD_API)
+        result_url = meta.get("resultUrl")
+        if not result_url:
+            raise RuntimeError(f"Unexpected CT Hub response: {meta}")
+        download_file(result_url, gpkg_path)
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("Parcel_ID"))
+        if pid:
+            props["pid"] = pid
+        owner = clean_str(raw_p.get("Owner"))
+        co_owner = clean_str(raw_p.get("Co_Owner"))
+        if owner and co_owner and co_owner.lower() not in owner.lower():
+            props["owner"] = f"{owner} / {co_owner}"
+        elif owner:
+            props["owner"] = owner
+        acres = pos_float(raw_p.get("Land_Acres"))
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        addr = clean_str(raw_p.get("Location_1")) or clean_str(raw_p.get("Location"))
+        town = clean_str(raw_p.get("Town_Name")) or clean_str(raw_p.get("Property_City"))
+        if addr and town:
+            props["address"] = f"{addr}, {town}, CT"
+        elif addr:
+            props["address"] = addr
+        if town:
+            props["county"] = town
+        use_desc = clean_str(raw_p.get("State_Use_Description"))
+        if use_desc:
+            props["owner_type"] = use_desc
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lon < -72.90:
+            return "us-ct-west"
+        if lon < -72.35:
+            return "us-ct-central"
+        return "us-ct-east"
+
+    return stream_ogr_to_pmtiles(
+        region="us-ct",
+        src_path=gpkg_path,
+        layer="Connecticut_CAMA_and_Parcel_Layer",
+        select_fields=[
+            "Parcel_ID",
+            "Owner",
+            "Co_Owner",
+            "Location_1",
+            "Location",
+            "Town_Name",
+            "Property_City",
+            "Land_Acres",
+            "State_Use_Description",
+        ],
+        chunk_names={
+            "us-ct-west": "Connecticut (Western)",
+            "us-ct-central": "Connecticut (Central)",
+            "us-ct-east": "Connecticut (Eastern)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=True,
+        source_name="CT GIS Office / OPM (Statewide CAMA & Parcel Layer)",
+        license_name="Connecticut Open Data (Public Domain)",
+        attribution="CT GIS Office / Office of Policy and Management (Public Domain)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
+
+
+def build_district_of_columbia(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build District of Columbia Common Ownership Lots (CC0 / Public Domain) in 1 chunk."""
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("SSL"))
+        if pid:
+            props["pid"] = pid
+        owner = clean_str(raw_p.get("OWNERNAME"))
+        if owner:
+            props["owner"] = owner
+        area_sqft = pos_float(raw_p.get("LANDAREA")) or pos_float(raw_p.get("CALCULATEDAREA"))
+        if area_sqft is not None:
+            props["acres"] = round(area_sqft / SQFT_PER_ACRE, 2)
+        addr = clean_str(raw_p.get("PREMISEADD"))
+        if addr:
+            props["address"] = addr
+        nbhd = clean_str(raw_p.get("NBHDNAME"))
+        if nbhd:
+            props["county"] = nbhd
+        ptype = clean_str(raw_p.get("PROPTYPE"))
+        if ptype:
+            props["owner_type"] = ptype
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        return "us-dc-all"
+
+    return stream_arcgis_rest_to_pmtiles(
+        region="us-dc",
+        query_url=DC_PARCELS_QUERY_URL,
+        out_fields="SSL,OWNERNAME,PREMISEADD,NBHDNAME,PROPTYPE,LANDAREA,CALCULATEDAREA",
+        chunk_names={"us-dc-all": "District of Columbia"},
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=True,
+        source_name="Open Data DC / OCTO (Common Ownership Lots)",
+        license_name="Open Data DC (CC0 / Public Domain)",
+        attribution="Open Data DC / Office of the Chief Technology Officer (CC0)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+        page_size=2000,
+        workers=12,
+    )
+
+
+def build_utah(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Utah UGRC Open SGID Statewide Parcels (29 counties, CC0) in 4 chunks."""
+    chunk_names = {
+        "us-ut-north": "Utah (Northern / Cache & Weber)",
+        "us-ut-wasatch": "Utah (Wasatch Front / Salt Lake & Utah Valley)",
+        "us-ut-east": "Utah (Eastern / Uintah & Colorado Plateau)",
+        "us-ut-south": "Utah (Southern & Southwestern)",
+    }
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lat >= 40.90:
+            return "us-ut-north"
+        if lon >= -111.30:
+            return "us-ut-east"
+        return "us-ut-wasatch" if lat >= 40.00 else "us-ut-south"
+
+    chunks: dict[str, dict[str, Any]] = {
+        cid: {
+            "name": cname,
+            "path": work_dir / f"{cid}.geojsonseq",
+            "count": 0,
+            "bbox": [float("inf"), float("inf"), float("-inf"), float("-inf")],
+        }
+        for cid, cname in chunk_names.items()
+    }
+
+    writers = {cid: open(c["path"], "w", encoding="utf-8") for cid, c in chunks.items()}
+    page_size = 2000
+    workers = 12
+    out_fields = "PARCEL_ID,PARCEL_ADD,PARCEL_CITY,OWN_TYPE,Shape__Area"
+    try:
+        for svc_suffix, county_label in UT_COUNTIES:
+            qurl = f"{UT_PARCELS_BASE_URL}/Parcels_{svc_suffix}/FeatureServer/0/query"
+            total = int(http_get_json(f"{qurl}?where=1%3D1&returnCountOnly=true&f=json")["count"])
+            offsets = list(range(0, total, page_size))
+            log(f"  us-ut ({county_label}): {total:,} parcels ({len(offsets)} pages)")
+
+            def _fetch_ut_page(offset: int, _qurl: str = qurl) -> list[dict[str, Any]]:
+                params = urllib.parse.urlencode({
+                    "where": "1=1",
+                    "outFields": out_fields,
+                    "outSR": "4326",
+                    "resultOffset": str(offset),
+                    "resultRecordCount": str(page_size),
+                    "orderByFields": f"{oid_field} ASC",
+                    "geometryPrecision": "6",
+                    "f": "geojson",
+                })
+                return http_get_json(f"{_qurl}?{params}", timeout=120, retries=6).get("features", [])
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
+                batch_size = workers * 4
+                for start in range(0, len(offsets), batch_size):
+                    batch = offsets[start : start + batch_size]
+                    futs = [ex.submit(_fetch_ut_page, off) for off in batch]
+                    for fut in futs:
+                        for feat in fut.result():
+                            geom = feat.get("geometry")
+                            if not geom or geom.get("type") not in ("Polygon", "MultiPolygon"):
+                                continue
+                            bb = geom_bbox(geom)
+                            if bb is None or bb[0] < -180 or bb[2] > 180 or bb[1] < -90 or bb[3] > 90:
+                                continue
+                            raw_p = feat.get("properties") or {}
+                            props: dict[str, Any] = {"region": "us-ut", "county": county_label}
+                            pid = clean_str(raw_p.get("PARCEL_ID"))
+                            if pid:
+                                props["pid"] = pid
+                            area_sqm = pos_float(raw_p.get("Shape__Area"))
+                            if area_sqm is not None:
+                                props["acres"] = round(area_sqm / SQM_PER_ACRE, 2)
+                            addr = clean_str(raw_p.get("PARCEL_ADD"))
+                            city = clean_str(raw_p.get("PARCEL_CITY"))
+                            if addr and city:
+                                props["address"] = f"{addr}, {city}, UT"
+                            elif addr:
+                                props["address"] = addr
+                            own_type = clean_str(raw_p.get("OWN_TYPE"))
+                            if own_type:
+                                props["owner_type"] = own_type
+                            mid_lon = (bb[0] + bb[2]) / 2.0
+                            mid_lat = (bb[1] + bb[3]) / 2.0
+                            cid = pick_chunk(mid_lon, mid_lat)
+                            c = chunks[cid]
+                            c["count"] += 1
+                            b = c["bbox"]
+                            if bb[0] < b[0]:
+                                b[0] = bb[0]
+                            if bb[1] < b[1]:
+                                b[1] = bb[1]
+                            if bb[2] > b[2]:
+                                b[2] = bb[2]
+                            if bb[3] > b[3]:
+                                b[3] = bb[3]
+                            writers[cid].write(
+                                json.dumps(
+                                    {"type": "Feature", "geometry": geom, "properties": props},
+                                    separators=(",", ":"),
+                                )
+                                + "\n"
+                            )
+    finally:
+        for w in writers.values():
+            w.close()
+
+    def _tile_one(cid: str) -> dict[str, Any] | None:
+        c = chunks[cid]
+        if c["count"] == 0:
+            if c["path"].exists():
+                c["path"].unlink()
+            return None
+        log(f"  {cid}: {c['count']:,} parcels, bounds={[round(x, 3) for x in c['bbox']]}")
+        pm_path = out_dir / f"{cid}.pmtiles"
+        run_tippecanoe(
+            c["path"],
+            pm_path,
+            name=f"Atlix Parcels - {c['name']}",
+            description=f"Private property parcel boundaries for {c['name']}",
+            attribution="Utah Geospatial Resource Center / UGRC (CC0)",
+        )
+        if c["path"].exists():
+            c["path"].unlink()
+        return make_pack_entry(
+            pack_id=cid,
+            region="us-ut",
+            name=c["name"],
+            pmtiles_path=pm_path,
+            bounds=c["bbox"],
+            parcel_count=c["count"],
+            has_owner=False,
+            source="Utah Geospatial Resource Center (UGRC Open SGID)",
+            license_name="Utah Open Data (CC0 / Public Domain)",
+            repo=repo,
+            release_tag=release_tag,
+        )
+
+    entries: list[dict[str, Any]] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+        for entry in ex.map(_tile_one, list(chunks.keys())):
+            if entry is not None:
+                entries.append(entry)
+    return entries
+
+
+def build_indiana(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Indiana IGIO Statewide Parcel Boundaries (Public Domain) in 6 chunks."""
+    # SHAPE__Area is in square degrees (WGS84); at ~40 deg N, 1 deg^2 ~= 9.485e9 m^2
+    in_deg2_to_acres = (111320.0 * 111320.0 * math.cos(math.radians(40.0))) / SQM_PER_ACRE
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("state_parcel_id")) or clean_str(raw_p.get("parcel_id"))
+        if pid:
+            props["pid"] = pid
+        area_deg2 = pos_float(raw_p.get("SHAPE__Area"))
+        if area_deg2 is not None:
+            props["acres"] = round(area_deg2 * in_deg2_to_acres, 2)
+        addr = clean_str(raw_p.get("prop_add")) or clean_str(raw_p.get("dlgf_prop_address"))
+        city = clean_str(raw_p.get("prop_city")) or clean_str(raw_p.get("dlgf_prop_address_city"))
+        if addr and city:
+            props["address"] = f"{addr}, {city}, IN"
+        elif addr:
+            props["address"] = addr
+        county = clean_str(raw_p.get("tax_county"))
+        if county:
+            props["county"] = county if "county" in county.lower() else f"{county} County"
+        pclass = clean_str(raw_p.get("dlgf_prop_class_code"))
+        if pclass:
+            props["owner_type"] = f"Class {pclass}"
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lat >= 40.75:
+            return "us-in-nw" if lon < -86.35 else "us-in-ne"
+        if lat >= 39.25:
+            return "us-in-west-central" if lon < -86.15 else "us-in-east-central"
+        return "us-in-sw" if lon < -86.35 else "us-in-se"
+
+    return stream_arcgis_rest_to_pmtiles(
+        region="us-in",
+        query_url=IN_PARCELS_QUERY_URL,
+        out_fields=(
+            "state_parcel_id,parcel_id,prop_add,prop_city,"
+            "dlgf_prop_address,dlgf_prop_address_city,"
+            "tax_county,dlgf_prop_class_code,SHAPE__Area"
+        ),
+        chunk_names={
+            "us-in-nw": "Indiana (Northwest / Lake & South Bend)",
+            "us-in-ne": "Indiana (Northeast / Fort Wayne)",
+            "us-in-west-central": "Indiana (West Central / Lafayette & West Indy)",
+            "us-in-east-central": "Indiana (East Central / Indianapolis & Muncie)",
+            "us-in-sw": "Indiana (Southwest / Evansville & Terre Haute)",
+            "us-in-se": "Indiana (Southeast / Bloomington & Louisville Metro)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=False,
+        source_name="Indiana Geographic Information Office (IGIO Current Parcels)",
+        license_name="Indiana Open Data (Public Domain)",
+        attribution="Indiana Geographic Information Office / IGIO (Public Domain)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+        page_size=2000,
+        workers=14,
+        oid_field="objectid",
+    )
+
+
+def build_new_york(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build New York Statewide Tax Parcels Public (Public Domain) in 8 chunks."""
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("PRINT_KEY")) or clean_str(raw_p.get("SBL"))
+        if pid:
+            props["pid"] = pid
+        owner = clean_str(raw_p.get("PRIMARY_OWNER"))
+        if owner:
+            props["owner"] = owner
+        acres = pos_float(raw_p.get("ACRES")) or pos_float(raw_p.get("CALC_ACRES"))
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        addr = clean_str(raw_p.get("PARCEL_ADDR"))
+        muni = clean_str(raw_p.get("MUNI_NAME"))
+        if addr and muni:
+            props["address"] = f"{addr}, {muni}, NY"
+        elif addr:
+            props["address"] = addr
+        county = clean_str(raw_p.get("COUNTY_NAME"))
+        if county:
+            props["county"] = county if "county" in county.lower() else f"{county} County"
+        otype = clean_str(raw_p.get("OWNER_TYPE"))
+        used_as = clean_str(raw_p.get("USED_AS_DESC"))
+        if used_as:
+            props["owner_type"] = used_as
+        elif otype:
+            props["owner_type"] = NY_OWNER_TYPE_MAP.get(otype, otype)
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lon < -77.70:
+            return "us-ny-west"
+        if lon < -76.10:
+            return "us-ny-finger-lakes"
+        if lat >= 43.35:
+            return "us-ny-north"
+        if lon < -74.70:
+            return "us-ny-central"
+        if lat >= 42.15:
+            return "us-ny-capital"
+        if lat >= 41.00:
+            return "us-ny-hudson"
+        return "us-ny-nyc" if lon < -73.65 else "us-ny-long-island"
+
+    return stream_arcgis_rest_to_pmtiles(
+        region="us-ny",
+        query_url=NY_PARCELS_QUERY_URL,
+        out_fields=(
+            "PRINT_KEY,SBL,PRIMARY_OWNER,OWNER_TYPE,PARCEL_ADDR,"
+            "MUNI_NAME,COUNTY_NAME,ACRES,CALC_ACRES,USED_AS_DESC"
+        ),
+        chunk_names={
+            "us-ny-west": "New York (Western / Buffalo & Southern Tier)",
+            "us-ny-finger-lakes": "New York (Finger Lakes & Rochester)",
+            "us-ny-central": "New York (Central / Syracuse & Binghamton)",
+            "us-ny-north": "New York (North Country & Adirondacks)",
+            "us-ny-capital": "New York (Capital Region & Mohawk Valley)",
+            "us-ny-hudson": "New York (Hudson Valley & Catskills)",
+            "us-ny-nyc": "New York (NYC Metro & Westchester South)",
+            "us-ny-long-island": "New York (Long Island)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=True,
+        source_name="NYS GIS Program Office (Statewide Tax Parcels Public)",
+        license_name="New York State Open Data (Public Domain)",
+        attribution="NYS GIS Program Office (Public Domain)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+        page_size=2000,
+        workers=14,
+    )
+
 BUILDERS = {
     "ca-bc": build_british_columbia,
     "ca-nb": build_new_brunswick,
+    "us-ar": build_arkansas,
+    "us-de": build_delaware,
+    "us-id": build_idaho,
+    "us-ma": build_massachusetts,
     "us-me": build_maine,
     "us-mt": build_montana,
     "us-nd": build_north_dakota,
+    "us-nh": build_new_hampshire,
     "us-nj": build_new_jersey,
     "us-vt": build_vermont,
     "us-wi": build_wisconsin,
+    "us-ct": build_connecticut,
+    "us-dc": build_district_of_columbia,
+    "us-hi": build_hawaii,
+    "us-in": build_indiana,
+    "us-ny": build_new_york,
+    "us-ut": build_utah,
+    "us-wv": build_west_virginia,
 }
 
 

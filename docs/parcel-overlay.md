@@ -8,26 +8,38 @@ Atlix Outdoors renders private property parcel boundaries completely offline usi
 | --- | --- | ---: | ---: | ---: | --- | --- |
 | `ca-bc` | British Columbia | 6 | 2,505,208 | 229.75 | No (`owner_type` only) | ParcelMap BC / GeoBC — Open Government Licence - British Columbia |
 | `ca-nb` | New Brunswick | 4 | 605,467 | 94.67 | No | GeoNB / Service New Brunswick — Open Government Licence - New Brunswick |
-| `us-me` | Maine (Organized Towns) | 3 | 708,413 | 103.65 | No | Maine GeoLibrary — Maine Open Data (Public Domain) |
+| `us-ar` | Arkansas | 4 | 2,149,448 | 364.05 | Yes | Arkansas GIS Office (Statewide CAMP Parcels) — Arkansas Open Data (Public Domain) |
+| `us-ct` | Connecticut | 3 | 1,320,660 | 215.00 | Yes | CT GIS Office / OPM (Statewide CAMA & Parcel Layer) — Connecticut Open Data (Public Domain) |
+| `us-dc` | District of Columbia | 1 | 137,396 | 12.96 | Yes | Open Data DC / OCTO (Common Ownership Lots) — Open Data DC (CC0 / Public Domain) |
+| `us-de` | Delaware | 2 | 455,811 | 41.30 | No | Delaware FirstMap (State Parcels 2.0) — Delaware Open Data (Public Domain) |
+| `us-hi` | Hawaii | 2 | 384,035 | 34.69 | No | Hawaii State Office of Planning & Sustainable Development (DBEDT) — Hawaii Open Data (Public Domain) |
+| `us-id` | Idaho | 3 | 1,166,865 | 138.83 | No | Idaho Dept. of Water Resources (Public Parcels) — Idaho Open Data (Public Domain) |
+| `us-in` | Indiana | 6 | 3,698,897 | 397.62 | No | Indiana Geographic Information Office (IGIO Current Parcels) — Indiana Open Data (Public Domain) |
+| `us-ma` | Massachusetts | 4 | 2,197,695 | 366.02 | Yes | MassGIS (Level 3 Property Tax Parcels) — Massachusetts Open Data (Public Domain) |
+| `us-me` | Maine (Organized Towns) | 3 | 708,413 | 103.65 | No | Maine GeoLibrary (Organized Towns) — Maine Open Data (Public Domain) |
 | `us-mt` | Montana | 4 | 921,439 | 238.29 | Yes | Montana State Library (MSDI Cadastral) — Montana Open Data (Public Domain) |
 | `us-nd` | North Dakota | 3 | 739,978 | 111.01 | No (`owner_type` only) | North Dakota GIS Hub — North Dakota Open Data (Public Domain) |
+| `us-nh` | New Hampshire | 2 | 617,065 | 94.65 | No | NH GRANIT (UNH) Statewide Parcel Mosaic — New Hampshire Open Data (Public Domain) |
 | `us-nj` | New Jersey | 6 | 3,481,240 | 310.72 | No | NJ Office of GIS (NJGIN) — New Jersey Open Data (Public Domain) |
+| `us-ny` | New York | 8 | 3,827,530 | 551.12 | Yes | NYS GIS Program Office (Statewide Tax Parcels Public) — New York State Open Data (Public Domain) |
+| `us-ut` | Utah | 4 | 1,605,480 | 168.97 | No (`owner_type` only) | Utah Geospatial Resource Center (UGRC Open SGID) — Utah Open Data (CC0 / Public Domain) |
 | `us-vt` | Vermont | 2 | 344,248 | 87.83 | Yes | Vermont Center for Geographic Information (VCGI) — Vermont Open Data (Public Domain) |
 | `us-wi` | Wisconsin | 8 | 3,574,644 | 569.68 | Yes | Wisconsin State Cartographer's Office (V12 2026) — Wisconsin Open Data (Public Domain) |
-| **Total** | **8 jurisdictions** | **36** | **12,880,637** | **1,745.59** | — | — |
+| `us-wv` | West Virginia | 4 | 1,394,081 | 263.90 | Yes | WV GIS Technical Center (Tax Parcels 2026) — West Virginia Open Data (Public Domain) |
+| **Total** | **20 jurisdictions** | **79** | **31,835,600** | **4394.69** | — | — |
 
 ## Architecture
 
 1. **Build pipeline (`tools/build_parcel_tiles.py`):**
    - Downloads verified open-data parcel datasets (FileGDB, GeoPackage, or ArcGIS FeatureServer).
-   - Streams features through `ogr2ogr` directly into chunked WGS84 GeoJSONSeq (no giant intermediate files on disk) and normalizes attributes to a compact schema inside the `parcels` vector tile layer:
-     - `pid` — Parcel ID (e.g. Vermont `SPAN`, BC/NB `PID`, Montana `PARCELID`, NJ `PAMS_PIN`)
+   - Streams features through `ogr2ogr` (or paginated ArcGIS REST FeatureServer queries) directly into chunked 2D WGS84 GeoJSONSeq (no giant intermediate files on disk) and normalizes attributes to a compact schema inside the `parcels` vector tile layer:
+     - `pid` — Parcel ID (e.g. Vermont `SPAN`, BC/NB `PID`, Montana `PARCELID`, NJ `PAMS_PIN`, WV `GISPID`)
      - `acres` — Approximate parcel acreage
      - `owner` — Landowner name (US open-data states that publish it; omitted in Canada per PIPEDA / provincial land-registry rules)
      - `owner_type` — Property class / ownership type / title status when available
      - `address` — Street / E911 address when available
      - `county` — County, municipality, or regional district name
-     - `region` — Jurisdiction code (`ca-bc`, `ca-nb`, `us-mt`, `us-wi`, ...)
+     - `region` — Jurisdiction code (`ca-bc`, `ca-nb`, `us-ar`, `us-ma`, `us-mt`, `us-wi`, `us-wv`, ...)
    - Splits large jurisdictions into regional bounding-box chunks so mobile downloads stay reasonable.
    - Compiles each chunk with `tippecanoe` into PMTiles v3 (`z12–z14`, which Mapbox overzooms cleanly to `z22` with crisp vector lines).
    - Writes `parcels-index.json` (supporting `--merge-index` to preserve existing packs on `parcels-v1`) with each chunk's `id`, `region`, `name`, `file`, `url`, `size`, `sha256`, `bounds` (`[west, south, east, north]`), `parcels`, `has_owner`, `source`, and `license`.
@@ -45,4 +57,4 @@ Atlix Outdoors renders private property parcel boundaries completely offline usi
 
 ## Adding More States or Provinces
 
-Add a new builder function in `tools/build_parcel_tiles.py` (using `stream_ogr_to_pmtiles`) and register it in `BUILDERS`. Only include datasets whose license explicitly permits redistribution in a consumer mobile app (e.g., US state public-domain open data, Canadian Open Government Licences such as OGL-NB or OGL-BC).
+Add a new builder function in `tools/build_parcel_tiles.py` (using `stream_ogr_to_pmtiles` or `stream_arcgis_rest_to_pmtiles`) and register it in `BUILDERS`. Only include datasets whose license explicitly permits redistribution in a consumer mobile app (e.g., US state public-domain open data, Canadian Open Government Licences such as OGL-NB or OGL-BC).
