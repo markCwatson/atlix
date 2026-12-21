@@ -50,10 +50,10 @@ List<GooglePlayProductDetails> _entries(
   ),
 );
 
-final _base = _offer('base-token', [_phase('\$19.99', 19990000, 'P1Y')]);
+final _base = _offer('base-token', [_phase('\$12.99', 12990000, 'P1Y')]);
 final _trial = _offer('trial-token', [
   _phase('Free', 0, 'P1W', mode: RecurrenceMode.finiteRecurring, cycles: 1),
-  _phase('\$19.99', 19990000, 'P1Y'),
+  _phase('\$12.99', 12990000, 'P1Y'),
 ], offerId: 'free-trial');
 
 void main() {
@@ -73,7 +73,7 @@ void main() {
     test('falls back to the base plan when there is no trial', () {
       final promo = _offer('promo', [
         _phase('\$9.99', 9990000, 'P1M', mode: RecurrenceMode.finiteRecurring),
-        _phase('\$19.99', 19990000, 'P1Y'),
+        _phase('\$12.99', 12990000, 'P1Y'),
       ], offerId: 'promo');
       final entries = _entries('atlix_pro_yearly', [promo, _base]);
       final chosen = selectOffer(entries) as GooglePlayProductDetails;
@@ -101,14 +101,14 @@ void main() {
       final info = FreeTrialOfferInfo.fromProduct(trial);
       expect(info.hasFreeTrial, isTrue);
       expect(info.trialDuration, '1-week');
-      expect(info.localizedPrice, '\$19.99');
+      expect(info.localizedPrice, '\$12.99');
     });
 
     test('Play base plan has no trial', () {
       final base = _entries('atlix_pro_yearly', [_base, _trial])[0];
       final info = FreeTrialOfferInfo.fromProduct(base);
       expect(info.hasFreeTrial, isFalse);
-      expect(info.localizedPrice, '\$19.99');
+      expect(info.localizedPrice, '\$12.99');
     });
 
     test('a P7D trial is also labelled 1-week', () {
@@ -143,16 +143,16 @@ void main() {
       expect(
         c.disclosure(
           isYearly: true,
-          yearlyPrice: '\$19.99',
+          yearlyPrice: '\$12.99',
           monthlyPrice: '\$2.99',
         ),
         'Atlix Pro Yearly • Auto-Renewable Subscription with Free Trial\n'
-        'Start with a 1-week free trial. The subscription automatically renews at \$19.99 / year unless canceled at least 24 hours before the end of the trial period. Payment will be charged to your Apple ID account upon conclusion of the free trial. Your account will be charged for renewal within 24 hours prior to the end of each billing period. You can manage or cancel your subscriptions anytime in your App Store Account Settings.',
+        'Start with a 1-week free trial. The subscription automatically renews at \$12.99 / year unless canceled at least 24 hours before the end of the trial period. Payment will be charged to your Apple ID account upon conclusion of the free trial. Your account will be charged for renewal within 24 hours prior to the end of each billing period. You can manage or cancel your subscriptions anytime in your App Store Account Settings.',
       );
       expect(
         c.disclosure(
           isYearly: false,
-          yearlyPrice: '\$19.99',
+          yearlyPrice: '\$12.99',
           monthlyPrice: '\$2.99',
         ),
         'Atlix Pro Monthly • Auto-Renewable Subscription with Free Trial\n'
@@ -181,7 +181,7 @@ void main() {
       const c = PaywallCopy.android;
       final text = c.disclosure(
         isYearly: true,
-        yearlyPrice: '\$19.99',
+        yearlyPrice: '\$12.99',
         monthlyPrice: '\$2.99',
       );
       expect(text, contains('Google Play account'));

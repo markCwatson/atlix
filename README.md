@@ -4,7 +4,7 @@ Offline-first hunting map + ballistics calculator for iOS and Android. On iOS th
 
 ## Features
 
-| Feature                                 | Free      | Pro ($2.99/mo or $19.99/yr) |
+| Feature                                 | Free      | Pro ($2.99/mo or $12.99/yr) |
 | --------------------------------------- | --------- | --------------------------- |
 | Mapbox satellite/topo map + GPS         | ✅        | ✅                          |
 | 3D terrain                              | ✅        | ✅                          |
@@ -21,7 +21,7 @@ Offline-first hunting map + ballistics calculator for iOS and Android. On iOS th
 | Offline map downloads (zoom 10–16)      | —         | ✅                          |
 | Banner ads                              | Shown     | Hidden                      |
 
-Both Pro plans include a 1-week free trial. The yearly plan is badged Save 44%.
+Both Pro plans include a 1-week free trial. The yearly plan is badged Save 64%.
 
 ## Tech Stack
 

@@ -28,7 +28,7 @@ Banner ads are shown at the bottom of the map screen for free-tier users.
 | --------------- | ----------------------------- | ------------------------------ |
 | **Product ID**  | `atlix_pro_monthly`           | `atlix_pro_yearly`             |
 | **Type**        | Auto-renewable, 1 month       | Auto-renewable, 1 year         |
-| **Price**       | $2.99/mo                      | $19.99/yr (shown as "Save 44%") |
+| **Price**       | $2.99/mo                      | $12.99/yr (shown as "Save 64%") |
 | **Free trial**  | 1 week                        | 1 week                         |
 
 Both products are in the same subscription group and unlock the same Pro tier: no ads, unlimited rifle and shotgun profiles, live wind, track/scat ID, plant ID, hike tracking, the land overlay and offline maps (see the feature table in the README).
@@ -61,7 +61,7 @@ Xcode's StoreKit Configuration lets you simulate purchases **locally in the simu
    - **Duration**: `1 Month`
    - Add a display name/description in the Localization section.
    - Add a 1-week free trial introductory offer.
-   - Repeat for `atlix_pro_yearly` (Reference Name `Atlix Pro Yearly`, price `19.99`, duration `1 Year`) in the same group.
+   - Repeat for `atlix_pro_yearly` (Reference Name `Atlix Pro Yearly`, price `12.99`, duration `1 Year`) in the same group.
 5. Set the scheme to use it: **Product → Scheme → Edit Scheme** (⌘⇧<) → **Run → Options** → **StoreKit Configuration** → select `AtlixProducts.storekit`.
 
 ### Running with StoreKit
