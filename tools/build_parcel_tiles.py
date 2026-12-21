@@ -73,6 +73,12 @@ Supported jurisdictions:
             tax status.
   - us-md : Maryland iMAP Parcel Boundaries / MDProperty View (Public Data).
             Boundaries, account ID, acreage, address, jurisdiction, land use.
+  - us-oh : Ohio Statewide Parcels Public View (OGRIP / Ohio Geographically
+            Referenced Information Program, Public Data). Boundaries, parcel
+            ID, acreage, address, county, land-use code.
+  - us-mn : Minnesota Parcels Compiled from Opt-In Open Data Counties
+            (Minnesota Geospatial Commons, 60 of 87 counties). Boundaries,
+            owner name, parcel ID, acreage, address, county, use class.
 
 Usage:
   python3 tools/build_parcel_tiles.py --out /tmp/parcel-build --regions ca-bc us-mt
@@ -225,6 +231,15 @@ MS_PARCELS_QUERY_URLS = [
 MD_PARCELS_QUERY_URL = (
     "https://mdgeodata.md.gov/imap/rest/services/"
     "PlanningCadastre/MD_ParcelBoundaries/MapServer/0/query"
+)
+
+OH_PARCELS_QUERY_URL = (
+    "https://services2.arcgis.com/MlJ0G8iWUyC7jAmu/arcgis/rest/services/"
+    "OhioStatewidePacels_full_view/FeatureServer/0/query"
+)
+MN_PARCELS_QUERY_URL = (
+    "https://enterprise.gisdata.mn.gov/aghost/rest/services/"
+    "us_mn_state_mngeo/plan_parcels_open/FeatureServer/0/query"
 )
 
 MD_JURS_MAP = {
@@ -3231,6 +3246,167 @@ def build_maryland(
         valid_bbox=(-79.55, 37.85, -74.95, 39.75),
     )
 
+
+def build_ohio(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Ohio Statewide Parcels Public View (OGRIP, Public Data) in 8 chunks."""
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("StateParcelID")) or clean_str(raw_p.get("LocalParcelID"))
+        if pid:
+            props["pid"] = pid
+        acres = pos_float(raw_p.get("LandArea"))
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        addr = clean_str(raw_p.get("SitusAddressAll"))
+        if addr:
+            props["address"] = addr
+        county = clean_str(raw_p.get("County"))
+        if county:
+            props["county"] = county if "county" in county.lower() else f"{county} County"
+        luc = clean_str(raw_p.get("StateLUC"))
+        if luc:
+            props["owner_type"] = luc
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lat >= 40.85:
+            if lon < -83.35:
+                return "us-oh-northwest"
+            if lon < -82.05:
+                return "us-oh-north-central"
+            return "us-oh-northeast"
+        if lat >= 39.75:
+            if lon < -83.30:
+                return "us-oh-west-central"
+            if lon < -81.90:
+                return "us-oh-central"
+            return "us-oh-east-central"
+        return "us-oh-southwest" if lon < -83.30 else "us-oh-southeast"
+
+    return stream_arcgis_rest_to_pmtiles(
+        region="us-oh",
+        query_url=OH_PARCELS_QUERY_URL,
+        out_fields="County,LocalParcelID,StateParcelID,StateLUC,SitusAddressAll,LandArea",
+        chunk_names={
+            "us-oh-northwest": "Ohio (Northwest / Toledo)",
+            "us-oh-north-central": "Ohio (North Central / Lake Erie & Sandusky)",
+            "us-oh-northeast": "Ohio (Northeast / Cleveland, Akron & Youngstown)",
+            "us-oh-west-central": "Ohio (West Central / Dayton)",
+            "us-oh-central": "Ohio (Central / Columbus)",
+            "us-oh-east-central": "Ohio (East Central / Canton & Appalachian Foothills)",
+            "us-oh-southwest": "Ohio (Southwest / Cincinnati)",
+            "us-oh-southeast": "Ohio (Southeast / Appalachian Ohio)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=False,
+        source_name="Ohio Geographically Referenced Information Program (OGRIP Statewide Parcels)",
+        license_name="Ohio Public Data (State of Ohio, provided as-is)",
+        attribution="State of Ohio / OGRIP (Public Data)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+        page_size=2000,
+        workers=14,
+        valid_bbox=(-85.0, 38.3, -80.4, 42.4),
+    )
+
+
+def build_minnesota(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Minnesota Opt-In Open Data County Parcels (60 of 87 counties, with owner names) in 5 chunks."""
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("state_pin")) or clean_str(raw_p.get("county_pin"))
+        if pid:
+            props["pid"] = pid
+        owner = clean_str(raw_p.get("owner_name"))
+        owner2 = clean_str(raw_p.get("owner_more"))
+        if owner and owner2 and owner2.lower() not in owner.lower():
+            props["owner"] = f"{owner} / {owner2}"
+        elif owner:
+            props["owner"] = owner
+        acres = pos_float(raw_p.get("acres_poly")) or pos_float(raw_p.get("acres_deed"))
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        num = clean_str(raw_p.get("anumber"))
+        if num.endswith(".0"):
+            num = num[:-2]
+        street = " ".join(
+            x for x in (
+                clean_str(raw_p.get("st_pre_dir")),
+                clean_str(raw_p.get("st_name")),
+                clean_str(raw_p.get("st_pos_typ")),
+                clean_str(raw_p.get("st_pos_dir")),
+            ) if x
+        )
+        addr = " ".join(x for x in (num if num != "0" else "", street) if x)
+        city = clean_str(raw_p.get("ctu_name"))
+        if addr and city:
+            props["address"] = f"{addr}, {city}, MN"
+        elif addr:
+            props["address"] = addr
+        county = clean_str(raw_p.get("co_name"))
+        if county:
+            props["county"] = county if "county" in county.lower() else f"{county} County"
+        use = clean_str(raw_p.get("useclass1"))
+        if use:
+            props["owner_type"] = use
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lat >= 46.80:
+            return "us-mn-north"
+        if lat >= 45.55:
+            return "us-mn-central"
+        if lon < -94.30:
+            return "us-mn-southwest"
+        if lon < -92.75:
+            return "us-mn-metro"
+        return "us-mn-southeast"
+
+    return stream_arcgis_rest_to_pmtiles(
+        region="us-mn",
+        query_url=MN_PARCELS_QUERY_URL,
+        out_fields=(
+            "state_pin,county_pin,owner_name,owner_more,acres_poly,acres_deed,"
+            "anumber,st_pre_dir,st_name,st_pos_typ,st_pos_dir,ctu_name,co_name,useclass1"
+        ),
+        chunk_names={
+            "us-mn-north": "Minnesota (Open Counties — North / Duluth, Bemidji & Iron Range)",
+            "us-mn-central": "Minnesota (Open Counties — Central / St. Cloud & Brainerd Lakes)",
+            "us-mn-metro": "Minnesota (Open Counties — Twin Cities Metro)",
+            "us-mn-southwest": "Minnesota (Open Counties — Southwest)",
+            "us-mn-southeast": "Minnesota (Open Counties — Southeast / Rochester & Mississippi Bluffs)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=True,
+        source_name="Minnesota Geospatial Commons (Parcels Compiled from Opt-In Open Data Counties)",
+        license_name="Minnesota Open Data (Public Domain)",
+        attribution="Minnesota Geospatial Commons / MnGeo (Open Data)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+        page_size=2000,
+        workers=12,
+        oid_field="objectid",
+        valid_bbox=(-97.30, 43.40, -89.40, 49.45),
+    )
+
 BUILDERS = {
     "ca-bc": build_british_columbia,
     "ca-nb": build_new_brunswick,
@@ -3261,6 +3437,8 @@ BUILDERS = {
     "us-co": build_colorado,
     "us-ms": build_mississippi,
     "us-md": build_maryland,
+    "us-oh": build_ohio,
+    "us-mn": build_minnesota,
 }
 
 
