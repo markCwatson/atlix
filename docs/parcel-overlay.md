@@ -13,20 +13,25 @@ Atlix Outdoors renders private property parcel boundaries completely offline usi
 | `us-dc` | District of Columbia | 1 | 137,396 | 12.96 | Yes | Open Data DC / OCTO (Common Ownership Lots) — Open Data DC (CC0 / Public Domain) |
 | `us-de` | Delaware | 2 | 455,811 | 41.30 | No | Delaware FirstMap (State Parcels 2.0) — Delaware Open Data (Public Domain) |
 | `us-hi` | Hawaii | 2 | 384,035 | 34.69 | No | Hawaii State Office of Planning & Sustainable Development (DBEDT) — Hawaii Open Data (Public Domain) |
+| `us-ia` | Iowa | 4 | 2,450,462 | 338.62 | Yes | Iowa Geodata (Statewide Parcels) — Iowa Open Data (Public Domain) |
 | `us-id` | Idaho | 3 | 1,166,865 | 138.83 | No | Idaho Dept. of Water Resources (Public Parcels) — Idaho Open Data (Public Domain) |
 | `us-in` | Indiana | 6 | 3,698,897 | 397.62 | No | Indiana Geographic Information Office (IGIO Current Parcels) — Indiana Open Data (Public Domain) |
 | `us-ma` | Massachusetts | 4 | 2,197,695 | 366.02 | Yes | MassGIS (Level 3 Property Tax Parcels) — Massachusetts Open Data (Public Domain) |
 | `us-me` | Maine (Organized Towns) | 3 | 708,413 | 103.65 | No | Maine GeoLibrary (Organized Towns) — Maine Open Data (Public Domain) |
 | `us-mt` | Montana | 4 | 921,439 | 238.29 | Yes | Montana State Library (MSDI Cadastral) — Montana Open Data (Public Domain) |
 | `us-nd` | North Dakota | 3 | 739,978 | 111.01 | No (`owner_type` only) | North Dakota GIS Hub — North Dakota Open Data (Public Domain) |
+| `us-ne` | Nebraska | 3 | 1,154,898 | 163.91 | No | NebraskaMap / OCIO (Statewide Parcels) — Nebraska Open Data (Public Domain) |
 | `us-nh` | New Hampshire | 2 | 617,065 | 94.65 | No | NH GRANIT (UNH) Statewide Parcel Mosaic — New Hampshire Open Data (Public Domain) |
 | `us-nj` | New Jersey | 6 | 3,481,240 | 310.72 | No | NJ Office of GIS (NJGIN) — New Jersey Open Data (Public Domain) |
 | `us-ny` | New York | 8 | 3,827,530 | 551.12 | Yes | NYS GIS Program Office (Statewide Tax Parcels Public) — New York State Open Data (Public Domain) |
+| `us-tn` | Tennessee | 5 | 2,145,657 | 409.83 | Yes | TN STS GIS (Property Boundaries Public Use) — Tennessee Open Data (Public Domain) |
 | `us-ut` | Utah | 4 | 1,605,480 | 168.97 | No (`owner_type` only) | Utah Geospatial Resource Center (UGRC Open SGID) — Utah Open Data (CC0 / Public Domain) |
+| `us-va` | Virginia | 6 | 4,178,658 | 441.22 | No | Virginia Geographic Information Network (VGIN 2026Q4) — Virginia Open Data (Public Domain) |
 | `us-vt` | Vermont | 2 | 344,248 | 87.83 | Yes | Vermont Center for Geographic Information (VCGI) — Vermont Open Data (Public Domain) |
+| `us-wa` | Washington | 6 | 3,321,713 | 381.91 | No | WA GeoServices / WaTech (Current Parcels 2026) — Washington Open Data (Public Domain) |
 | `us-wi` | Wisconsin | 8 | 3,574,644 | 569.68 | Yes | Wisconsin State Cartographer's Office (V12 2026) — Wisconsin Open Data (Public Domain) |
 | `us-wv` | West Virginia | 4 | 1,394,081 | 263.90 | Yes | WV GIS Technical Center (Tax Parcels 2026) — West Virginia Open Data (Public Domain) |
-| **Total** | **20 jurisdictions** | **79** | **31,835,600** | **4394.69** | — | — |
+| **Total** | **25 jurisdictions** | **103** | **45,086,988** | **6130.17** | — | — |
 
 ## Architecture
 
