@@ -118,6 +118,7 @@ import '../saved_plants_screen.dart';
 import '../saved_tracks_screen.dart';
 import '../offline_regions_screen.dart';
 import '../../services/land_pack_service.dart';
+import '../../services/parcel_pack_service.dart';
 import '../../services/setback_pack_service.dart';
 import '../../services/setback_rules.dart';
 import '../../services/navigation_launcher.dart';
@@ -136,6 +137,7 @@ part '_poi_move.dart';
 part '_share.dart';
 part '_land_overlay.dart';
 part '_setback_overlay.dart';
+part '_parcel_overlay.dart';
 part '_backcountry.dart';
 part '_terrain.dart';
 part '_activity_profile.dart';
@@ -244,6 +246,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   String? _setbackRegionId; // region under the map centre (legend rules)
   SetbackManifest? _setbackManifest; // building-data vintage + attribution
   bool _setbackNoData = false; // no pack/fallback for the active region
+
+  // ── Property parcel overlay state ─────────────────────────────────
+  bool _parcelOverlayEnabled = false;
+  final Set<String> _parcelPackIds = {}; // parcel packs on the map
+  Timer? _parcelViewTimer; // debounces background parcel pack fetches
+  bool _parcelNoCoverageNotified = false;
 
   // ── Manual location override ──────────────────────────────────────
   bool _locationOverride = false;
@@ -419,7 +427,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
     if (state == AppLifecycleState.resumed) {
       // iOS may reclaim the loopback socket while suspended.
-      if (_landPackIds.isNotEmpty || _setbackPackIds.isNotEmpty) {
+      if (_landPackIds.isNotEmpty ||
+          _setbackPackIds.isNotEmpty ||
+          _parcelPackIds.isNotEmpty) {
         LandPackService.instance.ensureServer();
       }
       _landPrefetch();
@@ -447,6 +457,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
     _landViewTimer?.cancel();
     _setbackViewTimer?.cancel();
+    _parcelViewTimer?.cancel();
     _focusWeatherTimer?.cancel();
     _compassSub?.cancel();
     _stopPositionStream();
@@ -1198,6 +1209,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
 
+    if (_parcelOverlayEnabled && _parcelPackIds.isNotEmpty) {
+      unawaited(
+        _tryInspectParcel(gesture, lat, lon).then((hit) {
+          if (!hit && mounted) _showPoiTypePicker(lat, lon);
+        }),
+      );
+      return;
+    }
+
     _showPoiTypePicker(lat, lon);
   }
 
@@ -1524,6 +1544,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       }
                       _onLandMapIdle(); // debounced; no-op when overlay is off
                       _onSetbackMapIdle();
+                      _onParcelMapIdle();
                       _scheduleFocusWeather(); // debounced weather pill
                     },
                     onMapIdleListener: (_) {
@@ -1532,6 +1553,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _scheduleViewportSave();
                       _onLandMapIdle();
                       _onSetbackMapIdle();
+                      _onParcelMapIdle();
                       _scheduleFocusWeather();
                     },
                   ),
@@ -1656,6 +1678,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       ),
                       if (_activityProfile.showSetback)
                         const SizedBox(height: 8),
+                      // Private property parcel lines overlay
+                      Builder(
+                        builder: (context) {
+                          final isPro = context
+                              .watch<SubscriptionCubit>()
+                              .isPro;
+                          return _parcelOverlayButton(isPro: isPro);
+                        },
+                      ),
+                      const SizedBox(height: 8),
                       // Weather (location forecast + wind tools)
                       _weatherButton(),
                       const SizedBox(height: 8),
