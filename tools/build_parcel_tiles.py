@@ -53,6 +53,16 @@ Supported jurisdictions:
             address, municipality/county, owner type.
   - us-ut : Utah Statewide Parcels (UGRC Open SGID, CC0 / Public Domain).
             Boundaries, parcel ID, acreage, address, county, ownership type.
+  - us-ia : Iowa Statewide Parcels (Iowa Geodata, Public Domain).
+            Boundaries, owner name (DEEDHOLDER), parcel ID, acreage, county, class.
+  - us-ne : Nebraska Statewide Parcels (NebraskaMap / OCIO, Public Domain).
+            Boundaries, parcel ID, acreage, address, city, ownership type.
+  - us-tn : Tennessee Property Boundaries Public Use (TN STS GIS, Public Domain).
+            Boundaries, owner name, parcel ID, deeded acreage, address, county.
+  - us-va : Virginia Statewide Parcels (VGIN 2026Q4, Public Domain).
+            Boundaries, parcel ID, acreage, locality/county.
+  - us-wa : Washington Statewide Current Parcels 2026 (WA GeoServices / OCIO,
+            Public Domain). Boundaries, parcel ID, acreage, address, county.
 
 Usage:
   python3 tools/build_parcel_tiles.py --out /tmp/parcel-build --regions ca-bc us-mt
@@ -163,6 +173,39 @@ NY_PARCELS_QUERY_URL = (
     "https://nysgeohub.ny.gov/arcgis/rest/services/"
     "Parcels/NYS_Tax_Parcels_Public/FeatureServer/1/query"
 )
+VA_FGDB_ZIP_URL = (
+    "https://www.arcgis.com/sharing/rest/content/items/"
+    "29627d7c051a47dc8ce71b4484531ab3/data"
+)
+IA_PARCELS_QUERY_URL = (
+    "https://services3.arcgis.com/kd9gaiUExYqUbnoq/ArcGIS/rest/services/"
+    "Iowa_Parcels_2017/FeatureServer/0/query"
+)
+NE_PARCELS_QUERY_URL = (
+    "https://giscat.ne.gov/enterprise/rest/services/"
+    "StatewideParcelsExternal/FeatureServer/0/query"
+)
+WA_PARCELS_QUERY_URL = (
+    "https://services.arcgis.com/jsIt88o09Q0r1j8h/arcgis/rest/services/"
+    "Current_Parcels/FeatureServer/0/query"
+)
+TN_PARCELS_QUERY_URL = (
+    "https://services1.arcgis.com/YuVBSS7Y1of2Qud1/arcgis/rest/services/"
+    "Tennessee_Property_Boundaries_Public_Use/FeatureServer/0/query"
+)
+
+WA_COUNTY_FIPS_MAP = {
+    "001": "Adams", "003": "Asotin", "005": "Benton", "007": "Chelan",
+    "009": "Clallam", "011": "Clark", "013": "Columbia", "015": "Cowlitz",
+    "017": "Douglas", "019": "Ferry", "021": "Franklin", "023": "Garfield",
+    "025": "Grant", "027": "Grays Harbor", "029": "Island", "031": "Jefferson",
+    "033": "King", "035": "Kitsap", "037": "Kittitas", "039": "Klickitat",
+    "041": "Lewis", "043": "Lincoln", "045": "Mason", "047": "Okanogan",
+    "049": "Pacific", "051": "Pend Oreille", "053": "Pierce", "055": "San Juan",
+    "057": "Skagit", "059": "Skamania", "061": "Snohomish", "063": "Spokane",
+    "065": "Stevens", "067": "Thurston", "069": "Wahkiakum", "071": "Walla Walla",
+    "073": "Whatcom", "075": "Whitman", "077": "Yakima",
+}
 UT_PARCELS_BASE_URL = (
     "https://services1.arcgis.com/99lidPhWCzftIe9K/ArcGIS/rest/services"
 )
@@ -1377,6 +1420,7 @@ def stream_arcgis_rest_to_pmtiles(
     workers: int = 12,
     cleanup_seq: bool = True,
     oid_field: str = "OBJECTID",
+    valid_bbox: tuple[float, float, float, float] | None = None,
 ) -> list[dict[str, Any]]:
     """Paginate an ArcGIS FeatureServer/MapServer into chunked GeoJSONSeq -> PMTiles v3."""
     count_url = f"{query_url}?where=1%3D1&returnCountOnly=true&f=json"
@@ -1462,6 +1506,10 @@ def stream_arcgis_rest_to_pmtiles(
                         if bb is None:
                             continue
                         if bb[0] < -180 or bb[2] > 180 or bb[1] < -90 or bb[3] > 90:
+                            continue
+                        if valid_bbox is not None and (
+                            bb[0] < valid_bbox[0] or bb[2] > valid_bbox[2] or bb[1] < valid_bbox[1] or bb[3] > valid_bbox[3]
+                        ):
                             continue
                         raw_p = feat.get("properties") or {}
                         props = normalize_fn(raw_p)
@@ -2430,6 +2478,327 @@ def build_new_york(
         workers=14,
     )
 
+
+def build_virginia(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Virginia VGIN Statewide Parcels (Public Domain) in 6 chunks."""
+    gdb_path = ensure_unzipped_gdb(
+        VA_FGDB_ZIP_URL, work_dir / "us-va.zip", work_dir / "us-va-raw"
+    )
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("PARCELID")) or clean_str(raw_p.get("PTM_ID"))
+        if pid:
+            props["pid"] = pid
+        area_sqm = pos_float(raw_p.get("SHAPE_Area"))
+        if area_sqm is not None:
+            props["acres"] = round(area_sqm / SQM_PER_ACRE, 2)
+        loc = clean_str(raw_p.get("LOCALITY"))
+        if loc:
+            props["county"] = loc
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lon < -80.20:
+            return "us-va-sw"
+        if lon < -78.30:
+            return "us-va-valley"
+        if lat >= 38.45:
+            return "us-va-north"
+        if lon >= -76.95:
+            return "us-va-east"
+        return "us-va-central" if lat >= 37.25 else "us-va-south"
+
+    return stream_ogr_to_pmtiles(
+        region="us-va",
+        src_path=gdb_path,
+        layer="VA_Parcels",
+        select_fields=["PARCELID", "PTM_ID", "LOCALITY", "SHAPE_Area"],
+        chunk_names={
+            "us-va-sw": "Virginia (Southwest & Blue Ridge)",
+            "us-va-valley": "Virginia (Shenandoah Valley & Western Piedmont)",
+            "us-va-north": "Virginia (Northern / NoVA)",
+            "us-va-central": "Virginia (Central / Richmond)",
+            "us-va-south": "Virginia (Southside)",
+            "us-va-east": "Virginia (Hampton Roads & Eastern Shore)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=False,
+        source_name="Virginia Geographic Information Network (VGIN 2026Q4)",
+        license_name="Virginia Open Data (Public Domain)",
+        attribution="Virginia Geographic Information Network / VGIN (Public Domain)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+    )
+
+
+def build_iowa(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Iowa Statewide Parcels (Public Domain, with owner names) in 4 chunks."""
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("STATEPARID")) or clean_str(raw_p.get("PARCELNUMB"))
+        if pid:
+            props["pid"] = pid
+        owner = clean_str(raw_p.get("DEEDHOLDER"))
+        if owner:
+            props["owner"] = owner
+        area_sqm = pos_float(raw_p.get("Shape__Area"))
+        if area_sqm is not None:
+            props["acres"] = round(area_sqm / SQM_PER_ACRE, 2)
+        county = clean_str(raw_p.get("COUNTYNAME"))
+        if county:
+            c_title = county.title()
+            props["county"] = c_title if "county" in c_title.lower() else f"{c_title} County"
+        pclass = clean_str(raw_p.get("PARCELCLAS"))
+        if pclass:
+            props["owner_type"] = pclass.title()
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lat >= 42.05:
+            return "us-ia-nw" if lon < -93.60 else "us-ia-ne"
+        return "us-ia-sw" if lon < -93.50 else "us-ia-se"
+
+    return stream_arcgis_rest_to_pmtiles(
+        region="us-ia",
+        query_url=IA_PARCELS_QUERY_URL,
+        out_fields="COUNTYNAME,STATEPARID,PARCELNUMB,PARCELCLAS,DEEDHOLDER,Shape__Area",
+        chunk_names={
+            "us-ia-nw": "Iowa (Northwest / Sioux City & Fort Dodge)",
+            "us-ia-ne": "Iowa (Northeast / Waterloo & Dubuque)",
+            "us-ia-sw": "Iowa (Southwest / Des Moines West & Council Bluffs)",
+            "us-ia-se": "Iowa (Southeast / Cedar Rapids, Iowa City & Quad Cities)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=True,
+        source_name="Iowa Geodata (Statewide Parcels)",
+        license_name="Iowa Open Data (Public Domain)",
+        attribution="Iowa Geodata / State of Iowa (Public Domain)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+        page_size=2000,
+        workers=14,
+    )
+
+
+def build_washington(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Washington Statewide Current Parcels 2026 (Public Domain) in 6 chunks."""
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("PARCEL_ID_NR")) or clean_str(raw_p.get("ORIG_PARCEL_ID"))
+        if pid:
+            props["pid"] = pid
+        area_sqft = pos_float(raw_p.get("Shape__Area"))
+        if area_sqft is not None:
+            props["acres"] = round(area_sqft / SQFT_PER_ACRE, 2)
+        addr = clean_str(raw_p.get("SITUS_ADDRESS"))
+        city = clean_str(raw_p.get("SITUS_CITY_NM"))
+        if addr and city:
+            props["address"] = f"{addr}, {city}, WA"
+        elif addr:
+            props["address"] = addr
+        fips = clean_str(raw_p.get("FIPS_NR")).zfill(3)
+        cname = WA_COUNTY_FIPS_MAP.get(fips)
+        if cname:
+            props["county"] = f"{cname} County"
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lon >= -119.50:
+            return "us-wa-east"
+        if lon >= -121.30:
+            return "us-wa-central"
+        if lat >= 47.78:
+            return "us-wa-nw"
+        if lat >= 47.30:
+            return "us-wa-king"
+        if lat >= 46.85:
+            return "us-wa-pierce"
+        return "us-wa-sw"
+
+    return stream_arcgis_rest_to_pmtiles(
+        region="us-wa",
+        query_url=WA_PARCELS_QUERY_URL,
+        out_fields="FIPS_NR,PARCEL_ID_NR,ORIG_PARCEL_ID,SITUS_ADDRESS,SITUS_CITY_NM,Shape__Area",
+        chunk_names={
+            "us-wa-nw": "Washington (Northwest / Snohomish, Whatcom & Olympic Peninsula)",
+            "us-wa-king": "Washington (King County / Seattle Metro)",
+            "us-wa-pierce": "Washington (Pierce, Kitsap & Thurston)",
+            "us-wa-sw": "Washington (Southwest / Vancouver & Columbia Gorge)",
+            "us-wa-central": "Washington (Central / Yakima, Wenatchee & Okanagan)",
+            "us-wa-east": "Washington (Eastern / Spokane & Tri-Cities)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=False,
+        source_name="WA GeoServices / WaTech (Current Parcels 2026)",
+        license_name="Washington Open Data (Public Domain)",
+        attribution="WA GeoServices / WaTech Geospatial Program Office (Public Domain)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+        page_size=2000,
+        workers=14,
+        valid_bbox=(-125.0, 45.4, -116.5, 49.1),
+    )
+
+
+def build_tennessee(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Tennessee Property Boundaries Public Use (Public Domain, with owner names) in 5 chunks."""
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("PARCELID")) or clean_str(raw_p.get("GISLINK"))
+        if pid:
+            props["pid"] = pid
+        owner = clean_str(raw_p.get("OWNER"))
+        owner2 = clean_str(raw_p.get("OWNER2"))
+        if owner and owner2 and owner2.lower() not in owner.lower():
+            props["owner"] = f"{owner} / {owner2}"
+        elif owner:
+            props["owner"] = owner
+        acres = pos_float(raw_p.get("DEEDAC"))
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        addr = clean_str(raw_p.get("ADDRESS"))
+        county = clean_str(raw_p.get("COUNTY_NAME"))
+        if addr:
+            props["address"] = addr
+        if county:
+            c_title = county.title()
+            props["county"] = c_title if "county" in c_title.lower() else f"{c_title} County"
+        ptype = clean_str(raw_p.get("PARCEL_TYPE"))
+        if ptype:
+            props["owner_type"] = ptype
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lon < -88.20:
+            return "us-tn-west"
+        if lon < -86.65:
+            return "us-tn-nashville"
+        if lon < -85.15:
+            return "us-tn-middle-east"
+        if lon < -83.55:
+            return "us-tn-knoxville"
+        return "us-tn-east"
+
+    return stream_arcgis_rest_to_pmtiles(
+        region="us-tn",
+        query_url=TN_PARCELS_QUERY_URL,
+        out_fields="PARCELID,GISLINK,OWNER,OWNER2,ADDRESS,DEEDAC,COUNTY_NAME,PARCEL_TYPE",
+        chunk_names={
+            "us-tn-west": "Tennessee (West / Memphis & Jackson)",
+            "us-tn-nashville": "Tennessee (Middle West / Nashville & Clarksville)",
+            "us-tn-middle-east": "Tennessee (Middle East / Murfreesboro & Chattanooga)",
+            "us-tn-knoxville": "Tennessee (East Central / Knoxville & Oak Ridge)",
+            "us-tn-east": "Tennessee (Upper East / Tri-Cities & Smoky Mountains)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=True,
+        source_name="TN STS GIS (Property Boundaries Public Use)",
+        license_name="Tennessee Open Data (Public Domain)",
+        attribution="Tennessee Strategic Technology Solutions GIS (Public Domain)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+        page_size=2000,
+        workers=14,
+        valid_bbox=(-90.4, 34.9, -81.5, 36.75),
+    )
+
+
+def build_nebraska(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict[str, Any]]:
+    """Build Nebraska Statewide Parcels (NebraskaMap, Public Domain) in 3 chunks."""
+
+    def normalize(raw_p: dict[str, Any]) -> dict[str, Any]:
+        props: dict[str, Any] = {}
+        pid = clean_str(raw_p.get("State_PID")) or clean_str(raw_p.get("Parcel_ID"))
+        if pid:
+            props["pid"] = pid
+        acres = pos_float(raw_p.get("GIS_Acres")) or pos_float(raw_p.get("Acres_Deeded"))
+        if acres is not None:
+            props["acres"] = round(acres, 2)
+        addr = clean_str(raw_p.get("Situs_Address")) or clean_str(raw_p.get("Ph_Full_Address"))
+        city = clean_str(raw_p.get("Ph_City"))
+        if addr and city:
+            props["address"] = f"{addr}, {city.title()}, NE"
+        elif addr:
+            props["address"] = addr
+        if city:
+            props["county"] = city.title()
+        otype = clean_str(raw_p.get("Ownership_Type"))
+        if otype:
+            props["owner_type"] = otype
+        return props
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lon < -99.50:
+            return "us-ne-west"
+        if lon < -97.00:
+            return "us-ne-central"
+        return "us-ne-east"
+
+    return stream_arcgis_rest_to_pmtiles(
+        region="us-ne",
+        query_url=NE_PARCELS_QUERY_URL,
+        out_fields="State_PID,Parcel_ID,Situs_Address,Ph_Full_Address,Ph_City,GIS_Acres,Acres_Deeded,Ownership_Type",
+        chunk_names={
+            "us-ne-west": "Nebraska (Western Panhandle & Sandhills)",
+            "us-ne-central": "Nebraska (Central / Grand Island & Kearney)",
+            "us-ne-east": "Nebraska (Eastern / Omaha & Lincoln)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=False,
+        source_name="NebraskaMap / OCIO (Statewide Parcels)",
+        license_name="Nebraska Open Data (Public Domain)",
+        attribution="NebraskaMap / State of Nebraska OCIO (Public Domain)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+        page_size=2000,
+        workers=14,
+        valid_bbox=(-104.2, 39.9, -95.2, 43.1),
+    )
+
 BUILDERS = {
     "ca-bc": build_british_columbia,
     "ca-nb": build_new_brunswick,
@@ -2449,7 +2818,12 @@ BUILDERS = {
     "us-hi": build_hawaii,
     "us-in": build_indiana,
     "us-ny": build_new_york,
+    "us-tn": build_tennessee,
     "us-ut": build_utah,
+    "us-ia": build_iowa,
+    "us-ne": build_nebraska,
+    "us-va": build_virginia,
+    "us-wa": build_washington,
     "us-wv": build_west_virginia,
 }
 
