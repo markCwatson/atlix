@@ -20,6 +20,7 @@ Atlix Outdoors renders private property parcel boundaries completely offline usi
 | `us-ma` | Massachusetts | 4 | 2,197,695 | 366.02 | Yes | MassGIS (Level 3 Property Tax Parcels) — Massachusetts Open Data (Public Domain) |
 | `us-md` | Maryland | 4 | 2,293,824 | 280.74 | No | Maryland iMAP / MDP / SDAT (Parcel Boundaries, MDProperty View) — Maryland Open Data (Public Data) |
 | `us-me` | Maine (Organized Towns) | 3 | 708,413 | 103.65 | No | Maine GeoLibrary (Organized Towns) — Maine Open Data (Public Domain) |
+| `us-mn` | Minnesota (Open Counties) | 5 | 2,714,537 | 427.17 | Yes | Minnesota Geospatial Commons (Parcels Compiled from Opt-In Open Data Counties, 60 of 87 counties) — Minnesota Open Data (Public Domain) |
 | `us-ms` | Mississippi | 4 | 2,006,049 | 356.17 | Yes | Mississippi Department of Environmental Quality (MDEQ Statewide Parcels August 2024) — Mississippi Public GIS Data (Public Records) |
 | `us-mt` | Montana | 4 | 921,439 | 238.29 | Yes | Montana State Library (MSDI Cadastral) — Montana Open Data (Public Domain) |
 | `us-nc` | North Carolina | 8 | 5,945,205 | 1035.04 | Yes | NC OneMap (Statewide Parcels) — North Carolina Open Data (Public Domain) |
@@ -28,6 +29,7 @@ Atlix Outdoors renders private property parcel boundaries completely offline usi
 | `us-nh` | New Hampshire | 2 | 617,065 | 94.65 | No | NH GRANIT (UNH) Statewide Parcel Mosaic — New Hampshire Open Data (Public Domain) |
 | `us-nj` | New Jersey | 6 | 3,481,240 | 310.72 | No | NJ Office of GIS (NJGIN) — New Jersey Open Data (Public Domain) |
 | `us-ny` | New York | 8 | 3,827,530 | 551.12 | Yes | NYS GIS Program Office (Statewide Tax Parcels Public) — New York State Open Data (Public Domain) |
+| `us-oh` | Ohio | 8 | 6,308,400 | 663.84 | No | Ohio Geographically Referenced Information Program (OGRIP Statewide Parcels) — Ohio Public Data (State of Ohio, provided as-is) |
 | `us-tn` | Tennessee | 5 | 2,145,657 | 409.83 | Yes | TN STS GIS (Property Boundaries Public Use) — Tennessee Open Data (Public Domain) |
 | `us-ut` | Utah | 4 | 1,605,480 | 168.97 | No (`owner_type` only) | Utah Geospatial Resource Center (UGRC Open SGID) — Utah Open Data (CC0 / Public Domain) |
 | `us-va` | Virginia | 6 | 4,178,658 | 441.22 | No | Virginia Geographic Information Network (VGIN 2026Q4) — Virginia Open Data (Public Domain) |
@@ -35,7 +37,7 @@ Atlix Outdoors renders private property parcel boundaries completely offline usi
 | `us-wa` | Washington | 6 | 3,321,713 | 381.91 | No | WA GeoServices / WaTech (Current Parcels 2026) — Washington Open Data (Public Domain) |
 | `us-wi` | Wisconsin | 8 | 3,574,644 | 569.68 | Yes | Wisconsin State Cartographer's Office (V12 2026) — Wisconsin Open Data (Public Domain) |
 | `us-wv` | West Virginia | 4 | 1,394,081 | 263.90 | Yes | WV GIS Technical Center (Tax Parcels 2026) — West Virginia Open Data (Public Domain) |
-| **Total** | **29 jurisdictions** | **124** | **57,941,614** | **8149.24** | — | — |
+| **Total** | **31 jurisdictions** | **137** | **66,964,551** | **9240.25** | — | — |
 
 ## Architecture
 
