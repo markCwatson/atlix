@@ -91,16 +91,18 @@ class CarRoute {
 /// Off-road legs shorter than this are treated as arriving by road.
 const double kOffRoadThresholdMeters = 50;
 
-/// Mapbox Directions URL (driving, full GeoJSON geometry, steps).
+/// Mapbox Directions URL (live traffic-aware driving by default, full GeoJSON
+/// geometry, turn-by-turn steps).
 Uri carDirectionsUri({
   required double fromLat,
   required double fromLon,
   required double toLat,
   required double toLon,
   required String token,
+  String profile = 'driving-traffic',
 }) => Uri.https(
   'api.mapbox.com',
-  '/directions/v5/mapbox/driving/$fromLon,$fromLat;$toLon,$toLat',
+  '/directions/v5/mapbox/$profile/$fromLon,$fromLat;$toLon,$toLat',
   {
     'geometries': 'geojson',
     'overview': 'full',

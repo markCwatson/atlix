@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -33,6 +34,9 @@ import '../../widgets/waypoint_photo_gallery.dart';
 import '../../widgets/trip/route_builder_panel.dart';
 import '../../widgets/trip/trip_hud.dart';
 import '../../blocs/units_cubit.dart';
+import '../../blocs/waypoint_directions_cubit.dart';
+import '../../services/waypoint_directions_service.dart';
+import '../../widgets/waypoint_directions_hud.dart';
 import '../../blocs/shooter_origin_cubit.dart';
 import '../../blocs/shotgun_pattern_cubit.dart';
 import '../../models/activity_profile.dart';
@@ -150,6 +154,7 @@ part '_shooter_origin.dart';
 part '_trip.dart';
 part '_shown_hike.dart';
 part '_saved_weather.dart';
+part '_directions.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -308,6 +313,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   // ── Back to Truck / Camp (see _backcountry.dart) ──────────────────
   final BackToCampCubit _backToCamp = BackToCampCubit()..load();
+
+  // ── In-app waypoint directions (see _directions.dart) ─────────────
+  final WaypointDirectionsCubit _waypointDirections = WaypointDirectionsCubit();
 
   @override
   void initState() {
@@ -474,6 +482,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _disposeSharedWaypointLinks();
     _bannerAd?.dispose();
     _backToCamp.close();
+    _waypointDirections.close();
     _disposeHikerTools();
     _disposeTripTools();
     _disposeShownHikeTools();
@@ -1048,6 +1057,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
     // Draw the active GPX route, if any.
     if (mounted) _syncGpxRoute(context.read<GpxRouteCubit>().state);
+
+    // Draw active in-app waypoint directions, if any.
+    if (mounted && _waypointDirections.state.active) {
+      _syncWaypointDirections(_waypointDirections.state);
+    }
 
     // Draw the saved hike shown on the map, if any.
     if (mounted && _shownHikeCubit.track != null) {
@@ -2064,6 +2078,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
                 // Back to Truck / Camp HUD (only while toggled on)
                 _backToCampHud(),
+
+                // In-app waypoint directions HUD (active when navigating to a waypoint)
+                _waypointDirectionsHud(),
 
                 // Badge queue (top-right, stacking)
                 BlocBuilder<HikeTrackCubit, HikeTrackState>(

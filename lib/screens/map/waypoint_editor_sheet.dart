@@ -186,6 +186,11 @@ class WaypointEditorSheet extends StatefulWidget {
   /// Fires whenever the selected type changes (used to update the map pin).
   final ValueChanged<WaypointType>? onTypeChanged;
 
+  /// Optional in-app directions handler. When set, tapping Directions closes
+  /// the sheet and starts in-app directions in Atlix instead of launching an
+  /// external maps app.
+  final VoidCallback? onDirections;
+
   /// The waypoint's position. When set, the sheet offers Directions (Apple or
   /// Google Maps) without saving, and shows distance and bearing from the
   /// user's position ([userLatitude] / [userLongitude]) when that is known.
@@ -228,6 +233,7 @@ class WaypointEditorSheet extends StatefulWidget {
     this.title = 'Add Waypoint',
     this.saveLabel = 'Save',
     this.onTypeChanged,
+    this.onDirections,
     this.latitude,
     this.longitude,
     this.userLatitude,
@@ -262,6 +268,7 @@ class WaypointEditorSheet extends StatefulWidget {
     required List<String> recentTypeIds,
     String title = 'Add Waypoint',
     ValueChanged<WaypointType>? onTypeChanged,
+    VoidCallback? onDirections,
     double? latitude,
     double? longitude,
     double? userLatitude,
@@ -290,6 +297,7 @@ class WaypointEditorSheet extends StatefulWidget {
         initialTypeId: initialTypeId,
         recentTypeIds: recentTypeIds,
         onTypeChanged: onTypeChanged,
+        onDirections: onDirections,
         latitude: latitude,
         longitude: longitude,
         userLatitude: userLatitude,
@@ -395,10 +403,16 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
 
   bool get _hasPosition => widget.latitude != null && widget.longitude != null;
 
-  /// Opens Apple or Google Maps directions to this point; nothing is saved.
+  /// Starts in-app directions (or falls back to external maps when no
+  /// in-app handler is provided); nothing is saved.
   Future<void> _directions() async {
     if (!_hasPosition) return;
     FocusScope.of(context).unfocus();
+    if (widget.onDirections != null) {
+      Navigator.of(context).pop();
+      widget.onDirections!();
+      return;
+    }
     await MapsDirections.navigateTo(
       context,
       widget.latitude!,

@@ -276,33 +276,38 @@ class CarBridge {
     }
     final token = _token;
     if (token.isEmpty) return null;
-    final uri = carDirectionsUri(
-      fromLat: fromLat,
-      fromLon: fromLon,
-      toLat: toLat,
-      toLon: toLon,
-      token: token,
-    );
-    try {
-      final res = await _http.get(uri).timeout(const Duration(seconds: 12));
-      if (res.statusCode != 200) {
-        _log('directions HTTP ${res.statusCode}');
+    final targetId = args['targetId'];
+    final tid = targetId is String ? targetId : '';
+    for (final profile in const ['driving-traffic', 'driving']) {
+      final uri = carDirectionsUri(
+        fromLat: fromLat,
+        fromLon: fromLon,
+        toLat: toLat,
+        toLon: toLon,
+        token: token,
+        profile: profile,
+      );
+      try {
+        final res = await _http.get(uri).timeout(const Duration(seconds: 12));
+        if (res.statusCode != 200) {
+          _log('directions ($profile) HTTP ${res.statusCode}');
+          continue;
+        }
+        final route = parseCarDirections(
+          res.body,
+          targetId: tid,
+          targetLat: toLat,
+          targetLon: toLon,
+        );
+        if (route != null) return jsonEncode(route.toJson());
+      } catch (e) {
+        // Never log the exception text: http.ClientException includes the URI
+        // with the access token.
+        _log('directions failed: ${e.runtimeType}');
         return null;
       }
-      final targetId = args['targetId'];
-      final route = parseCarDirections(
-        res.body,
-        targetId: targetId is String ? targetId : '',
-        targetLat: toLat,
-        targetLon: toLon,
-      );
-      return route == null ? null : jsonEncode(route.toJson());
-    } catch (e) {
-      // Never log the exception text: http.ClientException includes the URI
-      // with the access token.
-      _log('directions failed: ${e.runtimeType}');
-      return null;
     }
+    return null;
   }
 
   Future<dynamic> _onCall(MethodCall call) async {

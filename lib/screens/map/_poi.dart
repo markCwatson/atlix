@@ -117,6 +117,7 @@ extension _MapScreenPoi on _MapScreenState {
       longitude: lon,
       userLatitude: _effectiveLat,
       userLongitude: _effectiveLon,
+      onDirections: () => _startInAppDirections(lat, lon),
       trips: trips,
       initialTripIds: {?defaultTrip},
       onTypeChanged: (type) async {
@@ -195,6 +196,11 @@ extension _MapScreenPoi on _MapScreenState {
       longitude: poi.longitude,
       userLatitude: _effectiveLat,
       userLongitude: _effectiveLon,
+      onDirections: () => _startInAppDirections(
+        poi.latitude,
+        poi.longitude,
+        name: poi.displayName,
+      ),
       initialNote: poi.note,
       initialPhotoPaths: poi.photoPaths,
       initialColorHex: poi.colorHex,
@@ -353,7 +359,14 @@ extension _MapScreenPoi on _MapScreenState {
           Navigator.pop(ctx);
           await _addPoiPhoto(poi);
         },
-        onDirections: () => _openDirections(poi.latitude, poi.longitude),
+        onDirections: () {
+          Navigator.pop(ctx);
+          _startInAppDirections(
+            poi.latitude,
+            poi.longitude,
+            name: poi.displayName,
+          );
+        },
         onShare: (anchor) => _sharePoi(poi, anchor),
         onDelete: () async {
           Navigator.pop(ctx);
@@ -434,11 +447,6 @@ extension _MapScreenPoi on _MapScreenState {
     _poiAnnotations.clear();
     _poiPinById.clear();
     _loadSavedPois();
-  }
-
-  void _openDirections(double lat, double lon) {
-    // Shared Apple Maps / Google Maps chooser (remembers the user's choice).
-    MapsDirections.navigateTo(context, lat, lon);
   }
 
   String _formatTimestamp(DateTime dt) {

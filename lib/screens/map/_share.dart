@@ -97,7 +97,11 @@ extension _MapScreenShare on _MapScreenState {
         if (!mounted) return;
         AppNotification.success(context, 'Saved "${waypoint.displayName}"');
       case SharedWaypointAction.directions:
-        _openDirections(waypoint.latitude, waypoint.longitude);
+        _startInAppDirections(
+          waypoint.latitude,
+          waypoint.longitude,
+          name: waypoint.displayName,
+        );
       case SharedWaypointAction.dismiss:
         break;
     }

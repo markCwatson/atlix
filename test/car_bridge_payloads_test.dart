@@ -269,7 +269,10 @@ void main() {
         toLon: -63.5,
         token: 'pk.t',
       );
-      expect(u.path, '/directions/v5/mapbox/driving/-63.6,44.6;-63.5,44.7');
+      expect(
+        u.path,
+        '/directions/v5/mapbox/driving-traffic/-63.6,44.6;-63.5,44.7',
+      );
       expect(u.queryParameters['steps'], 'true');
       expect(u.queryParameters['geometries'], 'geojson');
     });

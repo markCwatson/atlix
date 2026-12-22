@@ -474,9 +474,11 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     // Straight-line (off-road, no route or no network).
     let b = CarGeo.bearing(here, target.coordinate)
     let rel = (b - course + 360).truncatingRemainder(dividingBy: 360)
-    let text = "Head \(CarGeo.compass(b)) · \(CarGeo.format(toTarget, metric: snap.metric)) to \(target.name)"
-    // Rebuild the maneuver when the arrow moves by ~20° (key rounds bearing).
-    show(session, trip, key: "line-\(Int(rel / 20))", symbol: arrow(rotated: rel),
+    let displayDist = toTarget >= 50 ? (toTarget / 10).rounded() * 10 : toTarget
+    let formattedDist = CarGeo.format(displayDist, metric: snap.metric)
+    let text = "Head \(CarGeo.compass(b)) · \(formattedDist) to \(target.name)"
+    // Rebuild the maneuver when the arrow moves by ~20° or the displayed distance bucket changes.
+    show(session, trip, key: "line-\(Int(rel / 20))-\(formattedDist)", symbol: arrow(rotated: rel),
          text: text, stepDist: toTarget, total: toTarget, time: toTarget / 1.4)
     drawGuide()
   }
@@ -485,9 +487,17 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     _ session: CPNavigationSession, _ trip: CPTrip, key: String, symbol: UIImage,
     text: String, stepDist: Double, total: Double, time: Double
   ) {
-    let unit: UnitLength = snap.metric ? .meters : .feet
     func measure(_ m: Double) -> Measurement<UnitLength> {
-      Measurement(value: m, unit: UnitLength.meters).converted(to: unit)
+      let clamped = max(0, m)
+      if snap.metric {
+        return clamped >= 1000
+          ? Measurement(value: clamped / 1000, unit: .kilometers)
+          : Measurement(value: clamped, unit: .meters)
+      }
+      let miles = clamped / 1609.344
+      return miles >= 0.2
+        ? Measurement(value: miles, unit: .miles)
+        : Measurement(value: clamped * 3.28084, unit: .feet)
     }
     let stepEst = CPTravelEstimates(distanceRemaining: measure(stepDist), timeRemaining: 0)
     if key != lastManeuverKey || session.upcomingManeuvers.isEmpty {
