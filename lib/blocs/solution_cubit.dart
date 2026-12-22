@@ -4,6 +4,7 @@ import 'package:equatable/equatable.dart';
 import '../ballistics/max_range.dart';
 import '../ballistics/shot_geometry.dart';
 import '../ballistics/solver.dart';
+import '../ballistics/standalone_calculator.dart';
 import '../models/rifle_profile.dart';
 import '../models/weapon_profile.dart';
 import '../models/shot_solution.dart';
@@ -38,11 +39,21 @@ class SolutionReady extends SolutionState {
   /// False when terrain elevation could not be looked up (e.g. offline) and
   /// the shot was computed as level.
   final bool elevationAvailable;
+
+  /// Pre-populated inputs for opening this map shot in the standalone
+  /// Ballistic Calculator with identical elevation & windage results.
+  final BallisticCalcInput? calculatorInput;
+
+  /// Rifle profile id used to compute this map shot, if available.
+  final String? profileId;
+
   const SolutionReady(
     this.solution, {
     this.lineId,
     this.customOrigin = false,
     this.elevationAvailable = true,
+    this.calculatorInput,
+    this.profileId,
   });
   @override
   List<Object?> get props => [
@@ -50,6 +61,8 @@ class SolutionReady extends SolutionState {
     lineId,
     customOrigin,
     elevationAvailable,
+    calculatorInput,
+    profileId,
   ];
 }
 
@@ -172,12 +185,20 @@ class SolutionCubit extends Cubit<SolutionState> {
         shootingAzimuthDeg: geometry.azimuthDeg,
       );
 
+      final calcInput = BallisticCalcInput.fromMapShot(
+        solution: solution,
+        weather: weather,
+        shootingAzimuthDeg: geometry.azimuthDeg,
+      );
+
       emit(
         SolutionReady(
           solution,
           lineId: lineId,
           customOrigin: customOrigin,
           elevationAvailable: elevationAvailable,
+          calculatorInput: calcInput,
+          profileId: profile.id,
         ),
       );
     } on TargetNotReachedException {
@@ -199,6 +220,15 @@ class SolutionCubit extends Cubit<SolutionState> {
     ShotSolution solution, {
     String? lineId,
     bool customOrigin = false,
-  }) =>
-      emit(SolutionReady(solution, lineId: lineId, customOrigin: customOrigin));
+    BallisticCalcInput? calculatorInput,
+    String? profileId,
+  }) => emit(
+    SolutionReady(
+      solution,
+      lineId: lineId,
+      customOrigin: customOrigin,
+      calculatorInput: calculatorInput,
+      profileId: profileId,
+    ),
+  );
 }

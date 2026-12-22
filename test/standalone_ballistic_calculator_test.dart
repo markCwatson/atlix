@@ -17,6 +17,7 @@ import 'package:atlix/services/shotgun_service.dart';
 import 'package:atlix/services/subscription_service.dart';
 import 'package:atlix/services/units.dart';
 import 'package:atlix/services/units_service.dart';
+import 'package:atlix/widgets/solution_card.dart';
 
 class _TestProfileCubit extends ProfileCubit {
   _TestProfileCubit(ProfileState initial) : super(ProfileService()) {
@@ -203,6 +204,89 @@ void main() {
       expect(StandaloneBallisticCalculator.clockLabel(90), "3 o'clock");
       expect(StandaloneBallisticCalculator.clockLabel(135), "4:30");
       expect(StandaloneBallisticCalculator.clockLabel(270), "9 o'clock");
+    });
+    test('relativeWindClockDeg converts azimuth + windFromDeg accurately', () {
+      // Shooting East (90°)
+      expect(relativeWindClockDeg(windFromDeg: 90, shootingAzimuthDeg: 90), 0); // 12 o'clock headwind
+      expect(relativeWindClockDeg(windFromDeg: 180, shootingAzimuthDeg: 90), 90); // 3 o'clock from right
+      expect(relativeWindClockDeg(windFromDeg: 270, shootingAzimuthDeg: 90), 180); // 6 o'clock tailwind
+      expect(relativeWindClockDeg(windFromDeg: 0, shootingAzimuthDeg: 90), 270); // 9 o'clock from left
+      // Shooting NW (315°), wind from NE (45°) -> 90° (3 o'clock from right)
+      expect(relativeWindClockDeg(windFromDeg: 45, shootingAzimuthDeg: 315), 90);
+    });
+
+    test('fromMapShot reproduces exact BallisticSolver.solve elevation and windage', () {
+      const mapWeather = WeatherData(
+        temperatureF: 38.0,
+        humidityPercent: 72.0,
+        pressureInHg: 26.85,
+        windSpeedMph: 14.5,
+        windDirectionDeg: 215.0, // SW wind
+        altitudeFt: 3200.0,
+        source: WeatherSource.live,
+      );
+      const horizontalYards = 460.0;
+      const elevationDiffFt = 185.0; // uphill
+      const shootingAzimuthDeg = 110.0; // ESE
+
+      final mapSolution = BallisticSolver.solve(
+        profile: _rifle65,
+        weather: mapWeather,
+        horizontalRangeYards: horizontalYards,
+        elevationDiffFt: elevationDiffFt,
+        shootingAzimuthDeg: shootingAzimuthDeg,
+      );
+
+      final calcInput = BallisticCalcInput.fromMapShot(
+        solution: mapSolution,
+        weather: mapWeather,
+        shootingAzimuthDeg: shootingAzimuthDeg,
+      );
+      final calcResult = StandaloneBallisticCalculator.compute(
+        profile: _rifle65,
+        input: calcInput,
+      );
+
+      expect(calcInput.atmoSource, AtmoSource.live);
+      expect(calcResult.solution.rangeYards, closeTo(mapSolution.rangeYards, 1e-6));
+      expect(calcResult.solution.shotAngleDeg, closeTo(mapSolution.shotAngleDeg, 1e-6));
+      expect(calcResult.solution.headwindMph, closeTo(mapSolution.headwindMph, 1e-6));
+      expect(calcResult.solution.crosswindMph, closeTo(mapSolution.crosswindMph, 1e-6));
+      expect(calcResult.solution.dropInches, closeTo(mapSolution.dropInches, 1e-4));
+      expect(calcResult.solution.dropMoa, closeTo(mapSolution.dropMoa, 1e-4));
+      expect(calcResult.solution.dropClicks, mapSolution.dropClicks);
+      expect(calcResult.solution.windDriftInches, closeTo(mapSolution.windDriftInches, 1e-4));
+      expect(calcResult.solution.windDriftMoa, closeTo(mapSolution.windDriftMoa, 1e-4));
+      expect(calcResult.solution.windDriftClicks, mapSolution.windDriftClicks);
+      expect(calcResult.solution.velocityAtTargetFps, closeTo(mapSolution.velocityAtTargetFps, 1e-3));
+      expect(calcResult.solution.energyAtTargetFtLbs, closeTo(mapSolution.energyAtTargetFtLbs, 1e-2));
+      expect(calcResult.solution.timeOfFlightSec, closeTo(mapSolution.timeOfFlightSec, 1e-4));
+      expect(calcResult.solution.densityAltitudeFt, closeTo(mapSolution.densityAltitudeFt, 1e-4));
+    });
+
+    test('fromSolutionFallback reconstructs range, angle, and relative wind clock', () {
+      const mapWeather = WeatherData(
+        temperatureF: 59,
+        humidityPercent: 50,
+        pressureInHg: 29.92,
+        windSpeedMph: 10,
+        windDirectionDeg: 0, // N wind
+        altitudeFt: 0,
+        source: WeatherSource.estimated,
+      );
+      final mapSolution = BallisticSolver.solve(
+        profile: _rifle308,
+        weather: mapWeather,
+        horizontalRangeYards: 400,
+        elevationDiffFt: -90,
+        shootingAzimuthDeg: 90, // shooting E -> N wind is 9 o'clock (270°)
+      );
+
+      final fallback = BallisticCalcInput.fromSolutionFallback(mapSolution);
+      expect(fallback.distanceYards, closeTo(mapSolution.rangeYards, 1e-6));
+      expect(fallback.shotAngleDeg, closeTo(mapSolution.shotAngleDeg, 1e-6));
+      expect(fallback.windSpeedMph, closeTo(10.0, 1e-4));
+      expect(fallback.windClockDeg, closeTo(270.0, 1e-4));
     });
   });
 
@@ -397,5 +481,93 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('150'), findsOneWidget);
     });
+    testWidgets('SolutionCard Open in Calculator launches calculator pre-populated with exact map shot', (tester) async {
+      const mapWeather = WeatherData(
+        temperatureF: 42,
+        humidityPercent: 65,
+        pressureInHg: 29.40,
+        windSpeedMph: 12,
+        windDirectionDeg: 180, // S wind
+        altitudeFt: 1200,
+        source: WeatherSource.live,
+      );
+      final mapSolution = BallisticSolver.solve(
+        profile: _rifle65,
+        weather: mapWeather,
+        horizontalRangeYards: 450,
+        elevationDiffFt: 100,
+        shootingAzimuthDeg: 90, // E -> S wind is 3 o'clock
+      );
+      final calcInput = BallisticCalcInput.fromMapShot(
+        solution: mapSolution,
+        weather: mapWeather,
+        shootingAzimuthDeg: 90,
+      );
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ProfileCubit>.value(
+              value: _TestProfileCubit(
+                ProfileLoaded(_rifle308, profiles: [_rifle308, _rifle65]),
+              ),
+            ),
+            BlocProvider<UnitsCubit>.value(
+              value: _TestUnitsCubit(Units.imperial),
+            ),
+            BlocProvider<SubscriptionCubit>.value(
+              value: _TestSubscriptionCubit(isPro: false),
+            ),
+            BlocProvider<ShotgunPatternCubit>.value(
+              value: _TestShotgunPatternCubit(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: ThemeData.dark(),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: SolutionCard(
+                    solution: mapSolution,
+                    onDismiss: () {},
+                    onOpenCalculator: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => BallisticCalculatorScreen(
+                            initialInput: calcInput,
+                            initialRifleId: _rifle65.id,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final openBtn = find.byKey(const Key('solution-open-in-calculator'));
+      expect(openBtn, findsOneWidget);
+      await tester.tap(openBtn);
+      await tester.pumpAndSettle();
+
+      // Verify calculator opened with exact rifle and matching elevation/windage
+      expect(find.text('Ballistic Calculator'), findsOneWidget);
+      expect(find.textContaining('6.5 Creedmoor'), findsOneWidget);
+      expect(
+        find.text('${mapSolution.dropMoa.abs().toStringAsFixed(1)} MOA'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('${mapSolution.windDriftMoa.abs().toStringAsFixed(1)} MOA'),
+        findsOneWidget,
+      );
+      expect(find.text('RIGHT'), findsOneWidget);
+    });
   });
 }
+

@@ -38,8 +38,11 @@ class BallisticCalculatorScreen extends StatefulWidget {
   /// Optional weather fetcher override for testing.
   final WeatherFetcher? weatherFetcher;
 
-  /// Optional initial calculator input (primarily for tests / presets).
+  /// Optional initial calculator input (e.g. when opened from a map shot).
   final BallisticCalcInput? initialInput;
+
+  /// Optional rifle profile id to pre-select (e.g. the rifle used on the map).
+  final String? initialRifleId;
 
   const BallisticCalculatorScreen({
     super.key,
@@ -47,6 +50,7 @@ class BallisticCalculatorScreen extends StatefulWidget {
     this.initialLon,
     this.weatherFetcher,
     this.initialInput,
+    this.initialRifleId,
   });
 
   @override
@@ -83,6 +87,7 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
   void initState() {
     super.initState();
     _input = widget.initialInput ?? const BallisticCalcInput();
+    _selectedRifleId = widget.initialRifleId;
     _distCtrl = TextEditingController();
     _angleCtrl = TextEditingController();
     _windSpeedCtrl = TextEditingController();

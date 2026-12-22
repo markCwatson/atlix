@@ -22,6 +22,7 @@ class SolutionCard extends StatelessWidget {
   final VoidCallback? onMoveTarget;
   final VoidCallback? onSwap;
   final VoidCallback? onUseGps;
+  final VoidCallback? onOpenCalculator;
 
   const SolutionCard({
     super.key,
@@ -34,6 +35,7 @@ class SolutionCard extends StatelessWidget {
     this.onMoveTarget,
     this.onSwap,
     this.onUseGps,
+    this.onOpenCalculator,
   });
 
   @override
@@ -185,6 +187,31 @@ class SolutionCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (onOpenCalculator != null) ...[
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  key: const Key('solution-open-in-calculator'),
+                  onPressed: onOpenCalculator,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.orangeAccent,
+                    side: BorderSide(
+                      color: Colors.orangeAccent.withAlpha(150),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: const Icon(Icons.calculate_outlined, size: 18),
+                  label: const Text(
+                    'Open in Calculator',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

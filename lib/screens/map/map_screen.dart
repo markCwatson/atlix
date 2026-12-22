@@ -112,6 +112,7 @@ import '../plant_result_screen.dart';
 import '../pattern_result_screen.dart';
 import '../hike_summary_screen.dart';
 import '../trips_screen.dart';
+import '../../ballistics/standalone_calculator.dart';
 import '../ballistic_calculator_screen.dart';
 import '../profile_list_screen.dart';
 import '../saved_hike_tracks_screen.dart';
@@ -166,6 +167,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   double? _userLon;
   bool _locationReady = false;
   final Map<String, ShotSolution> _lineSolutions = {};
+  final Map<String, ({BallisticCalcInput input, String? profileId})> _lineCalcInputs = {};
   final Map<String, ({PatternResult result, ShotgunSetup setup})>
   _linePatterns = {};
   final Map<String, _AnnotationGroup> _annotationGroups = {};
@@ -1231,6 +1233,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       _labelManager?.delete(group.label);
     }
     _lineSolutions.remove(lineId);
+    _lineCalcInputs.remove(lineId);
     _linePatterns.remove(lineId);
     _lineEndpoints.remove(lineId);
     _customOriginLines.remove(lineId);
@@ -1249,6 +1252,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _annotationGroups.clear();
     _labelToLine.clear();
     _lineSolutions.clear();
+    _lineCalcInputs.clear();
     _linePatterns.clear();
     _lineEndpoints.clear();
     _customOriginLines.clear();
@@ -1386,7 +1390,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _openBallisticCalculator() {
+  void _openBallisticCalculator({
+    BallisticCalcInput? initialInput,
+    String? initialRifleId,
+  }) {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => MultiBlocProvider(
@@ -1399,6 +1406,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           child: BallisticCalculatorScreen(
             initialLat: _effectiveLat,
             initialLon: _effectiveLon,
+            initialInput: initialInput,
+            initialRifleId: initialRifleId,
           ),
         ),
       ),
@@ -2331,6 +2340,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 BlocBuilder<SolutionCubit, SolutionState>(
                   builder: (context, state) {
                     if (state is SolutionReady) {
+                      if (state.lineId != null && state.calculatorInput != null) {
+                        _lineCalcInputs[state.lineId!] = (
+                          input: state.calculatorInput!,
+                          profileId: state.profileId,
+                        );
+                      }
+                      final calcInput =
+                          state.calculatorInput ??
+                          BallisticCalcInput.fromSolutionFallback(
+                            state.solution,
+                          );
                       return Positioned(
                         left: 0,
                         right: 0,
@@ -2358,6 +2378,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               ? () => _swapShooterAndTarget(state.lineId)
                               : null,
                           onUseGps: () => _useGpsOrigin(lineId: state.lineId),
+                          onOpenCalculator: () => _openBallisticCalculator(
+                            initialInput: calcInput,
+                            initialRifleId: state.profileId,
+                          ),
                         ),
                       );
                     }
@@ -2432,6 +2456,7 @@ class _DismissibleSolutionCard extends StatefulWidget {
   final VoidCallback? onMoveTarget;
   final VoidCallback? onSwap;
   final VoidCallback? onUseGps;
+  final VoidCallback? onOpenCalculator;
 
   const _DismissibleSolutionCard({
     required this.solution,
@@ -2443,6 +2468,7 @@ class _DismissibleSolutionCard extends StatefulWidget {
     this.onMoveTarget,
     this.onSwap,
     this.onUseGps,
+    this.onOpenCalculator,
   });
 
   @override
@@ -2480,6 +2506,7 @@ class _DismissibleSolutionCardState extends State<_DismissibleSolutionCard> {
           onMoveTarget: widget.onMoveTarget,
           onSwap: widget.onSwap,
           onUseGps: widget.onUseGps,
+          onOpenCalculator: widget.onOpenCalculator,
         ),
       ),
     );

@@ -28,6 +28,16 @@ enum FlightRegime {
   const FlightRegime(this.label);
 }
 
+/// Convert meteorological wind-from bearing and shooting azimuth into a
+/// relative 12-hour wind clock angle in degrees (0° = 12 o'clock headwind,
+/// 90° = 3 o'clock from right, 180° = 6 o'clock tailwind, 270° = 9 o'clock
+/// from left) so that [BallisticSolver.solve] with azimuth 0° yields the exact
+/// same headwind and crosswind components.
+double relativeWindClockDeg({
+  required double windFromDeg,
+  required double shootingAzimuthDeg,
+}) => ((windFromDeg - shootingAzimuthDeg) % 360.0 + 360.0) % 360.0;
+
 /// Exact MOA per milliradian (1 mrad = 3.4377467707849396 MOA).
 const double kMoaPerMil = 3.4377467707849396;
 
@@ -108,6 +118,55 @@ class BallisticCalcInput extends Equatable {
     this.altitudeFt = 0.0,
     this.atmoSource = AtmoSource.icao,
   });
+
+  /// Build calculator inputs that reproduce a map [ShotSolution] computed from
+  /// [weather] along [shootingAzimuthDeg].
+  factory BallisticCalcInput.fromMapShot({
+    required ShotSolution solution,
+    required WeatherData weather,
+    required double shootingAzimuthDeg,
+  }) => BallisticCalcInput(
+    distanceYards: solution.rangeYards,
+    shotAngleDeg: solution.shotAngleDeg,
+    windSpeedMph: weather.windSpeedMph,
+    windClockDeg: relativeWindClockDeg(
+      windFromDeg: weather.windDirectionDeg,
+      shootingAzimuthDeg: shootingAzimuthDeg,
+    ),
+    temperatureF: weather.temperatureF,
+    pressureInHg: weather.pressureInHg,
+    humidityPercent: weather.humidityPercent,
+    altitudeFt: weather.altitudeFt,
+    atmoSource: switch (weather.source) {
+      WeatherSource.live => AtmoSource.live,
+      WeatherSource.cached => AtmoSource.custom,
+      WeatherSource.estimated => AtmoSource.icao,
+    },
+  );
+
+  /// Fallback when opening a legacy saved map shot whose original [WeatherData]
+  /// is not in memory: reconstructs range, angle, wind speed, and wind clock
+  /// from [ShotSolution]'s headwind/crosswind components.
+  factory BallisticCalcInput.fromSolutionFallback(ShotSolution solution) {
+    final speed = sqrt(
+      solution.headwindMph * solution.headwindMph +
+          solution.crosswindMph * solution.crosswindMph,
+    );
+    final clockDeg = speed < 1e-6
+        ? 0.0
+        : ((atan2(-solution.crosswindMph, solution.headwindMph) * 180.0 / pi) +
+                360.0) %
+            360.0;
+    return BallisticCalcInput(
+      distanceYards: solution.rangeYards,
+      shotAngleDeg: solution.shotAngleDeg,
+      windSpeedMph: speed,
+      windClockDeg: clockDeg,
+      atmoSource: solution.weatherSource == WeatherSource.live
+          ? AtmoSource.live
+          : AtmoSource.icao,
+    );
+  }
 
   BallisticCalcInput copyWith({
     double? distanceYards,
