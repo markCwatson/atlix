@@ -72,25 +72,28 @@ class SubscriptionCubit extends Cubit<SubscriptionState> {
 
   SubscriptionCubit(this._service) : super(const SubscriptionInitial());
 
+  SubscriptionFree _freeState({ProductDetails? fallbackProduct}) =>
+      SubscriptionFree(
+        product: _service.proProduct ?? fallbackProduct,
+        monthlyProduct: _service.proMonthlyProduct,
+        yearlyProduct: _service.proYearlyProduct,
+      );
+
   /// Call after SubscriptionService.init() completes.
   Future<void> load() async {
     _sub?.cancel();
     _sub = _service.statusStream.listen((isPro) {
       if (isPro) {
         emit(const SubscriptionPro());
+      } else {
+        emit(_freeState());
       }
     });
 
     if (_service.isPro) {
       emit(const SubscriptionPro());
     } else {
-      emit(
-        SubscriptionFree(
-          product: _service.proProduct,
-          monthlyProduct: _service.proMonthlyProduct,
-          yearlyProduct: _service.proYearlyProduct,
-        ),
-      );
+      emit(_freeState());
     }
   }
 
@@ -102,13 +105,7 @@ class SubscriptionCubit extends Cubit<SubscriptionState> {
       if (_service.isPro) {
         emit(const SubscriptionPro());
       } else {
-        emit(
-          SubscriptionFree(
-            product: _service.proProduct,
-            monthlyProduct: _service.proMonthlyProduct,
-            yearlyProduct: _service.proYearlyProduct,
-          ),
-        );
+        emit(_freeState());
       }
     } catch (e) {
       emit(
@@ -129,13 +126,7 @@ class SubscriptionCubit extends Cubit<SubscriptionState> {
       emit(const SubscriptionPurchasing());
       final ok = await _service.buy(productId: productId);
       if (!ok && !_service.isPro) {
-        emit(
-          SubscriptionFree(
-            product: currentProduct,
-            monthlyProduct: _service.proMonthlyProduct,
-            yearlyProduct: _service.proYearlyProduct,
-          ),
-        );
+        emit(_freeState(fallbackProduct: currentProduct));
       }
     } catch (e) {
       emit(
@@ -158,13 +149,7 @@ class SubscriptionCubit extends Cubit<SubscriptionState> {
       // Brief wait for purchaseStream events before checking restored status
       await Future.delayed(const Duration(milliseconds: 1500));
       if (!_service.isPro) {
-        emit(
-          SubscriptionFree(
-            product: currentProduct,
-            monthlyProduct: _service.proMonthlyProduct,
-            yearlyProduct: _service.proYearlyProduct,
-          ),
-        );
+        emit(_freeState(fallbackProduct: currentProduct));
       }
     } catch (e) {
       emit(
@@ -183,7 +168,6 @@ class SubscriptionCubit extends Cubit<SubscriptionState> {
   @override
   Future<void> close() {
     _sub?.cancel();
-    _service.dispose();
     return super.close();
   }
 }
