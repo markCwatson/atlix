@@ -32,16 +32,33 @@ final class CarMapViewController: UIViewController {
   var onSafeAreaChange: (() -> Void)?
   /// Screen point of the camera centre when a drag gesture began.
   private var dragAnchor: CGPoint?
+  /// Camera padding when the drag began, kept while dragging so the map
+  /// doesn't jump (the preview framing pads the map away from the card).
+  private var dragPadding: UIEdgeInsets = .zero
 
   override func viewSafeAreaInsetsDidChange() {
     super.viewSafeAreaInsetsDidChange()
     onSafeAreaChange?()
   }
 
+  /// Where the camera centre is drawn on screen. With camera padding (the
+  /// preview framing) this is not the middle of the view.
+  private func cameraCenterPoint(_ mv: MapView) -> CGPoint {
+    let p = mv.mapboxMap.point(for: mv.mapboxMap.cameraState.center)
+    // point(for:) returns (-1, -1) when the coordinate is off screen.
+    if p.x < 0 || p.y < 0 || !p.x.isFinite || !p.y.isFinite {
+      return CGPoint(x: mv.bounds.midX, y: mv.bounds.midY)
+    }
+    return p
+  }
+
   func dragBegan() {
     guard let mv = mapView else { return }
     mv.viewport.idle()
-    dragAnchor = CGPoint(x: mv.bounds.midX, y: mv.bounds.midY)
+    // Anchor on the camera centre as drawn, not the view centre: the old
+    // anchor made the first drag update jump the map by the padding offset.
+    dragAnchor = cameraCenterPoint(mv)
+    dragPadding = mv.mapboxMap.cameraState.padding
   }
 
   /// Moves the map with the finger: [translation] is the total drag since
@@ -51,7 +68,8 @@ final class CarMapViewController: UIViewController {
     if dragAnchor == nil { dragBegan() }
     guard let a = dragAnchor else { return }
     let c = CGPoint(x: a.x - translation.x, y: a.y - translation.y)
-    mv.mapboxMap.setCamera(to: CameraOptions(center: mv.mapboxMap.coordinate(for: c)))
+    mv.mapboxMap.setCamera(
+      to: CameraOptions(center: mv.mapboxMap.coordinate(for: c), padding: dragPadding))
   }
 
   func dragEnded() {
@@ -102,6 +120,10 @@ final class CarMapViewController: UIViewController {
 
   func zoom(by delta: Double) {
     guard let mv = mapView else { return }
+    // Stop following the vehicle first: the follow-puck state keeps zoom 15,
+    // so it zoomed straight back in after every zoom out. Following resumes
+    // with the recenter button.
+    mv.viewport.idle()
     mv.camera.ease(
       to: CameraOptions(zoom: mv.mapboxMap.cameraState.zoom + delta), duration: 0.3)
   }
@@ -109,8 +131,12 @@ final class CarMapViewController: UIViewController {
   func pan(dx: CGFloat, dy: CGFloat) {
     guard let mv = mapView else { return }
     mv.viewport.idle()
-    let c = CGPoint(x: mv.bounds.midX + dx, y: mv.bounds.midY + dy)
-    mv.camera.ease(to: CameraOptions(center: mv.mapboxMap.coordinate(for: c)), duration: 0.3)
+    let centre = cameraCenterPoint(mv)
+    let c = CGPoint(x: centre.x + dx, y: centre.y + dy)
+    mv.camera.ease(
+      to: CameraOptions(
+        center: mv.mapboxMap.coordinate(for: c), padding: mv.mapboxMap.cameraState.padding),
+      duration: 0.3)
   }
 }
 
@@ -355,7 +381,8 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     }.sorted { $0.1 < $1.1 }
     for (w, dist) in sorted.prefix(CPListTemplate.maximumItemCount - items.count) {
       let detail = here == nil ? w.type : "\(CarGeo.format(dist, metric: snap.metric)) · \(w.type)"
-      let item = CPListItem(text: w.name, detailText: detail, image: pinImage(w.colorHex))
+      let item = CPListItem(
+        text: w.name, detailText: detail, image: listPinImage(typeId: w.typeId, colorHex: w.colorHex))
       item.handler = { [weak self] _, done in
         self?.preview(CarTarget(id: w.id, name: w.name, coordinate: w.coordinate, isCamp: false))
         done()
@@ -373,46 +400,53 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
 
   // MARK: annotations
 
-  private func color(_ hex: String) -> UIColor {
-    var v: UInt64 = 0
-    Scanner(string: hex.replacingOccurrences(of: "#", with: "")).scanHexInt64(&v)
-    return UIColor(
-      red: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255,
-      blue: CGFloat(v & 0xFF) / 255, alpha: 1)
+  /// The app's waypoint pin, scaled to fit a CarPlay list row image.
+  private func listPinImage(typeId: String, colorHex: String) -> UIImage {
+    let pin = CarWaypointPin.pin(typeId: typeId, colorHex: colorHex).image
+    let side: CGFloat = 40
+    let k = side / CarWaypointPin.logicalHeight
+    let size = CGSize(width: side, height: side)
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 2
+    return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+      let w = CarWaypointPin.logicalWidth * k
+      pin.draw(in: CGRect(x: (side - w) / 2, y: 0, width: w, height: side))
+    }
   }
 
-  private func pinImage(_ hex: String) -> UIImage {
-    let cfg = UIImage.SymbolConfiguration(pointSize: 28, weight: .bold)
-    return (UIImage(systemName: "mappin.circle.fill", withConfiguration: cfg) ?? UIImage())
-      .withTintColor(color(hex), renderingMode: .alwaysOriginal)
+  /// Point annotation showing the app's waypoint pin for [typeId].
+  private func waypointAnnotation(
+    coordinate: CLLocationCoordinate2D, typeId: String, colorHex: String?, name: String
+  ) -> PointAnnotation {
+    var a = PointAnnotation(coordinate: coordinate)
+    let pin = CarWaypointPin.pin(typeId: typeId, colorHex: colorHex)
+    a.image = .init(image: pin.image, name: pin.name)
+    a.iconAnchor = .bottom
+    a.iconSize = CarWaypointPin.mapIconSize
+    a.textField = name
+    a.textSize = 12
+    a.textOffset = [0, 0.6]
+    a.textAnchor = .top
+    a.textColor = StyleColor(.white)
+    a.textHaloColor = StyleColor(.black)
+    a.textHaloWidth = 1
+    return a
   }
 
   private func refresh() {
     updateBarButtons()
     var anns: [PointAnnotation] = []
     for w in snap.waypoints {
-      var a = PointAnnotation(coordinate: w.coordinate)
-      a.image = .init(image: pinImage(w.colorHex), name: "pin-\(w.colorHex)")
-      a.textField = w.name
-      a.textSize = 12
-      a.textOffset = [0, 1.6]
-      a.textColor = StyleColor(.white)
-      a.textHaloColor = StyleColor(.black)
-      a.textHaloWidth = 1
-      anns.append(a)
+      anns.append(
+        waypointAnnotation(
+          coordinate: w.coordinate, typeId: w.typeId, colorHex: w.colorHex, name: w.name))
     }
     if let camp = snap.camp {
-      var a = PointAnnotation(coordinate: camp.coordinate)
-      let img = (UIImage(systemName: "car.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 32)) ?? UIImage())
-        .withTintColor(.systemGreen, renderingMode: .alwaysOriginal)
-      a.image = .init(image: img, name: "camp")
-      a.textField = camp.name
-      a.textSize = 12
-      a.textOffset = [0, 1.8]
-      a.textColor = StyleColor(.white)
-      a.textHaloColor = StyleColor(.black)
-      a.textHaloWidth = 1
-      anns.append(a)
+      // Back to Truck / Camp: the app's truck or camp waypoint pin.
+      anns.append(
+        waypointAnnotation(
+          coordinate: camp.coordinate, typeId: snap.campKind == "camp" ? "camp" : "truck",
+          colorHex: nil, name: camp.name))
     }
     pins?.annotations = anns
     drawPreviewHighlight()
@@ -495,32 +529,31 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
         startButtonTitle: "Go", additionalRoutesButtonTitle: nil, overviewButtonTitle: nil))
   }
 
-  /// Ring around the previewed waypoint so it stands out from the others.
+  /// The previewed waypoint, drawn with the app's own waypoint pin (type
+  /// glyph and colour), a little larger than the other pins so it stands
+  /// out. It used to be a cyan ring on top of the pin.
   private func drawPreviewHighlight() {
     guard let t = previewTarget, session == nil else {
       previewPins?.annotations = []
       return
     }
-    var ring = PointAnnotation(coordinate: t.coordinate)
-    let img = previewRingImage()
-    ring.image = .init(image: img, name: "preview-ring")
-    ring.iconAnchor = .center
-    previewPins?.annotations = [ring]
-  }
-
-  private func previewRingImage() -> UIImage {
-    let size = CGSize(width: 64, height: 64)
-    return UIGraphicsImageRenderer(size: size).image { ctx in
-      let c = ctx.cgContext
-      c.setFillColor(UIColor.systemCyan.withAlphaComponent(0.30).cgColor)
-      c.fillEllipse(in: CGRect(origin: .zero, size: size).insetBy(dx: 3, dy: 3))
-      c.setStrokeColor(UIColor.white.cgColor)
-      c.setLineWidth(4)
-      c.strokeEllipse(in: CGRect(origin: .zero, size: size).insetBy(dx: 4, dy: 4))
-      c.setStrokeColor(UIColor.systemCyan.cgColor)
-      c.setLineWidth(3)
-      c.strokeEllipse(in: CGRect(origin: .zero, size: size).insetBy(dx: 8, dy: 8))
+    let typeId: String
+    let colorHex: String?
+    if t.isCamp {
+      typeId = snap.campKind == "camp" ? "camp" : "truck"
+      colorHex = nil
+    } else if let w = snap.waypoints.first(where: { $0.id == t.id }) {
+      typeId = w.typeId
+      colorHex = w.colorHex
+    } else {
+      typeId = "location"
+      colorHex = nil
     }
+    // No label: the waypoint's own annotation underneath already has one.
+    var a = waypointAnnotation(coordinate: t.coordinate, typeId: typeId, colorHex: colorHex, name: "")
+    a.textField = nil
+    a.iconSize = CarWaypointPin.mapIconSize * 1.25
+    previewPins?.annotations = [a]
   }
 
   /// Where the trip preview card covers the map.
@@ -900,5 +933,152 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   func mapTemplateDidDismissPanningInterface(_ mapTemplate: CPMapTemplate) {
     panningInterfaceVisible = false
     updateBarButtons()
+  }
+}
+import UIKit
+
+/// Draws the phone app's waypoint pins for the CarPlay map: the coloured
+/// teardrop with the type's glyph, as lib/screens/map/waypoint_pin_renderer.dart
+/// draws it (48x62 pt, tip at the waypoint).
+///
+/// The glyphs are the app's own SVG artwork, rasterised ahead of time by
+/// Flutter's SVG renderer and bundled as Flutter assets under
+/// assets/icons/car_waypoint_glyphs/<typeId>.png (black, alpha = coverage).
+enum CarWaypointPin {
+  static let logicalWidth: CGFloat = 48
+  static let logicalHeight: CGFloat = 62
+  /// Same as the phone map's waypoint icon size.
+  static let mapIconSize = 0.9
+  /// Rendered at 3x like the phone pins.
+  static let pixelRatio: CGFloat = 3
+  /// App default pin colour (WaypointColors.defaultColor, #EF6C00).
+  static let defaultColor = UIColor(red: 0xEF / 255, green: 0x6C / 255, blue: 0x00 / 255, alpha: 1)
+
+  private static let headRadius: CGFloat = 20
+  private static let headCenter = CGPoint(x: 24, y: 24)
+  private static let glyphBox: CGFloat = 23
+  private static let dark = UIColor(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255, alpha: 1)
+
+  private static var glyphs: [String: UIImage] = [:]
+  private static var pins: [String: UIImage] = [:]
+
+  /// Flutter asset bundle directory inside the app.
+  private static var flutterAssets: URL? {
+    Bundle.main.privateFrameworksURL?
+      .appendingPathComponent("App.framework/flutter_assets")
+  }
+
+  static func glyph(typeId: String) -> UIImage? {
+    if let g = glyphs[typeId] { return g }
+    guard let base = flutterAssets else { return nil }
+    let url = base.appendingPathComponent("assets/icons/car_waypoint_glyphs/\(typeId).png")
+    guard let img = UIImage(contentsOfFile: url.path) else { return nil }
+    glyphs[typeId] = img
+    return img
+  }
+
+  static func parseColor(_ hex: String) -> UIColor? {
+    var h = hex.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "#", with: "")
+    if h.count == 8 { h = String(h.suffix(6)) }
+    guard h.count == 6, let v = UInt64(h, radix: 16) else { return nil }
+    return UIColor(
+      red: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255,
+      blue: CGFloat(v & 0xFF) / 255, alpha: 1)
+  }
+
+  /// Relative luminance, as Flutter's Color.computeLuminance.
+  private static func isLight(_ c: UIColor) -> Bool {
+    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+    c.getRed(&r, green: &g, blue: &b, alpha: &a)
+    func f(_ u: CGFloat) -> CGFloat {
+      u <= 0.04045 ? u / 12.92 : pow((u + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b) > 0.5
+  }
+
+  /// Teardrop outline: a circle head tapering to a tip at the bottom edge.
+  static func teardrop() -> UIBezierPath {
+    let cx = headCenter.x, cy = headCenter.y, r = headRadius
+    let tipY = logicalHeight - 1
+    let d = tipY - cy
+    let theta = acos(r / d)
+    let tx = r * sin(theta), ty = r * cos(theta)
+    let a1 = atan2(ty, tx)
+    let sweep = -(2 * CGFloat.pi - (CGFloat.pi - 2 * a1))
+    let p = UIBezierPath()
+    p.move(to: CGPoint(x: cx, y: tipY))
+    p.addLine(to: CGPoint(x: cx + tx, y: cy + ty))
+    // Sample the arc from a1 through a1 + sweep (clockwise in UIKit's y-down space).
+    let steps = 180
+    for i in 1...steps {
+      let a = a1 + sweep * CGFloat(i) / CGFloat(steps)
+      p.addLine(to: CGPoint(x: cx + r * cos(a), y: cy + r * sin(a)))
+    }
+    p.close()
+    return p
+  }
+
+  /// Pin image name and image for [typeId] in [colorHex]. Falls back to the
+  /// Location type when the glyph is missing.
+  static func pin(typeId: String, colorHex: String?) -> (image: UIImage, name: String) {
+    let color = colorHex.flatMap(parseColor) ?? defaultColor
+    var type = typeId
+    var glyphImage = glyph(typeId: type)
+    if glyphImage == nil {
+      type = "location"
+      glyphImage = glyph(typeId: type)
+    }
+    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+    color.getRed(&r, green: &g, blue: &b, alpha: &a)
+    let key = String(format: "atlix-pin-%@-%02X%02X%02X", type, Int(r * 255), Int(g * 255), Int(b * 255))
+    if let cached = pins[key] { return (cached, key) }
+    let img = draw(glyph: glyphImage, color: color)
+    pins[key] = img
+    return (img, key)
+  }
+
+  private static func draw(glyph: UIImage?, color: UIColor) -> UIImage {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = pixelRatio
+    format.opaque = false
+    let size = CGSize(width: logicalWidth, height: logicalHeight)
+    let image = UIGraphicsImageRenderer(size: size, format: format).image { rc in
+      let c = rc.cgContext
+      let pin = teardrop()
+      let light = isLight(color)
+      let outline = light ? dark : UIColor.white
+
+      // Soft shadow, then body, then a thin ring for contrast on imagery.
+      c.saveGState()
+      c.setShadow(
+        offset: CGSize(width: 0, height: 1.5 * pixelRatio), blur: 2.5 * pixelRatio,
+        color: UIColor.black.withAlphaComponent(0.35).cgColor)
+      color.setFill()
+      pin.fill()
+      c.restoreGState()
+
+      outline.setStroke()
+      pin.lineWidth = 2
+      pin.lineJoinStyle = .round
+      pin.stroke()
+
+      guard let glyph, let cg = glyph.cgImage else { return }
+      let gw = glyph.size.width * glyph.scale
+      let gh = glyph.size.height * glyph.scale
+      let s = glyphBox / max(gw, gh)
+      let w = gw * s, h = gh * s
+      let rect = CGRect(x: headCenter.x - w / 2, y: headCenter.y - h / 2, width: w, height: h)
+      c.saveGState()
+      c.beginTransparencyLayer(auxiliaryInfo: nil)
+      c.translateBy(x: rect.minX, y: rect.maxY)
+      c.scaleBy(x: 1, y: -1)
+      c.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+      c.setBlendMode(.sourceIn)
+      c.setFillColor((light ? dark : UIColor.white).cgColor)
+      c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+      c.endTransparencyLayer()
+      c.restoreGState()
+    }
+    return image
   }
 }

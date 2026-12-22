@@ -69,6 +69,7 @@ flutter:
     - assets/models/
     - assets/images/
     - assets/icons/waypoints/
+    - assets/icons/car_waypoint_glyphs/
     - assets/ballistics/
     - assets/images/field_manual/
   # assets:

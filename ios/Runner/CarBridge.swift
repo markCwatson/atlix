@@ -8,6 +8,8 @@ struct CarWaypoint {
   let id: String
   let name: String
   let type: String
+  /// Waypoint type id (e.g. "coyote"); empty if the phone didn't send one.
+  let typeId: String
   let coordinate: CLLocationCoordinate2D
   let colorHex: String
 }
@@ -63,6 +65,8 @@ struct CarRouteData {
 struct CarSnapshot {
   var waypoints: [CarWaypoint] = []
   var camp: CarTarget?
+  /// "truck" or "camp" (the Back to Truck / Camp target kind).
+  var campKind = "truck"
   var recordingStatus = "idle"
   var canStart = false
   var routes: [[CLLocationCoordinate2D]] = []
@@ -77,8 +81,9 @@ struct CarSnapshot {
       else { return nil }
       return CarWaypoint(
         id: id, name: $0["name"] as? String ?? "", type: $0["type"] as? String ?? "",
+        typeId: $0["typeId"] as? String ?? "",
         coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon),
-        colorHex: $0["color"] as? String ?? "#FF9800")
+        colorHex: $0["color"] as? String ?? "#EF6C00")
     }
     if let c = json["camp"] as? [String: Any], let lat = c["lat"] as? Double,
       let lon = c["lon"] as? Double
@@ -87,6 +92,7 @@ struct CarSnapshot {
         id: "__camp__", name: c["label"] as? String ?? "Back to Truck",
         coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon),
         isCamp: true)
+      campKind = c["kind"] as? String ?? "truck"
     }
     if let r = json["recording"] as? [String: Any] {
       recordingStatus = r["status"] as? String ?? "idle"

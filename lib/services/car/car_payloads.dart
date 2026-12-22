@@ -13,6 +13,9 @@ class CarWaypoint {
   final String id;
   final String name;
   final String typeLabel;
+
+  /// Waypoint type id (e.g. "coyote"), which picks the app's pin glyph.
+  final String typeId;
   final double lat;
   final double lon;
   final String colorHex;
@@ -21,6 +24,7 @@ class CarWaypoint {
     required this.id,
     required this.name,
     required this.typeLabel,
+    this.typeId = '',
     required this.lat,
     required this.lon,
     required this.colorHex,
@@ -30,15 +34,17 @@ class CarWaypoint {
     id: p.id,
     name: p.displayName,
     typeLabel: p.waypointType.label,
+    typeId: p.typeId,
     lat: p.latitude,
     lon: p.longitude,
-    colorHex: p.colorHex ?? '#FF9800',
+    colorHex: p.colorHex ?? '#EF6C00',
   );
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
     'type': typeLabel,
+    'typeId': typeId,
     'lat': lat,
     'lon': lon,
     'color': colorHex,
@@ -51,9 +57,10 @@ class CarWaypoint {
       id: id,
       name: (j['name'] as String?) ?? '',
       typeLabel: (j['type'] as String?) ?? '',
+      typeId: (j['typeId'] as String?) ?? '',
       lat: lat.toDouble(),
       lon: lon.toDouble(),
-      colorHex: (j['color'] as String?) ?? '#FF9800',
+      colorHex: (j['color'] as String?) ?? '#EF6C00',
     );
   }
 }

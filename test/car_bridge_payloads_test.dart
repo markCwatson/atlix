@@ -41,7 +41,8 @@ void main() {
       colorHex: '#00FF00',
     );
     final json = _roundTrip(CarWaypoint.fromPoi(poi).toJson());
-    expect(json.keys.toSet(), {'id', 'name', 'type', 'lat', 'lon', 'color'});
+    expect(json.keys.toSet(), {'id', 'name', 'type', 'typeId', 'lat', 'lon', 'color'});
+    expect(json['typeId'], 'parking');
     expect(json['name'], 'Truck');
     expect(json['color'], '#00FF00');
     final back = CarWaypoint.fromJson(json)!;
@@ -58,7 +59,7 @@ void main() {
       longitude: 2,
       timestamp: DateTime(2026),
     );
-    expect(CarWaypoint.fromPoi(poi).colorHex, '#FF9800');
+    expect(CarWaypoint.fromPoi(poi).colorHex, '#EF6C00');
   });
 
   test('camp payload', () {
