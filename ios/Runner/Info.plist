@@ -38,8 +38,8 @@
 		<false/>
 		<key>UISceneConfigurations</key>
 		<dict>
-			<!-- CarPlay navigation scene. Inert until the app is signed with
-			     com.apple.developer.carplay-maps (docs/carplay-android-auto.md). -->
+			<!-- CarPlay navigation scene. Kept in the built Info.plist only when
+			     built with the CARPLAY_ENABLED=true Dart define (Car Info.plist phase). -->
 			<key>CPTemplateApplicationSceneSessionRoleApplication</key>
 			<array>
 				<dict>

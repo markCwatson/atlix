@@ -6,8 +6,11 @@ route, a Waypoints / Back to Truck list, turn-by-turn driving directions to a
 pin, then straight-line guidance for the off-road part, and Start/Stop hike.
 No typing, photos, AI or ballistics appear on the car screen.
 
-Everything is **off in store builds** until Apple approves the CarPlay
-navigation entitlement. See [Feature switch](#feature-switch).
+Apple approved the CarPlay navigation entitlement for
+`dev.markcwatson.atlix` on 2026-12-21, and `Runner.entitlements` now includes
+`com.apple.developer.carplay-maps`. Car features are still **off in store
+builds unless they are built with `--dart-define=CARPLAY_ENABLED=true`**.
+See [Feature switch](#feature-switch).
 
 ## Architecture
 
@@ -132,21 +135,31 @@ Notes:
 
 ### Enabling once Apple approves
 
-1. Apple approves the CarPlay **Navigation** request for `dev.markcwatson.atlix`.
+Status: steps 1 and 4 are done (Apple approved on 2026-12-21). Steps 2, 3
+and 5 still have to happen for each store build.
+
+1. Apple approves the CarPlay **Navigation** request for `dev.markcwatson.atlix`. ✅
 2. developer.apple.com → Identifiers → `dev.markcwatson.atlix` → Capabilities:
    confirm *CarPlay Navigation* (`com.apple.developer.carplay-maps`) is listed.
 3. Profiles → regenerate (or let Xcode automatic signing refresh) the
    development and App Store profiles so they include the entitlement.
-4. Add the key to `ios/Runner/Runner.entitlements` (or point
+   `xcodebuild -exportArchive ... -allowProvisioningUpdates` lets automatic
+   signing refresh the App Store profile.
+4. ✅ Add the key to `ios/Runner/Runner.entitlements` (or point
    `CODE_SIGN_ENTITLEMENTS` for Debug/Release/Profile at
    `Runner/RunnerCarPlay.entitlements` and drop the simulator-only override):
    ```xml
    <key>com.apple.developer.carplay-maps</key>
    <true/>
    ```
+   Debug/Release/Profile keep `CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements`;
+   the Debug simulator override to `RunnerCarPlay.entitlements` stays (it has
+   the same keys). No other CarPlay entitlement is combined.
 5. Build store releases with `--dart-define=CARPLAY_ENABLED=true` (alongside
    `--dart-define-from-file=.env`), for both `flutter build ipa` and
-   `flutter build appbundle`.
+   `flutter build appbundle`. Without it the *Car Info.plist* phase removes
+   the CarPlay scene and the app won't show on CarPlay even though it is
+   signed with the entitlement.
 6. Android: the same define adds the Android Auto service to the release AAB.
    Before the first upload, read the Google Play notes below.
 

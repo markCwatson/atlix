@@ -41,7 +41,8 @@ flutter clean
 flutter pub get
 
 echo "==> Building IPA..."
-flutter build ipa --release --dart-define-from-file=.env
+# CARPLAY_ENABLED keeps the CarPlay scene (docs/carplay-android-auto.md)
+flutter build ipa --release --dart-define-from-file=.env --dart-define=CARPLAY_ENABLED=true
 echo ""
 
 # ── Open archive ─────────────────────────────────────────────────────────

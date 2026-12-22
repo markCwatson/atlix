@@ -6,5 +6,9 @@
 	<array>
 		<string>applinks:markcwatson.dev</string>
 	</array>
+	<!-- CarPlay navigation (com.apple.developer.carplay-maps), approved by
+	     Apple for dev.markcwatson.atlix on 2026-12-21. -->
+	<key>com.apple.developer.carplay-maps</key>
+	<true/>
 </dict>
 </plist>

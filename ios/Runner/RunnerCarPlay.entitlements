@@ -6,8 +6,8 @@
 	<array>
 		<string>applinks:markcwatson.dev</string>
 	</array>
-	<!-- CarPlay navigation. Only used for simulator builds until Apple
-	     approves the entitlement for dev.markcwatson.atlix. -->
+	<!-- CarPlay navigation. Used by Debug simulator builds; device and
+	     release builds get the same key from Runner.entitlements. -->
 	<key>com.apple.developer.carplay-maps</key>
 	<true/>
 </dict>
