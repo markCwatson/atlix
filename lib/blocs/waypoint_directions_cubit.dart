@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../services/car/car_directions.dart';
+import '../services/car/car_phone_directions.dart';
 import '../services/units.dart';
 import '../services/waypoint_directions_service.dart';
 
@@ -70,10 +71,40 @@ class WaypointDirectionsCubit extends Cubit<WaypointDirectionsState> {
   DateTime _nextRerouteAt = DateTime.fromMillisecondsSinceEpoch(0);
   int _rerouteBackoffSeconds = 15;
 
-  WaypointDirectionsCubit({WaypointDirectionsService? service})
-    : _service = service ?? WaypointDirectionsService(),
-      _ownsService = service == null,
-      super(WaypointDirectionsState.idle);
+  /// Shared with the car bridge so CarPlay / Android Auto follow the phone's
+  /// directions. Defaults to [CarPhoneDirections.instance].
+  final CarPhoneDirections _car;
+
+  WaypointDirectionsCubit({
+    WaypointDirectionsService? service,
+    CarPhoneDirections? carDirections,
+  }) : _service = service ?? WaypointDirectionsService(),
+       _ownsService = service == null,
+       _car = carDirections ?? CarPhoneDirections.instance,
+       super(WaypointDirectionsState.idle) {
+    _car.addEndFromCarListener(_onEndedFromCar);
+  }
+
+  void _publishToCar() {
+    final lat = state.targetLat, lon = state.targetLon;
+    if (!state.active || lat == null || lon == null) return;
+    _car.publish(
+      CarPhoneDirectionsTarget(
+        name: state.targetName ?? 'Waypoint',
+        lat: lat,
+        lon: lon,
+        mode: state.mode.name,
+      ),
+    );
+  }
+
+  /// The driver ended navigation on the car screen: end the phone's too.
+  void _onEndedFromCar() {
+    if (isClosed || !state.active) return;
+    _seq++;
+    _rerouteInFlight = false;
+    emit(WaypointDirectionsState.idle);
+  }
 
   Future<void> startDirections({
     required double fromLat,
@@ -98,6 +129,7 @@ class WaypointDirectionsCubit extends Cubit<WaypointDirectionsState> {
         mode: mode,
       ),
     );
+    _publishToCar();
 
     final route = await _service.fetchRoute(
       fromLat: fromLat,
@@ -225,10 +257,14 @@ class WaypointDirectionsCubit extends Cubit<WaypointDirectionsState> {
     _seq++;
     _rerouteInFlight = false;
     emit(WaypointDirectionsState.idle);
+    _car.publishEnded();
   }
 
   @override
   Future<void> close() {
+    _car.removeEndFromCarListener(_onEndedFromCar);
+    // The map screen is going away, so its directions end too.
+    if (state.active) _car.publishEnded();
     if (_ownsService) _service.dispose();
     return super.close();
   }

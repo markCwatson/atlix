@@ -19,6 +19,7 @@ import '../../config.dart';
 import '../../models/poi.dart';
 import 'car_config.dart';
 import 'car_directions.dart';
+import 'car_phone_directions.dart';
 import 'car_payloads.dart';
 
 /// Maps the hike cubit state to the car's recording payload.
@@ -62,6 +63,16 @@ void _log(String message) {
 ///   only when its content changed.
 /// - recording: just the recording status, for the per-second hike ticks
 ///   (sent at most every 5 s while recording).
+/// - phoneDirections: the phone's in-app waypoint directions target
+///   ({active: true, id, name, lat, lon, mode}) or {active: false} when
+///   they end, so the car screen starts / ends the same trip.
+///
+/// Messages from native:
+/// - requestSnapshot, requestRoute, startRecording, stopRecording
+/// - requestPhoneDirections: the car screen connected; resend the current
+///   phone directions.
+/// - carNavigationEnded: the driver ended navigation on the car screen;
+///   the phone's directions end too.
 class CarBridge {
   final HikeTrackCubit hike;
   final TripSessionCubit trips;
@@ -69,6 +80,7 @@ class CarBridge {
   final SubscriptionCubit subscription;
   final UnitsCubit units;
   final MethodChannel _channel;
+  final CarPhoneDirections phoneDirections;
   final http.Client _http;
   final String _token;
 
@@ -95,9 +107,11 @@ class CarBridge {
     required this.subscription,
     required this.units,
     MethodChannel? channel,
+    CarPhoneDirections? phoneDirections,
     http.Client? client,
     String? mapboxToken,
   }) : _channel = channel ?? const MethodChannel(CarConfig.channel),
+       phoneDirections = phoneDirections ?? CarPhoneDirections.instance,
        _http = client ?? http.Client(),
        _token = mapboxToken ?? AppConfig.mapboxPublicToken;
 
@@ -112,6 +126,7 @@ class CarBridge {
     _subs.add(subscription.stream.listen((_) => _schedule()));
     _subs.add(units.stream.listen((_) => _schedule()));
     _subs.add(hike.stream.listen(_onHike));
+    phoneDirections.addListener(_onPhoneDirections);
     try {
       final pins = await Hive.openBox<String>('poi_pins');
       if (_disposed) return;
@@ -126,6 +141,8 @@ class CarBridge {
     }
     if (_disposed) return;
     _schedule();
+    // Directions already running when the bridge (re)starts.
+    if (phoneDirections.active) pushPhoneDirections(force: true);
   }
 
   void dispose() {
@@ -135,6 +152,7 @@ class CarBridge {
     for (final s in _subs) {
       s.cancel();
     }
+    phoneDirections.removeListener(_onPhoneDirections);
     _subs.clear();
     if (identical(_owner, this)) {
       _channel.setMethodCallHandler(null);
@@ -260,6 +278,33 @@ class CarBridge {
     }
   }
 
+  String? _lastPhoneDirections;
+
+  void _onPhoneDirections() {
+    pushPhoneDirections();
+  }
+
+  /// Sends the phone's current directions state to the car screen. Skips a
+  /// repeat of the same payload unless [force] (native asked again).
+  Future<void> pushPhoneDirections({bool force = false}) async {
+    if (_disposed) return;
+    final t = phoneDirections.target;
+    final json = jsonEncode(
+      t == null ? CarPhoneDirectionsTarget.inactiveJson : t.toJson(),
+    );
+    if (!force && json == _lastPhoneDirections) return;
+    // Nothing active and nothing ever sent: the car has nothing to end.
+    if (!force && t == null && _lastPhoneDirections == null) return;
+    try {
+      await _channel.invokeMethod('phoneDirections', json);
+      _lastPhoneDirections = json;
+    } on MissingPluginException {
+      // Native side not registered (tests, unsupported platform).
+    } catch (e) {
+      _log('phone directions push failed: ${e.runtimeType}');
+    }
+  }
+
   /// Mapbox Directions for the car. Returns route JSON, or null for bad
   /// arguments, no route, HTTP errors and network failures.
   Future<String?> fetchRoute(Object? args) async {
@@ -319,6 +364,12 @@ class CarBridge {
         return true;
       case 'requestRoute':
         return fetchRoute(call.arguments);
+      case 'requestPhoneDirections':
+        await pushPhoneDirections(force: true);
+        return true;
+      case 'carNavigationEnded':
+        phoneDirections.endFromCar();
+        return true;
       case 'startRecording':
         if (!await _canStartFromCar()) {
           return 'Start your first hike from the phone (Pro and location access are needed).';

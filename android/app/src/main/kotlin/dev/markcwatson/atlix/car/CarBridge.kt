@@ -16,6 +16,23 @@ data class CarWaypoint(val id: String, val name: String, val type: String, val p
 
 data class CarTarget(val id: String, val name: String, val pos: LatLon)
 
+/** The phone's in-app waypoint directions ("phoneDirections" message). */
+data class CarPhoneDirections(
+    val active: Boolean, val id: String = "", val name: String = "", val pos: LatLon = LatLon(0.0, 0.0),
+) {
+    companion object {
+        val inactive = CarPhoneDirections(false)
+        fun parse(json: JSONObject?): CarPhoneDirections? {
+            if (json == null) return null
+            if (!json.optBoolean("active", false)) return inactive
+            val lat = json.optDouble("lat", Double.NaN)
+            val lon = json.optDouble("lon", Double.NaN)
+            if (lat.isNaN() || lon.isNaN()) return null
+            return CarPhoneDirections(true, json.optString("id", "phone"), json.optString("name", "Waypoint"), LatLon(lat, lon))
+        }
+    }
+}
+
 data class CarStep(
     val symbol: String, val instruction: String, val road: String,
     val distance: Double, val duration: Double, val pos: LatLon,
@@ -119,6 +136,10 @@ object CarBridge {
 
     /** Listener gets true when pins/routes changed, false for recording-only updates. */
     private val listeners = mutableSetOf<(Boolean) -> Unit>()
+    /** Latest phone directions, in memory only. */
+    var phoneDirections = CarPhoneDirections.inactive
+        private set
+    private val phoneListeners = mutableSetOf<(CarPhoneDirections) -> Unit>()
 
     val engineAttached get() = channel != null
 
@@ -151,6 +172,14 @@ object CarBridge {
                     }
                     result.success(true)
                 }
+                "phoneDirections" -> {
+                    val pd = CarPhoneDirections.parse((call.arguments as? String)?.let { runCatching { JSONObject(it) }.getOrNull() })
+                    if (pd != null) {
+                        phoneDirections = pd
+                        phoneListeners.toList().forEach { it(pd) }
+                    }
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -162,6 +191,15 @@ object CarBridge {
     private fun notify(staticChanged: Boolean) = listeners.toList().forEach { it(staticChanged) }
     fun addListener(l: (Boolean) -> Unit) { listeners.add(l) }
     fun removeListener(l: (Boolean) -> Unit) { listeners.remove(l) }
+
+    fun addPhoneListener(l: (CarPhoneDirections) -> Unit) { phoneListeners.add(l) }
+    fun removePhoneListener(l: (CarPhoneDirections) -> Unit) { phoneListeners.remove(l) }
+
+    /** Asks Flutter to resend the phone's directions (car screen just started). */
+    fun requestPhoneDirections() { main.post { channel?.invokeMethod("requestPhoneDirections", null) } }
+
+    /** Tells Flutter the driver ended navigation on the car screen. */
+    fun notifyNavigationEnded() { main.post { channel?.invokeMethod("carNavigationEnded", null) } }
 
     fun requestSnapshot() { main.post { channel?.invokeMethod("requestSnapshot", null) } }
 

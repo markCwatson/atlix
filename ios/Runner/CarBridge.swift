@@ -107,6 +107,39 @@ struct CarSnapshot {
   }
 }
 
+/// The phone's in-app waypoint directions ("phoneDirections" message).
+struct CarPhoneDirections {
+  let active: Bool
+  let id: String
+  let name: String
+  let coordinate: CLLocationCoordinate2D
+  let mode: String
+
+  static let inactive = CarPhoneDirections(
+    active: false, id: "", name: "", coordinate: CLLocationCoordinate2D(), mode: "driving")
+
+  init(active: Bool, id: String, name: String, coordinate: CLLocationCoordinate2D, mode: String) {
+    self.active = active
+    self.id = id
+    self.name = name
+    self.coordinate = coordinate
+    self.mode = mode
+  }
+
+  init?(json: [String: Any]) {
+    guard (json["active"] as? Bool) == true else {
+      self = .inactive
+      return
+    }
+    guard let lat = json["lat"] as? Double, let lon = json["lon"] as? Double else { return nil }
+    active = true
+    id = json["id"] as? String ?? "phone"
+    name = json["name"] as? String ?? "Waypoint"
+    coordinate = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+    mode = json["mode"] as? String ?? "driving"
+  }
+}
+
 /// Bridge between the Flutter app and the CarPlay scene. Flutter pushes the
 /// snapshot over the "dev.markcwatson.atlix/car" MethodChannel; it is also
 /// saved to Application Support so CarPlay can start with the phone UI
@@ -121,6 +154,10 @@ final class CarBridge {
   /// recording-only updates, so the map isn't redrawn every few seconds).
   private var observers: [UUID: (CarSnapshot, Bool) -> Void] = [:]
   private var routeSeq = 0
+  /// Latest phone directions. Kept in memory only, so a relaunched app
+  /// never revives an old trip.
+  private(set) var phoneDirections = CarPhoneDirections.inactive
+  private var phoneDirectionsObservers: [UUID: (CarPhoneDirections) -> Void] = [:]
 
   /// Mapbox public token from the build (Info.plist MBXAccessToken, set from
   /// MAPBOX_PUBLIC_TOKEN in .env by the "Car Info.plist" build phase). Never
@@ -160,6 +197,17 @@ final class CarBridge {
           }
         }
         result(true)
+      case "phoneDirections":
+        if let s = call.arguments as? String, let data = s.data(using: .utf8),
+          let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let pd = CarPhoneDirections(json: json)
+        {
+          DispatchQueue.main.async {
+            self.phoneDirections = pd
+            self.phoneDirectionsObservers.values.forEach { $0(pd) }
+          }
+        }
+        result(true)
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -182,6 +230,28 @@ final class CarBridge {
   func removeObserver(_ id: UUID) { observers.removeValue(forKey: id) }
 
   func requestSnapshot() { channel?.invokeMethod("requestSnapshot", arguments: nil) }
+
+  /// Asks Flutter to resend the phone's directions (CarPlay just connected).
+  func requestPhoneDirections() {
+    channel?.invokeMethod("requestPhoneDirections", arguments: nil)
+  }
+
+  /// Tells Flutter the driver ended navigation on CarPlay, so the phone's
+  /// in-app directions end too.
+  func notifyNavigationEnded() {
+    channel?.invokeMethod("carNavigationEnded", arguments: nil)
+  }
+
+  @discardableResult
+  func observePhoneDirections(_ cb: @escaping (CarPhoneDirections) -> Void) -> UUID {
+    let id = UUID()
+    phoneDirectionsObservers[id] = cb
+    return id
+  }
+
+  func removePhoneDirectionsObserver(_ id: UUID) {
+    phoneDirectionsObservers.removeValue(forKey: id)
+  }
 
   /// Starts / stops hike recording through the Flutter HikeTrackCubit.
   /// Completion gets an error message, or nil on success.

@@ -53,6 +53,24 @@ final class CarMapViewController: UIViewController {
         options: FollowPuckViewportStateOptions(zoom: 15, bearing: .course, pitch: 0)))
   }
 
+  /// Frames the map so the vehicle and [target] are both visible: zooms out
+  /// for a far waypoint, in for a close one. [insets] keep both points clear
+  /// of the CarPlay bars and the trip preview card.
+  func frame(vehicle: CLLocationCoordinate2D?, target: CLLocationCoordinate2D, insets: UIEdgeInsets) {
+    guard let mv = mapView else { return }
+    mv.viewport.idle()
+    guard let vehicle else {
+      mv.camera.ease(to: CameraOptions(center: target, padding: insets, zoom: 14), duration: 0.4)
+      return
+    }
+    let fitted =
+      (try? mv.mapboxMap.camera(
+        for: [vehicle, target],
+        camera: CameraOptions(padding: insets, bearing: 0, pitch: 0),
+        coordinatesPadding: nil, maxZoom: 16, offset: nil)) ?? CameraOptions(center: target, zoom: 13)
+    mv.camera.ease(to: fitted, duration: 0.5)
+  }
+
   func zoom(by delta: Double) {
     guard let mv = mapView else { return }
     mv.camera.ease(
@@ -74,6 +92,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   private let mapTemplate = CPMapTemplate()
   private var observerId: UUID?
   private var pins: PointAnnotationManager?
+  private var previewPins: PointAnnotationManager?
   private var routeLines: PolylineAnnotationManager?
   private var guideLine: PolylineAnnotationManager?
   private var lastLocation: CLLocationCoordinate2D?
@@ -97,6 +116,26 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   private var routeBackoff: TimeInterval = 15
   private var lastManeuverKey = ""
 
+  // Waypoint preview (selected in the list, before Go)
+  private var previewTarget: CarTarget?
+  /// The preview trip on screen, kept so "Overview" can re-frame the map.
+  /// Preview was framed before the first GPS fix; re-frame once it arrives.
+  private var previewNeedsVehicle = false
+  private var previewObserverId: UUID?
+  /// Last phone directions applied, so recording/snapshot churn or a
+  /// repeated message doesn't restart a trip.
+  private var phoneDirectionsActive = false
+  private var phoneTargetId: String?
+  /// True while the running session is the phone's directions.
+  private var sessionFromPhone = false
+  /// The driver cancelled (or ended) the phone's trip on CarPlay: don't
+  /// restart it from the stored phone state until the phone's directions
+  /// change or end.
+  private var phoneTripDismissedId: String?
+  /// Set while ending because the phone ended, so CarPlay doesn't echo
+  /// "ended" back to the phone.
+  private var endingFromPhone = false
+
   private var snap: CarSnapshot { CarBridge.shared.snapshot }
 
   init(interfaceController: CPInterfaceController, window: CPWindow) {
@@ -111,6 +150,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     ic.setRootTemplate(mapTemplate, animated: false, completion: nil)
     if let mv = mapVC.mapView {
       pins = mv.annotations.makePointAnnotationManager(id: "car-pins")
+      previewPins = mv.annotations.makePointAnnotationManager(id: "car-preview")
       routeLines = mv.annotations.makePolylineAnnotationManager(id: "car-routes")
       guideLine = mv.annotations.makePolylineAnnotationManager(id: "car-guide")
       mv.location.onLocationChange.observe { [weak self] locs in
@@ -119,6 +159,9 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
           self.course = CarGeo.bearing(prev, l.coordinate)
         }
         self.lastLocation = l.coordinate
+        if self.previewNeedsVehicle, self.previewTarget != nil, self.session == nil {
+          self.framePreview()
+        }
         self.onLocation(l.coordinate)
       }.store(in: &mapVC.cancelables)
     }
@@ -126,7 +169,12 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
       if staticChanged { self?.refresh() } else { self?.updateBarButtons() }
     }
     CarBridge.shared.requestSnapshot()
+    previewObserverId = CarBridge.shared.observePhoneDirections { [weak self] pd in
+      self?.applyPhoneDirections(pd)
+    }
+    CarBridge.shared.requestPhoneDirections()
     refresh()
+    applyPhoneDirections(CarBridge.shared.phoneDirections)
     if CarBridge.mapboxToken.isEmpty {
       alert("Map unavailable: this build has no Mapbox token.")
     }
@@ -134,6 +182,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
 
   func tearDown() {
     if let id = observerId { CarBridge.shared.removeObserver(id) }
+    if let id = previewObserverId { CarBridge.shared.removePhoneDirectionsObserver(id) }
     session?.cancelTrip()
     mapVC.cancelables.removeAll()
   }
@@ -160,6 +209,30 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   }
 
   private func updateBarButtons() {
+    if previewTarget != nil, session == nil {
+      // Waypoint preview: a clear way out before committing with Go.
+      mapTemplate.leadingNavigationBarButtons = [
+        CPBarButton(title: "Cancel") { [weak self] _ in self?.cancelPreview() }
+      ]
+      mapTemplate.trailingNavigationBarButtons = []
+      let cancel = CPMapButton { [weak self] _ in self?.cancelPreview() }
+      cancel.image = sf("xmark.circle.fill")
+      let recenter = CPMapButton { [weak self] _ in self?.framePreview() }
+      recenter.image = sf("arrow.down.left.and.arrow.up.right")
+      mapTemplate.mapButtons = [cancel, recenter]
+      return
+    }
+    let zoomIn = CPMapButton { [weak self] _ in self?.mapVC.zoom(by: 1) }
+    zoomIn.image = sf("plus.magnifyingglass")
+    let zoomOut = CPMapButton { [weak self] _ in self?.mapVC.zoom(by: -1) }
+    zoomOut.image = sf("minus.magnifyingglass")
+    let recenter = CPMapButton { [weak self] _ in self?.mapVC.follow() }
+    recenter.image = sf("location.fill")
+    let pan = CPMapButton { [weak self] _ in
+      self?.mapTemplate.showPanningInterface(animated: true)
+    }
+    pan.image = sf("arrow.up.and.down.and.arrow.left.and.right")
+    mapTemplate.mapButtons = [recenter, zoomIn, zoomOut, pan]
     let wp = CPBarButton(title: "Waypoints") { [weak self] _ in self?.showWaypointList() }
     mapTemplate.leadingNavigationBarButtons = [wp]
     if session != nil {
@@ -272,6 +345,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
       anns.append(a)
     }
     pins?.annotations = anns
+    drawPreviewHighlight()
     routeLines?.annotations = snap.routes.filter { $0.count > 1 }.map {
       var l = PolylineAnnotation(lineCoordinates: $0)
       l.lineColor = StyleColor(.systemOrange)
@@ -327,14 +401,87 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
       routeChoices: [choice])
     target = t
     self.trip = trip
+    previewTarget = t
+    drawPreviewHighlight()
+    framePreview()
+    updateBarButtons()
+    // "Overview" re-frames the vehicle and the waypoint; Cancel is the
+    // leading bar button (plus an X map button) set by updateBarButtons.
     mapTemplate.showTripPreviews(
       [trip],
       textConfiguration: CPTripPreviewTextConfiguration(
-        startButtonTitle: "Go", additionalRoutesButtonTitle: nil, overviewButtonTitle: nil))
+        startButtonTitle: "Go", additionalRoutesButtonTitle: nil, overviewButtonTitle: "Overview"))
+  }
+
+  /// Ring around the previewed waypoint so it stands out from the others.
+  private func drawPreviewHighlight() {
+    guard let t = previewTarget, session == nil else {
+      previewPins?.annotations = []
+      return
+    }
+    var ring = PointAnnotation(coordinate: t.coordinate)
+    let img = previewRingImage()
+    ring.image = .init(image: img, name: "preview-ring")
+    ring.iconAnchor = .center
+    previewPins?.annotations = [ring]
+  }
+
+  private func previewRingImage() -> UIImage {
+    let size = CGSize(width: 64, height: 64)
+    return UIGraphicsImageRenderer(size: size).image { ctx in
+      let c = ctx.cgContext
+      c.setFillColor(UIColor.systemCyan.withAlphaComponent(0.30).cgColor)
+      c.fillEllipse(in: CGRect(origin: .zero, size: size).insetBy(dx: 3, dy: 3))
+      c.setStrokeColor(UIColor.white.cgColor)
+      c.setLineWidth(4)
+      c.strokeEllipse(in: CGRect(origin: .zero, size: size).insetBy(dx: 4, dy: 4))
+      c.setStrokeColor(UIColor.systemCyan.cgColor)
+      c.setLineWidth(3)
+      c.strokeEllipse(in: CGRect(origin: .zero, size: size).insetBy(dx: 8, dy: 8))
+    }
+  }
+
+  /// Frames the vehicle and the previewed waypoint together. Padding leaves
+  /// room for the navigation bar on top and the trip preview card, which sits
+  /// along the bottom or the side depending on the car display.
+  private func framePreview() {
+    guard let t = previewTarget else { return }
+    let b = window.bounds
+    let insets = UIEdgeInsets(
+      top: 70, left: max(60, b.width * 0.12), bottom: max(120, b.height * 0.38),
+      right: max(60, b.width * 0.30))
+    previewNeedsVehicle = lastLocation == nil
+    mapVC.frame(vehicle: lastLocation, target: t.coordinate, insets: insets)
+  }
+
+  /// Leaves the preview: hides the card, clears the highlight and follows
+  /// the vehicle again.
+  private func cancelPreview() {
+    guard previewTarget != nil else { return }
+    previewTarget = nil
+    target = nil
+    trip = nil
+    mapTemplate.hideTripPreviews()
+    drawPreviewHighlight()
+    updateBarButtons()
+    mapVC.follow()
+  }
+
+  func mapTemplate(
+    _ mapTemplate: CPMapTemplate, selectedPreviewFor trip: CPTrip, using routeChoice: CPRouteChoice
+  ) {
+    if previewTarget != nil { framePreview() }
   }
 
   func mapTemplate(_ mapTemplate: CPMapTemplate, startedTrip trip: CPTrip, using routeChoice: CPRouteChoice) {
     mapTemplate.hideTripPreviews()
+    previewTarget = nil
+    sessionFromPhone = false
+    drawPreviewHighlight()
+    beginSession(trip)
+  }
+
+  private func beginSession(_ trip: CPTrip) {
     session = mapTemplate.startNavigationSession(for: trip)
     route = nil
     routeFresh = false
@@ -348,7 +495,65 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     if let here = lastLocation { onLocation(here) }
   }
 
-  func mapTemplateDidCancelNavigation(_ mapTemplate: CPMapTemplate) { endNavigation() }
+  func mapTemplateDidCancelNavigation(_ mapTemplate: CPMapTemplate) {
+    if session == nil, previewTarget != nil {
+      cancelPreview()
+      return
+    }
+    endNavigation()
+  }
+
+  // MARK: phone directions
+
+  /// Mirrors the phone's in-app directions on CarPlay.
+  private func applyPhoneDirections(_ pd: CarPhoneDirections) {
+    if pd.active {
+      let sameTrip = session != nil && sessionFromPhone && phoneTargetId == pd.id
+      if sameTrip { return }
+      if phoneTripDismissedId == pd.id { return }
+      phoneTripDismissedId = nil
+      startFromPhone(pd)
+    } else {
+      phoneTripDismissedId = nil
+      if phoneDirectionsActive, session != nil, sessionFromPhone {
+        endingFromPhone = true
+        endNavigation()
+        endingFromPhone = false
+      }
+      phoneDirectionsActive = false
+      phoneTargetId = nil
+    }
+  }
+
+  private func startFromPhone(_ pd: CarPhoneDirections) {
+    if session != nil {
+      // Switch trips without telling the phone its directions ended.
+      endingFromPhone = true
+      endNavigation()
+      endingFromPhone = false
+    }
+    previewTarget = nil
+    drawPreviewHighlight()
+    mapTemplate.hideTripPreviews()
+    ic.popToRootTemplate(animated: true, completion: nil)
+    let t = CarTarget(id: pd.id, name: pd.name, coordinate: pd.coordinate, isCamp: false)
+    let here = lastLocation ?? t.coordinate
+    let trip = CPTrip(
+      origin: mapItem(here, "Current Location"),
+      destination: mapItem(t.coordinate, t.name),
+      routeChoices: [
+        CPRouteChoice(
+          summaryVariants: [t.name], additionalInformationVariants: ["From your iPhone"],
+          selectionSummaryVariants: [t.name])
+      ])
+    target = t
+    self.trip = trip
+    sessionFromPhone = true
+    phoneDirectionsActive = true
+    phoneTargetId = pd.id
+    beginSession(trip)
+  }
+
 
   /// Whether to ask for a (new) road route now: none yet or off route,
   /// not past the road end, nothing in flight, and the backoff allows it.
@@ -386,8 +591,23 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   }
 
   private func endNavigation() {
-    session?.finishTrip()
+    let hadSession = session != nil
+    let wasFromPhone = sessionFromPhone
+    let endedPhoneId = phoneTargetId
+    // Clear first: finishTrip may call back into the cancel delegate.
+    let ending = session
     session = nil
+    sessionFromPhone = false
+    ending?.finishTrip()
+    if previewTarget != nil {
+      previewTarget = nil
+      drawPreviewHighlight()
+      mapVC.follow()
+    }
+    if hadSession, !endingFromPhone, wasFromPhone || CarBridge.shared.phoneDirections.active {
+      if wasFromPhone { phoneTripDismissedId = endedPhoneId }
+      CarBridge.shared.notifyNavigationEnded()
+    }
     target = nil
     trip = nil
     route = nil

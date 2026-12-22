@@ -216,6 +216,11 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
         if (staticChanged) renderer.draw()
         invalidate()
     }
+    private val phoneListener: (CarPhoneDirections) -> Unit = { applyPhoneDirections(it) }
+    private var sessionFromPhone = false
+    private var phoneTargetId: String? = null
+    private var phoneTripDismissedId: String? = null
+    private var endingFromPhone = false
 
     init {
         // Pan gestures from the head unit move the map (handled by the
@@ -225,11 +230,15 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
             override fun onStopNavigation() = endNavigation()
         })
         CarBridge.addListener(listener)
+        CarBridge.addPhoneListener(phoneListener)
         CarBridge.requestSnapshot()
+        CarBridge.requestPhoneDirections()
+        applyPhoneDirections(CarBridge.phoneDirections)
         renderer.onLocation = { onLocation(it) }
         lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
             override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) {
                 CarBridge.removeListener(listener)
+                CarBridge.removePhoneListener(phoneListener)
                 if (target != null) nav.navigationEnded()
             }
         })
@@ -245,6 +254,11 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
     }
 
     fun startNavigation(t: CarTarget) {
+        sessionFromPhone = false
+        startNavigationInternal(t)
+    }
+
+    private fun startNavigationInternal(t: CarTarget) {
         target = t; route = null; stepIndex = 0
         pastRoadEnd = false; routeFresh = false; routeInFlight = false
         nextRouteAttempt = 0L; routeBackoffMs = 15_000L
@@ -283,7 +297,40 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
         }
     }
 
+    /** Mirrors the phone's in-app directions on Android Auto. */
+    private fun applyPhoneDirections(pd: CarPhoneDirections) {
+        if (pd.active) {
+            if (target != null && sessionFromPhone && phoneTargetId == pd.id) return
+            if (phoneTripDismissedId == pd.id) return
+            phoneTripDismissedId = null
+            if (target != null) {
+                endingFromPhone = true
+                endNavigation()
+                endingFromPhone = false
+            }
+            runCatching { screenManager.popToRoot() }
+            sessionFromPhone = true
+            phoneTargetId = pd.id
+            startNavigationInternal(CarTarget(pd.id, pd.name, pd.pos))
+        } else {
+            phoneTripDismissedId = null
+            if (target != null && sessionFromPhone) {
+                endingFromPhone = true
+                endNavigation()
+                endingFromPhone = false
+            }
+            phoneTargetId = null
+        }
+    }
+
     private fun endNavigation() {
+        val hadTarget = target != null
+        val wasFromPhone = sessionFromPhone
+        if (hadTarget && !endingFromPhone && (wasFromPhone || CarBridge.phoneDirections.active)) {
+            if (wasFromPhone) phoneTripDismissedId = phoneTargetId
+            CarBridge.notifyNavigationEnded()
+        }
+        sessionFromPhone = false
         if (target != null) nav.navigationEnded()
         target = null; route = null; step = null
         routeFresh = false; routeInFlight = false; pastRoadEnd = false
