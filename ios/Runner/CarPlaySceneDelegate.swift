@@ -28,6 +28,35 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 final class CarMapViewController: UIViewController {
   var mapView: MapView?
   var cancelables = Set<AnyCancelable>()
+  /// Called when the safe area changes (CarPlay panels can change it).
+  var onSafeAreaChange: (() -> Void)?
+  /// Screen point of the camera centre when a drag gesture began.
+  private var dragAnchor: CGPoint?
+
+  override func viewSafeAreaInsetsDidChange() {
+    super.viewSafeAreaInsetsDidChange()
+    onSafeAreaChange?()
+  }
+
+  func dragBegan() {
+    guard let mv = mapView else { return }
+    mv.viewport.idle()
+    dragAnchor = CGPoint(x: mv.bounds.midX, y: mv.bounds.midY)
+  }
+
+  /// Moves the map with the finger: [translation] is the total drag since
+  /// the gesture began.
+  func dragChanged(translation: CGPoint) {
+    guard let mv = mapView else { return }
+    if dragAnchor == nil { dragBegan() }
+    guard let a = dragAnchor else { return }
+    let c = CGPoint(x: a.x - translation.x, y: a.y - translation.y)
+    mv.mapboxMap.setCamera(to: CameraOptions(center: mv.mapboxMap.coordinate(for: c)))
+  }
+
+  func dragEnded() {
+    dragAnchor = nil
+  }
 
   func setUp(token: String) {
     if !token.isEmpty { MapboxOptions.accessToken = token }
@@ -121,6 +150,11 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   /// The preview trip on screen, kept so "Overview" can re-frame the map.
   /// Preview was framed before the first GPS fix; re-frame once it arrives.
   private var previewNeedsVehicle = false
+  /// The driver moved the map (pan, drag or zoom) during the preview: don't
+  /// re-frame it automatically until they ask with the overview button.
+  private var previewUserMovedMap = false
+  /// CarPlay panning mode is showing (map buttons are hidden then).
+  private var panningInterfaceVisible = false
   private var previewObserverId: UUID?
   /// Last phone directions applied, so recording/snapshot churn or a
   /// repeated message doesn't restart a trip.
@@ -144,6 +178,12 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     super.init()
     window.rootViewController = mapVC
     mapVC.setUp(token: CarBridge.mapboxToken)
+    mapVC.onSafeAreaChange = { [weak self] in
+      guard let self, self.previewTarget != nil, self.session == nil,
+        !self.previewUserMovedMap
+      else { return }
+      self.framePreview()
+    }
     mapTemplate.mapDelegate = self
     mapTemplate.automaticallyHidesNavigationBar = false
     configureButtons()
@@ -159,7 +199,9 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
           self.course = CarGeo.bearing(prev, l.coordinate)
         }
         self.lastLocation = l.coordinate
-        if self.previewNeedsVehicle, self.previewTarget != nil, self.session == nil {
+        if self.previewNeedsVehicle, self.previewTarget != nil, self.session == nil,
+          !self.previewUserMovedMap
+        {
           self.framePreview()
         }
         self.onLocation(l.coordinate)
@@ -214,12 +256,40 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
       mapTemplate.leadingNavigationBarButtons = [
         CPBarButton(title: "Cancel") { [weak self] _ in self?.cancelPreview() }
       ]
+      if panningInterfaceVisible {
+        // CarPlay hides the map buttons in panning mode and offers no way
+        // out, so the bar needs a Done button. Cancel stays.
+        mapTemplate.trailingNavigationBarButtons = [
+          CPBarButton(title: "Done") { [weak self] _ in
+            self?.mapTemplate.dismissPanningInterface(animated: true)
+          }
+        ]
+        return
+      }
       mapTemplate.trailingNavigationBarButtons = []
-      let cancel = CPMapButton { [weak self] _ in self?.cancelPreview() }
-      cancel.image = sf("xmark.circle.fill")
-      let recenter = CPMapButton { [weak self] _ in self?.framePreview() }
-      recenter.image = sf("arrow.down.left.and.arrow.up.right")
-      mapTemplate.mapButtons = [cancel, recenter]
+      // Keep pan and zoom so the driver can move the map to see the
+      // waypoint (drag isn't available in every vehicle). Overview
+      // re-frames the vehicle and the waypoint.
+      let overview = CPMapButton { [weak self] _ in
+        self?.previewUserMovedMap = false
+        self?.framePreview()
+      }
+      overview.image = sf("arrow.down.left.and.arrow.up.right")
+      let zoomIn = CPMapButton { [weak self] _ in
+        self?.previewUserMovedMap = true
+        self?.mapVC.zoom(by: 1)
+      }
+      zoomIn.image = sf("plus.magnifyingglass")
+      let zoomOut = CPMapButton { [weak self] _ in
+        self?.previewUserMovedMap = true
+        self?.mapVC.zoom(by: -1)
+      }
+      zoomOut.image = sf("minus.magnifyingglass")
+      let pan = CPMapButton { [weak self] _ in
+        self?.mapTemplate.showPanningInterface(animated: true)
+      }
+      pan.image = sf("arrow.up.and.down.and.arrow.left.and.right")
+      mapTemplate.mapButtons = [overview, zoomIn, zoomOut, pan]
       return
     }
     let zoomIn = CPMapButton { [weak self] _ in self?.mapVC.zoom(by: 1) }
@@ -382,8 +452,18 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
 
   // MARK: guidance
 
-  private func mapItem(_ c: CLLocationCoordinate2D, _ name: String?) -> MKMapItem {
-    let i = MKMapItem(placemark: MKPlacemark(coordinate: c))
+  private func mapItem(_ c: CLLocationCoordinate2D, _ name: String?, subtitle: String? = nil)
+    -> MKMapItem
+  {
+    // The preview card showed the waypoint name as its title and again in
+    // grey under it. The grey line is most likely the destination's address
+    // line, which falls back to the name when the placemark has no address.
+    // Give it [subtitle] (the straight-line distance) instead. Not yet
+    // confirmed on a CarPlay screen.
+    let placemark =
+      subtitle.map { MKPlacemark(coordinate: c, addressDictionary: ["Street": $0]) }
+      ?? MKPlacemark(coordinate: c)
+    let i = MKMapItem(placemark: placemark)
     i.name = name
     return i
   }
@@ -394,23 +474,25 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     let dist = CarGeo.format(CarGeo.distance(here, t.coordinate), metric: snap.metric)
     let choice = CPRouteChoice(
       summaryVariants: ["\(dist) straight line"],
-      additionalInformationVariants: ["Road directions, then off-road guidance"],
+      additionalInformationVariants: ["Road, then off-road guidance", "Road + off-road"],
       selectionSummaryVariants: [dist])
     let trip = CPTrip(
-      origin: mapItem(here, "Current Location"), destination: mapItem(t.coordinate, t.name),
+      origin: mapItem(here, "Current Location"),
+      destination: mapItem(t.coordinate, t.name, subtitle: "\(dist) straight line"),
       routeChoices: [choice])
     target = t
     self.trip = trip
     previewTarget = t
+    previewUserMovedMap = false
     drawPreviewHighlight()
     framePreview()
     updateBarButtons()
-    // "Overview" re-frames the vehicle and the waypoint; Cancel is the
-    // leading bar button (plus an X map button) set by updateBarButtons.
+    // The overview map button re-frames the vehicle and the waypoint; Cancel
+    // is the leading bar button set by updateBarButtons.
     mapTemplate.showTripPreviews(
       [trip],
       textConfiguration: CPTripPreviewTextConfiguration(
-        startButtonTitle: "Go", additionalRoutesButtonTitle: nil, overviewButtonTitle: "Overview"))
+        startButtonTitle: "Go", additionalRoutesButtonTitle: nil, overviewButtonTitle: nil))
   }
 
   /// Ring around the previewed waypoint so it stands out from the others.
@@ -441,17 +523,49 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     }
   }
 
-  /// Frames the vehicle and the previewed waypoint together. Padding leaves
-  /// room for the navigation bar on top and the trip preview card, which sits
-  /// along the bottom or the side depending on the car display.
+  /// Where the trip preview card covers the map.
+  private enum PreviewCardSide { case left, right, bottom }
+
+  /// Frames the vehicle and the previewed waypoint together in the part of
+  /// the map the trip preview card leaves visible.
+  /// Works out which side the trip preview card is on. CarPlay doesn't say,
+  /// but on many systems the map's safe area shrinks to the part the panel
+  /// leaves visible. Otherwise assume the leading side on wide screens (the
+  /// card was on the left in the truck) and the bottom on tall screens.
+  private func previewCardSide(safe: UIEdgeInsets, bounds b: CGRect) -> PreviewCardSide {
+    let wide = b.width * 0.25
+    let tall = b.height * 0.25
+    if safe.left > wide, safe.left >= safe.right { return .left }
+    if safe.right > wide, safe.right > safe.left { return .right }
+    if safe.bottom > tall { return .bottom }
+    if b.height > b.width { return .bottom }
+    return mapVC.view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? .right : .left
+  }
+
   private func framePreview() {
     guard let t = previewTarget else { return }
-    let b = window.bounds
-    let insets = UIEdgeInsets(
-      top: 70, left: max(60, b.width * 0.12), bottom: max(120, b.height * 0.38),
-      right: max(60, b.width * 0.30))
+    let b = mapVC.view.bounds.isEmpty ? window.bounds : mapVC.view.bounds
+    let safe = mapVC.view.safeAreaInsets
+    // Room for the ring drawn around the waypoint and its label.
+    let margin: CGFloat = 44
+    let top = max(70, safe.top + margin)
+    var bottom = max(40, safe.bottom + margin)
+    var left = max(40, safe.left + margin)
+    // The map buttons sit on the trailing edge.
+    var right = max(80, safe.right + margin)
+    switch previewCardSide(safe: safe, bounds: b) {
+    case .left:
+      // In the truck photo the card reached a little past the middle of the map.
+      left = max(left, b.width * 0.58 + margin)
+    case .right:
+      right = max(right, b.width * 0.58 + margin)
+    case .bottom:
+      bottom = max(bottom, b.height * 0.55 + margin)
+    }
     previewNeedsVehicle = lastLocation == nil
-    mapVC.frame(vehicle: lastLocation, target: t.coordinate, insets: insets)
+    mapVC.frame(
+      vehicle: lastLocation, target: t.coordinate,
+      insets: UIEdgeInsets(top: top, left: left, bottom: bottom, right: right))
   }
 
   /// Leaves the preview: hides the card, clears the highlight and follows
@@ -459,8 +573,12 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   private func cancelPreview() {
     guard previewTarget != nil else { return }
     previewTarget = nil
+    previewUserMovedMap = false
     target = nil
     trip = nil
+    if mapTemplate.isPanningInterfaceVisible {
+      mapTemplate.dismissPanningInterface(animated: false)
+    }
     mapTemplate.hideTripPreviews()
     drawPreviewHighlight()
     updateBarButtons()
@@ -470,12 +588,13 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   func mapTemplate(
     _ mapTemplate: CPMapTemplate, selectedPreviewFor trip: CPTrip, using routeChoice: CPRouteChoice
   ) {
-    if previewTarget != nil { framePreview() }
+    if previewTarget != nil, !previewUserMovedMap { framePreview() }
   }
 
   func mapTemplate(_ mapTemplate: CPMapTemplate, startedTrip trip: CPTrip, using routeChoice: CPRouteChoice) {
     mapTemplate.hideTripPreviews()
     previewTarget = nil
+    previewUserMovedMap = false
     sessionFromPhone = false
     drawPreviewHighlight()
     beginSession(trip)
@@ -533,6 +652,10 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
       endingFromPhone = false
     }
     previewTarget = nil
+    previewUserMovedMap = false
+    if mapTemplate.isPanningInterfaceVisible {
+      mapTemplate.dismissPanningInterface(animated: false)
+    }
     drawPreviewHighlight()
     mapTemplate.hideTripPreviews()
     ic.popToRootTemplate(animated: true, completion: nil)
@@ -737,7 +860,34 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
 
   // MARK: panning
 
+  private func notePreviewMapMoved() {
+    if previewTarget != nil, session == nil { previewUserMovedMap = true }
+  }
+
+  func mapTemplateDidShowPanningInterface(_ mapTemplate: CPMapTemplate) {
+    panningInterfaceVisible = true
+    updateBarButtons()
+  }
+
+  func mapTemplateDidBeginPanGesture(_ mapTemplate: CPMapTemplate) {
+    notePreviewMapMoved()
+    mapVC.dragBegan()
+  }
+
+  func mapTemplate(
+    _ mapTemplate: CPMapTemplate, didUpdatePanGestureWithTranslation translation: CGPoint,
+    velocity: CGPoint
+  ) {
+    notePreviewMapMoved()
+    mapVC.dragChanged(translation: translation)
+  }
+
+  func mapTemplate(_ mapTemplate: CPMapTemplate, didEndPanGestureWithVelocity velocity: CGPoint) {
+    mapVC.dragEnded()
+  }
+
   func mapTemplate(_ mapTemplate: CPMapTemplate, panWith direction: CPMapTemplate.PanDirection) {
+    notePreviewMapMoved()
     let step: CGFloat = 120
     var dx: CGFloat = 0, dy: CGFloat = 0
     if direction.contains(.left) { dx -= step }
@@ -747,5 +897,8 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     mapVC.pan(dx: dx, dy: dy)
   }
 
-  func mapTemplateDidDismissPanningInterface(_ mapTemplate: CPMapTemplate) {}
+  func mapTemplateDidDismissPanningInterface(_ mapTemplate: CPMapTemplate) {
+    panningInterfaceVisible = false
+    updateBarButtons()
+  }
 }
