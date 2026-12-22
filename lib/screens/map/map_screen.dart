@@ -112,6 +112,7 @@ import '../plant_result_screen.dart';
 import '../pattern_result_screen.dart';
 import '../hike_summary_screen.dart';
 import '../trips_screen.dart';
+import '../ballistic_calculator_screen.dart';
 import '../profile_list_screen.dart';
 import '../saved_hike_tracks_screen.dart';
 import '../saved_plants_screen.dart';
@@ -1385,6 +1386,46 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
   }
 
+  void _openBallisticCalculator() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: context.read<ProfileCubit>()),
+            BlocProvider.value(value: context.read<UnitsCubit>()),
+            BlocProvider.value(value: context.read<SubscriptionCubit>()),
+            BlocProvider.value(value: context.read<ShotgunPatternCubit>()),
+          ],
+          child: BallisticCalculatorScreen(
+            initialLat: _effectiveLat,
+            initialLon: _effectiveLon,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Left-sidebar standalone Ballistic Calculator button (free for all users).
+  Widget _ballisticCalculatorButton() {
+    return SizedBox(
+      width: 44,
+      height: 44,
+      child: FloatingActionButton(
+        key: const Key('left-tool-ballistic-calculator'),
+        heroTag: 'ballistic_calculator',
+        mini: true,
+        tooltip: 'Ballistic Calculator',
+        backgroundColor: Colors.black87,
+        onPressed: _openBallisticCalculator,
+        child: const Icon(
+          Icons.calculate_outlined,
+          color: Colors.white,
+          size: 20,
+        ),
+      ),
+    );
+  }
+
   void _openProfileScreen() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -1688,6 +1729,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         },
                       ),
                       const SizedBox(height: 8),
+                      // Standalone Ballistic Calculator (free)
+                      if (_activityProfile.showBallistics) ...[
+                        _ballisticCalculatorButton(),
+                        const SizedBox(height: 8),
+                      ],
                       // Weather (location forecast + wind tools)
                       _weatherButton(),
                       const SizedBox(height: 8),
