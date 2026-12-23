@@ -258,12 +258,14 @@ extension _MapScreenTrailOverlay on _MapScreenState {
         );
         var info = TrailFeatureInfo.fromProperties(props, coordinates: coords);
         // The tile feature is one segment; show the whole named trail's
-        // length from the offline names index, as trail search does.
+        // length from that pack's offline names index, as trail search does.
+        // Only the pack the tapped feature came from; never another pack.
         final whole = TrailPackService.instance.wholeTrailLengthMeters(
           info.name,
           info.source,
-          lat: lat,
-          lon: lon,
+          packId: TrailPackService.packIdFromSourceId(
+            hit.queriedFeature.source,
+          ),
         );
         if (whole != null && whole > (info.lengthMeters ?? 0)) {
           info = info.withLengthMeters(whole);
@@ -693,8 +695,9 @@ class _TrailInfoSheetState extends State<TrailInfoSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            // Wide enough for "Elevation (tapped segment)".
-            width: 150,
+            // Wide enough for "Elevation (tapped segment)" on one line
+            // (about 159 px in Roboto 13), with room for rounding.
+            width: 172,
             child: Text(
               label,
               style: const TextStyle(color: Colors.white54, fontSize: 13),

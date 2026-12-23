@@ -337,49 +337,50 @@ class TrailPackService {
     limit: limit,
   );
 
+  /// The trail pack id behind a Mapbox style source id
+  /// (`trail-pack-<id>-src`, see the trail overlay), or null if [sourceId]
+  /// is not a trail pack source.
+  static String? packIdFromSourceId(String? sourceId) {
+    const prefix = 'trail-pack-';
+    const suffix = '-src';
+    final s = sourceId ?? '';
+    if (s.length <= prefix.length + suffix.length ||
+        !s.startsWith(prefix) ||
+        !s.endsWith(suffix)) {
+      return null;
+    }
+    final id = s.substring(prefix.length, s.length - suffix.length);
+    return idPattern.hasMatch(id) ? id : null;
+  }
+
   /// Whole-trail length in metres for a tapped trail, from the offline
-  /// names indexes of the installed packs.
+  /// names index of the pack the tapped feature came from ([packId]).
   ///
   /// Tile features carry `length_m` for one segment only (one OSM way), so a
   /// tapped "Whopper MTB Trails" segment reads 345 m while search, which uses
   /// the names index, lists the whole trail as 10 km. The names index has one
   /// entry per name and source in each pack, holding the summed length.
   ///
-  /// Matches [name] (case-insensitive, trimmed) and [source]. When the same
-  /// name exists in several installed packs, prefers packs whose bounds
-  /// contain the tapped point, then the entry nearest to it. Returns null
-  /// when no entry matches (unnamed trail, index not downloaded yet).
+  /// Only [packId]'s own index is consulted: the same name in another pack is
+  /// a different trail (or only part of this one), so it is never used.
+  /// Matches [name] (case-insensitive, trimmed) and [source]. Returns null
+  /// when [packId] is unknown, its index is missing, or no entry matches
+  /// (unnamed trail), so the caller keeps the tapped segment's length.
   double? wholeTrailLengthMeters(
     String? name,
     String source, {
-    required double lat,
-    required double lon,
+    required String? packId,
   }) {
     final key = (name ?? '').trim().toLowerCase();
-    if (key.isEmpty) return null;
-    NamedTrailEntry? best;
-    var bestInPack = false;
-    var bestDist = double.infinity;
-    _namedByPack.forEach((packId, entries) {
-      final pack = _installed[packId];
-      final inPack =
-          pack != null && _headerContains(pack.archive.header.bounds, lat, lon);
-      for (final e in entries) {
-        if (e.source != source || e.name.trim().toLowerCase() != key) continue;
-        if (e.lengthMeters <= 0) continue;
-        final d = haversineMeters(lat, lon, e.lat, e.lon);
-        final better =
-            best == null ||
-            (inPack && !bestInPack) ||
-            (inPack == bestInPack && d < bestDist);
-        if (better) {
-          best = e;
-          bestInPack = inPack;
-          bestDist = d;
-        }
-      }
-    });
-    return best?.lengthMeters;
+    if (key.isEmpty || packId == null) return null;
+    final entries = _namedByPack[packId];
+    if (entries == null) return null;
+    for (final e in entries) {
+      if (e.source != source || e.name.trim().toLowerCase() != key) continue;
+      if (e.lengthMeters <= 0) continue;
+      return e.lengthMeters;
+    }
+    return null;
   }
 
   /// Test hook: use [dir] as the packs directory and forget loaded state.
