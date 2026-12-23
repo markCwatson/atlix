@@ -38,6 +38,12 @@ class RegionLookup {
     _polygons = decodeRegionPolygons(bytes);
   }
 
+  /// Whether the boundary polygons are loaded.
+  static bool get isLoaded => _polygons != null;
+
+  /// Loaded boundary polygons by region code (includes `DC`), or null.
+  static Map<String, List<Float64List>>? get polygonsForTesting => _polygons;
+
   /// Returns the state/province code for the given coordinates, or null
   /// if outside US/Canada or if the boundary asset is not loaded.
   static String? lookup(double lat, double lon) {

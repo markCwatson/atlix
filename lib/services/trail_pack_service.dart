@@ -11,7 +11,9 @@ import '../config.dart';
 import '../models/gpx_route.dart';
 import '../models/hike_track.dart';
 import 'land_pack_service.dart';
+import 'pack_bounds.dart';
 import 'pmtiles_reader.dart';
+import 'region_lookup.dart';
 
 /// Vector tile layer name inside every trail PMTiles pack (matches
 /// `LAYER = "trails"` in `tools/build_trail_tiles.py`).
@@ -155,21 +157,12 @@ class TrailPackInfo {
       ? Uri.parse(namesUrl)
       : Uri.parse(indexUrl).resolve(namesFile);
 
-  bool containsPoint(double lat, double lon) {
-    if (bounds.length != 4) return false;
-    return lon >= bounds[0] &&
-        lon <= bounds[2] &&
-        lat >= bounds[1] &&
-        lat <= bounds[3];
-  }
+  /// Handles bounding boxes that cross the antimeridian (Alaska).
+  bool containsPoint(double lat, double lon) =>
+      PackBounds.packBoundsContainPoint(bounds, lat, lon);
 
-  bool intersectsBounds(double south, double west, double north, double east) {
-    if (bounds.length != 4) return false;
-    return bounds[0] <= east &&
-        bounds[2] >= west &&
-        bounds[1] <= north &&
-        bounds[3] >= south;
-  }
+  bool intersectsBounds(double south, double west, double north, double east) =>
+      PackBounds.packBoundsIntersectArea(bounds, south, west, north, east);
 }
 
 /// The hosted trail index built by `tools/build_trail_tiles.py`.
@@ -266,6 +259,8 @@ class TrailPackService {
   static const String serverPrefix = 'trail-';
 
   static const Duration _retryAfter = Duration(minutes: 2);
+  final Map<String, DateTime> _namesFailure = {};
+  final Set<String> _namesInFlight = {};
   static const Duration _updateCheckEvery = Duration(days: 7);
   static const int largePackBytes = 25 * 1000 * 1000;
 
@@ -342,6 +337,21 @@ class TrailPackService {
     limit: limit,
   );
 
+  /// Test hook: use [dir] as the packs directory and forget loaded state.
+  @visibleForTesting
+  Future<void> debugReset({Directory? dir}) async {
+    for (final id in _installed.keys.toList()) {
+      await _close(id);
+    }
+    _namedByPack.clear();
+    _namesFailure.clear();
+    _namesInFlight.clear();
+    _index = null;
+    _indexFailedAt = null;
+    _loaded = false;
+    _dir = dir;
+  }
+
   Future<Directory> _packsDir() async {
     if (_dir != null) return _dir!;
     final support = await getApplicationSupportDirectory();
@@ -373,6 +383,11 @@ class TrailPackService {
         final archive = await PmtilesArchive.open(ent.path);
         _register(id, await ent.length(), archive);
         await _loadNamesForPack(d, id);
+        if (!_namedByPack.containsKey(id)) {
+          // The companion name index never arrived (or is damaged): fetch it
+          // again in the background so offline trail search fills in.
+          unawaited(ensureNamesIndex(id));
+        }
       } catch (e) {
         debugPrint('[TrailPacks] skipping unreadable pack $id: $e');
       }
@@ -380,12 +395,15 @@ class TrailPackService {
     revision.value++;
   }
 
+  /// Whether pack [id] has a readable offline trail-name index loaded.
+  bool hasNamesIndex(String id) => _namedByPack.containsKey(id);
+
   Future<void> _loadNamesForPack(Directory d, String id) async {
     final nf = _namesFile(d, id);
     if (!await nf.exists()) return;
     try {
       final raw = jsonDecode(await nf.readAsString());
-      if (raw is List) {
+      if (raw is List && raw.isNotEmpty) {
         _namedByPack[id] = [
           for (final item in raw)
             if (item is Map)
@@ -451,6 +469,7 @@ class TrailPackService {
     double lat,
     double lon, {
     bool allowLarge = true,
+    List<double>? viewBounds,
   }) async {
     await loadInstalled();
     if (!isConfigured) {
@@ -469,7 +488,31 @@ class TrailPackService {
         packs: local,
       );
     }
-    final matching = idx.packsForPoint(lat, lon);
+    // With the visible area known, match every pack the viewport touches so
+    // zoomed-out views keep neighbouring regions' trails; otherwise match the
+    // centre point.
+    final useView = viewBounds != null && viewBounds.length == 4;
+    var matching = useView
+        ? idx.packsIntersectingBounds(
+            viewBounds[0],
+            viewBounds[1],
+            viewBounds[2],
+            viewBounds[3],
+          )
+        : idx.packsForPoint(lat, lon);
+    matching = await _narrowToNearbyRegions(
+      idx,
+      matching,
+      useView
+          ? PackRegionFilter.sampleArea(
+              viewBounds[0],
+              viewBounds[1],
+              viewBounds[2],
+              viewBounds[3],
+            )
+          : [(lat, lon)],
+      area: useView ? viewBounds : null,
+    );
     if (matching.isEmpty) {
       return (
         result: LandEnsureResult.noCoverage,
@@ -503,11 +546,17 @@ class TrailPackService {
         packs: local,
       );
     }
-    final matching = idx.packsIntersectingBounds(
+    var matching = idx.packsIntersectingBounds(
       bounds[0],
       bounds[1],
       bounds[2],
       bounds[3],
+    );
+    matching = await _narrowToNearbyRegions(
+      idx,
+      matching,
+      PackRegionFilter.sampleArea(bounds[0], bounds[1], bounds[2], bounds[3]),
+      area: bounds,
     );
     if (matching.isEmpty) {
       return (
@@ -516,6 +565,31 @@ class TrailPackService {
       );
     }
     return _ensurePackList(matching, allowLarge: allowLarge);
+  }
+
+  /// Drops bounding-box matches whose own region is far from every sampled
+  /// point (see [PackRegionFilter]). Also resolves min/max dateline boxes
+  /// (Alaska) exactly when the boundary data is loaded.
+  Future<List<TrailPackInfo>> _narrowToNearbyRegions(
+    TrailIndex idx,
+    List<TrailPackInfo> matching,
+    List<(double, double)> samples, {
+    List<double>? area,
+  }) async {
+    if (matching.isEmpty) return matching;
+    await RegionLookup.init();
+    final keep = PackRegionFilter.filter(
+      [for (final p in matching) p.id],
+      samples,
+      area: area,
+    ).toSet();
+    final out = [
+      for (final p in matching)
+        if (keep.contains(p.id)) p,
+    ];
+    // Without boundary data, a min/max dateline box was already narrowed by
+    // the Alaska longitude fallback in [PackBounds.containsLon].
+    return out;
   }
 
   Future<({LandEnsureResult result, List<InstalledTrailPack> packs})>
@@ -532,7 +606,8 @@ class TrailPackService {
       if (r == LandEnsureResult.installed &&
           overall == LandEnsureResult.present) {
         overall = LandEnsureResult.installed;
-      } else if (r == LandEnsureResult.offline || r == LandEnsureResult.failed) {
+      } else if (r == LandEnsureResult.offline ||
+          r == LandEnsureResult.failed) {
         overall = r;
       }
     }
@@ -556,11 +631,7 @@ class TrailPackService {
   ];
 
   static bool _headerContains(List<double> b, double lat, double lon) =>
-      b.length == 4 &&
-      lon >= b[0] &&
-      lon <= b[2] &&
-      lat >= b[1] &&
-      lat <= b[3];
+      PackBounds.packBoundsContainPoint(b, lat, lon);
 
   static bool _headerIntersects(
     List<double> b,
@@ -568,12 +639,7 @@ class TrailPackService {
     double west,
     double north,
     double east,
-  ) =>
-      b.length == 4 &&
-      b[0] <= east &&
-      b[2] >= west &&
-      b[1] <= north &&
-      b[3] >= south;
+  ) => PackBounds.packBoundsIntersectArea(b, south, west, north, east);
 
   Future<LandEnsureResult> ensurePack(
     String id, {
@@ -581,7 +647,10 @@ class TrailPackService {
     bool force = false,
   }) async {
     await loadInstalled();
-    if (!force && _installed.containsKey(id)) return LandEnsureResult.present;
+    if (!force && _installed.containsKey(id)) {
+      if (!_namedByPack.containsKey(id)) unawaited(ensureNamesIndex(id));
+      return LandEnsureResult.present;
+    }
     if (!isConfigured) return LandEnsureResult.noCoverage;
     if (_inFlight.contains(id)) return LandEnsureResult.deferred;
     final failedAt = _lastFailure[id];
@@ -624,8 +693,14 @@ class TrailPackService {
       final idx = await index();
       if (idx == null) return;
       final ids = <String>{};
+      await RegionLookup.init();
       for (final (lat, lon) in points) {
-        for (final p in idx.packsForPoint(lat, lon)) {
+        final m = await _narrowToNearbyRegions(
+          idx,
+          idx.packsForPoint(lat, lon),
+          [(lat, lon)],
+        );
+        for (final p in m) {
           ids.add(p.id);
         }
       }
@@ -666,8 +741,7 @@ class TrailPackService {
     if (!isConfigured) return;
     final rec = await _readRecords();
     final last = DateTime.tryParse((rec['lastCheck'] as String?) ?? '');
-    if (last != null &&
-        DateTime.now().difference(last) < _updateCheckEvery) {
+    if (last != null && DateTime.now().difference(last) < _updateCheckEvery) {
       return;
     }
     await loadInstalled();
@@ -750,19 +824,10 @@ class TrailPackService {
       await part.rename(dest.path);
       _register(info.id, got, await PmtilesArchive.open(dest.path));
 
-      // Best-effort download of companion offline trail-name index.
+      // Companion offline trail-name index. Best effort here; if it fails
+      // the pack still installs and [ensureNamesIndex] retries it later.
       if (info.namesFile.isNotEmpty) {
-        try {
-          final nResp = await client
-              .get(info.namesDownloadUri(indexUrl))
-              .timeout(const Duration(seconds: 20));
-          if (nResp.statusCode == 200) {
-            await _namesFile(d, info.id).writeAsBytes(nResp.bodyBytes);
-            await _loadNamesForPack(d, info.id);
-          }
-        } catch (e) {
-          debugPrint('[TrailPacks] names index fetch for ${info.id} failed: $e');
-        }
+        await _downloadNames(client, d, info);
       }
 
       final rec = await _readRecords();
@@ -774,6 +839,81 @@ class TrailPackService {
     } finally {
       client.close();
       if (await part.exists()) await part.delete();
+    }
+  }
+
+  /// Downloads and stores the `<id>-names.json` trail-name index for [info].
+  /// Writes to a temp file and renames so a partial write never leaves a
+  /// truncated index behind. Returns true when the index is loaded.
+  Future<bool> _downloadNames(
+    http.Client client,
+    Directory d,
+    TrailPackInfo info,
+  ) async {
+    try {
+      final nResp = await client
+          .get(info.namesDownloadUri(indexUrl))
+          .timeout(const Duration(seconds: 20));
+      if (nResp.statusCode != 200) {
+        debugPrint(
+          '[TrailPacks] names index for ${info.id}: HTTP ${nResp.statusCode}',
+        );
+        return false;
+      }
+      final decoded = jsonDecode(utf8.decode(nResp.bodyBytes));
+      if (decoded is! List) return false;
+      final target = _namesFile(d, info.id);
+      final tmp = File('${target.path}.part');
+      await tmp.writeAsBytes(nResp.bodyBytes, flush: true);
+      await tmp.rename(target.path);
+      await _loadNamesForPack(d, info.id);
+      return _namedByPack.containsKey(info.id);
+    } catch (e) {
+      debugPrint('[TrailPacks] names index fetch for ${info.id} failed: $e');
+      return false;
+    }
+  }
+
+  /// Makes sure the offline trail-name index for installed pack [id] is on
+  /// the device, downloading it if it is missing or unreadable. Failed
+  /// attempts are retried after [_retryAfter]. Safe to call often.
+  Future<bool> ensureNamesIndex(String id) async {
+    if (_namedByPack.containsKey(id)) return true;
+    if (!_installed.containsKey(id) || !isConfigured) return false;
+    if (_namesInFlight.contains(id)) return false;
+    final failedAt = _namesFailure[id];
+    if (failedAt != null && DateTime.now().difference(failedAt) < _retryAfter) {
+      return false;
+    }
+    _namesInFlight.add(id);
+    final client = http.Client();
+    try {
+      final d = await _packsDir();
+      // A damaged file on disk: try loading again before downloading.
+      await _loadNamesForPack(d, id);
+      if (_namedByPack.containsKey(id)) return true;
+      final idx = await index();
+      final info = idx?.packById(id);
+      if (info == null || info.namesFile.isEmpty) return false;
+      final ok = await _downloadNames(client, d, info);
+      if (ok) {
+        _namesFailure.remove(id);
+        revision.value++;
+      } else {
+        _namesFailure[id] = DateTime.now();
+      }
+      return ok;
+    } finally {
+      client.close();
+      _namesInFlight.remove(id);
+    }
+  }
+
+  /// Retries missing trail-name indexes for every installed pack.
+  Future<void> ensureAllNamesIndexes() async {
+    await loadInstalled();
+    for (final id in _installed.keys.toList()) {
+      if (!_namedByPack.containsKey(id)) await ensureNamesIndex(id);
     }
   }
 

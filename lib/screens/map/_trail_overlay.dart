@@ -26,10 +26,7 @@ extension _MapScreenTrailOverlay on _MapScreenState {
   static String _trailLabelId(String id) => 'trail-pack-$id-label';
 
   List<String> get _trailQueryLayerIds => [
-    for (final id in _trailPackIds) ...[
-      _trailLineId(id),
-      _trackLineId(id),
-    ],
+    for (final id in _trailPackIds) ...[_trailLineId(id), _trackLineId(id)],
   ];
 
   Future<void> _addTrailOverlayLayers() async {
@@ -75,7 +72,11 @@ extension _MapScreenTrailOverlay on _MapScreenState {
       await _mapboxMap!.style.setStyleLayerProperty(
         _trackLineId(pack.id),
         'filter',
-        ['==', ['get', 'kind'], 'track'],
+        [
+          '==',
+          ['get', 'kind'],
+          'track',
+        ],
       );
       await _mapboxMap!.style.addLayer(
         LineLayer(
@@ -91,7 +92,11 @@ extension _MapScreenTrailOverlay on _MapScreenState {
       await _mapboxMap!.style.setStyleLayerProperty(
         _trailLineId(pack.id),
         'filter',
-        ['!=', ['get', 'kind'], 'track'],
+        [
+          '!=',
+          ['get', 'kind'],
+          'track',
+        ],
       );
       await _mapboxMap!.style.addLayer(
         SymbolLayer(
@@ -145,8 +150,32 @@ extension _MapScreenTrailOverlay on _MapScreenState {
     lon ??= _effectiveLon;
     if (lat == null || lon == null) return;
 
+    // Visible area, so zoomed-out views also load neighbouring regions'
+    // packs that the viewport reaches (centre-point matching otherwise).
+    List<double>? viewBounds;
+    try {
+      final cam = await _mapboxMap!.getCameraState();
+      final vb = await _mapboxMap!.coordinateBoundsForCamera(
+        CameraOptions(
+          center: cam.center,
+          zoom: cam.zoom,
+          bearing: cam.bearing,
+          pitch: cam.pitch,
+        ),
+      );
+      final sw = vb.southwest.coordinates;
+      final ne = vb.northeast.coordinates;
+      viewBounds = [
+        sw.lat.toDouble(),
+        sw.lng.toDouble(),
+        ne.lat.toDouble(),
+        ne.lng.toDouble(),
+      ];
+    } catch (_) {}
+    if (!mounted || !_trailOverlayEnabled) return;
+
     final svc = TrailPackService.instance;
-    final res = await svc.ensurePacksForPoint(lat, lon);
+    final res = await svc.ensurePacksForPoint(lat, lon, viewBounds: viewBounds);
     if (!mounted || !_trailOverlayEnabled) return;
 
     if (res.result == LandEnsureResult.offline && !svc.offlineNoticeShown) {
@@ -292,6 +321,8 @@ extension _MapScreenTrailOverlay on _MapScreenState {
   Future<void> _showTrailSearchSheet() async {
     final hikesCubit = context.read<HikeTrackCubit>();
     await TrailPackService.instance.loadInstalled();
+    // Fill in any trail-name index that failed to download earlier.
+    unawaited(TrailPackService.instance.ensureAllNamesIndexes());
     if (!mounted) return;
     double? nearLat = _effectiveLat;
     double? nearLon = _effectiveLon;
@@ -687,7 +718,18 @@ class _TrailSearchSheetState extends State<TrailSearchSheet> {
   String _query = '';
 
   @override
+  void initState() {
+    super.initState();
+    TrailPackService.instance.revision.addListener(_onPacksChanged);
+  }
+
+  void _onPacksChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    TrailPackService.instance.revision.removeListener(_onPacksChanged);
     _controller.dispose();
     super.dispose();
   }

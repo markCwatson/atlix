@@ -8,7 +8,9 @@ import 'package:path_provider/path_provider.dart';
 
 import '../config.dart';
 import 'land_pack_service.dart';
+import 'pack_bounds.dart';
 import 'pmtiles_reader.dart';
+import 'region_lookup.dart';
 
 /// Vector tile layer name inside every hunting-unit PMTiles pack (matches
 /// `LAYER = "hunting_units"` in `tools/build_hunting_units.py`).
@@ -74,23 +76,14 @@ class HuntingUnitPackInfo {
 
   /// True when [lat]/[lon] falls inside this pack's `[west, south, east, north]`
   /// bounding box.
-  bool containsPoint(double lat, double lon) {
-    if (bounds.length != 4) return false;
-    return lon >= bounds[0] &&
-        lon <= bounds[2] &&
-        lat >= bounds[1] &&
-        lat <= bounds[3];
-  }
+  /// Handles bounding boxes that cross the antimeridian.
+  bool containsPoint(double lat, double lon) =>
+      PackBounds.packBoundsContainPoint(bounds, lat, lon);
 
   /// True when this pack's `[west, south, east, north]` box overlaps
   /// `[south, west, north, east]`.
-  bool intersectsBounds(double south, double west, double north, double east) {
-    if (bounds.length != 4) return false;
-    return bounds[0] <= east &&
-        bounds[2] >= west &&
-        bounds[1] <= north &&
-        bounds[3] >= south;
-  }
+  bool intersectsBounds(double south, double west, double north, double east) =>
+      PackBounds.packBoundsIntersectArea(bounds, south, west, north, east);
 }
 
 /// The hosted hunting-unit index built by `tools/build_hunting_units.py`.
@@ -308,6 +301,7 @@ class HuntingUnitPackService {
   ensurePacksForPoint(
     double lat,
     double lon, {
+    List<double>? viewBounds,
     bool allowLarge = true,
   }) async {
     await loadInstalled();
@@ -327,7 +321,27 @@ class HuntingUnitPackService {
         packs: local,
       );
     }
-    final matching = idx.packsForPoint(lat, lon);
+    final useView = viewBounds != null && viewBounds.length == 4;
+    var matching = useView
+        ? idx.packsIntersectingBounds(
+            viewBounds[0],
+            viewBounds[1],
+            viewBounds[2],
+            viewBounds[3],
+          )
+        : idx.packsForPoint(lat, lon);
+    matching = await _narrowToNearbyRegions(
+      matching,
+      useView
+          ? PackRegionFilter.sampleArea(
+              viewBounds[0],
+              viewBounds[1],
+              viewBounds[2],
+              viewBounds[3],
+            )
+          : [(lat, lon)],
+      area: useView ? viewBounds : null,
+    );
     if (matching.isEmpty) {
       return (
         result: LandEnsureResult.noCoverage,
@@ -361,11 +375,16 @@ class HuntingUnitPackService {
         packs: local,
       );
     }
-    final matching = idx.packsIntersectingBounds(
+    var matching = idx.packsIntersectingBounds(
       bounds[0],
       bounds[1],
       bounds[2],
       bounds[3],
+    );
+    matching = await _narrowToNearbyRegions(
+      matching,
+      PackRegionFilter.sampleArea(bounds[0], bounds[1], bounds[2], bounds[3]),
+      area: bounds,
     );
     if (matching.isEmpty) {
       return (
@@ -390,7 +409,8 @@ class HuntingUnitPackService {
       if (r == LandEnsureResult.installed &&
           overall == LandEnsureResult.present) {
         overall = LandEnsureResult.installed;
-      } else if (r == LandEnsureResult.offline || r == LandEnsureResult.failed) {
+      } else if (r == LandEnsureResult.offline ||
+          r == LandEnsureResult.failed) {
         overall = r;
       }
     }
@@ -417,11 +437,7 @@ class HuntingUnitPackService {
   ];
 
   static bool _headerContains(List<double> b, double lat, double lon) =>
-      b.length == 4 &&
-      lon >= b[0] &&
-      lon <= b[2] &&
-      lat >= b[1] &&
-      lat <= b[3];
+      PackBounds.packBoundsContainPoint(b, lat, lon);
 
   static bool _headerIntersects(
     List<double> b,
@@ -429,12 +445,7 @@ class HuntingUnitPackService {
     double west,
     double north,
     double east,
-  ) =>
-      b.length == 4 &&
-      b[0] <= east &&
-      b[2] >= west &&
-      b[1] <= north &&
-      b[3] >= south;
+  ) => PackBounds.packBoundsIntersectArea(b, south, west, north, east);
 
   Future<LandEnsureResult> ensurePack(
     String id, {
@@ -480,6 +491,26 @@ class HuntingUnitPackService {
   }
 
   /// Background prefetch for the given points; large packs wait for Wi-Fi.
+  /// Drops bounding-box matches whose own region is far from every sampled
+  /// point (see [PackRegionFilter]).
+  Future<List<HuntingUnitPackInfo>> _narrowToNearbyRegions(
+    List<HuntingUnitPackInfo> matching,
+    List<(double, double)> samples, {
+    List<double>? area,
+  }) async {
+    if (matching.length <= 1) return matching;
+    await RegionLookup.init();
+    final keep = PackRegionFilter.filter(
+      [for (final p in matching) p.id],
+      samples,
+      area: area,
+    ).toSet();
+    return [
+      for (final p in matching)
+        if (keep.contains(p.id)) p,
+    ];
+  }
+
   Future<void> prefetch(List<(double, double)> points) async {
     if (!isConfigured) return;
     try {
@@ -487,7 +518,10 @@ class HuntingUnitPackService {
       if (idx == null) return;
       final ids = <String>{};
       for (final (lat, lon) in points) {
-        for (final p in idx.packsForPoint(lat, lon)) {
+        final m = await _narrowToNearbyRegions(idx.packsForPoint(lat, lon), [
+          (lat, lon),
+        ]);
+        for (final p in m) {
           ids.add(p.id);
         }
       }
@@ -530,8 +564,7 @@ class HuntingUnitPackService {
     if (!isConfigured) return;
     final rec = await _readRecords();
     final last = DateTime.tryParse((rec['lastCheck'] as String?) ?? '');
-    if (last != null &&
-        DateTime.now().difference(last) < _updateCheckEvery) {
+    if (last != null && DateTime.now().difference(last) < _updateCheckEvery) {
       return;
     }
     await loadInstalled();

@@ -134,8 +134,32 @@ extension _MapScreenHuntingUnitOverlay on _MapScreenState {
     lon ??= _effectiveLon;
     if (lat == null || lon == null) return;
 
+    // Visible area, so zoomed-out views also load neighbouring regions'
+    // packs that the viewport reaches.
+    List<double>? viewBounds;
+    try {
+      final cam = await _mapboxMap!.getCameraState();
+      final vb = await _mapboxMap!.coordinateBoundsForCamera(
+        CameraOptions(
+          center: cam.center,
+          zoom: cam.zoom,
+          bearing: cam.bearing,
+          pitch: cam.pitch,
+        ),
+      );
+      final sw = vb.southwest.coordinates;
+      final ne = vb.northeast.coordinates;
+      viewBounds = [
+        sw.lat.toDouble(),
+        sw.lng.toDouble(),
+        ne.lat.toDouble(),
+        ne.lng.toDouble(),
+      ];
+    } catch (_) {}
+    if (!mounted || !_huntingUnitOverlayEnabled) return;
+
     final svc = HuntingUnitPackService.instance;
-    final res = await svc.ensurePacksForPoint(lat, lon);
+    final res = await svc.ensurePacksForPoint(lat, lon, viewBounds: viewBounds);
     if (!mounted || !_huntingUnitOverlayEnabled) return;
 
     if (res.result == LandEnsureResult.offline && !svc.offlineNoticeShown) {
