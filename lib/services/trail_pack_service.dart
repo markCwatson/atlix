@@ -383,6 +383,53 @@ class TrailPackService {
     return null;
   }
 
+  /// Default map credit for trail packs, matching the published trails
+  /// index ("© OpenStreetMap contributors (ODbL)").
+  static const String defaultTrailAttribution =
+      '© OpenStreetMap contributors (ODbL)';
+
+  static const String _usfsCredit =
+      'USDA Forest Service via USGS The National Map (Public Domain / CC0)';
+  static const String _nsCredit =
+      'Province of Nova Scotia (Open Government Licence – Nova Scotia)';
+
+  /// Credit shown in the map attribution control while trail pack [id] is
+  /// drawn.
+  ///
+  /// Starts from the loaded trails index attribution, or
+  /// [defaultTrailAttribution] when no index is loaded. Packs can also hold
+  /// US Forest Service or Nova Scotia trails, so their credits (worded as in
+  /// the trail sheet) are appended when the pack's index entry or its
+  /// offline names index shows those sources.
+  String mapAttributionForPack(String id) {
+    final fromIndex = _index?.attribution.trim() ?? '';
+    final parts = <String>[
+      fromIndex.isNotEmpty ? fromIndex : defaultTrailAttribution,
+    ];
+    final sources = <String>{
+      for (final e in _namedByPack[id] ?? const <NamedTrailEntry>[]) e.source,
+    };
+    final info = _index?.packById(id);
+    final meta = info == null
+        ? ''
+        : '${info.source} ${info.notice}'.toLowerCase();
+    final hasUsfs =
+        sources.contains('usfs') ||
+        meta.contains('forest service') ||
+        meta.contains('usfs');
+    final hasNs =
+        sources.contains('ns') ||
+        meta.contains('nova scotia') ||
+        RegExp(r'(^|\W)ns(\W|$)').hasMatch(meta);
+    if (hasUsfs && !parts.any((p) => p.contains(_usfsCredit))) {
+      parts.add(_usfsCredit);
+    }
+    if (hasNs && !parts.any((p) => p.contains(_nsCredit))) {
+      parts.add(_nsCredit);
+    }
+    return parts.join('; ');
+  }
+
   /// Test hook: use [dir] as the packs directory and forget loaded state.
   @visibleForTesting
   Future<void> debugReset({Directory? dir}) async {
