@@ -30,6 +30,9 @@ extension _MapScreenLandOverlay on _MapScreenState {
     'federal_park': const Color(0xFFB5651D).toARGB32(),
     'provincial_park': const Color(0xFF2E7D32).toARGB32(),
     'crown_land': const Color(0xFFFBC02D).toARGB32(),
+    // Quebec public land use plan zones (PATP): planned public land, not
+    // surveyed ownership.
+    'public_land_zone': const Color(0xFFFFE082).toARGB32(),
     'wildlife_mgmt': const Color(0xFF827717).toARGB32(),
     'conservation': const Color(0xFF00897B).toARGB32(),
     'military': const Color(0xFFC62828).toARGB32(),
@@ -49,6 +52,7 @@ extension _MapScreenLandOverlay on _MapScreenState {
     'federal_park': 'Federal Parks',
     'provincial_park': 'Provincial Parks',
     'crown_land': 'Crown Land',
+    'public_land_zone': 'Public Land Plan Zones (QC, not ownership)',
     'wildlife_mgmt': 'Wildlife Mgmt Areas',
     'conservation': 'Conservation Areas',
     'military': 'Military / Restricted',
@@ -139,8 +143,28 @@ extension _MapScreenLandOverlay on _MapScreenState {
   Future<void> _addLandPackLayers(List<Object> matchExpr) async {
     final service = LandPackService.instance;
     await service.loadInstalled();
-    for (final pack in service.installed) {
+    final shown = await service.installedForDisplay();
+    await _dropSupersededLandPackLayers({for (final p in shown) p.id});
+    for (final pack in shown) {
       await _addLandPackLayer(pack, matchExpr);
+    }
+  }
+
+  /// Removes layers of packs that [LandPackService.installedForDisplay] no
+  /// longer returns, e.g. an old `ca-QC` once `ca-QC1/2/3` are installed.
+  Future<void> _dropSupersededLandPackLayers(Set<String> keep) async {
+    if (_mapboxMap == null) return;
+    for (final id in _landPackIds.toList()) {
+      if (keep.contains(id)) continue;
+      for (final layer in [_packFillId(id), _packLineId(id)]) {
+        try {
+          await _mapboxMap!.style.removeStyleLayer(layer);
+        } catch (_) {}
+      }
+      try {
+        await _mapboxMap!.style.removeStyleSource(_packSourceId(id));
+      } catch (_) {}
+      _landPackIds.remove(id);
     }
   }
 
@@ -205,7 +229,12 @@ extension _MapScreenLandOverlay on _MapScreenState {
     }
     final pack = res.pack;
     if (pack == null) return;
-    await _addLandPackLayer(pack, _landColorExpr());
+    final shown = await svc.installedForDisplay();
+    if (!mounted || !_landOverlayEnabled) return;
+    await _dropSupersededLandPackLayers({for (final p in shown) p.id});
+    if (shown.any((p) => p.id == pack.id)) {
+      await _addLandPackLayer(pack, _landColorExpr());
+    }
     if (_landOverlayFilters.length < allManagerCategories.length) {
       await _updateLandOverlayFilter(_landOverlayFilters);
     }
@@ -233,13 +262,17 @@ extension _MapScreenLandOverlay on _MapScreenState {
     if (pts.isEmpty) return;
     if (_activityProfile.showSetback) {
       unawaited(SetbackPackService.instance.prefetch(pts));
+      unawaited(HuntingUnitPackService.instance.prefetch(pts));
     }
     unawaited(ParcelPackService.instance.prefetch(pts));
+    unawaited(TrailPackService.instance.prefetch(pts));
     await LandPackService.instance.prefetch(pts);
     // Show anything new right away if the overlay is on.
     if (mounted && _landOverlayEnabled) {
       final expr = _landColorExpr();
-      for (final p in LandPackService.instance.installed) {
+      final shown = await LandPackService.instance.installedForDisplay();
+      await _dropSupersededLandPackLayers({for (final p in shown) p.id});
+      for (final p in shown) {
         await _addLandPackLayer(p, expr);
       }
       if (_landOverlayFilters.length < allManagerCategories.length) {
@@ -449,11 +482,15 @@ extension _MapScreenLandOverlay on _MapScreenState {
                             borderRadius: BorderRadius.circular(3),
                           ),
                         ),
-                        Text(
-                          entry.value,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
+                        // Long labels (e.g. "Public Land Plan Zones (QC, not
+                        // ownership)") wrap instead of overflowing the row.
+                        Flexible(
+                          child: Text(
+                            entry.value,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                            ),
                           ),
                         ),
                       ],

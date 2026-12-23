@@ -3,6 +3,19 @@
 Notable changes to Atlix Outdoors. Build numbers are the `+N` part of the
 `pubspec.yaml` version; each one was uploaded to TestFlight.
 
+## 1.0.29 (build 42) - 2026-12-23
+
+### Map layers
+
+- New offline Trails & Woods Tracks overlay: trail packs for the visible area download automatically and stay available offline (OpenStreetMap trails, USDA Forest Service National Forest trails, and Nova Scotia topographic trails and woods tracks).
+- Tap a trail to open its sheet with the trail type, the whole named trail length, surface, and climb and elevation for the tapped segment, plus the trail's data source.
+- Trail search (long-press the Trails button) searches named trails in downloaded packs and saved hikes.
+- Saved hikes can be followed as a personal trail from the saved hike tracks list.
+- Trail data credits (from each pack's own metadata) are added to the map attribution, and the trail sheet shows the source credit.
+- New offline Hunting Units overlay with unit boundaries and labels for ON, AB, BC, SK, MB, NB and NS, and for Michigan, Nebraska, Kentucky and Vermont. Tap a unit to see its unit, name, type, agency and source, and drop a waypoint there.
+- Land overlay adds Quebec public land use plan zones and Manitoba provincial forests and Crown wildlife lands.
+- Long Land Overlay category labels now wrap instead of overflowing.
+
 ## 1.0.24 (build 29) - 2026-12-13
 
 ### Map HUD

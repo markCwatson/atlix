@@ -11,9 +11,11 @@ uses the packs.
 
 - **US:** USGS PAD-US 4.1, one pack per state plus DC.
 - **Canada:** CPCAD protected areas for every province and territory, plus
-  provincial Crown land for NS, NB, ON and BC, and Wildlife Habitat Protection
-  Act lands for SK. BC and ON are big, so each is split west to east into three
-  packs.
+  provincial Crown land for NS, NB, ON and BC, Wildlife Habitat Protection
+  Act lands for SK, Manitoba provincial forests and Crown wildlife areas (partial
+  coverage), and Quebec public land use plan zones (planning zones, not
+  ownership, drawn pale yellow). BC, ON and QC are big, so each is split west to
+  east into three packs.
 - Built by `tools/build_land_tiles.py` into PMTiles files and hosted in the
   public GitHub repo [markCwatson/atlix-land-data](https://github.com/markCwatson/atlix-land-data)
   (`us/`, `ca/`, and an `index.json` listing each pack's size, sha256, bounds

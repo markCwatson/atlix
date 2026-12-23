@@ -124,6 +124,8 @@ import '../saved_plants_screen.dart';
 import '../saved_tracks_screen.dart';
 import '../offline_regions_screen.dart';
 import '../../services/land_pack_service.dart';
+import '../../services/hunting_unit_pack_service.dart';
+import '../../services/trail_pack_service.dart';
 import '../../services/parcel_pack_service.dart';
 import '../../services/setback_pack_service.dart';
 import '../../services/setback_rules.dart';
@@ -143,6 +145,8 @@ part '_poi_move.dart';
 part '_share.dart';
 part '_land_overlay.dart';
 part '_setback_overlay.dart';
+part '_hunting_unit_overlay.dart';
+part '_trail_overlay.dart';
 part '_parcel_overlay.dart';
 part '_backcountry.dart';
 part '_terrain.dart';
@@ -172,7 +176,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   double? _userLon;
   bool _locationReady = false;
   final Map<String, ShotSolution> _lineSolutions = {};
-  final Map<String, ({BallisticCalcInput input, String? profileId})> _lineCalcInputs = {};
+  final Map<String, ({BallisticCalcInput input, String? profileId})>
+  _lineCalcInputs = {};
   final Map<String, ({PatternResult result, ShotgunSetup setup})>
   _linePatterns = {};
   final Map<String, _AnnotationGroup> _annotationGroups = {};
@@ -260,6 +265,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   final Set<String> _parcelPackIds = {}; // parcel packs on the map
   Timer? _parcelViewTimer; // debounces background parcel pack fetches
   bool _parcelNoCoverageNotified = false;
+
+  // ── Hunting unit overlay state ────────────────────────────────────
+  bool _huntingUnitOverlayEnabled = false;
+  final Set<String> _huntingUnitPackIds = {}; // hunting unit packs on the map
+  Timer? _huntingUnitViewTimer; // debounces background hunting unit fetches
+  bool _huntingUnitNoCoverageNotified = false;
+
+  // ── Trail & woods-track overlay state ─────────────────────────────
+  bool _trailOverlayEnabled = false;
+  final Set<String> _trailPackIds = {}; // trail packs on the map
+  Timer? _trailViewTimer; // debounces background trail pack fetches
+  bool _trailNoCoverageNotified = false;
 
   // ── Manual location override ──────────────────────────────────────
   bool _locationOverride = false;
@@ -440,7 +457,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       // iOS may reclaim the loopback socket while suspended.
       if (_landPackIds.isNotEmpty ||
           _setbackPackIds.isNotEmpty ||
-          _parcelPackIds.isNotEmpty) {
+          _parcelPackIds.isNotEmpty ||
+          _huntingUnitPackIds.isNotEmpty ||
+          _trailPackIds.isNotEmpty) {
         LandPackService.instance.ensureServer();
       }
       _landPrefetch();
@@ -469,6 +488,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _landViewTimer?.cancel();
     _setbackViewTimer?.cancel();
     _parcelViewTimer?.cancel();
+    _huntingUnitViewTimer?.cancel();
+    _trailViewTimer?.cancel();
     _focusWeatherTimer?.cancel();
     _compassSub?.cancel();
     _stopPositionStream();
@@ -1226,12 +1247,21 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
 
-    if (_parcelOverlayEnabled && _parcelPackIds.isNotEmpty) {
-      unawaited(
-        _tryInspectParcel(gesture, lat, lon).then((hit) {
-          if (!hit && mounted) _showPoiTypePicker(lat, lon);
-        }),
-      );
+    if ((_trailOverlayEnabled && _trailPackIds.isNotEmpty) ||
+        (_parcelOverlayEnabled && _parcelPackIds.isNotEmpty) ||
+        (_huntingUnitOverlayEnabled && _huntingUnitPackIds.isNotEmpty)) {
+      unawaited(() async {
+        if (_trailOverlayEnabled && _trailPackIds.isNotEmpty) {
+          if (await _tryInspectTrail(gesture, lat, lon)) return;
+        }
+        if (_parcelOverlayEnabled && _parcelPackIds.isNotEmpty) {
+          if (await _tryInspectParcel(gesture, lat, lon)) return;
+        }
+        if (_huntingUnitOverlayEnabled && _huntingUnitPackIds.isNotEmpty) {
+          if (await _tryInspectHuntingUnit(gesture, lat, lon)) return;
+        }
+        if (mounted) _showPoiTypePicker(lat, lon);
+      }());
       return;
     }
 
@@ -1573,6 +1603,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // Keep the map and its HUD fixed when the keyboard opens for a sheet
+      // shown over the map (e.g. trail search). The side button columns are
+      // anchored to the bottom, so shrinking the body would push the left
+      // column up over the Create Profile chip. Sheets pad themselves for
+      // the keyboard; no text field lives directly on the map screen.
+      resizeToAvoidBottomInset: false,
       body: Column(
         children: [
           Expanded(
@@ -1609,6 +1645,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _onLandMapIdle(); // debounced; no-op when overlay is off
                       _onSetbackMapIdle();
                       _onParcelMapIdle();
+                      _onHuntingUnitMapIdle();
+                      _onTrailMapIdle();
                       _scheduleFocusWeather(); // debounced weather pill
                     },
                     onMapIdleListener: (_) {
@@ -1618,6 +1656,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _onLandMapIdle();
                       _onSetbackMapIdle();
                       _onParcelMapIdle();
+                      _onHuntingUnitMapIdle();
+                      _onTrailMapIdle();
                       _scheduleFocusWeather();
                     },
                   ),
@@ -1749,6 +1789,28 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               .watch<SubscriptionCubit>()
                               .isPro;
                           return _parcelOverlayButton(isPro: isPro);
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      // Hunting unit / WMU boundaries overlay
+                      if (_activityProfile.showSetback) ...[
+                        Builder(
+                          builder: (context) {
+                            final isPro = context
+                                .watch<SubscriptionCubit>()
+                                .isPro;
+                            return _huntingUnitOverlayButton(isPro: isPro);
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      // Trails & woods tracks overlay
+                      Builder(
+                        builder: (context) {
+                          final isPro = context
+                              .watch<SubscriptionCubit>()
+                              .isPro;
+                          return _trailOverlayButton(isPro: isPro);
                         },
                       ),
                       const SizedBox(height: 8),
@@ -2357,7 +2419,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 BlocBuilder<SolutionCubit, SolutionState>(
                   builder: (context, state) {
                     if (state is SolutionReady) {
-                      if (state.lineId != null && state.calculatorInput != null) {
+                      if (state.lineId != null &&
+                          state.calculatorInput != null) {
                         _lineCalcInputs[state.lineId!] = (
                           input: state.calculatorInput!,
                           profileId: state.profileId,

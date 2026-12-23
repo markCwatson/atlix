@@ -209,9 +209,25 @@ on-device loopback tile server.
 | ON | Crown Land: MNR Unpatented Land (LIO_Open08/34) | OGL-Ontario |
 | BC | ParcelMap BC, Crown Provincial / Untitled Provincial parcels | OGL-BC |
 | SK | Wildlife Habitat Protection Act lands | GOS Unrestricted Use v2.0 |
+| QC | Public land use plan zones (PATP), Donnees Quebec; Prive zones dropped; category public_land_zone (planning zones, not ownership) | CC BY 4.0 |
+| MB | Provincial forests, Crown wildlife refuges and Wildlife Management Areas (partial Crown land coverage) | Manitoba Open Data Licence |
 
-AB, MB, NL, NT, NU, PE, QC and YT are CPCAD only for now. Attribution text for
-the Canadian sources is in `atlix-land-data/ca/NOTICE`.
+AB, NL, NT, NU, PE and YT are CPCAD only for now. Skipped because no open,
+commercial-use Crown land layer was found: AB (ownership data restricted), NL
+(licence not confirmed, all rights reserved), PE (Public Land 2024 layer states no
+licence), YT/NT/NU (no open ownership layer). Attribution text for the Canadian
+sources is in atlix-land-data/ca/NOTICE.
+
+### Local source files (QC and MB)
+
+The QC and MB sources are prepared by hand and read from
+tools/land_data/raw/ca/ (the builder exits with a message if one is missing):
+
+    # Quebec PATP (Donnees Quebec, Plan d'affectation du territoire public)
+    ogr2ogr -f GeoJSON qc_patp.geojson Affectation_s.shp -t_srs EPSG:4326
+    # Manitoba Geospatial Data Portal: provincial forests, wildlife refuges,
+    # wildlife management areas, saved as
+    #   mb_provforest.geojson  mb_refuges.geojson  mb_wma.geojson
 
 ## Build
 
@@ -270,3 +286,80 @@ gh release create parcels-v1 /tmp/parcel-build/*.pmtiles /tmp/parcel-build/parce
   --repo markCwatson/atlix-land-data \
   --title "Parcel Boundary Packs v1 (Prototype)"
 ```
+
+---
+
+## Hunting Unit Boundary Packs (`build_hunting_units.py`)
+
+Builds per-province **PMTiles v3** wildlife management unit / hunting zone packs and `hunting-units-index.json` for the offline **Hunting Units** overlay. Each pack uses vector tile layer `hunting_units` (zoom 4–12) with `unit`, `name`, `kind`, `agency`, and `prov` properties.
+
+### Data sources (open commercial-use licences only)
+
+| Pack | Jurisdiction | Unit type | Source | Licence |
+|------|--------------|-----------|--------|---------|
+| `ca-on` | Ontario | Wildlife Management Unit | LIO / MNRF | OGL-Ontario |
+| `ca-ab` | Alberta | Wildlife Management Unit | Alberta Environment and Protected Areas | OGL-Alberta |
+| `ca-bc` | British Columbia | Wildlife Management Unit | DataBC / WLRS | OGL-BC |
+| `ca-sk` | Saskatchewan | Wildlife Management Zone | Government of Saskatchewan | GOS Standard Unrestricted Use v2.0 |
+| `ca-mb` | Manitoba | Game Hunting Area | Manitoba Geospatial Data Portal | OpenMB Information and Data Use Licence |
+| `ca-nb` | New Brunswick | Wildlife Management Zone | GeoNB | OGL-New Brunswick |
+| `ca-ns` | Nova Scotia | Deer Management Zone | data.novascotia.ca (`m6qa-i3w9`) | OGL-Nova Scotia |
+| `us-mi` | Michigan | Deer Management Unit | Michigan DNR open data | Public record: "no restrictions on the use, reproduction, or distribution" |
+| `us-ne` | Nebraska | Deer Management Unit | Nebraska Game and Parks Commission | "No restrictions on the use and distribution of data" |
+| `us-ky` | Kentucky | Deer Management Zone | KDFWR via Kentucky Division of Geographic Information | CC0 1.0 (credit KDFWR) |
+| `us-vt` | Vermont | Wildlife Management Unit | Vermont ANR Open Geodata | "Free of known copyright restrictions" |
+
+Features carry a `country` property (`us`; absent on the older Canadian packs, which the app treats as `ca`).
+
+### US states checked and skipped (Dec 2026)
+
+Only an explicit grant of unrestricted use was accepted. A bare "no warranty" disclaimer is not a licence, so these were skipped:
+
+| State(s) | Reason |
+|----------|--------|
+| CO (CPW), ID (IDFG), AZ (AZGFD), NM (NMDOW), NV (NDOW), WI (DNR), NH (NHFG), NJ (DEP) | Only a liability disclaimer, no grant of redistribution or commercial use. NJ's data distribution agreement adds conditions. |
+| WA (WDFW) | Custom licence text is only a scale/accuracy note; no grant. |
+| MT (FWP) | Licence text says FWP will not determine whether commercial use is permitted. |
+| NY (DEC) | "Secondary distribution of the data is not allowed." |
+| OR (ODFW) | "Boundaries may not be altered without permission" and no grant. |
+| ME (MDIFW) | "May be used and redistributed ... but may not be sold." Not compatible with a paid app. |
+| MN (DNR) | Governed by the DNR General Data and Software Licence Agreement; commercial use goes through a data request. Licence text was not retrievable. |
+| ND (Game and Fish) | "For redistribution ... please contact the Department." |
+| PA (PGC), KS, FL, MA, CT, TN, AR, SD, TX, WY, UT, AK, other states | No licence grant found in the published metadata (PA's use constraints are blank, KS carries copied TIGER boilerplate, MA/CT/TN/AR/SD list none, WY/UT/AK/TX were only checked at the agency-page level). Not verified further; treat as not yet usable. |
+
+Re-check a state if its agency publishes a licence. Add it to `SOURCES` in `build_hunting_units.py` as `US-XX`.
+
+### Build & Publish
+
+```bash
+python3 tools/build_hunting_units.py                     # all provinces
+python3 tools/build_hunting_units.py --provinces ON AB   # subset
+# add new packs to the published index without dropping existing ones:
+python3 tools/build_hunting_units.py --provinces US-MI US-NE US-KY US-VT \
+  --base-index https://github.com/markCwatson/atlix-land-data/releases/download/hunting-units-v1/hunting-units-index.json
+```
+
+Output goes to `tools/land_data/hunting_units/` (gitignored). Publish the `.pmtiles` files and `hunting-units-index.json` as a GitHub release on `markCwatson/atlix-land-data` (tag `hunting-units-v1`).
+
+---
+
+## Offline Trail & Woods-Track Packs (`build_trail_tiles.py`)
+
+Builds per-province (Canada) and per-state (US) **PMTiles v3** trail and woods-track packs (`<id>.pmtiles`), companion offline named-trail search indexes (`<id>-names.json`), and `trails-index.json` for the offline **Trails** overlay.
+
+### Data sources & attribution
+
+| Source | Coverage | Licence | Attribution |
+|--------|----------|---------|-------------|
+| OpenStreetMap (Geofabrik extracts) | US & Canada | ODbL 1.0 | © OpenStreetMap contributors |
+| USDA Forest Service National Forest System Trails (via USGS The National Map Layer 37) | US National Forests | Public Domain / CC0 | USDA Forest Service / USGS The National Map |
+| Nova Scotia Topographic Road, Trail and Rail Lines (`data.novascotia.ca/resource/a6gf-w68e`) | Nova Scotia | OGL-Nova Scotia | Province of Nova Scotia |
+
+### Build & Publish
+
+```bash
+python3 tools/build_trail_tiles.py --regions ca-ns us-vt --out /tmp/trails
+python3 tools/build_trail_tiles.py --out /tmp/trails --workers 3 --skip-existing
+```
+
+Publish the `.pmtiles`, `*-names.json`, and `trails-index.json` files as a new GitHub release (`trails-v1`) on `markCwatson/atlix-land-data`.

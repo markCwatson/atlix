@@ -71,3 +71,25 @@ Atlix Outdoors renders private property parcel boundaries completely offline usi
 ## Adding More States or Provinces
 
 Add a new builder function in `tools/build_parcel_tiles.py` (using `stream_ogr_to_pmtiles` or `stream_arcgis_rest_to_pmtiles`) and register it in `BUILDERS`. Only include datasets whose license explicitly permits redistribution in a consumer mobile app (e.g., US state public-domain open data, Canadian Open Government Licences such as OGL-NB or OGL-BC).
+
+## Skipped Jurisdictions (Licence / Coverage Audit — Dec 2026)
+
+Atlix only publishes parcel packs whose licence explicitly permits commercial redistribution in a paid consumer app (no purchased datasets, no unlicensed public-record scraping). All remaining missing US states (20) and Canadian provinces/territories (11) were audited and skipped for the following reasons:
+
+### Missing US States (20 skipped)
+- **AL, AZ, CA, GA, IL, KY, LA, MO, NV, NM, OK, OR, RI, SC, SD**: No free statewide open parcel layer; parcels are county-by-county (some fee-based or restricted).
+- **AK**: Alaska DNR `AK_Parcels` aggregates 20 local boroughs/municipalities only (Unorganized Borough largely missing) and does not publish an explicit commercial-redistribution open licence.
+- **KS**: Partial statewide coverage only and requires registration/account.
+- **MI**: No statewide public parcel layer.
+- **PA**: PASDA `PA_Parcels` is an incomplete county mosaic with no explicit commercial-redistribution open licence in its service metadata.
+- **WY**: Statewide parcel service publishes no explicit licence text permitting commercial redistribution.
+
+### Missing Canadian Provinces & Territories (11 skipped)
+- **ON**: Ontario Parcel (Teranet / MNRF) is explicitly marked restricted ("This data is not and will not be made available... commercially licensed data with restricted usage").
+- **AB**: AltaLIS / SPIN2 cadastral parcels require a paid commercial licence.
+- **SK**: ISC Surface Cadastral is under a restricted/commercial licence.
+- **MB**: No open commercial-redistribution statewide parcel layer (Teranet Manitoba / MLI restricted).
+- **QC**: Cadastre du Québec licence for commercial app redistribution is unconfirmed / fee-based.
+- **NS**: GeoNOVA Property Online parcels are fee-based / restricted.
+- **PE**: No open commercial-redistribution parcel shapefile published under OGL-PEI.
+- **NL, YT, NT, NU**: No open territory-/province-wide private-property parcel boundary dataset under a commercial-redistribution licence.
