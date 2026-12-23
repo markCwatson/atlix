@@ -209,9 +209,25 @@ on-device loopback tile server.
 | ON | Crown Land: MNR Unpatented Land (LIO_Open08/34) | OGL-Ontario |
 | BC | ParcelMap BC, Crown Provincial / Untitled Provincial parcels | OGL-BC |
 | SK | Wildlife Habitat Protection Act lands | GOS Unrestricted Use v2.0 |
+| QC | Public land use plan zones (PATP), Donnees Quebec; Prive zones dropped; category public_land_zone (planning zones, not ownership) | CC BY 4.0 |
+| MB | Provincial forests, Crown wildlife refuges and Wildlife Management Areas (partial Crown land coverage) | Manitoba Open Data Licence |
 
-AB, MB, NL, NT, NU, PE, QC and YT are CPCAD only for now. Attribution text for
-the Canadian sources is in `atlix-land-data/ca/NOTICE`.
+AB, NL, NT, NU, PE and YT are CPCAD only for now. Skipped because no open,
+commercial-use Crown land layer was found: AB (ownership data restricted), NL
+(licence not confirmed, all rights reserved), PE (Public Land 2024 layer states no
+licence), YT/NT/NU (no open ownership layer). Attribution text for the Canadian
+sources is in atlix-land-data/ca/NOTICE.
+
+### Local source files (QC and MB)
+
+The QC and MB sources are prepared by hand and read from
+tools/land_data/raw/ca/ (the builder exits with a message if one is missing):
+
+    # Quebec PATP (Donnees Quebec, Plan d'affectation du territoire public)
+    ogr2ogr -f GeoJSON qc_patp.geojson Affectation_s.shp -t_srs EPSG:4326
+    # Manitoba Geospatial Data Portal: provincial forests, wildlife refuges,
+    # wildlife management areas, saved as
+    #   mb_provforest.geojson  mb_refuges.geojson  mb_wma.geojson
 
 ## Build
 
