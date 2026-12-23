@@ -348,7 +348,9 @@ def append_usfs_tnm(out_fp, named_agg: dict, state_bbox: list[float], bbox: list
     """Append USFS National Forest trails in state_bbox from USGS TNM Layer 37."""
     base = "https://carto.nationalmap.gov/arcgis/rest/services/transportation/MapServer/37/query"
     offset = 0
-    page = 2000
+    # Large pages make the service return HTTP 500 for some states (New Mexico
+    # and Texas fail at 2000 records, Texas also at 1000); 500-record pages work.
+    page = 500
     added = 0
     geom_str = ",".join(str(x) for x in state_bbox)
     while True:
@@ -438,9 +440,11 @@ def append_usfs_tnm(out_fp, named_agg: dict, state_bbox: list[float], bbox: list
                 added += 1
                 if name:
                     record_named(named_agg, name, "trail", "usfs", ref, length, coords)
-        if len(feats) < page:
+        exceeded = bool((data.get("properties") or {}).get("exceededTransferLimit"))
+        if len(feats) < page and not exceeded:
             break
-        offset += page
+        # Advance by what the server actually returned, in case it caps pages.
+        offset += len(feats)
     if added:
         log(f"{pid}: appended {added} USFS trails")
     return added
