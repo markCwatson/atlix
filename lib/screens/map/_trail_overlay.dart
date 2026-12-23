@@ -580,8 +580,11 @@ class _TrailInfoSheetState extends State<TrailInfoSheet> {
     final units = context.units;
     final lengthM = info.lengthMeters ?? _profile?.totalDistanceMeters;
     // Climb and elevation come from the tapped feature's geometry, which is
-    // one segment (and may be cut at tile edges), not the whole trail.
-    const segmentSuffix = ' (tapped segment)';
+    // one segment (and may be cut at tile edges), not the whole trail. The
+    // note under the rows says so, rather than a "(tapped segment)" suffix
+    // in each label, which wrapped onto two lines on narrower phones.
+    final showsSegmentStats =
+        _loadingClimb || (_profile != null && _profile!.hasElevation);
     final isTrack = info.kind == 'track';
     final accent = isTrack ? const Color(0xFFD97706) : const Color(0xFF10B981);
 
@@ -633,20 +636,28 @@ class _TrailInfoSheetState extends State<TrailInfoSheet> {
             if (lengthM != null && lengthM > 0)
               _row('Length', units.distance(lengthM), emphasize: true),
             if (_loadingClimb)
-              _row('Climb$segmentSuffix', 'Calculating elevation…')
+              _row('Climb', 'Calculating elevation…')
             else if (_profile != null && _profile!.hasElevation) ...[
               _row(
-                'Climb$segmentSuffix',
+                'Climb',
                 '↑ ${units.elevation(_profile!.elevationGainMeters)}   ↓ ${units.elevation(_profile!.elevationLossMeters)}',
               ),
               if (_profile!.minElevationMeters != null &&
                   _profile!.maxElevationMeters != null)
                 _row(
-                  'Elevation$segmentSuffix',
+                  'Elevation',
                   '${units.elevation(_profile!.minElevationMeters!)} – ${units.elevation(_profile!.maxElevationMeters!)}',
                 ),
             ],
             if (info.surface != null) _row('Surface', info.surface!),
+            if (showsSegmentStats)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'Climb and elevation are for the tapped segment only.',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+              ),
             const Divider(color: Colors.white12, height: 22),
             Text(
               info.attributionText,
@@ -695,8 +706,7 @@ class _TrailInfoSheetState extends State<TrailInfoSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            // Wide enough for "Elevation (tapped segment)" on one line
-            // (about 159 px in Roboto 13), with room for rounding.
+            // Fits the longest row label, "Elevation", on one line.
             width: 172,
             child: Text(
               label,
