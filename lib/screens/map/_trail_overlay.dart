@@ -290,6 +290,7 @@ extension _MapScreenTrailOverlay on _MapScreenState {
   }
 
   Future<void> _showTrailSearchSheet() async {
+    final hikesCubit = context.read<HikeTrackCubit>();
     await TrailPackService.instance.loadInstalled();
     if (!mounted) return;
     double? nearLat = _effectiveLat;
@@ -301,7 +302,7 @@ extension _MapScreenTrailOverlay on _MapScreenState {
         nearLon = cam.center.coordinates.lng.toDouble();
       }
     } catch (_) {}
-    final savedHikes = await context.read<HikeTrackCubit>().loadSaved();
+    final savedHikes = await hikesCubit.loadSaved();
     if (!mounted) return;
 
     await showModalBottomSheet<void>(
