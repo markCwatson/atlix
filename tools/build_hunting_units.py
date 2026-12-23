@@ -11,12 +11,17 @@ One pack per province (layer `hunting_units`, zoom 4-12). Every feature has:
   prov    two-letter province code
 
 Only sources with an open licence that allows commercial use are included
-(see SOURCES). No US state is included yet: the state wildlife agencies'
-ArcGIS hubs do not state a licence that allows redistribution in a paid app.
+(see SOURCES). US states are included only where the agency's published data
+carries an explicit grant of unrestricted use (public domain / CC0 / "no
+restrictions on use, reproduction or distribution"). Most state agency hubs only
+carry a disclaimer, so those states are skipped; see tools/README.md.
+Source keys: Canadian provinces are two letters ("ON"); US states are "US-MI".
 
 Usage:
   python tools/build_hunting_units.py                 # all provinces
   python tools/build_hunting_units.py --provinces ON AB
+  python tools/build_hunting_units.py --provinces US-MI US-NE US-KY US-VT \
+      --base-index https://github.com/markCwatson/atlix-land-data/releases/download/hunting-units-v1/hunting-units-index.json
 Output (git-ignored): tools/land_data/hunting_units/ca-ON.pmtiles ... and
 hunting-units-index.json. Upload them to the GitHub release
 `hunting-units-v1` of markCwatson/atlix-land-data (see tools/README.md).
@@ -105,7 +110,50 @@ SOURCES = {
         license="OpenMB Information and Data Use License",
         notice="Game Hunting Areas, Province of Manitoba. Used under the OpenMB Information and Data Use Licence. https://www.gov.mb.ca/openmb/infomb/",
     ),
+
+    # ---- United States (state wildlife agencies). Only states whose published
+    # data carries an explicit grant of unrestricted use / public domain terms.
+    "US-MI": dict(
+        name="Michigan", kind="Deer Management Unit",
+        agency="Michigan Department of Natural Resources",
+        arcgis="https://services3.arcgis.com/Jdnp1TjADvSDxMAX/arcgis/rest/services/WILDGameSpeciesManagementUnitsAndZonesOPENDATA/FeatureServer/3",
+        unit="DeerManagementUnit", uname="MangementUnitName",
+        title="Michigan Deer Management Units",
+        license="Michigan DNR open data: public record, no restrictions on use, reproduction or distribution",
+        notice="Deer Management Units, Michigan Department of Natural Resources. Public record with no restrictions on use, reproduction or distribution; provided as is.",
+    ),
+    "US-NE": dict(
+        name="Nebraska", kind="Deer Management Unit",
+        agency="Nebraska Game and Parks Commission",
+        arcgis="https://services5.arcgis.com/IOshH1zLrIieqrNk/arcgis/rest/services/Deer_Mangement_Units_2022/FeatureServer/0",
+        unit="UnitName", title="Nebraska Deer Management Units",
+        license="Nebraska Game and Parks Commission: no restrictions on use and distribution",
+        notice="Deer Management Units, Nebraska Game and Parks Commission. No restrictions on use and distribution; for reference only.",
+    ),
+    "US-KY": dict(
+        name="Kentucky", kind="Deer Management Zone",
+        agency="Kentucky Department of Fish and Wildlife Resources",
+        arcgis="https://services3.arcgis.com/ghsX9CKghMvyYjBU/arcgis/rest/services/Ky_KDFWR_Annual_Deer_Management_Zones_WM_gdb/FeatureServer/0",
+        unit="CURRENTZONE", title="Kentucky Annual Deer Management Zones",
+        license="CC0 1.0 (Kentucky Division of Geographic Information); credit KDFWR",
+        notice="Deer Management Zones, Kentucky Department of Fish and Wildlife Resources (via Kentucky Division of Geographic Information). Released under CC0 1.0.",
+    ),
+    "US-VT": dict(
+        name="Vermont", kind="Wildlife Management Unit",
+        agency="Vermont Fish and Wildlife Department / Agency of Natural Resources",
+        arcgis="https://anrmaps.vermont.gov/arcgis/rest/services/Open_Data/OPENDATA_ANR_BOUNDARIES_SP_NOCACHE_v2/MapServer/164",
+        unit="BOUNDARY", title="Vermont Wildlife Management Units",
+        license="Vermont ANR open data: free of known copyright restrictions",
+        notice="Wildlife Management Units, Vermont Agency of Natural Resources (Vermont Open Geodata). Free of known copyright restrictions.",
+    ),
 }
+
+
+def split_key(key: str) -> tuple[str, str]:
+    """"ON" -> ("ca", "ON"); "US-MI" -> ("us", "MI")."""
+    if key.startswith("US-"):
+        return "us", key[3:]
+    return "ca", key
 
 
 def log(m: str) -> None:
@@ -143,12 +191,13 @@ def prop(spec, p: dict) -> str:
     return "" if v is None else str(v).strip()
 
 
-def build_one(prov: str, s: dict) -> dict | None:
+def build_one(key: str, s: dict) -> dict | None:
+    country, prov = split_key(key)
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     WORK_DIR.mkdir(parents=True, exist_ok=True)
-    raw = RAW_DIR / f"{prov.lower()}.geojson"
+    raw = RAW_DIR / f"{country}_{prov.lower()}.geojson" if country == "us" else RAW_DIR / f"{prov.lower()}.geojson"
     if not raw.exists():
-        log(f"{prov}: downloading {s.get('arcgis') or s.get('geojson')}")
+        log(f"{key}: downloading {s.get('arcgis') or s.get('geojson')}")
         if "arcgis" in s:
             fetch_arcgis(s["arcgis"], raw)
         else:
@@ -156,7 +205,7 @@ def build_one(prov: str, s: dict) -> dict | None:
     # Tag each feature with its unit key, then dissolve by unit so a unit that is
     # published as several polygon records is one feature.
     d = json.loads(raw.read_text())
-    tagged = WORK_DIR / f"{prov.lower()}_tagged.geojson"
+    tagged = WORK_DIR / f"{country}_{prov.lower()}_tagged.geojson"
     names: dict[str, str] = {}
     feats = []
     for f in d["features"]:
@@ -169,13 +218,13 @@ def build_one(prov: str, s: dict) -> dict | None:
         names.setdefault(u, prop(s.get("uname"), p))
         feats.append({"type": "Feature", "properties": {"unit": u}, "geometry": f["geometry"]})
     tagged.write_text(json.dumps({"type": "FeatureCollection", "features": feats}))
-    dissolved = WORK_DIR / f"{prov.lower()}_units.geojsons"
+    dissolved = WORK_DIR / f"{country}_{prov.lower()}_units.geojsons"
     subprocess.run([
         "ogr2ogr", "-f", "GeoJSONSeq", "-simplify", "0.0004", "-makevalid", str(dissolved), str(tagged),
         "-dialect", "SQLite", "-sql",
         f"SELECT unit, ST_Union(ST_Buffer(geometry, 0)) AS geometry FROM {tagged.stem} GROUP BY unit"],
         check=True)
-    final = WORK_DIR / f"{prov.lower()}_final.geojsons"
+    final = WORK_DIR / f"{country}_{prov.lower()}_final.geojsons"
     n = 0
     with dissolved.open() as src, final.open("w") as dst:
         for line in src:
@@ -184,14 +233,14 @@ def build_one(prov: str, s: dict) -> dict | None:
             f = json.loads(line.lstrip("\x1e"))
             u = f["properties"]["unit"]
             f["properties"] = {"unit": u, "name": names.get(u, ""), "kind": s["kind"],
-                               "agency": s["agency"], "prov": prov}
+                               "agency": s["agency"], "prov": prov, "country": country}
             dst.write(json.dumps(f, ensure_ascii=False) + "\n")
             n += 1
     if n == 0:
-        log(f"{prov}: no features, skipped")
+        log(f"{key}: no features, skipped")
         return None
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    pid = f"ca-{prov.lower()}"
+    pid = f"{country}-{prov.lower()}"
     out = OUT_DIR / f"{pid}.pmtiles"
     subprocess.run([
         "tippecanoe", "-o", str(out), "--force", "-q", "-l", LAYER, "-Z", str(MIN_ZOOM),
@@ -201,7 +250,7 @@ def build_one(prov: str, s: dict) -> dict | None:
         ["ogrinfo", "-json", "-so", "-al", str(final)], capture_output=True, text=True).stdout or "{}")
     ext = info.get("layers", [{}])[0].get("geometryFields", [{}])[0].get("extent") or [0, 0, 0, 0]
     sha = hashlib.sha256(out.read_bytes()).hexdigest()
-    log(f"{prov}: {n} units, {out.stat().st_size / 1e6:.2f} MB")
+    log(f"{key}: {n} units, {out.stat().st_size / 1e6:.2f} MB")
     return {"id": pid, "region": pid, "name": f"{s['name']} {s['kind']}s", "file": f"{pid}.pmtiles",
             "size": out.stat().st_size, "sha256": sha, "bounds": [round(x, 5) for x in ext],
             "units": n, "source": s["title"], "license": s["license"],
@@ -211,13 +260,22 @@ def build_one(prov: str, s: dict) -> dict | None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--provinces", nargs="*", help="default: all")
+    ap.add_argument("--provinces", nargs="*",
+                    help='source keys, e.g. ON AB US-MI (default: all)')
+    ap.add_argument("--base-index", help="existing hunting-units-index.json (path or URL). "
+                    "Packs in it that are not rebuilt in this run are kept in the new index.")
     args = ap.parse_args()
     for tool in ("ogr2ogr", "tippecanoe"):
         if shutil.which(tool) is None:
             sys.exit(f"{tool} not found")
     codes = [c.upper() for c in (args.provinces or SOURCES)]
     packs = [r for c in codes if (r := build_one(c, SOURCES[c]))]
+    if args.base_index:
+        raw = (http(args.base_index) if args.base_index.startswith("http")
+               else Path(args.base_index).read_bytes())
+        built = {p["id"] for p in packs}
+        kept = [p for p in json.loads(raw)["packs"] if p["id"] not in built]
+        packs = kept + packs
     idx = OUT_DIR / "hunting-units-index.json"
     idx.write_text(json.dumps({
         "version": 1, "release_tag": RELEASE_TAG, "source_layer": LAYER,

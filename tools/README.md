@@ -304,12 +304,39 @@ Builds per-province **PMTiles v3** wildlife management unit / hunting zone packs
 | `ca-mb` | Manitoba | Game Hunting Area | Manitoba Geospatial Data Portal | OpenMB Information and Data Use Licence |
 | `ca-nb` | New Brunswick | Wildlife Management Zone | GeoNB | OGL-New Brunswick |
 | `ca-ns` | Nova Scotia | Deer Management Zone | data.novascotia.ca (`m6qa-i3w9`) | OGL-Nova Scotia |
+| `us-mi` | Michigan | Deer Management Unit | Michigan DNR open data | Public record: "no restrictions on the use, reproduction, or distribution" |
+| `us-ne` | Nebraska | Deer Management Unit | Nebraska Game and Parks Commission | "No restrictions on the use and distribution of data" |
+| `us-ky` | Kentucky | Deer Management Zone | KDFWR via Kentucky Division of Geographic Information | CC0 1.0 (credit KDFWR) |
+| `us-vt` | Vermont | Wildlife Management Unit | Vermont ANR Open Geodata | "Free of known copyright restrictions" |
+
+Features carry a `country` property (`us`; absent on the older Canadian packs, which the app treats as `ca`).
+
+### US states checked and skipped (Dec 2026)
+
+Only an explicit grant of unrestricted use was accepted. A bare "no warranty" disclaimer is not a licence, so these were skipped:
+
+| State(s) | Reason |
+|----------|--------|
+| CO (CPW), ID (IDFG), AZ (AZGFD), NM (NMDOW), NV (NDOW), WI (DNR), NH (NHFG), NJ (DEP) | Only a liability disclaimer, no grant of redistribution or commercial use. NJ's data distribution agreement adds conditions. |
+| WA (WDFW) | Custom licence text is only a scale/accuracy note; no grant. |
+| MT (FWP) | Licence text says FWP will not determine whether commercial use is permitted. |
+| NY (DEC) | "Secondary distribution of the data is not allowed." |
+| OR (ODFW) | "Boundaries may not be altered without permission" and no grant. |
+| ME (MDIFW) | "May be used and redistributed ... but may not be sold." Not compatible with a paid app. |
+| MN (DNR) | Governed by the DNR General Data and Software Licence Agreement; commercial use goes through a data request. Licence text was not retrievable. |
+| ND (Game and Fish) | "For redistribution ... please contact the Department." |
+| PA (PGC), KS, FL, MA, CT, TN, AR, SD, TX, WY, UT, AK, other states | No licence grant found in the published metadata (PA's use constraints are blank, KS carries copied TIGER boilerplate, MA/CT/TN/AR/SD list none, WY/UT/AK/TX were only checked at the agency-page level). Not verified further; treat as not yet usable. |
+
+Re-check a state if its agency publishes a licence. Add it to `SOURCES` in `build_hunting_units.py` as `US-XX`.
 
 ### Build & Publish
 
 ```bash
 python3 tools/build_hunting_units.py                     # all provinces
 python3 tools/build_hunting_units.py --provinces ON AB   # subset
+# add new packs to the published index without dropping existing ones:
+python3 tools/build_hunting_units.py --provinces US-MI US-NE US-KY US-VT \
+  --base-index https://github.com/markCwatson/atlix-land-data/releases/download/hunting-units-v1/hunting-units-index.json
 ```
 
 Output goes to `tools/land_data/hunting_units/` (gitignored). Publish the `.pmtiles` files and `hunting-units-index.json` as a GitHub release on `markCwatson/atlix-land-data` (tag `hunting-units-v1`).

@@ -96,5 +96,37 @@ void main() {
       expect(info.source, 'Nova Scotia Deer Management Zones');
       expect(info.license, 'Open Government Licence - Nova Scotia');
     });
+    test('resolves US pack metadata through the country property', () {
+      const usJson = '''
+{
+  "version": 1, "release_tag": "hunting-units-v1", "source_layer": "hunting_units",
+  "min_zoom": 4, "max_zoom": 12, "generated": "2026-12-23T14:02:01Z",
+  "packs": [
+    {"id": "us-mi", "region": "us-mi", "name": "Michigan Deer Management Units",
+     "file": "us-mi.pmtiles", "size": 1461634, "sha256": "aa",
+     "bounds": [-90.42, 41.7, -82.42, 48.26], "units": 115,
+     "source": "Michigan Deer Management Units",
+     "license": "Michigan DNR open data", "notice": "Michigan DNR."},
+    {"id": "ca-mb", "region": "ca-mb", "name": "Manitoba Game Hunting Areas",
+     "file": "ca-mb.pmtiles", "size": 1, "sha256": "bb",
+     "bounds": [-102, 49, -89, 60], "units": 62,
+     "source": "Manitoba Game Hunting Areas", "license": "OpenMB", "notice": "MB."}
+  ]
+}
+''';
+      final idx = HuntingUnitIndex.parse(usJson);
+      final us = HuntingUnitFeatureInfo.fromProperties(
+        {'unit': '001', 'prov': 'MI', 'country': 'us'},
+        index: idx,
+      );
+      expect(us.source, 'Michigan Deer Management Units');
+      expect(us.license, 'Michigan DNR open data');
+      // Older packs have no country property and are Canadian.
+      final ca = HuntingUnitFeatureInfo.fromProperties(
+        {'unit': '5', 'prov': 'MB'},
+        index: idx,
+      );
+      expect(ca.license, 'OpenMB');
+    });
   });
 }

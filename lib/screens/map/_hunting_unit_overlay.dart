@@ -320,7 +320,10 @@ class HuntingUnitFeatureInfo {
     }
 
     final prov = str('prov');
-    final regionKey = prov != null ? 'ca-${prov.toLowerCase()}' : null;
+    // Packs from before US states were added have no 'country' property and
+    // are Canadian.
+    final country = (str('country') ?? 'ca').toLowerCase();
+    final regionKey = prov != null ? '$country-${prov.toLowerCase()}' : null;
     final meta = regionKey != null
         ? index?.firstPackForRegion(regionKey)
         : null;
