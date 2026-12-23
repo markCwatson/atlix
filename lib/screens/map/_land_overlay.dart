@@ -30,6 +30,9 @@ extension _MapScreenLandOverlay on _MapScreenState {
     'federal_park': const Color(0xFFB5651D).toARGB32(),
     'provincial_park': const Color(0xFF2E7D32).toARGB32(),
     'crown_land': const Color(0xFFFBC02D).toARGB32(),
+    // Quebec public land use plan zones (PATP): planned public land, not
+    // surveyed ownership.
+    'public_land_zone': const Color(0xFFFFE082).toARGB32(),
     'wildlife_mgmt': const Color(0xFF827717).toARGB32(),
     'conservation': const Color(0xFF00897B).toARGB32(),
     'military': const Color(0xFFC62828).toARGB32(),
@@ -49,6 +52,7 @@ extension _MapScreenLandOverlay on _MapScreenState {
     'federal_park': 'Federal Parks',
     'provincial_park': 'Provincial Parks',
     'crown_land': 'Crown Land',
+    'public_land_zone': 'Public Land Plan Zones (QC, not ownership)',
     'wildlife_mgmt': 'Wildlife Mgmt Areas',
     'conservation': 'Conservation Areas',
     'military': 'Military / Restricted',

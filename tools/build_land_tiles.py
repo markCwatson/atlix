@@ -248,7 +248,13 @@ def sha256(path: Path) -> str:
 # Every source below was checked for an open licence that allows commercial
 # use. Attribution text is reproduced in atlix-land-data/ca/NOTICE.
 # Not used (no clearly open, commercial-use Crown land layer found):
-# AB, QC, PE, NU, NL, MB, YT, NT -> CPCAD protected areas only.
+# AB (ownership sold/government only), NL (licence not confirmed), PE (no
+# licence stated on the public land layer), YT/NT/NU (no ownership layer)
+# -> CPCAD protected areas only.
+# Added: QC public land use plan zones (PATP, CC-BY 4.0) as the separate
+# `public_land_zone` category because they are planning zones, not ownership;
+# MB provincial forests and Crown wildlife refuges/WMAs (Manitoba Open Data
+# Licence), which cover only part of Manitoba's Crown land.
 CA_NAMES = {
     "AB": "Alberta", "BC": "British Columbia", "MB": "Manitoba",
     "NB": "New Brunswick", "NL": "Newfoundland and Labrador",
@@ -282,9 +288,18 @@ CA_SOURCES = {
                 "Wildlife_Habitat_Protection_Act3/FeatureServer/0",
                 ("OBJECTID,PUBLICNM,DA_TYPE,MGMT_JUR,LEGISL", "1=1", 1000), "SK",
                 "GOS Standard Unrestricted Use Data Licence v2.0"),
+    # Local files prepared by hand (see tools/README.md):
+    #   ogr2ogr -f GeoJSON qc_patp.geojson Affectation_s.shp -t_srs EPSG:4326
+    "qc_patp": ("local", "qc_patp.geojson", None, "QC", "CC-BY 4.0 (Donnees Quebec)"),
+    "mb_provforest": ("local", "mb_provforest.geojson", None, "MB",
+                      "Manitoba Open Data Licence"),
+    "mb_refuges": ("local", "mb_refuges.geojson", None, "MB",
+                   "Manitoba Open Data Licence"),
+    "mb_wma": ("local", "mb_wma.geojson", None, "MB", "Manitoba Open Data Licence"),
 }
 CA_PROVINCE_SOURCES = {"NS": ["ns_crown"], "NB": ["nb_crown"], "ON": ["on_unpatented"],
-                       "BC": ["bc_crown"], "SK": ["sk_whpa"]}
+                       "BC": ["bc_crown"], "SK": ["sk_whpa"], "QC": ["qc_patp"],
+                       "MB": ["mb_provforest", "mb_refuges", "mb_wma"]}
 CA_SPLIT_BYTES = 30 * 1000 * 1000  # well under GitHub's 50 MB limit; quicker on cellular
 # BC parcel classes that are not land a hunter can stand on (roads, rights of
 # way, strata, air space).
@@ -338,6 +353,36 @@ def cpcad_props(p: dict) -> tuple[str, dict] | None:
 
 
 def crown_props(src: str, p: dict) -> dict | None:
+    if src == "qc_patp":
+        zone = (p.get("NOM_ZONE") or "").strip()
+        voc = (p.get("VOCATION") or "").strip()
+        if voc == "Privé" or zone == "Privé":
+            return None
+        label = zone or "Public land zone"
+        if p.get("NOM_SZONE"):
+            label = f"{label} - {p['NOM_SZONE']}"
+        return {"manager": "public_land_zone",
+                "agency": "Quebec Ministere des Ressources naturelles et des Forets",
+                "designation": f"Public land use plan zone (not ownership)"
+                                + (f": {voc}" if voc else ""),
+                "name": label[:80], "access": "UK", "country": "CA", "rank": 0}
+    if src == "mb_provforest":
+        return {"manager": "crown_land", "agency": "Manitoba Natural Resources",
+                "designation": "Provincial forest (Crown land; partial coverage)",
+                "name": (p.get("PROV_FOREST_NAME") or "Provincial forest")[:80],
+                "access": "UK", "country": "CA", "rank": 0}
+    if src == "mb_refuges":
+        if (p.get("OWNERSHIP") or "").strip() != "Crown":
+            return None
+        return {"manager": "wildlife_mgmt", "agency": "Manitoba Natural Resources",
+                "designation": (p.get("TYPE") or "Wildlife refuge")[:60],
+                "name": (p.get("NAME") or "Wildlife refuge")[:80],
+                "access": "UK", "country": "CA", "rank": 1}
+    if src == "mb_wma":
+        return {"manager": "wildlife_mgmt", "agency": "Manitoba Natural Resources",
+                "designation": "Wildlife Management Area",
+                "name": (p.get("NAME_E") or "Wildlife Management Area")[:80],
+                "access": "UK", "country": "CA", "rank": 1}
     agency = {"ns_crown": "Nova Scotia Natural Resources",
               "nb_crown": "New Brunswick Natural Resources and Energy Development",
               "on_unpatented": "Ontario Ministry of Natural Resources",
@@ -374,9 +419,18 @@ def _http_json(url: str, data: dict | None = None, timeout: int = 300):
     sys.exit(f"Download failed: {url}")
 
 
+def opts_name(key: str) -> str:
+    return CA_SOURCES[key][1]
+
+
 def ca_download(key: str, raw: Path) -> Path:
     """Fetch one source into raw/<key> (pages) or raw/<key>.geojson. Cached."""
     kind, url, opts, _, _ = CA_SOURCES[key]
+    if kind == "local":
+        out = raw / opts_name(key)
+        if not out.exists():
+            sys.exit(f"{key}: expected local file {out} (see tools/README.md)")
+        return out
     if kind == "socrata":
         out = raw / f"{key}.geojson"
         if not out.exists():
