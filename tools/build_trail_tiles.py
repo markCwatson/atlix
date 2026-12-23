@@ -28,6 +28,7 @@ import concurrent.futures
 import datetime as dt
 import hashlib
 import json
+import time
 import math
 import os
 import subprocess
@@ -245,16 +246,38 @@ def record_named(agg: dict, name: str, kind: str, source: str, ref: str, length:
             entry["r"] = ref
 
 
-def download_file(url: str, dest: Path) -> None:
+def download_file(url: str, dest: Path, attempts: int = 6) -> None:
+    """Download `url` to `dest`, retrying on stalls or truncated transfers.
+
+    Geofabrik's proxy sometimes drops a connection mid-transfer, which would
+    otherwise leave a truncated PBF that osmium rejects with "unexpected EOF".
+    The body length is compared against Content-Length and the download is
+    retried (from scratch) when it does not match.
+    """
     part = dest.with_suffix(dest.suffix + ".part")
-    req = urllib.request.Request(url, headers={"User-Agent": "AtlixTrailBuilder/1.0"})
-    with urllib.request.urlopen(req, timeout=120) as resp, part.open("wb") as out:
-        while True:
-            chunk = resp.read(1024 * 256)
-            if not chunk:
-                break
-            out.write(chunk)
-    part.rename(dest)
+    last: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "AtlixTrailBuilder/1.0"})
+            with urllib.request.urlopen(req, timeout=60) as resp, part.open("wb") as out:
+                expected = int(resp.headers.get("Content-Length") or 0)
+                got = 0
+                while True:
+                    chunk = resp.read(1024 * 256)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    got += len(chunk)
+            if expected and got != expected:
+                raise IOError(f"truncated download: {got} of {expected} bytes")
+            part.rename(dest)
+            return
+        except Exception as e:  # noqa: BLE001 - retry any network failure
+            last = e
+            log(f"  download attempt {attempt}/{attempts} failed: {e}")
+            part.unlink(missing_ok=True)
+            time.sleep(min(60, 5 * attempt))
+    raise last  # type: ignore[misc]
 
 
 def append_ns_socrata(out_fp, named_agg: dict, bbox: list[float]) -> int:
@@ -343,12 +366,25 @@ def append_usfs_tnm(out_fp, named_agg: dict, state_bbox: list[float], bbox: list
         })
         url = f"{base}?{q}"
         req = urllib.request.Request(url, headers={"User-Agent": "AtlixTrailBuilder/1.0"})
-        try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-        except Exception as e:
-            log(f"{pid}: USFS TNM query stopped at offset {offset}: {e}")
-            break
+        data = None
+        last_err: Exception | None = None
+        # Retry each page: a transient timeout or HTTP 500 used to silently end
+        # the loop, leaving the pack without (or with only part of) its USFS trails.
+        for attempt in range(1, 6):
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                if isinstance(data, dict) and "error" in data:
+                    raise IOError(f"ArcGIS error: {data['error']}")
+                last_err = None
+                break
+            except Exception as e:  # noqa: BLE001
+                last_err = e
+                data = None
+                log(f"{pid}: USFS TNM query at offset {offset} attempt {attempt}/5 failed: {e}")
+                time.sleep(min(60, 5 * attempt))
+        if last_err is not None:
+            raise IOError(f"USFS TNM query failed at offset {offset}: {last_err}")
         feats = data.get("features") or []
         if not feats:
             break
