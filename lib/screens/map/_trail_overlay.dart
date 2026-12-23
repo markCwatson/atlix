@@ -54,7 +54,9 @@ extension _MapScreenTrailOverlay on _MapScreenState {
           bounds: h.bounds,
           minzoom: h.minZoom.toDouble(),
           maxzoom: h.maxZoom.toDouble(),
-          attribution: TrailPackService.instance.mapAttributionForPack(pack.id),
+          attribution: await TrailPackService.instance.mapAttributionForPack(
+            pack.id,
+          ),
         ),
       );
       _trailPackIds.add(pack.id);

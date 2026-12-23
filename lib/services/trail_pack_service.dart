@@ -388,46 +388,24 @@ class TrailPackService {
   static const String defaultTrailAttribution =
       '© OpenStreetMap contributors (ODbL)';
 
-  static const String _usfsCredit =
-      'USDA Forest Service via USGS The National Map (Public Domain / CC0)';
-  static const String _nsCredit =
-      'Province of Nova Scotia (Open Government Licence – Nova Scotia)';
-
   /// Credit shown in the map attribution control while trail pack [id] is
-  /// drawn.
+  /// drawn, read from the installed pack's own PMTiles metadata
+  /// (attribution).
   ///
-  /// Starts from the loaded trails index attribution, or
-  /// [defaultTrailAttribution] when no index is loaded. Packs can also hold
-  /// US Forest Service or Nova Scotia trails, so their credits (worded as in
-  /// the trail sheet) are appended when the pack's index entry or its
-  /// offline names index shows those sources.
-  String mapAttributionForPack(String id) {
-    final fromIndex = _index?.attribution.trim() ?? '';
-    final parts = <String>[
-      fromIndex.isNotEmpty ? fromIndex : defaultTrailAttribution,
-    ];
-    final sources = <String>{
-      for (final e in _namedByPack[id] ?? const <NamedTrailEntry>[]) e.source,
-    };
-    final info = _index?.packById(id);
-    final meta = info == null
-        ? ''
-        : '${info.source} ${info.notice}'.toLowerCase();
-    final hasUsfs =
-        sources.contains('usfs') ||
-        meta.contains('forest service') ||
-        meta.contains('usfs');
-    final hasNs =
-        sources.contains('ns') ||
-        meta.contains('nova scotia') ||
-        RegExp(r'(^|\W)ns(\W|$)').hasMatch(meta);
-    if (hasUsfs && !parts.any((p) => p.contains(_usfsCredit))) {
-      parts.add(_usfsCredit);
+  /// The published packs store their full credit there, including Nova
+  /// Scotia and US Forest Service data, so this does not depend on the
+  /// trails index or the names index (Nova Scotia topographic trails are
+  /// unnamed and absent from the names index). Falls back to
+  /// [defaultTrailAttribution] when the pack is not installed or its
+  /// metadata is missing or has no attribution.
+  Future<String> mapAttributionForPack(String id) async {
+    try {
+      final a = await _installed[id]?.archive.metadataAttribution();
+      if (a != null) return a;
+    } catch (e) {
+      debugPrint('[TrailPacks] attribution for $id failed: $e');
     }
-    if (hasNs && !parts.any((p) => p.contains(_nsCredit))) {
-      parts.add(_nsCredit);
-    }
-    return parts.join('; ');
+    return defaultTrailAttribution;
   }
 
   /// Test hook: use [dir] as the packs directory and forget loaded state.

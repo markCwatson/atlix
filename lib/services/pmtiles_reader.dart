@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
 
 /// Minimal, dependency-free reader for PMTiles v3 archives
 /// (https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md).
@@ -241,6 +243,36 @@ class PmtilesArchive {
     await _raf.setPosition(offset);
     return _raf.read(length);
   });
+
+  Map<String, dynamic>? _metadata;
+  bool _metadataRead = false;
+
+  /// The archive's JSON metadata, or null if it has none or it cannot be
+  /// read. Read once and cached.
+  Future<Map<String, dynamic>?> readMetadata() async {
+    if (_metadataRead) return _metadata;
+    _metadataRead = true;
+    final len = header.metadataLength;
+    if (len <= 0) return null;
+    try {
+      final raw = await _readAt(header.metadataOffset, len);
+      final data = _decompress(raw, header.internalCompression);
+      final decoded = jsonDecode(utf8.decode(data));
+      if (decoded is Map) _metadata = decoded.cast<String, dynamic>();
+    } catch (e) {
+      debugPrint('[PMTiles] unreadable metadata in $path: $e');
+    }
+    return _metadata;
+  }
+
+  /// The attribution string in the archive metadata, or null if missing
+  /// or blank.
+  Future<String?> metadataAttribution() async {
+    final a = (await readMetadata())?['attribution'];
+    if (a is! String) return null;
+    final t = a.trim();
+    return t.isEmpty ? null : t;
+  }
 
   /// Returns the decompressed tile bytes (raw MVT), or null if absent.
   Future<Uint8List?> getTile(int z, int x, int y) async {
