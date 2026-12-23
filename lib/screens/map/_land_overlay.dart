@@ -455,11 +455,15 @@ extension _MapScreenLandOverlay on _MapScreenState {
                             borderRadius: BorderRadius.circular(3),
                           ),
                         ),
-                        Text(
-                          entry.value,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
+                        // Long labels (e.g. "Public Land Plan Zones (QC, not
+                        // ownership)") wrap instead of overflowing the row.
+                        Flexible(
+                          child: Text(
+                            entry.value,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                            ),
                           ),
                         ),
                       ],
