@@ -337,6 +337,51 @@ class TrailPackService {
     limit: limit,
   );
 
+  /// Whole-trail length in metres for a tapped trail, from the offline
+  /// names indexes of the installed packs.
+  ///
+  /// Tile features carry `length_m` for one segment only (one OSM way), so a
+  /// tapped "Whopper MTB Trails" segment reads 345 m while search, which uses
+  /// the names index, lists the whole trail as 10 km. The names index has one
+  /// entry per name and source in each pack, holding the summed length.
+  ///
+  /// Matches [name] (case-insensitive, trimmed) and [source]. When the same
+  /// name exists in several installed packs, prefers packs whose bounds
+  /// contain the tapped point, then the entry nearest to it. Returns null
+  /// when no entry matches (unnamed trail, index not downloaded yet).
+  double? wholeTrailLengthMeters(
+    String? name,
+    String source, {
+    required double lat,
+    required double lon,
+  }) {
+    final key = (name ?? '').trim().toLowerCase();
+    if (key.isEmpty) return null;
+    NamedTrailEntry? best;
+    var bestInPack = false;
+    var bestDist = double.infinity;
+    _namedByPack.forEach((packId, entries) {
+      final pack = _installed[packId];
+      final inPack =
+          pack != null && _headerContains(pack.archive.header.bounds, lat, lon);
+      for (final e in entries) {
+        if (e.source != source || e.name.trim().toLowerCase() != key) continue;
+        if (e.lengthMeters <= 0) continue;
+        final d = haversineMeters(lat, lon, e.lat, e.lon);
+        final better =
+            best == null ||
+            (inPack && !bestInPack) ||
+            (inPack == bestInPack && d < bestDist);
+        if (better) {
+          best = e;
+          bestInPack = inPack;
+          bestDist = d;
+        }
+      }
+    });
+    return best?.lengthMeters;
+  }
+
   /// Test hook: use [dir] as the packs directory and forget loaded state.
   @visibleForTesting
   Future<void> debugReset({Directory? dir}) async {

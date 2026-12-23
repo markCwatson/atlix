@@ -143,8 +143,28 @@ extension _MapScreenLandOverlay on _MapScreenState {
   Future<void> _addLandPackLayers(List<Object> matchExpr) async {
     final service = LandPackService.instance;
     await service.loadInstalled();
-    for (final pack in service.installed) {
+    final shown = await service.installedForDisplay();
+    await _dropSupersededLandPackLayers({for (final p in shown) p.id});
+    for (final pack in shown) {
       await _addLandPackLayer(pack, matchExpr);
+    }
+  }
+
+  /// Removes layers of packs that [LandPackService.installedForDisplay] no
+  /// longer returns, e.g. an old `ca-QC` once `ca-QC1/2/3` are installed.
+  Future<void> _dropSupersededLandPackLayers(Set<String> keep) async {
+    if (_mapboxMap == null) return;
+    for (final id in _landPackIds.toList()) {
+      if (keep.contains(id)) continue;
+      for (final layer in [_packFillId(id), _packLineId(id)]) {
+        try {
+          await _mapboxMap!.style.removeStyleLayer(layer);
+        } catch (_) {}
+      }
+      try {
+        await _mapboxMap!.style.removeStyleSource(_packSourceId(id));
+      } catch (_) {}
+      _landPackIds.remove(id);
     }
   }
 
@@ -209,7 +229,12 @@ extension _MapScreenLandOverlay on _MapScreenState {
     }
     final pack = res.pack;
     if (pack == null) return;
-    await _addLandPackLayer(pack, _landColorExpr());
+    final shown = await svc.installedForDisplay();
+    if (!mounted || !_landOverlayEnabled) return;
+    await _dropSupersededLandPackLayers({for (final p in shown) p.id});
+    if (shown.any((p) => p.id == pack.id)) {
+      await _addLandPackLayer(pack, _landColorExpr());
+    }
     if (_landOverlayFilters.length < allManagerCategories.length) {
       await _updateLandOverlayFilter(_landOverlayFilters);
     }
@@ -245,7 +270,9 @@ extension _MapScreenLandOverlay on _MapScreenState {
     // Show anything new right away if the overlay is on.
     if (mounted && _landOverlayEnabled) {
       final expr = _landColorExpr();
-      for (final p in LandPackService.instance.installed) {
+      final shown = await LandPackService.instance.installedForDisplay();
+      await _dropSupersededLandPackLayers({for (final p in shown) p.id});
+      for (final p in shown) {
         await _addLandPackLayer(p, expr);
       }
       if (_landOverlayFilters.length < allManagerCategories.length) {

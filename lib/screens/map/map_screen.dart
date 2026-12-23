@@ -176,7 +176,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   double? _userLon;
   bool _locationReady = false;
   final Map<String, ShotSolution> _lineSolutions = {};
-  final Map<String, ({BallisticCalcInput input, String? profileId})> _lineCalcInputs = {};
+  final Map<String, ({BallisticCalcInput input, String? profileId})>
+  _lineCalcInputs = {};
   final Map<String, ({PatternResult result, ShotgunSetup setup})>
   _linePatterns = {};
   final Map<String, _AnnotationGroup> _annotationGroups = {};
@@ -1249,20 +1250,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if ((_trailOverlayEnabled && _trailPackIds.isNotEmpty) ||
         (_parcelOverlayEnabled && _parcelPackIds.isNotEmpty) ||
         (_huntingUnitOverlayEnabled && _huntingUnitPackIds.isNotEmpty)) {
-      unawaited(
-        () async {
-          if (_trailOverlayEnabled && _trailPackIds.isNotEmpty) {
-            if (await _tryInspectTrail(gesture, lat, lon)) return;
-          }
-          if (_parcelOverlayEnabled && _parcelPackIds.isNotEmpty) {
-            if (await _tryInspectParcel(gesture, lat, lon)) return;
-          }
-          if (_huntingUnitOverlayEnabled && _huntingUnitPackIds.isNotEmpty) {
-            if (await _tryInspectHuntingUnit(gesture, lat, lon)) return;
-          }
-          if (mounted) _showPoiTypePicker(lat, lon);
-        }(),
-      );
+      unawaited(() async {
+        if (_trailOverlayEnabled && _trailPackIds.isNotEmpty) {
+          if (await _tryInspectTrail(gesture, lat, lon)) return;
+        }
+        if (_parcelOverlayEnabled && _parcelPackIds.isNotEmpty) {
+          if (await _tryInspectParcel(gesture, lat, lon)) return;
+        }
+        if (_huntingUnitOverlayEnabled && _huntingUnitPackIds.isNotEmpty) {
+          if (await _tryInspectHuntingUnit(gesture, lat, lon)) return;
+        }
+        if (mounted) _showPoiTypePicker(lat, lon);
+      }());
       return;
     }
 
@@ -1604,6 +1603,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // Keep the map and its HUD fixed when the keyboard opens for a sheet
+      // shown over the map (e.g. trail search). The side button columns are
+      // anchored to the bottom, so shrinking the body would push the left
+      // column up over the Create Profile chip. Sheets pad themselves for
+      // the keyboard; no text field lives directly on the map screen.
+      resizeToAvoidBottomInset: false,
       body: Column(
         children: [
           Expanded(
@@ -2414,7 +2419,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 BlocBuilder<SolutionCubit, SolutionState>(
                   builder: (context, state) {
                     if (state is SolutionReady) {
-                      if (state.lineId != null && state.calculatorInput != null) {
+                      if (state.lineId != null &&
+                          state.calculatorInput != null) {
                         _lineCalcInputs[state.lineId!] = (
                           input: state.calculatorInput!,
                           profileId: state.profileId,

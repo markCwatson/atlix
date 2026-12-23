@@ -256,10 +256,18 @@ extension _MapScreenTrailOverlay on _MapScreenState {
         final coords = _extractLineCoords(
           hit.queriedFeature.feature['geometry'],
         );
-        final info = TrailFeatureInfo.fromProperties(
-          props,
-          coordinates: coords,
+        var info = TrailFeatureInfo.fromProperties(props, coordinates: coords);
+        // The tile feature is one segment; show the whole named trail's
+        // length from the offline names index, as trail search does.
+        final whole = TrailPackService.instance.wholeTrailLengthMeters(
+          info.name,
+          info.source,
+          lat: lat,
+          lon: lon,
         );
+        if (whole != null && whole > (info.lengthMeters ?? 0)) {
+          info = info.withLengthMeters(whole);
+        }
         _showTrailInfoSheet(info, lat: lat, lon: lon);
         return true;
       }
@@ -470,6 +478,19 @@ class TrailFeatureInfo {
     );
   }
 
+  /// Copy with [lengthMeters] replaced (whole-trail length from the names
+  /// index instead of the tapped segment's length).
+  TrailFeatureInfo withLengthMeters(double lengthMeters) => TrailFeatureInfo(
+    name: name,
+    ref: ref,
+    kind: kind,
+    highway: highway,
+    surface: surface,
+    lengthMeters: lengthMeters,
+    source: source,
+    coordinates: coordinates,
+  );
+
   String get displayTitle {
     if (name != null && name!.isNotEmpty) return name!;
     if (ref != null && ref!.isNotEmpty) return 'Trail $ref';
@@ -556,6 +577,9 @@ class _TrailInfoSheetState extends State<TrailInfoSheet> {
     final info = widget.info;
     final units = context.units;
     final lengthM = info.lengthMeters ?? _profile?.totalDistanceMeters;
+    // Climb and elevation come from the tapped feature's geometry, which is
+    // one segment (and may be cut at tile edges), not the whole trail.
+    const segmentSuffix = ' (tapped segment)';
     final isTrack = info.kind == 'track';
     final accent = isTrack ? const Color(0xFFD97706) : const Color(0xFF10B981);
 
@@ -607,16 +631,16 @@ class _TrailInfoSheetState extends State<TrailInfoSheet> {
             if (lengthM != null && lengthM > 0)
               _row('Length', units.distance(lengthM), emphasize: true),
             if (_loadingClimb)
-              _row('Climb', 'Calculating elevation…')
+              _row('Climb$segmentSuffix', 'Calculating elevation…')
             else if (_profile != null && _profile!.hasElevation) ...[
               _row(
-                'Climb',
+                'Climb$segmentSuffix',
                 '↑ ${units.elevation(_profile!.elevationGainMeters)}   ↓ ${units.elevation(_profile!.elevationLossMeters)}',
               ),
               if (_profile!.minElevationMeters != null &&
                   _profile!.maxElevationMeters != null)
                 _row(
-                  'Elevation',
+                  'Elevation$segmentSuffix',
                   '${units.elevation(_profile!.minElevationMeters!)} – ${units.elevation(_profile!.maxElevationMeters!)}',
                 ),
             ],
@@ -669,7 +693,8 @@ class _TrailInfoSheetState extends State<TrailInfoSheet> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 90,
+            // Wide enough for "Elevation (tapped segment)".
+            width: 150,
             child: Text(
               label,
               style: const TextStyle(color: Colors.white54, fontSize: 13),

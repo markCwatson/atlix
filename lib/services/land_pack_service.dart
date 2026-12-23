@@ -142,6 +142,50 @@ class LandPackService {
   List<InstalledLandPack> get installed =>
       _installed.values.toList()..sort((a, b) => a.name.compareTo(b.name));
 
+  /// Ids of installed land packs that the manifest no longer lists because
+  /// their province was split into several packs, e.g. the old `ca-QC`
+  /// replaced by `ca-QC1`, `ca-QC2` and `ca-QC3`. Such a pack is superseded
+  /// only once every replacement pack is installed, so a phone that is
+  /// offline (or has not downloaded the new packs yet) keeps drawing the old
+  /// file and does not lose coverage. Once superseded, drawing it as well
+  /// would paint the protected areas twice.
+  static Set<String> supersededPackIds(
+    Iterable<String> installedIds,
+    Iterable<String> manifestIds,
+  ) {
+    final installed = installedIds.toSet();
+    final listed = manifestIds.toSet();
+    if (listed.isEmpty) return const {};
+    final out = <String>{};
+    for (final id in installed) {
+      if (listed.contains(id)) continue;
+      final replacements = [
+        for (final m in listed)
+          if (m.length > id.length &&
+              m.startsWith(id) &&
+              int.tryParse(m.substring(id.length)) != null)
+            m,
+      ];
+      if (replacements.isNotEmpty && replacements.every(installed.contains)) {
+        out.add(id);
+      }
+    }
+    return out;
+  }
+
+  /// Installed packs to draw on the map (see [supersededPackIds]).
+  Future<List<InstalledLandPack>> installedForDisplay() async {
+    await loadInstalled();
+    final regions = await _regionList();
+    final skip = supersededPackIds(_installed.keys, [
+      for (final r in regions) r.id,
+    ]);
+    return [
+      for (final p in installed)
+        if (!skip.contains(p.id)) p,
+    ];
+  }
+
   Future<Directory> _packsDir() async {
     if (_dir != null) return _dir!;
     final support = await getApplicationSupportDirectory();
