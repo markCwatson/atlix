@@ -286,3 +286,30 @@ gh release create parcels-v1 /tmp/parcel-build/*.pmtiles /tmp/parcel-build/parce
   --repo markCwatson/atlix-land-data \
   --title "Parcel Boundary Packs v1 (Prototype)"
 ```
+
+---
+
+## Hunting Unit Boundary Packs (`build_hunting_units.py`)
+
+Builds per-province **PMTiles v3** wildlife management unit / hunting zone packs and `hunting-units-index.json` for the offline **Hunting Units** overlay. Each pack uses vector tile layer `hunting_units` (zoom 4–12) with `unit`, `name`, `kind`, `agency`, and `prov` properties.
+
+### Data sources (open commercial-use licences only)
+
+| Pack | Jurisdiction | Unit type | Source | Licence |
+|------|--------------|-----------|--------|---------|
+| `ca-on` | Ontario | Wildlife Management Unit | LIO / MNRF | OGL-Ontario |
+| `ca-ab` | Alberta | Wildlife Management Unit | Alberta Environment and Protected Areas | OGL-Alberta |
+| `ca-bc` | British Columbia | Wildlife Management Unit | DataBC / WLRS | OGL-BC |
+| `ca-sk` | Saskatchewan | Wildlife Management Zone | Government of Saskatchewan | GOS Standard Unrestricted Use v2.0 |
+| `ca-mb` | Manitoba | Game Hunting Area | Manitoba Geospatial Data Portal | OpenMB Information and Data Use Licence |
+| `ca-nb` | New Brunswick | Wildlife Management Zone | GeoNB | OGL-New Brunswick |
+| `ca-ns` | Nova Scotia | Deer Management Zone | data.novascotia.ca (`m6qa-i3w9`) | OGL-Nova Scotia |
+
+### Build & Publish
+
+```bash
+python3 tools/build_hunting_units.py                     # all provinces
+python3 tools/build_hunting_units.py --provinces ON AB   # subset
+```
+
+Output goes to `tools/land_data/hunting_units/` (gitignored). Publish the `.pmtiles` files and `hunting-units-index.json` as a GitHub release on `markCwatson/atlix-land-data` (tag `hunting-units-v1`).

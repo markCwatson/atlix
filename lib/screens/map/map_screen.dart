@@ -124,6 +124,7 @@ import '../saved_plants_screen.dart';
 import '../saved_tracks_screen.dart';
 import '../offline_regions_screen.dart';
 import '../../services/land_pack_service.dart';
+import '../../services/hunting_unit_pack_service.dart';
 import '../../services/parcel_pack_service.dart';
 import '../../services/setback_pack_service.dart';
 import '../../services/setback_rules.dart';
@@ -143,6 +144,7 @@ part '_poi_move.dart';
 part '_share.dart';
 part '_land_overlay.dart';
 part '_setback_overlay.dart';
+part '_hunting_unit_overlay.dart';
 part '_parcel_overlay.dart';
 part '_backcountry.dart';
 part '_terrain.dart';
@@ -260,6 +262,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   final Set<String> _parcelPackIds = {}; // parcel packs on the map
   Timer? _parcelViewTimer; // debounces background parcel pack fetches
   bool _parcelNoCoverageNotified = false;
+
+  // ── Hunting unit overlay state ────────────────────────────────────
+  bool _huntingUnitOverlayEnabled = false;
+  final Set<String> _huntingUnitPackIds = {}; // hunting unit packs on the map
+  Timer? _huntingUnitViewTimer; // debounces background hunting unit fetches
+  bool _huntingUnitNoCoverageNotified = false;
 
   // ── Manual location override ──────────────────────────────────────
   bool _locationOverride = false;
@@ -440,7 +448,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       // iOS may reclaim the loopback socket while suspended.
       if (_landPackIds.isNotEmpty ||
           _setbackPackIds.isNotEmpty ||
-          _parcelPackIds.isNotEmpty) {
+          _parcelPackIds.isNotEmpty ||
+          _huntingUnitPackIds.isNotEmpty) {
         LandPackService.instance.ensureServer();
       }
       _landPrefetch();
@@ -469,6 +478,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _landViewTimer?.cancel();
     _setbackViewTimer?.cancel();
     _parcelViewTimer?.cancel();
+    _huntingUnitViewTimer?.cancel();
     _focusWeatherTimer?.cancel();
     _compassSub?.cancel();
     _stopPositionStream();
@@ -1226,11 +1236,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
 
-    if (_parcelOverlayEnabled && _parcelPackIds.isNotEmpty) {
+    if ((_parcelOverlayEnabled && _parcelPackIds.isNotEmpty) ||
+        (_huntingUnitOverlayEnabled && _huntingUnitPackIds.isNotEmpty)) {
       unawaited(
-        _tryInspectParcel(gesture, lat, lon).then((hit) {
-          if (!hit && mounted) _showPoiTypePicker(lat, lon);
-        }),
+        () async {
+          if (_parcelOverlayEnabled && _parcelPackIds.isNotEmpty) {
+            if (await _tryInspectParcel(gesture, lat, lon)) return;
+          }
+          if (_huntingUnitOverlayEnabled && _huntingUnitPackIds.isNotEmpty) {
+            if (await _tryInspectHuntingUnit(gesture, lat, lon)) return;
+          }
+          if (mounted) _showPoiTypePicker(lat, lon);
+        }(),
       );
       return;
     }
@@ -1609,6 +1626,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _onLandMapIdle(); // debounced; no-op when overlay is off
                       _onSetbackMapIdle();
                       _onParcelMapIdle();
+                      _onHuntingUnitMapIdle();
                       _scheduleFocusWeather(); // debounced weather pill
                     },
                     onMapIdleListener: (_) {
@@ -1618,6 +1636,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _onLandMapIdle();
                       _onSetbackMapIdle();
                       _onParcelMapIdle();
+                      _onHuntingUnitMapIdle();
                       _scheduleFocusWeather();
                     },
                   ),
@@ -1752,6 +1771,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         },
                       ),
                       const SizedBox(height: 8),
+                      // Hunting unit / WMU boundaries overlay
+                      if (_activityProfile.showSetback) ...[
+                        Builder(
+                          builder: (context) {
+                            final isPro = context
+                                .watch<SubscriptionCubit>()
+                                .isPro;
+                            return _huntingUnitOverlayButton(isPro: isPro);
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       // Standalone Ballistic Calculator (free)
                       if (_activityProfile.showBallistics) ...[
                         _ballisticCalculatorButton(),

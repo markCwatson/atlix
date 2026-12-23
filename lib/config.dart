@@ -43,4 +43,15 @@ class AppConfig {
     defaultValue:
         'https://github.com/markCwatson/atlix-land-data/releases/download/parcels-v1/parcels-index.json',
   );
+
+  /// URL of `hunting-units-index.json`, which lists downloadable wildlife
+  /// management unit / hunting zone PMTiles packs (`ca-on.pmtiles`,
+  /// `ca-ab.pmtiles`, ...) with bounding boxes, sha256 hashes, and attribution
+  /// metadata. Published on the atlix-land-data GitHub Releases under
+  /// `hunting-units-v1`. Set to an empty string to disable hunting unit packs.
+  static const String huntingUnitIndexUrl = String.fromEnvironment(
+    'HUNTING_UNIT_INDEX_URL',
+    defaultValue:
+        'https://github.com/markCwatson/atlix-land-data/releases/download/hunting-units-v1/hunting-units-index.json',
+  );
 }

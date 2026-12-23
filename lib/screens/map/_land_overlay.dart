@@ -237,6 +237,7 @@ extension _MapScreenLandOverlay on _MapScreenState {
     if (pts.isEmpty) return;
     if (_activityProfile.showSetback) {
       unawaited(SetbackPackService.instance.prefetch(pts));
+      unawaited(HuntingUnitPackService.instance.prefetch(pts));
     }
     unawaited(ParcelPackService.instance.prefetch(pts));
     await LandPackService.instance.prefetch(pts);
