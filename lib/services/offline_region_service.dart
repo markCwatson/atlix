@@ -7,6 +7,7 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart'
 import '../config.dart';
 import 'land_pack_service.dart';
 import 'hunting_unit_pack_service.dart';
+import 'trail_pack_service.dart';
 import 'parcel_pack_service.dart';
 import 'setback_pack_service.dart';
 
@@ -110,6 +111,7 @@ class OfflineRegionService {
     // ...and any private-property parcel packs covering the area.
     unawaited(ParcelPackService.instance.prefetchBounds(bounds));
     unawaited(HuntingUnitPackService.instance.prefetchBounds(bounds));
+    unawaited(TrailPackService.instance.prefetchBounds(bounds));
 
     // Build the bounding-box polygon geometry (GeoJSON-like map)
     final south = bounds[0];

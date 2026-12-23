@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../blocs/gpx_route_cubit.dart';
 import '../blocs/hike_track_cubit.dart';
 import '../blocs/shown_hike_cubit.dart';
 import '../blocs/units_cubit.dart';
 import '../models/hike_track.dart';
 import '../services/gpx/gpx_files.dart';
+import '../services/trail_pack_service.dart';
 import '../widgets/app_notification.dart';
 import 'hike_summary_screen.dart';
 
@@ -84,6 +86,7 @@ class _SavedHikeTracksScreenState extends State<SavedHikeTracksScreen> {
                 shown: _tracks![index].id == shownId,
                 onTap: () => _viewTrack(_tracks![index]),
                 onToggleMap: () => _toggleOnMap(_tracks![index]),
+                onFollowAsTrail: () => _followAsPersonalTrail(_tracks![index]),
                 onDelete: () => _delete(_tracks![index]),
               ),
             ),
@@ -150,6 +153,21 @@ class _SavedHikeTracksScreenState extends State<SavedHikeTracksScreen> {
     if (mounted) _load(); // a rename may have changed the list
   }
 
+  /// Convert a saved hike into a followable Personal Trail in GpxRouteCubit.
+  Future<void> _followAsPersonalTrail(HikeTrack track) async {
+    GpxRouteCubit? gpx;
+    try {
+      gpx = context.read<GpxRouteCubit>();
+    } catch (_) {
+      return;
+    }
+    final route = hikeTrackToPersonalTrail(track);
+    await gpx.saveRoute(route, activate: true);
+    if (!mounted) return;
+    AppNotification.success(context, 'Following "${track.name}" as personal trail');
+    Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
   /// One-tap map pin: put the hike on the main map, or take it off.
   void _toggleOnMap(HikeTrack track) {
     final shown = context.read<ShownHikeCubit>();
@@ -204,6 +222,7 @@ class _HikeTile extends StatelessWidget {
   final bool shown;
   final VoidCallback onTap;
   final VoidCallback onToggleMap;
+  final VoidCallback onFollowAsTrail;
   final VoidCallback onDelete;
 
   const _HikeTile({
@@ -211,6 +230,7 @@ class _HikeTile extends StatelessWidget {
     required this.shown,
     required this.onTap,
     required this.onToggleMap,
+    required this.onFollowAsTrail,
     required this.onDelete,
   });
 
@@ -251,6 +271,12 @@ class _HikeTile extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          IconButton(
+            key: ValueKey('saved-hike-trail-${track.id}'),
+            tooltip: 'Follow as personal trail',
+            icon: const Icon(Icons.route, color: Colors.white54),
+            onPressed: onFollowAsTrail,
+          ),
           IconButton(
             key: ValueKey('saved-hike-map-${track.id}'),
             tooltip: shown ? 'Remove from map' : 'Show on main map',

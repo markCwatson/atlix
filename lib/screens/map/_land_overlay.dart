@@ -240,6 +240,7 @@ extension _MapScreenLandOverlay on _MapScreenState {
       unawaited(HuntingUnitPackService.instance.prefetch(pts));
     }
     unawaited(ParcelPackService.instance.prefetch(pts));
+    unawaited(TrailPackService.instance.prefetch(pts));
     await LandPackService.instance.prefetch(pts);
     // Show anything new right away if the overlay is on.
     if (mounted && _landOverlayEnabled) {

@@ -125,6 +125,7 @@ import '../saved_tracks_screen.dart';
 import '../offline_regions_screen.dart';
 import '../../services/land_pack_service.dart';
 import '../../services/hunting_unit_pack_service.dart';
+import '../../services/trail_pack_service.dart';
 import '../../services/parcel_pack_service.dart';
 import '../../services/setback_pack_service.dart';
 import '../../services/setback_rules.dart';
@@ -145,6 +146,7 @@ part '_share.dart';
 part '_land_overlay.dart';
 part '_setback_overlay.dart';
 part '_hunting_unit_overlay.dart';
+part '_trail_overlay.dart';
 part '_parcel_overlay.dart';
 part '_backcountry.dart';
 part '_terrain.dart';
@@ -268,6 +270,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   final Set<String> _huntingUnitPackIds = {}; // hunting unit packs on the map
   Timer? _huntingUnitViewTimer; // debounces background hunting unit fetches
   bool _huntingUnitNoCoverageNotified = false;
+
+  // ── Trail & woods-track overlay state ─────────────────────────────
+  bool _trailOverlayEnabled = false;
+  final Set<String> _trailPackIds = {}; // trail packs on the map
+  Timer? _trailViewTimer; // debounces background trail pack fetches
+  bool _trailNoCoverageNotified = false;
 
   // ── Manual location override ──────────────────────────────────────
   bool _locationOverride = false;
@@ -449,7 +457,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       if (_landPackIds.isNotEmpty ||
           _setbackPackIds.isNotEmpty ||
           _parcelPackIds.isNotEmpty ||
-          _huntingUnitPackIds.isNotEmpty) {
+          _huntingUnitPackIds.isNotEmpty ||
+          _trailPackIds.isNotEmpty) {
         LandPackService.instance.ensureServer();
       }
       _landPrefetch();
@@ -479,6 +488,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _setbackViewTimer?.cancel();
     _parcelViewTimer?.cancel();
     _huntingUnitViewTimer?.cancel();
+    _trailViewTimer?.cancel();
     _focusWeatherTimer?.cancel();
     _compassSub?.cancel();
     _stopPositionStream();
@@ -1236,10 +1246,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
 
-    if ((_parcelOverlayEnabled && _parcelPackIds.isNotEmpty) ||
+    if ((_trailOverlayEnabled && _trailPackIds.isNotEmpty) ||
+        (_parcelOverlayEnabled && _parcelPackIds.isNotEmpty) ||
         (_huntingUnitOverlayEnabled && _huntingUnitPackIds.isNotEmpty)) {
       unawaited(
         () async {
+          if (_trailOverlayEnabled && _trailPackIds.isNotEmpty) {
+            if (await _tryInspectTrail(gesture, lat, lon)) return;
+          }
           if (_parcelOverlayEnabled && _parcelPackIds.isNotEmpty) {
             if (await _tryInspectParcel(gesture, lat, lon)) return;
           }
@@ -1627,6 +1641,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _onSetbackMapIdle();
                       _onParcelMapIdle();
                       _onHuntingUnitMapIdle();
+                      _onTrailMapIdle();
                       _scheduleFocusWeather(); // debounced weather pill
                     },
                     onMapIdleListener: (_) {
@@ -1637,6 +1652,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _onSetbackMapIdle();
                       _onParcelMapIdle();
                       _onHuntingUnitMapIdle();
+                      _onTrailMapIdle();
                       _scheduleFocusWeather();
                     },
                   ),
@@ -1783,6 +1799,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         ),
                         const SizedBox(height: 8),
                       ],
+                      // Trails & woods tracks overlay
+                      Builder(
+                        builder: (context) {
+                          final isPro = context
+                              .watch<SubscriptionCubit>()
+                              .isPro;
+                          return _trailOverlayButton(isPro: isPro);
+                        },
+                      ),
+                      const SizedBox(height: 8),
                       // Standalone Ballistic Calculator (free)
                       if (_activityProfile.showBallistics) ...[
                         _ballisticCalculatorButton(),

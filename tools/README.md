@@ -313,3 +313,26 @@ python3 tools/build_hunting_units.py --provinces ON AB   # subset
 ```
 
 Output goes to `tools/land_data/hunting_units/` (gitignored). Publish the `.pmtiles` files and `hunting-units-index.json` as a GitHub release on `markCwatson/atlix-land-data` (tag `hunting-units-v1`).
+
+---
+
+## Offline Trail & Woods-Track Packs (`build_trail_tiles.py`)
+
+Builds per-province (Canada) and per-state (US) **PMTiles v3** trail and woods-track packs (`<id>.pmtiles`), companion offline named-trail search indexes (`<id>-names.json`), and `trails-index.json` for the offline **Trails** overlay.
+
+### Data sources & attribution
+
+| Source | Coverage | Licence | Attribution |
+|--------|----------|---------|-------------|
+| OpenStreetMap (Geofabrik extracts) | US & Canada | ODbL 1.0 | © OpenStreetMap contributors |
+| USDA Forest Service National Forest System Trails (via USGS The National Map Layer 37) | US National Forests | Public Domain / CC0 | USDA Forest Service / USGS The National Map |
+| Nova Scotia Topographic Road, Trail and Rail Lines (`data.novascotia.ca/resource/a6gf-w68e`) | Nova Scotia | OGL-Nova Scotia | Province of Nova Scotia |
+
+### Build & Publish
+
+```bash
+python3 tools/build_trail_tiles.py --regions ca-ns us-vt --out /tmp/trails
+python3 tools/build_trail_tiles.py --out /tmp/trails --workers 3 --skip-existing
+```
+
+Publish the `.pmtiles`, `*-names.json`, and `trails-index.json` files as a new GitHub release (`trails-v1`) on `markCwatson/atlix-land-data`.

@@ -54,4 +54,14 @@ class AppConfig {
     defaultValue:
         'https://github.com/markCwatson/atlix-land-data/releases/download/hunting-units-v1/hunting-units-index.json',
   );
+
+  /// URL of `trails-index.json`, which lists downloadable trail and woods-track
+  /// PMTiles packs (`ca-ns.pmtiles`, `us-vt.pmtiles`, ...) and companion
+  /// offline named-trail search files. Published on the atlix-land-data GitHub
+  /// Releases under `trails-v1`. Set to an empty string to disable trail packs.
+  static const String trailIndexUrl = String.fromEnvironment(
+    'TRAIL_INDEX_URL',
+    defaultValue:
+        'https://github.com/markCwatson/atlix-land-data/releases/download/trails-v1/trails-index.json',
+  );
 }
