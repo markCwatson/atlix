@@ -179,6 +179,31 @@ object CarIcons {
         return CarIcon.Builder(IconCompat.createWithBitmap(bmp)).build()
     }
 
+    /** Plus (zoom in) or minus (zoom out) for the map action strip, which
+     *  doesn't allow actions with custom titles. */
+    fun zoom(zoomIn: Boolean): CarIcon {
+        val s = 96
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 12f; strokeCap = Paint.Cap.ROUND
+        }
+        c.drawLine(16f, s / 2f, s - 16f, s / 2f, p)
+        if (zoomIn) c.drawLine(s / 2f, 16f, s / 2f, s - 16f, p)
+        return CarIcon.Builder(IconCompat.createWithBitmap(bmp)).build()
+    }
+
+    /** Filled circle to start a hike, square to stop it (hike button is icon-only:
+     *  the navigation action strip allows only one action with a custom title). */
+    fun hike(recording: Boolean): CarIcon {
+        val s = 96
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
+        if (recording) c.drawRect(22f, 22f, s - 22f, s - 22f, p) else c.drawCircle(s / 2f, s / 2f, s / 3f, p)
+        return CarIcon.Builder(IconCompat.createWithBitmap(bmp)).build()
+    }
+
     fun forSymbol(ctx: CarContext, symbol: String): Pair<Int, CarIcon> = when (symbol) {
         "left" -> Maneuver.TYPE_TURN_NORMAL_LEFT to arrow(ctx, -90f)
         "right" -> Maneuver.TYPE_TURN_NORMAL_RIGHT to arrow(ctx, 90f)
@@ -383,7 +408,9 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
         val snap = CarBridge.snapshot
         val recording = snap.recordingStatus == "recording" || snap.recordingStatus == "paused"
         if (!CarBridge.engineAttached || (!recording && !snap.canStart)) return null
-        return Action.Builder().setTitle(if (recording) "Stop hike" else "Start hike").setOnClickListener {
+        // Icon only: next to "Waypoints" a second custom title breaks the
+        // navigation action strip limit (1) and crashes the car screen.
+        return Action.Builder().setIcon(CarIcons.hike(recording)).setOnClickListener {
             CarBridge.setRecording(!recording) { err ->
                 CarToast.makeText(carContext, err ?: if (recording) "Hike stopped. Save it on your phone." else "Hike started",
                     CarToast.LENGTH_LONG).show()
@@ -404,8 +431,11 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
         val mapStrip = ActionStrip.Builder()
             .addAction(Action.PAN)
             .addAction(Action.Builder().setIcon(CarIcons.arrow(carContext, 0f)).setOnClickListener { renderer.recenter() }.build())
-            .addAction(Action.Builder().setTitle("+").setOnClickListener { renderer.zoom(1.0) }.build())
-            .addAction(Action.Builder().setTitle("−").setOnClickListener { renderer.zoom(-1.0) }.build())
+            // Icon only: the map action strip allows no actions with custom
+            // titles, so "+" / "-" titles threw IllegalArgumentException and
+            // crashed Android Auto as soon as the map screen was shown.
+            .addAction(Action.Builder().setIcon(CarIcons.zoom(true)).setOnClickListener { renderer.zoom(1.0) }.build())
+            .addAction(Action.Builder().setIcon(CarIcons.zoom(false)).setOnClickListener { renderer.zoom(-1.0) }.build())
             .build()
         val b = NavigationTemplate.Builder().setActionStrip(strip.build()).setMapActionStrip(mapStrip)
         val s = step
