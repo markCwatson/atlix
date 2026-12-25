@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
@@ -16,7 +17,17 @@ class OfflineRegionsScreen extends StatefulWidget {
   /// default area for a new download.
   final List<double>? currentBounds;
 
-  const OfflineRegionsScreen({super.key, this.currentBounds});
+  /// Whether to show the developer-only "Force Offline" switch.
+  /// Defaults to [kDebugMode], so it never appears in release builds
+  /// (App Store, TestFlight, Google Play). Tests can override it to
+  /// exercise the release layout, which always runs in debug mode.
+  final bool showForceOffline;
+
+  const OfflineRegionsScreen({
+    super.key,
+    this.currentBounds,
+    this.showForceOffline = kDebugMode,
+  });
 
   @override
   State<OfflineRegionsScreen> createState() => _OfflineRegionsScreenState();
@@ -46,7 +57,7 @@ class _OfflineRegionsScreenState extends State<OfflineRegionsScreen> {
         ? List<double>.from(widget.currentBounds!)
         : null;
     _loadRegions();
-    _loadOfflineSwitch();
+    if (widget.showForceOffline) _loadOfflineSwitch();
   }
 
   Future<void> _loadOfflineSwitch() async {
@@ -323,58 +334,62 @@ class _OfflineRegionsScreenState extends State<OfflineRegionsScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // ── Force Offline toggle ─────────────────────────────────
-            Container(
-              margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                color: _forceOffline ? Colors.red[900] : Colors.grey[850],
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    _forceOffline ? Icons.airplanemode_active : Icons.wifi,
-                    color: _forceOffline ? Colors.redAccent : Colors.white54,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _forceOffline
-                              ? 'Offline Mode Active'
-                              : 'Force Offline',
-                          style: TextStyle(
-                            color: _forceOffline
-                                ? Colors.redAccent
-                                : Colors.white70,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          _forceOffline
-                              ? 'Mapbox SDK blocked from network'
-                              : 'Block Mapbox SDK network access to test offline',
-                          style: const TextStyle(
-                            color: Colors.white38,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
+            // ── Force Offline toggle (debug builds only) ─────────────
+            if (widget.showForceOffline)
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: _forceOffline ? Colors.red[900] : Colors.grey[850],
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      _forceOffline ? Icons.airplanemode_active : Icons.wifi,
+                      color: _forceOffline ? Colors.redAccent : Colors.white54,
+                      size: 20,
                     ),
-                  ),
-                  Switch(
-                    value: _forceOffline,
-                    onChanged: _toggleForceOffline,
-                    activeThumbColor: Colors.redAccent,
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _forceOffline
+                                ? 'Offline Mode Active'
+                                : 'Force Offline',
+                            style: TextStyle(
+                              color: _forceOffline
+                                  ? Colors.redAccent
+                                  : Colors.white70,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            _forceOffline
+                                ? 'Mapbox SDK blocked from network'
+                                : 'Block Mapbox SDK network access to test offline',
+                            style: const TextStyle(
+                              color: Colors.white38,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: _forceOffline,
+                      onChanged: _toggleForceOffline,
+                      activeThumbColor: Colors.redAccent,
+                    ),
+                  ],
+                ),
               ),
-            ),
             // ── Download new region ──────────────────────────────────
             Container(
               margin: const EdgeInsets.all(16),
