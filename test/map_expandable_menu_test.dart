@@ -434,6 +434,7 @@ void main() {
         'Property Lines',
         'Trails',
         'Weather',
+        'Measure',
         'Hikes',
         'Identify',
       ]) {
@@ -441,6 +442,65 @@ void main() {
         expect(label.split(' ').length, lessThanOrEqualTo(2));
       }
       expect(find.text('Settings'), findsNothing);
+      await _disposeMap(tester);
+    });
+
+    testWidgets('Measure is in the Tools menu and starts measure mode', (
+      tester,
+    ) async {
+      await _pumpMap(tester);
+      expect(find.byKey(const Key('map-tools-active-dot')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('map-tools-button')));
+      await _settle(tester);
+      final measureItem = find.byKey(const Key('map-menu-item-measure'));
+      expect(measureItem, findsOneWidget);
+      expect(_visible(tester, 'Measure'), isTrue);
+      expect(
+        find.descendant(
+          of: measureItem,
+          matching: find.byIcon(Icons.straighten),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Tap the map to start measuring'), findsNothing);
+
+      await tester.tap(find.text('Measure'));
+      await _settle(tester);
+      // Measure mode is on and the Tools menu collapsed.
+      expect(find.text('Tap the map to start measuring'), findsOneWidget);
+      expect(find.byKey(const ValueKey('measure-close')), findsOneWidget);
+      expect(_visible(tester, 'Measure'), isFalse);
+      // Collapsed Tools button shows the active dot while measuring.
+      expect(find.byKey(const Key('map-tools-active-dot')), findsOneWidget);
+
+      // Reopening Tools shows the Measure button highlighted.
+      await tester.tap(find.byKey(const Key('map-tools-button')));
+      await _settle(tester);
+      FloatingActionButton measureFab() => tester.widget<FloatingActionButton>(
+        find.byKey(const Key('map-measure-button')),
+      );
+      expect(measureFab().backgroundColor, Colors.orangeAccent);
+
+      // Tapping Measure again stops measuring and collapses the menu.
+      await tester.tap(find.text('Measure'));
+      await _settle(tester);
+      expect(find.text('Tap the map to start measuring'), findsNothing);
+      expect(_visible(tester, 'Measure'), isFalse);
+      expect(find.byKey(const Key('map-tools-active-dot')), findsNothing);
+      await _disposeMap(tester);
+    });
+
+    testWidgets('Hikes sheet no longer offers Measure Distance', (
+      tester,
+    ) async {
+      await _pumpMap(tester);
+      await tester.tap(find.byKey(const Key('map-tools-button')));
+      await _settle(tester);
+      await tester.tap(find.text('Hikes'));
+      await _settle(tester);
+      expect(find.text('Saved Hikes'), findsOneWidget);
+      expect(find.text('Measure Distance'), findsNothing);
       await _disposeMap(tester);
     });
 

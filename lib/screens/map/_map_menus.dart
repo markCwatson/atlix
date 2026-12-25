@@ -37,6 +37,14 @@ extension _MapScreenMenus on _MapScreenState {
 
   /// Bottom-left Tools menu.
   Widget _toolsMenu() {
+    // Rebuild when measuring starts / stops so the active dot follows it.
+    return ListenableBuilder(
+      listenable: _hikerTools.measure,
+      builder: (context, _) => _toolsMenuBody(),
+    );
+  }
+
+  Widget _toolsMenuBody() {
     return BlocBuilder<HikeTrackCubit, HikeTrackState>(
       builder: (context, hikeState) {
         final hikeActive =
@@ -48,7 +56,8 @@ extension _MapScreenMenus on _MapScreenState {
             _huntingUnitOverlayEnabled ||
             _trailOverlayEnabled ||
             (_windEnabled && _windField != null) ||
-            hikeActive;
+            hikeActive ||
+            _measuring;
         return MapExpandableMenu(
           side: MapMenuSide.left,
           expanded: _openMapMenu == _MapMenu.tools,
@@ -137,6 +146,8 @@ extension _MapScreenMenus on _MapScreenState {
         ),
       // Weather (location forecast + wind tools)
       MapMenuEntry(id: 'weather', label: 'Weather', button: _weatherButton()),
+      // Distance / elevation measuring (free, every activity profile)
+      MapMenuEntry(id: 'measure', label: 'Measure', button: _measureButton()),
       // Hike tracking
       MapMenuEntry(
         id: 'hikes',

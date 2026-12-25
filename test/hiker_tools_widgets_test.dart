@@ -9,28 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 Widget _wrap(Widget child) => MaterialApp(home: Scaffold(body: child));
 
 void main() {
-  testWidgets('Hike menu shows Measure Distance only when wired', (
-    tester,
-  ) async {
-    var measured = 0;
+  testWidgets('Hike menu no longer lists Measure Distance', (tester) async {
     await tester.binding.setSurfaceSize(const Size(430, 932));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: HikeMenuSheet(
-            isPro: false,
-            onStart: () {},
-            onSaved: () {},
-            onUpgrade: () {},
-            onMeasure: () => measured++,
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('Measure Distance'));
-    expect(measured, 1, reason: 'measuring is free');
-
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -39,11 +20,15 @@ void main() {
             onStart: () {},
             onSaved: () {},
             onUpgrade: () {},
+            onPlanRoute: () {},
+            onRoutes: () {},
           ),
         ),
       ),
     );
+    expect(find.text('Plan Route'), findsOneWidget);
     expect(find.text('Measure Distance'), findsNothing);
+    expect(find.text('Measure'), findsNothing);
   });
 
   testWidgets('caution banner shows hazard, severity and disclaimer', (
