@@ -58,7 +58,7 @@ extension _MapScreenHikerTools on _MapScreenState {
     _hikerTools.measure.dispose();
   }
 
-  /// Enters measuring mode (from the Hike menu).
+  /// Enters measuring mode (from the Tools menu).
   void _startMeasureMode() {
     _cancelPoiMove();
     if (_locationPickMode || _windPickLocation) {
@@ -71,6 +71,48 @@ extension _MapScreenHikerTools on _MapScreenState {
   }
 
   void _stopMeasureMode() => _hikerTools.measure.stop();
+
+  /// True while the quick distance measuring tool is on (not Plan Route).
+  bool get _measuring =>
+      _hikerTools.measure.active && !_hikerTools.measure.isPlanning;
+
+  /// Tools menu Measure button: starts measuring, or stops it if it is
+  /// already on.
+  void _toggleMeasureMode() {
+    if (_measuring) {
+      _stopMeasureMode();
+    } else {
+      _startMeasureMode();
+    }
+  }
+
+  /// Round Measure button shown in the bottom-left Tools menu (free, all
+  /// activity profiles). Highlighted while measuring.
+  Widget _measureButton() {
+    return ListenableBuilder(
+      listenable: _hikerTools.measure,
+      builder: (context, _) {
+        final measuring = _measuring;
+        return SizedBox(
+          width: 44,
+          height: 44,
+          child: FloatingActionButton(
+            key: const Key('map-measure-button'),
+            heroTag: 'measure',
+            mini: true,
+            tooltip: measuring ? 'Stop Measuring' : 'Measure Distance',
+            backgroundColor: measuring ? Colors.orangeAccent : Colors.black87,
+            onPressed: _toggleMeasureMode,
+            child: Icon(
+              Icons.straighten,
+              color: measuring ? Colors.black : Colors.white,
+              size: 20,
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   /// Compact read-out pinned under the profile chip while measuring.
   Widget _measureOverlay(BuildContext context) {

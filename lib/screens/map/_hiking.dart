@@ -202,10 +202,6 @@ extension _MapScreenHiking on _MapScreenState {
         },
         onSaved: () => _openSavedHikeTracks(ctx),
         onTrips: () => _openTrips(ctx),
-        onMeasure: () {
-          Navigator.pop(ctx);
-          _startMeasureMode();
-        },
         onRoutes: () => _openGpxRoutes(ctx),
         onPlanRoute: () {
           Navigator.pop(ctx);

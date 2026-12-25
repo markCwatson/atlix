@@ -355,10 +355,6 @@ class HikeMenuSheet extends StatelessWidget {
   /// Opens trips & packing lists; the row is hidden when null.
   final VoidCallback? onTrips;
 
-  /// Opens the map distance / elevation measuring tool (free). The option
-  /// is hidden when null.
-  final VoidCallback? onMeasure;
-
   /// Opens imported GPX routes; the option is hidden when null.
   final VoidCallback? onRoutes;
 
@@ -376,7 +372,6 @@ class HikeMenuSheet extends StatelessWidget {
     required this.onSaved,
     required this.onUpgrade,
     this.onTrips,
-    this.onMeasure,
     this.onRoutes,
     this.onPlanRoute,
     this.onFieldManual,
@@ -419,14 +414,6 @@ class HikeMenuSheet extends StatelessWidget {
             label: 'Plan Route',
             subtitle: 'Tap the map to draw a route, then save and follow it',
             onTap: onPlanRoute!,
-          ),
-        if (onMeasure != null)
-          ToolbarSheetOption(
-            icon: Icons.straighten,
-            color: Colors.teal,
-            label: 'Measure Distance',
-            subtitle: 'Tap points for distance, bearing and elevation',
-            onTap: onMeasure!,
           ),
         if (onRoutes != null)
           ToolbarSheetOption(
