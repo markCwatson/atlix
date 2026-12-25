@@ -9,11 +9,8 @@ part of 'map_screen.dart';
 /// pick. This extension draws the shooter pin, handles the pick taps, and
 /// recomputes the active shot when the shooter or target changes.
 extension _MapScreenShooterOrigin on _MapScreenState {
-  /// Height of the right-hand map button column (44px buttons, 8px gaps).
-  double get _sideButtonsHeight {
-    final buttons = _activityProfile.showBallistics ? 6 : 5;
-    return buttons * 44.0 + (buttons - 1) * 8.0;
-  }
+  /// Height of the collapsed right-hand Map Controls button (44px).
+  double get _sideButtonsHeight => 44.0;
 
   ShooterOriginCubit get _originCubit => context.read<ShooterOriginCubit>();
 

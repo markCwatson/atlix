@@ -95,6 +95,7 @@ import '../../ballistics/shotgun_ballistics.dart';
 import '../../widgets/bullet_arc_overlay.dart';
 import '../../widgets/compass_overlay.dart';
 import '../../widgets/zoom_scale_bar.dart';
+import '../../widgets/map_expandable_menu.dart';
 import '../../widgets/lethal_range_overlay.dart';
 import '../../widgets/ai_placement_banner.dart';
 import '../../services/ai_placement_controller.dart';
@@ -158,6 +159,7 @@ part '_shooter_origin.dart';
 part '_trip.dart';
 part '_shown_hike.dart';
 part '_saved_weather.dart';
+part '_map_menus.dart';
 part '_directions.dart';
 
 class MapScreen extends StatefulWidget {
@@ -239,6 +241,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   // ── 3D terrain state ──────────────────────────────────────────────
   bool _is3DEnabled = false;
+
+  /// Open expandable button menu (Tools bottom-left / Map Controls
+  /// bottom-right). See _map_menus.dart.
+  _MapMenu _openMapMenu = _MapMenu.none;
   double _elevationExaggeration = 1.5;
 
   // ── Land overlay state ────────────────────────────────────────────
@@ -1749,164 +1755,25 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   ),
                 ),
 
-                // Tool buttons (left side)
+                // Tap outside an open Tools / Map Controls menu closes it.
+                _mapMenuDismissBarrier(),
+
+                // Tools (left side): one button at the bottom-left that
+                // expands upward into the labelled tool buttons.
                 Positioned(
                   left: 12,
-                  // Same elevation as the right-hand column, above the
+                  // Same elevation as the right-hand menu, above the
                   // bottom ornament strip (Mapbox wordmark and (i)).
                   bottom: leftButtonsBottom(MediaQuery.of(context).padding),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Land overlay
-                      Builder(
-                        builder: (context) {
-                          final isPro = context
-                              .watch<SubscriptionCubit>()
-                              .isPro;
-                          return _landOverlayButton(isPro: isPro);
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                      // Setback (no-hunt zone) overlay
-                      Builder(
-                        builder: (context) {
-                          final isPro = context
-                              .watch<SubscriptionCubit>()
-                              .isPro;
-                          if (!_activityProfile.showSetback) {
-                            return const SizedBox.shrink();
-                          }
-                          return _setbackOverlayButton(isPro: isPro);
-                        },
-                      ),
-                      if (_activityProfile.showSetback)
-                        const SizedBox(height: 8),
-                      // Private property parcel lines overlay
-                      Builder(
-                        builder: (context) {
-                          final isPro = context
-                              .watch<SubscriptionCubit>()
-                              .isPro;
-                          return _parcelOverlayButton(isPro: isPro);
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                      // Hunting unit / WMU boundaries overlay
-                      if (_activityProfile.showSetback) ...[
-                        Builder(
-                          builder: (context) {
-                            final isPro = context
-                                .watch<SubscriptionCubit>()
-                                .isPro;
-                            return _huntingUnitOverlayButton(isPro: isPro);
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                      // Trails & woods tracks overlay
-                      Builder(
-                        builder: (context) {
-                          final isPro = context
-                              .watch<SubscriptionCubit>()
-                              .isPro;
-                          return _trailOverlayButton(isPro: isPro);
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                      // Standalone Ballistic Calculator (free)
-                      if (_activityProfile.showBallistics) ...[
-                        _ballisticCalculatorButton(),
-                        const SizedBox(height: 8),
-                      ],
-                      // Weather (location forecast + wind tools)
-                      _weatherButton(),
-                      const SizedBox(height: 8),
-                      // Hike tracking
-                      BlocBuilder<HikeTrackCubit, HikeTrackState>(
-                        builder: (context, hikeState) {
-                          final isPro = context
-                              .watch<SubscriptionCubit>()
-                              .isPro;
-                          return _hikeTrackButton(
-                            isPro: isPro,
-                            hikeState: hikeState,
-                            // Saved Hikes is free; starting/controlling a
-                            // hike is gated inside the handler.
-                            onTap: () => _handleHikeButtonTap(
-                              context,
-                              hikeState,
-                              isPro: isPro,
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                      // AI identify (plant, animal photo, footprint, scat + saved)
-                      BlocConsumer<PlantCubit, PlantState>(
-                        listenWhen: (prev, curr) =>
-                            (curr is PlantDone &&
-                                !curr.saved &&
-                                prev is! PlantDone) ||
-                            curr is PlantError,
-                        listener: (context, state) {
-                          if (state is PlantDone) {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => BlocProvider.value(
-                                  value: context.read<PlantCubit>(),
-                                  child: PlantResultScreen(
-                                    result: state.result,
-                                  ),
-                                ),
-                              ),
-                            );
-                          } else if (state is PlantError) {
-                            AppNotification.error(context, state.message);
-                          }
-                        },
-                        builder: (context, plantState) {
-                          return BlocConsumer<TrackCubit, TrackState>(
-                            listenWhen: (prev, curr) =>
-                                (curr is TrackDone &&
-                                    !curr.saved &&
-                                    prev is! TrackDone) ||
-                                curr is TrackError,
-                            listener: (context, state) {
-                              if (state is TrackDone) {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => BlocProvider.value(
-                                      value: context.read<TrackCubit>(),
-                                      child: TrackResultScreen(
-                                        result: state.result,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              } else if (state is TrackError) {
-                                AppNotification.error(context, state.message);
-                              }
-                            },
-                            builder: (context, trackState) {
-                              final isPro = context
-                                  .watch<SubscriptionCubit>()
-                                  .isPro;
-                              return _aiButton(
-                                isPro: isPro,
-                                isBusy:
-                                    plantState is PlantClassifying ||
-                                    trackState is TrackDetecting,
-                                // Saved identifications are free; New
-                                // Identification is gated in the sheet.
-                                onTap: () => _showAiMenu(context, isPro: isPro),
-                              );
-                            },
-                          );
-                        },
-                      ),
-                    ],
-                  ),
+                  child: _toolsMenu(),
+                ),
+
+                // Map controls (right side): one button at the bottom-right
+                // that expands upward into the labelled control buttons.
+                Positioned(
+                  right: 12,
+                  bottom: rightButtonsBottom(MediaQuery.of(context).padding),
+                  child: _mapControlsMenu(),
                 ),
 
                 // Compass overlay
@@ -2298,35 +2165,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   },
                 ),
 
-                Positioned(
-                  right: 12,
-                  // Same elevation as the left-hand column, above the bottom
-                  // ornament strip.
-                  bottom: rightButtonsBottom(MediaQuery.of(context).padding),
-                  child: Column(
-                    children: [
-                      _settingsButton(),
-                      const SizedBox(height: 8),
-                      _offlineMapsButton(),
-                      const SizedBox(height: 8),
-                      _terrainButton(),
-                      const SizedBox(height: 8),
-                      _compassButton(),
-                      const SizedBox(height: 8),
-                      _myLocationButton(),
-                      if (_activityProfile.showBallistics) ...[
-                        const SizedBox(height: 8),
-                        _shooterButton(),
-                      ],
-                    ],
-                  ),
-                ),
-
                 // Active GPX route card (between the toolbars)
                 _gpxRouteCard(),
 
                 // Elevation exaggeration slider (3D mode only)
-                if (_is3DEnabled)
+                // Hidden while the Map Controls menu is expanded so the
+                // slider never covers the labelled entries.
+                if (_is3DEnabled && _openMapMenu != _MapMenu.controls)
                   Positioned(
                     right: 12,
                     // 12 pt above the right sidebar buttons (5 buttons, +1
