@@ -1,0 +1,489 @@
+import 'dart:io';
+
+import 'package:atlix/ballistics/pattern_engine.dart';
+import 'package:atlix/blocs/activity_profile_cubit.dart';
+import 'package:atlix/blocs/gpx_route_cubit.dart';
+import 'package:atlix/blocs/hike_track_cubit.dart';
+import 'package:atlix/blocs/plant_cubit.dart';
+import 'package:atlix/blocs/profile_cubit.dart';
+import 'package:atlix/blocs/shooter_origin_cubit.dart';
+import 'package:atlix/blocs/shotgun_pattern_cubit.dart';
+import 'package:atlix/blocs/shown_hike_cubit.dart';
+import 'package:atlix/blocs/solution_cubit.dart';
+import 'package:atlix/blocs/subscription_cubit.dart';
+import 'package:atlix/blocs/track_cubit.dart';
+import 'package:atlix/blocs/trip_session_cubit.dart';
+import 'package:atlix/blocs/units_cubit.dart';
+import 'package:atlix/screens/map/map_screen.dart';
+import 'package:atlix/services/activity_profile_service.dart';
+import 'package:atlix/services/elevation_service.dart';
+import 'package:atlix/services/gpx/gpx_route_service.dart';
+import 'package:atlix/services/hike_track_service.dart';
+import 'package:atlix/services/plant_classifier.dart';
+import 'package:atlix/services/plant_reranker.dart';
+import 'package:atlix/services/plant_service.dart';
+import 'package:atlix/services/profile_service.dart';
+import 'package:atlix/services/shotgun_service.dart';
+import 'package:atlix/services/subscription_service.dart';
+import 'package:atlix/services/track_detector.dart';
+import 'package:atlix/services/track_service.dart';
+import 'package:atlix/services/trip_service.dart';
+import 'package:atlix/services/units_service.dart';
+import 'package:atlix/services/weather_service.dart';
+import 'package:atlix/widgets/map_expandable_menu.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
+
+// ── MapExpandableMenu in isolation ──────────────────────────────────
+
+const _toolsKey = Key('tools-toggle');
+
+Widget _roundButton(String id, VoidCallback onPressed) => SizedBox(
+  width: 44,
+  height: 44,
+  child: FloatingActionButton(
+    heroTag: id,
+    mini: true,
+    onPressed: onPressed,
+    child: const Icon(Icons.star, size: 20),
+  ),
+);
+
+/// Hosts a menu and mirrors how the map screen drives it: the host owns the
+/// expanded flag and collapses when an entry asks it to.
+class _MenuHost extends StatefulWidget {
+  const _MenuHost({
+    required this.side,
+    required this.onPressed,
+    this.showActiveDot = false,
+    this.initiallyExpanded = false,
+  });
+
+  final MapMenuSide side;
+  final void Function(String id) onPressed;
+  final bool showActiveDot;
+  final bool initiallyExpanded;
+
+  @override
+  State<_MenuHost> createState() => _MenuHostState();
+}
+
+class _MenuHostState extends State<_MenuHost> {
+  late bool _expanded = widget.initiallyExpanded;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      home: Scaffold(
+        body: Align(
+          alignment: widget.side == MapMenuSide.left
+              ? Alignment.bottomLeft
+              : Alignment.bottomRight,
+          child: MapExpandableMenu(
+            side: widget.side,
+            expanded: _expanded,
+            icon: Icons.handyman,
+            tooltip: 'Tools',
+            toggleKey: _toolsKey,
+            showActiveDot: widget.showActiveDot,
+            onToggle: () => setState(() => _expanded = !_expanded),
+            onEntryTap: (collapse) {
+              if (collapse) setState(() => _expanded = false);
+            },
+            entries: [
+              MapMenuEntry(
+                id: 'weather',
+                label: 'Weather',
+                button: _roundButton(
+                  'weather',
+                  () => widget.onPressed('weather'),
+                ),
+              ),
+              MapMenuEntry(
+                id: 'trails',
+                label: 'Trails',
+                collapseOnTap: false,
+                button: _roundButton(
+                  'trails',
+                  () => widget.onPressed('trails'),
+                ),
+              ),
+              MapMenuEntry(
+                id: 'property-lines',
+                label: 'Property Lines',
+                button: _roundButton(
+                  'property-lines',
+                  () => widget.onPressed('property-lines'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
+// ── Real MapScreen (Tools vs Map Controls) ──────────────────────────
+
+late Directory _hiveDir;
+
+void _mockChannels(WidgetTester tester) {
+  final msgr = tester.binding.defaultBinaryMessenger;
+  for (final c in [
+    'flutter.baseflow.com/geolocator',
+    'flutter.baseflow.com/geolocator_android',
+    'plugins.flutter.io/google_mobile_ads',
+    'flutter/platform_views',
+    'com.llfbandit.app_links/events',
+    'hemanthraj/flutter_compass',
+    'plugins.flutter.io/path_provider',
+  ]) {
+    msgr.setMockMethodCallHandler(MethodChannel(c), (call) async {
+      if (call.method == 'isLocationServiceEnabled') return false;
+      if (call.method == 'checkPermission') return 0;
+      if (call.method.startsWith('get')) return _hiveDir.path;
+      return null;
+    });
+  }
+}
+
+Widget _mapApp() {
+  return MultiBlocProvider(
+    providers: [
+      BlocProvider(create: (_) => ProfileCubit(ProfileService())..load()),
+      BlocProvider(
+        create: (_) => ActivityProfileCubit(ActivityProfileService())..load(),
+      ),
+      BlocProvider(
+        create: (_) => SolutionCubit(
+          weatherService: WeatherService(),
+          elevationService: ElevationService(),
+        ),
+      ),
+      BlocProvider(create: (_) => UnitsCubit(UnitsService())..load()),
+      BlocProvider(create: (_) => ShooterOriginCubit()),
+      BlocProvider(
+        create: (_) => SubscriptionCubit(SubscriptionService())..load(),
+      ),
+      BlocProvider(
+        create: (_) =>
+            TrackCubit(detector: TrackDetector(), service: TrackService()),
+      ),
+      BlocProvider(
+        create: (_) => PlantCubit(
+          classifier: PlantClassifier(),
+          service: PlantService(),
+          reranker: PlantReranker(),
+        ),
+      ),
+      BlocProvider(
+        create: (_) => HikeTrackCubit(
+          service: HikeTrackService(),
+          tripService: TripService(),
+        ),
+      ),
+      BlocProvider(create: (_) => ShownHikeCubit()),
+      BlocProvider(
+        create: (_) => GpxRouteCubit(service: GpxRouteService())..load(),
+      ),
+      BlocProvider(
+        create: (ctx) => TripSessionCubit(
+          trips: TripService(),
+          gpxRoutes: ctx.read<GpxRouteCubit>(),
+        ),
+      ),
+      BlocProvider(
+        create: (_) => ShotgunPatternCubit(
+          engine: PatternEngine(),
+          service: ShotgunService(),
+        ),
+      ),
+    ],
+    child: const MaterialApp(home: MapScreen()),
+  );
+}
+
+Future<void> _pumpMap(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  _mockChannels(tester);
+  await tester.pumpWidget(_mapApp());
+  // Let the startup route transition and initial camera lookup finish so the
+  // HUD is on screen and hit-testable.
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+}
+
+/// Unmounts the map and swallows the Mapbox platform-view plugin errors that
+/// only happen because there is no native map in a widget test.
+Future<void> _disposeMap(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox.shrink());
+  await tester.pump(const Duration(seconds: 30));
+  while (tester.takeException() != null) {}
+}
+
+bool _visible(WidgetTester tester, String text) =>
+    find.text(text).hitTestable().evaluate().isNotEmpty;
+
+void main() {
+  group('MapExpandableMenu', () {
+    testWidgets('collapsed shows only the toggle button', (tester) async {
+      await tester.pumpWidget(
+        _MenuHost(side: MapMenuSide.left, onPressed: (_) {}),
+      );
+      expect(find.byKey(_toolsKey), findsOneWidget);
+      expect(find.byIcon(Icons.handyman), findsOneWidget);
+      for (final label in ['Weather', 'Trails', 'Property Lines']) {
+        expect(find.text(label), findsNothing);
+      }
+      expect(find.byKey(const Key('map-menu-item-weather')), findsNothing);
+    });
+
+    testWidgets('active dot shows only when showActiveDot is true', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _MenuHost(side: MapMenuSide.left, onPressed: (_) {}),
+      );
+      expect(find.byKey(const Key('map-tools-active-dot')), findsNothing);
+
+      await tester.pumpWidget(
+        _MenuHost(
+          side: MapMenuSide.left,
+          onPressed: (_) {},
+          showActiveDot: true,
+        ),
+      );
+      expect(find.byKey(const Key('map-tools-active-dot')), findsOneWidget);
+    });
+
+    testWidgets('active dot is hidden while the menu is expanded', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _MenuHost(
+          side: MapMenuSide.right,
+          onPressed: (_) {},
+          showActiveDot: true,
+          initiallyExpanded: true,
+        ),
+      );
+      await _settle(tester);
+      expect(find.byKey(const Key('map-controls-active-dot')), findsNothing);
+    });
+
+    testWidgets('expanding shows every entry with its short label', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _MenuHost(side: MapMenuSide.left, onPressed: (_) {}),
+      );
+      await tester.tap(find.byKey(_toolsKey));
+      await _settle(tester);
+
+      for (final id in ['weather', 'trails', 'property-lines']) {
+        expect(find.byKey(Key('map-menu-item-$id')), findsOneWidget);
+      }
+      for (final label in ['Weather', 'Trails', 'Property Lines']) {
+        expect(find.text(label), findsOneWidget);
+        expect(label.split(' ').length, lessThanOrEqualTo(2));
+      }
+      // Expanded toggle turns into a close button; tapping it collapses.
+      expect(find.byIcon(Icons.close), findsOneWidget);
+      await tester.tap(find.byKey(_toolsKey));
+      await _settle(tester);
+      expect(find.text('Weather'), findsNothing);
+    });
+
+    testWidgets('left menu puts the icon before the label', (tester) async {
+      await tester.pumpWidget(
+        _MenuHost(
+          side: MapMenuSide.left,
+          onPressed: (_) {},
+          initiallyExpanded: true,
+        ),
+      );
+      await _settle(tester);
+      final item = find.byKey(const Key('map-menu-item-weather'));
+      final icon = tester.getCenter(
+        find.descendant(of: item, matching: find.byIcon(Icons.star)),
+      );
+      final label = tester.getCenter(
+        find.descendant(of: item, matching: find.text('Weather')),
+      );
+      expect(icon.dx, lessThan(label.dx));
+    });
+
+    testWidgets('right menu puts the label before the icon', (tester) async {
+      await tester.pumpWidget(
+        _MenuHost(
+          side: MapMenuSide.right,
+          onPressed: (_) {},
+          initiallyExpanded: true,
+        ),
+      );
+      await _settle(tester);
+      final item = find.byKey(const Key('map-menu-item-weather'));
+      final icon = tester.getCenter(
+        find.descendant(of: item, matching: find.byIcon(Icons.star)),
+      );
+      final label = tester.getCenter(
+        find.descendant(of: item, matching: find.text('Weather')),
+      );
+      expect(label.dx, lessThan(icon.dx));
+    });
+
+    testWidgets('tapping an entry button runs it and collapses the menu', (
+      tester,
+    ) async {
+      final pressed = <String>[];
+      await tester.pumpWidget(
+        _MenuHost(
+          side: MapMenuSide.left,
+          onPressed: pressed.add,
+          initiallyExpanded: true,
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('map-menu-item-weather')),
+          matching: find.byIcon(Icons.star),
+        ),
+      );
+      await _settle(tester);
+      expect(pressed, ['weather']);
+      expect(find.text('Weather'), findsNothing);
+    });
+
+    testWidgets('tapping an entry label runs the same button action', (
+      tester,
+    ) async {
+      final pressed = <String>[];
+      await tester.pumpWidget(
+        _MenuHost(
+          side: MapMenuSide.right,
+          onPressed: pressed.add,
+          initiallyExpanded: true,
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.text('Property Lines'));
+      await _settle(tester);
+      expect(pressed, ['property-lines']);
+      expect(find.text('Property Lines'), findsNothing);
+    });
+
+    testWidgets('an entry with collapseOnTap false keeps the menu open', (
+      tester,
+    ) async {
+      final pressed = <String>[];
+      await tester.pumpWidget(
+        _MenuHost(
+          side: MapMenuSide.left,
+          onPressed: pressed.add,
+          initiallyExpanded: true,
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.text('Trails'));
+      await _settle(tester);
+      expect(pressed, ['trails']);
+      expect(find.text('Trails'), findsOneWidget);
+      expect(find.text('Weather'), findsOneWidget);
+    });
+  });
+
+  group('MapScreen Tools and Map Controls menus', () {
+    setUp(() {
+      _hiveDir = Directory.systemTemp.createTempSync('atlix_menu_test');
+      Hive.init(_hiveDir.path);
+    });
+
+    testWidgets('collapsed map shows both toggles and no entries', (
+      tester,
+    ) async {
+      await _pumpMap(tester);
+      expect(find.byKey(const Key('map-tools-button')), findsOneWidget);
+      expect(find.byKey(const Key('map-controls-button')), findsOneWidget);
+      expect(find.text('Land Overlay'), findsNothing);
+      expect(find.text('Settings'), findsNothing);
+      expect(find.byKey(const Key('map-menu-dismiss-barrier')), findsNothing);
+      await _disposeMap(tester);
+    });
+
+    testWidgets('Tools expands with every left-side tool labelled', (
+      tester,
+    ) async {
+      await _pumpMap(tester);
+      await tester.tap(find.byKey(const Key('map-tools-button')));
+      await _settle(tester);
+      for (final label in [
+        'Land Overlay',
+        'Property Lines',
+        'Trails',
+        'Weather',
+        'Hikes',
+        'Identify',
+      ]) {
+        expect(_visible(tester, label), isTrue, reason: label);
+        expect(label.split(' ').length, lessThanOrEqualTo(2));
+      }
+      expect(find.text('Settings'), findsNothing);
+      await _disposeMap(tester);
+    });
+
+    testWidgets('opening one menu closes the other', (tester) async {
+      await _pumpMap(tester);
+      await tester.tap(find.byKey(const Key('map-tools-button')));
+      await _settle(tester);
+      expect(_visible(tester, 'Land Overlay'), isTrue);
+
+      await tester.tap(find.byKey(const Key('map-controls-button')));
+      await _settle(tester);
+      expect(_visible(tester, 'Land Overlay'), isFalse);
+      for (final label in [
+        'Settings',
+        'Offline Maps',
+        '3D Terrain',
+        'Compass',
+        'My Location',
+      ]) {
+        expect(_visible(tester, label), isTrue, reason: label);
+      }
+
+      await tester.tap(find.byKey(const Key('map-tools-button')));
+      await _settle(tester);
+      expect(_visible(tester, 'Settings'), isFalse);
+      expect(_visible(tester, 'Land Overlay'), isTrue);
+      await _disposeMap(tester);
+    });
+
+    testWidgets('tapping outside dismisses the open menu', (tester) async {
+      await _pumpMap(tester);
+      await tester.tap(find.byKey(const Key('map-controls-button')));
+      await _settle(tester);
+      expect(_visible(tester, 'Settings'), isTrue);
+      expect(find.byKey(const Key('map-menu-dismiss-barrier')), findsOneWidget);
+
+      // Middle of the map, away from any HUD control.
+      await tester.tapAt(const Offset(195, 400));
+      await _settle(tester);
+      expect(_visible(tester, 'Settings'), isFalse);
+      expect(find.byKey(const Key('map-menu-dismiss-barrier')), findsNothing);
+      expect(find.byKey(const Key('map-controls-button')), findsOneWidget);
+      await _disposeMap(tester);
+    });
+  });
+}
