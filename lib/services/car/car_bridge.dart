@@ -29,6 +29,7 @@ CarRecording carRecordingFor(HikeTrackState s, {required bool canStart}) {
       status: CarRecordingStatus.recording,
       distanceMeters: s.distanceMeters,
       durationSeconds: s.activeDurationSeconds,
+      points: [for (final p in s.points) (p.lat, p.lon)],
     );
   }
   if (s is HikeTrackPaused) {
@@ -36,6 +37,7 @@ CarRecording carRecordingFor(HikeTrackState s, {required bool canStart}) {
       status: CarRecordingStatus.paused,
       distanceMeters: s.distanceMeters,
       durationSeconds: s.activeDurationSeconds,
+      points: [for (final p in s.points) (p.lat, p.lon)],
     );
   }
   if (s is HikeTrackStopped) {
@@ -83,6 +85,7 @@ class CarBridge {
   final CarPhoneDirections phoneDirections;
   final http.Client _http;
   final String _token;
+  final Future<LocationPermission> Function() _checkLocationPermission;
 
   /// The bridge that currently owns the native->Dart handler. A remount
   /// (AppRestarter) starts the new bridge before the old one is disposed, so
@@ -110,10 +113,13 @@ class CarBridge {
     CarPhoneDirections? phoneDirections,
     http.Client? client,
     String? mapboxToken,
+    Future<LocationPermission> Function()? checkLocationPermission,
   }) : _channel = channel ?? const MethodChannel(CarConfig.channel),
        phoneDirections = phoneDirections ?? CarPhoneDirections.instance,
        _http = client ?? http.Client(),
-       _token = mapboxToken ?? AppConfig.mapboxPublicToken;
+       _token = mapboxToken ?? AppConfig.mapboxPublicToken,
+       _checkLocationPermission =
+           checkLocationPermission ?? Geolocator.checkPermission;
 
   bool get isDisposed => _disposed;
 
@@ -198,17 +204,26 @@ class CarBridge {
         .toList();
   }
 
+  /// Returns why tracking cannot start from the car, or null if allowed.
+  Future<CarStartBlockReason?> startBlockReason() async {
+    if (!subscription.isPro) return CarStartBlockReason.proRequired;
+    if (hike.state is HikeTrackStopped) return CarStartBlockReason.pendingSave;
+    try {
+      final p = await _checkLocationPermission();
+      if (p != LocationPermission.always &&
+          p != LocationPermission.whileInUse) {
+        return CarStartBlockReason.locationPermission;
+      }
+    } catch (_) {
+      return CarStartBlockReason.locationPermission;
+    }
+    return null;
+  }
+
   Future<bool> _canStartFromCar() async {
-    if (!subscription.isPro) return false;
     final s = hike.state;
     if (s is! HikeTrackIdle && s is! HikeTrackError) return false;
-    try {
-      final p = await Geolocator.checkPermission();
-      return p == LocationPermission.always ||
-          p == LocationPermission.whileInUse;
-    } catch (_) {
-      return false;
-    }
+    return (await startBlockReason()) == null;
   }
 
   /// Builds the current snapshot.
@@ -371,18 +386,52 @@ class CarBridge {
         phoneDirections.endFromCar();
         return true;
       case 'startRecording':
-        if (!await _canStartFromCar()) {
-          return 'Start your first hike from the phone (Pro and location access are needed).';
+        final current = hike.state;
+        if (current is HikeTrackRecording || current is HikeTrackPaused) {
+          await pushRecording();
+          return const {'ok': true, 'code': 'already_recording'};
+        }
+        final reason = await startBlockReason();
+        if (reason != null) {
+          return {
+            'ok': false,
+            'code': reason.code,
+            'message': reason.message,
+          };
         }
         await hike.start(tripId: trips.state.session?.tripId);
         final s = hike.state;
+        await pushRecording();
         _schedule();
-        return s is HikeTrackError ? s.message : null;
+        if (s is HikeTrackRecording) {
+          return const {'ok': true, 'code': 'started'};
+        }
+        if (s is HikeTrackError) {
+          return {
+            'ok': false,
+            'code': 'start_failed',
+            'message': s.message,
+          };
+        }
+        return const {
+          'ok': false,
+          'code': 'start_failed',
+          'message': 'Could not start tracking.',
+        };
       case 'stopRecording':
         final s = hike.state;
-        if (s is HikeTrackRecording || s is HikeTrackPaused) hike.stop();
-        _schedule();
-        return null;
+        if (s is HikeTrackRecording || s is HikeTrackPaused) {
+          hike.stop();
+          await pushRecording();
+          _schedule();
+          return const {'ok': true, 'code': 'stopped'};
+        }
+        await pushRecording();
+        return const {
+          'ok': false,
+          'code': 'not_recording',
+          'message': 'No track is currently recording.',
+        };
     }
     throw MissingPluginException(call.method);
   }

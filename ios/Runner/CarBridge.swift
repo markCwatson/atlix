@@ -69,6 +69,7 @@ struct CarSnapshot {
   var campKind = "truck"
   var recordingStatus = "idle"
   var canStart = false
+  var recordingTrack: [CLLocationCoordinate2D] = []
   var routes: [[CLLocationCoordinate2D]] = []
   var metric = true
 
@@ -97,6 +98,7 @@ struct CarSnapshot {
     if let r = json["recording"] as? [String: Any] {
       recordingStatus = r["status"] as? String ?? "idle"
       canStart = r["canStart"] as? Bool ?? false
+      recordingTrack = Self.parsePoints(r["points"])
     }
     routes = (json["routes"] as? [[String: Any]] ?? []).map { r in
       (r["points"] as? [[Double]] ?? []).compactMap {
@@ -106,10 +108,55 @@ struct CarSnapshot {
     metric = json["metric"] as? Bool ?? true
   }
 
-  /// Applies a "recording" message (status-only update during a hike).
+  /// Applies a "recording" message (status and track update during recording).
   mutating func applyRecording(_ r: [String: Any]) {
     recordingStatus = r["status"] as? String ?? recordingStatus
     canStart = r["canStart"] as? Bool ?? canStart
+    if let pts = r["points"] {
+      recordingTrack = Self.parsePoints(pts)
+    }
+  }
+
+  private static func parsePoints(_ raw: Any?) -> [CLLocationCoordinate2D] {
+    (raw as? [[Double]] ?? []).compactMap {
+      $0.count >= 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil
+    }
+  }
+}
+
+/// Parsed result of a "startRecording" / "stopRecording" call to Flutter.
+/// Missing, malformed, or failed replies are always treated as errors.
+enum CarRecordingReply: Equatable {
+  case ok(code: String)
+  case error(code: String, message: String)
+
+  static func parse(_ raw: Any?) -> CarRecordingReply {
+    if let err = raw as? FlutterError {
+      let msg = err.message?.trimmingCharacters(in: .whitespacesAndNewlines)
+      return .error(
+        code: err.code,
+        message: (msg?.isEmpty == false) ? msg! : "Could not update tracking on your iPhone.")
+    }
+    if let obj = raw as? NSObject, let notImpl = FlutterMethodNotImplemented as? NSObject,
+      obj === notImpl
+    {
+      return .error(
+        code: "not_implemented",
+        message: "Tracking is not available. Open Atlix on your iPhone.")
+    }
+    guard let dict = raw as? [String: Any], let ok = dict["ok"] as? Bool else {
+      return .error(
+        code: "no_reply",
+        message: "No response from Atlix on your iPhone. Open the app and try again.")
+    }
+    let code = dict["code"] as? String ?? (ok ? "ok" : "error")
+    if ok {
+      return .ok(code: code)
+    }
+    let msg = (dict["message"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+    return .error(
+      code: code,
+      message: (msg?.isEmpty == false) ? msg! : "Could not update tracking on your iPhone.")
   }
 }
 
@@ -259,14 +306,19 @@ final class CarBridge {
     phoneDirectionsObservers.removeValue(forKey: id)
   }
 
-  /// Starts / stops hike recording through the Flutter HikeTrackCubit.
-  /// Completion gets an error message, or nil on success.
-  func setRecording(_ on: Bool, completion: @escaping (String?) -> Void) {
+  /// Starts / stops GPS tracking through the Flutter HikeTrackCubit.
+  /// Completion always receives an explicit CarRecordingReply; missing or
+  /// failed replies are reported as errors.
+  func setRecording(_ on: Bool, completion: @escaping (CarRecordingReply) -> Void) {
     guard let channel else {
-      return completion("Open Atlix on your iPhone to start or stop a hike.")
+      return completion(
+        .error(
+          code: "detached",
+          message: "Open Atlix on your iPhone to start or stop tracking."))
     }
     channel.invokeMethod(on ? "startRecording" : "stopRecording", arguments: nil) { r in
-      DispatchQueue.main.async { completion(r as? String) }
+      let reply = CarRecordingReply.parse(r)
+      DispatchQueue.main.async { completion(reply) }
     }
   }
 
