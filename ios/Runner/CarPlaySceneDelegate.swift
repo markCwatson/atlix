@@ -213,7 +213,9 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     mapTemplate.mapDelegate = self
     mapTemplate.automaticallyHidesNavigationBar = false
     configureButtons()
-    ic.setRootTemplate(mapTemplate, animated: false, completion: nil)
+    ic.setRootTemplate(mapTemplate, animated: false) { ok, err in
+      if !ok { NSLog("Atlix CarPlay: setRootTemplate failed: %@", err?.localizedDescription ?? "unknown") }
+    }
     if let mv = mapVC.mapView {
       pins = mv.annotations.makePointAnnotationManager(id: "car-pins")
       previewPins = mv.annotations.makePointAnnotationManager(id: "car-preview")
@@ -358,10 +360,24 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
       titleVariants: [text],
       actions: [
         CPAlertAction(title: "OK", style: .cancel) { [weak self] _ in
-          self?.ic.dismissTemplate(animated: true, completion: nil)
+          self?.ic.dismissTemplate(animated: true) { ok, err in
+            if !ok { NSLog("Atlix CarPlay: dismissTemplate failed: %@", err?.localizedDescription ?? "unknown") }
+          }
         }
       ])
-    ic.presentTemplate(a, animated: true, completion: nil)
+    // Presenting while an alert is already up fails; with no completion
+    // handler CarPlay would throw and abort the app.
+    if ic.presentedTemplate != nil {
+      ic.dismissTemplate(animated: false) { [weak self] _, _ in
+        self?.ic.presentTemplate(a, animated: true) { ok, err in
+          if !ok { NSLog("Atlix CarPlay: presentTemplate failed: %@", err?.localizedDescription ?? "unknown") }
+        }
+      }
+      return
+    }
+    ic.presentTemplate(a, animated: true) { ok, err in
+      if !ok { NSLog("Atlix CarPlay: presentTemplate failed: %@", err?.localizedDescription ?? "unknown") }
+    }
   }
 
   private func showWaypointList() {
@@ -395,7 +411,11 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
       list.emptyViewTitleVariants = ["No waypoints yet"]
       list.emptyViewSubtitleVariants = ["Save pins on your phone to see them here."]
     }
-    ic.pushTemplate(list, animated: true, completion: nil)
+    // Pushing the list while it is already on top fails.
+    if ic.topTemplate is CPListTemplate { return }
+    ic.pushTemplate(list, animated: true) { ok, err in
+      if !ok { NSLog("Atlix CarPlay: pushTemplate failed: %@", err?.localizedDescription ?? "unknown") }
+    }
   }
 
   // MARK: annotations
@@ -503,7 +523,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   }
 
   private func preview(_ t: CarTarget) {
-    ic.popToRootTemplate(animated: true, completion: nil)
+    popToRootIfNeeded()
     let here = lastLocation ?? t.coordinate
     let dist = CarGeo.format(CarGeo.distance(here, t.coordinate), metric: snap.metric)
     let choice = CPRouteChoice(
@@ -655,6 +675,19 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     endNavigation()
   }
 
+  /// Pops back to the map (root) template, but only when something is
+  /// pushed on top of it. CarPlay reports "No templates were available to be
+  /// popped" when the map is already the top template, and when no completion
+  /// handler is passed that error is thrown as an NSException that aborts the
+  /// whole app, phone UI included. Starting directions on the phone while
+  /// CarPlay showed the map hit exactly this.
+  private func popToRootIfNeeded() {
+    guard CarPlayTemplateStack.shouldPopToRoot(templateCount: ic.templates.count) else { return }
+    ic.popToRootTemplate(animated: true) { ok, err in
+      if !ok { NSLog("Atlix CarPlay: popToRootTemplate failed: %@", err?.localizedDescription ?? "unknown") }
+    }
+  }
+
   // MARK: phone directions
 
   /// Mirrors the phone's in-app directions on CarPlay.
@@ -691,7 +724,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     }
     drawPreviewHighlight()
     mapTemplate.hideTripPreviews()
-    ic.popToRootTemplate(animated: true, completion: nil)
+    popToRootIfNeeded()
     let t = CarTarget(id: pd.id, name: pd.name, coordinate: pd.coordinate, isCamp: false)
     let here = lastLocation ?? t.coordinate
     let trip = CPTrip(
@@ -1080,5 +1113,17 @@ enum CarWaypointPin {
       c.restoreGState()
     }
     return image
+  }
+}
+
+/// Decision for popping CarPlay back to the root map template.
+/// `CPInterfaceController.templates` includes the root template, so a count
+/// of 0 or 1 means the map is already on top and there is nothing to pop.
+/// Calling popToRootTemplate then fails with "No templates were available to
+/// be popped", which CarPlay throws as an exception when no completion
+/// handler is passed. The old code always called it.
+enum CarPlayTemplateStack {
+  static func shouldPopToRoot(templateCount: Int) -> Bool {
+    templateCount > 1
   }
 }
