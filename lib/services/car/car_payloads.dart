@@ -76,20 +76,42 @@ Map<String, dynamic> carCampJson(CampTarget t) => {
 
 enum CarRecordingStatus { idle, recording, paused, stopped }
 
-/// Hike recording state for the car's Start / Stop button.
+/// Why GPS tracking cannot start from the car screen.
+enum CarStartBlockReason {
+  proRequired('pro_required', 'Atlix Pro is required to record tracks.'),
+  pendingSave(
+    'pending_save',
+    'Finish saving or discarding your previous track on your phone first.',
+  ),
+  locationPermission(
+    'location_permission',
+    'Allow location access for Atlix on your phone to start tracking.',
+  );
+
+  final String code;
+  final String message;
+  const CarStartBlockReason(this.code, this.message);
+}
+
+/// GPS tracking state for the car's Start / Stop Tracking button and track line.
 class CarRecording {
   final CarRecordingStatus status;
 
-  /// Whether Start can run from the car (Pro, location already allowed).
+  /// Whether Start can run from the car (Pro, location already allowed, no
+  /// previous track waiting to be saved).
   final bool canStart;
   final double distanceMeters;
   final int durationSeconds;
+
+  /// Recorded GPS points for the active track (empty when idle/stopped).
+  final List<(double, double)> points;
 
   const CarRecording({
     this.status = CarRecordingStatus.idle,
     this.canStart = false,
     this.distanceMeters = 0,
     this.durationSeconds = 0,
+    this.points = const [],
   });
 
   Map<String, dynamic> toJson() => {
@@ -97,17 +119,39 @@ class CarRecording {
     'canStart': canStart,
     'distanceMeters': distanceMeters,
     'durationSeconds': durationSeconds,
+    'points': [
+      for (final (lat, lon) in downsample(points, kCarMaxRoutePoints))
+        [lat, lon],
+    ],
   };
 
-  static CarRecording fromJson(Map<String, dynamic> j) => CarRecording(
-    status: CarRecordingStatus.values.firstWhere(
-      (s) => s.name == j['status'],
-      orElse: () => CarRecordingStatus.idle,
-    ),
-    canStart: j['canStart'] == true,
-    distanceMeters: (j['distanceMeters'] as num?)?.toDouble() ?? 0,
-    durationSeconds: (j['durationSeconds'] as num?)?.toInt() ?? 0,
-  );
+  static CarRecording fromJson(Map<String, dynamic> j) {
+    final rawPoints = j['points'];
+    final parsedPoints = <(double, double)>[];
+    if (rawPoints is List) {
+      for (final item in rawPoints) {
+        if (item is List &&
+            item.length >= 2 &&
+            item[0] is num &&
+            item[1] is num) {
+          parsedPoints.add((
+            (item[0] as num).toDouble(),
+            (item[1] as num).toDouble(),
+          ));
+        }
+      }
+    }
+    return CarRecording(
+      status: CarRecordingStatus.values.firstWhere(
+        (s) => s.name == j['status'],
+        orElse: () => CarRecordingStatus.idle,
+      ),
+      canStart: j['canStart'] == true,
+      distanceMeters: (j['distanceMeters'] as num?)?.toDouble() ?? 0,
+      durationSeconds: (j['durationSeconds'] as num?)?.toInt() ?? 0,
+      points: parsedPoints,
+    );
+  }
 }
 
 /// A line to draw on the car map (active GPX route or trip route).

@@ -86,6 +86,8 @@ class CarSnapshot(json: JSONObject?) {
         private set
     var canStart: Boolean
         private set
+    var recordingTrack: List<LatLon>
+        private set
     val routes: List<List<LatLon>>
     val metric: Boolean
 
@@ -105,6 +107,7 @@ class CarSnapshot(json: JSONObject?) {
         val r = j.optJSONObject("recording")
         recordingStatus = r?.optString("status", "idle") ?: "idle"
         canStart = r?.optBoolean("canStart", false) ?: false
+        recordingTrack = r?.optJSONArray("points").toLatLons()
         routes = j.optJSONArray("routes")?.let { a ->
             (0 until a.length()).map { i -> a.optJSONObject(i)?.optJSONArray("points").toLatLons() }
         } ?: emptyList()
@@ -115,6 +118,9 @@ class CarSnapshot(json: JSONObject?) {
     fun applyRecording(r: JSONObject) {
         recordingStatus = r.optString("status", recordingStatus)
         canStart = r.optBoolean("canStart", canStart)
+        if (r.has("points")) {
+            recordingTrack = r.optJSONArray("points").toLatLons()
+        }
     }
 }
 
@@ -204,11 +210,23 @@ object CarBridge {
     fun requestSnapshot() { main.post { channel?.invokeMethod("requestSnapshot", null) } }
 
     fun setRecording(on: Boolean, done: (String?) -> Unit) {
-        val ch = channel ?: return done("Open Atlix on your phone to start or stop a hike.")
+        val ch = channel ?: return done("Open Atlix on your phone to start or stop tracking.")
         ch.invokeMethod(if (on) "startRecording" else "stopRecording", null, object : MethodChannel.Result {
-            override fun success(result: Any?) = done(result as? String)
-            override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) = done(errorMessage ?: errorCode)
-            override fun notImplemented() = done("Not available")
+            override fun success(result: Any?) {
+                val map = result as? Map<*, *>
+                val ok = map?.get("ok") as? Boolean
+                if (ok == true) {
+                    done(null)
+                } else if (ok == false) {
+                    val msg = (map["message"] as? String)?.trim()
+                    done(if (!msg.isNullOrEmpty()) msg else "Could not update tracking on your phone.")
+                } else {
+                    done("No response from Atlix on your phone. Open the app and try again.")
+                }
+            }
+            override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) =
+                done(errorMessage?.takeIf { it.isNotBlank() } ?: "Could not update tracking on your phone.")
+            override fun notImplemented() = done("Tracking is not available. Open Atlix on your phone.")
         })
     }
 

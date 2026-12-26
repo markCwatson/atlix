@@ -149,7 +149,9 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   private var pins: PointAnnotationManager?
   private var previewPins: PointAnnotationManager?
   private var routeLines: PolylineAnnotationManager?
+  private var trackLine: PolylineAnnotationManager?
   private var guideLine: PolylineAnnotationManager?
+  private var recordingRequestInFlight = false
   private var lastLocation: CLLocationCoordinate2D?
   private var course: Double = 0
 
@@ -220,6 +222,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
       pins = mv.annotations.makePointAnnotationManager(id: "car-pins")
       previewPins = mv.annotations.makePointAnnotationManager(id: "car-preview")
       routeLines = mv.annotations.makePolylineAnnotationManager(id: "car-routes")
+      trackLine = mv.annotations.makePolylineAnnotationManager(id: "car-track")
       guideLine = mv.annotations.makePolylineAnnotationManager(id: "car-guide")
       mv.location.onLocationChange.observe { [weak self] locs in
         guard let self, let l = locs.last else { return }
@@ -236,7 +239,12 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
       }.store(in: &mapVC.cancelables)
     }
     observerId = CarBridge.shared.observe { [weak self] _, staticChanged in
-      if staticChanged { self?.refresh() } else { self?.updateBarButtons() }
+      if staticChanged {
+        self?.refresh()
+      } else {
+        self?.updateBarButtons()
+        self?.drawRecordedTrack()
+      }
     }
     CarBridge.shared.requestSnapshot()
     previewObserverId = CarBridge.shared.observePhoneDirections { [weak self] pd in
@@ -340,22 +348,34 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
       return
     }
     let recording = snap.recordingStatus == "recording" || snap.recordingStatus == "paused"
-    let hike = CPBarButton(title: recording ? "Stop Hike" : "Start Hike") { [weak self] _ in
+    let trackBtn = CPBarButton(title: recording ? "Stop Tracking" : "Start Tracking") { [weak self] _ in
       self?.toggleRecording(stop: recording)
     }
-    hike.isEnabled = CarBridge.shared.engineAttached && (recording || snap.canStart)
-    mapTemplate.trailingNavigationBarButtons = [hike]
+    mapTemplate.trailingNavigationBarButtons = [trackBtn]
   }
 
   private func toggleRecording(stop: Bool) {
-    CarBridge.shared.setRecording(!stop) { [weak self] err in
-      if let err { self?.alert(err) } else if stop {
-        self?.alert("Hike stopped. Save it on your phone when you're parked.")
+    guard !recordingRequestInFlight else { return }
+    recordingRequestInFlight = true
+    CarBridge.shared.setRecording(!stop) { [weak self] reply in
+      guard let self else { return }
+      self.recordingRequestInFlight = false
+      self.updateBarButtons()
+      self.drawRecordedTrack()
+      switch reply {
+      case .ok:
+        if stop {
+          self.alert("Tracking stopped. Save it on your phone when you're parked.")
+        } else {
+          self.alert("Tracking started.", autoDismissAfter: 2.5)
+        }
+      case .error(_, let message):
+        self.alert(message)
       }
     }
   }
 
-  private func alert(_ text: String) {
+  private func alert(_ text: String, autoDismissAfter: TimeInterval? = nil) {
     let a = CPAlertTemplate(
       titleVariants: [text],
       actions: [
@@ -365,19 +385,33 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
           }
         }
       ])
+    let present: () -> Void = { [weak self] in
+      guard let self else { return }
+      self.ic.presentTemplate(a, animated: true) { [weak self] ok, err in
+        if !ok {
+          NSLog("Atlix CarPlay: presentTemplate failed: %@", err?.localizedDescription ?? "unknown")
+          return
+        }
+        if let delay = autoDismissAfter {
+          DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, self.ic.presentedTemplate === a else { return }
+            self.ic.dismissTemplate(animated: true) { ok, err in
+              if !ok { NSLog("Atlix CarPlay: auto-dismiss failed: %@", err?.localizedDescription ?? "unknown") }
+            }
+          }
+        }
+      }
+    }
     // Presenting while an alert is already up fails; with no completion
     // handler CarPlay would throw and abort the app.
     if ic.presentedTemplate != nil {
-      ic.dismissTemplate(animated: false) { [weak self] _, _ in
-        self?.ic.presentTemplate(a, animated: true) { ok, err in
-          if !ok { NSLog("Atlix CarPlay: presentTemplate failed: %@", err?.localizedDescription ?? "unknown") }
-        }
+      ic.dismissTemplate(animated: false) { ok, err in
+        if !ok { NSLog("Atlix CarPlay: dismissTemplate before present failed: %@", err?.localizedDescription ?? "unknown") }
+        present()
       }
       return
     }
-    ic.presentTemplate(a, animated: true) { ok, err in
-      if !ok { NSLog("Atlix CarPlay: presentTemplate failed: %@", err?.localizedDescription ?? "unknown") }
-    }
+    present()
   }
 
   private func showWaypointList() {
@@ -476,6 +510,18 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
       l.lineWidth = 4
       return l
     }
+    drawRecordedTrack()
+  }
+
+  private func drawRecordedTrack() {
+    guard snap.recordingTrack.count > 1 else {
+      trackLine?.annotations = []
+      return
+    }
+    var line = PolylineAnnotation(lineCoordinates: snap.recordingTrack)
+    line.lineColor = StyleColor(.systemGreen)
+    line.lineWidth = 5
+    trackLine?.annotations = [line]
   }
 
   private func drawGuide() {

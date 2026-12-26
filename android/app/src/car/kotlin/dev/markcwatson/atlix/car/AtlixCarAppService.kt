@@ -124,6 +124,10 @@ class CarMapRenderer(private val metricProvider: () -> Boolean) : MapboxCarMapOb
                 m.create(PolylineAnnotationOptions().withPoints(r.map { Point.fromLngLat(it.lon, it.lat) })
                     .withLineColor("#FF9800").withLineWidth(4.0))
             }
+            if (snap.recordingTrack.size > 1) {
+                m.create(PolylineAnnotationOptions().withPoints(snap.recordingTrack.map { Point.fromLngLat(it.lon, it.lat) })
+                    .withLineColor("#4CAF50").withLineWidth(5.0))
+            }
             guide.forEachIndexed { i, r ->
                 if (r.size > 1) m.create(PolylineAnnotationOptions().withPoints(r.map { Point.fromLngLat(it.lon, it.lat) })
                     .withLineColor(if (i == 0) "#2196F3" else "#FFEB3B").withLineWidth(if (i == 0) 7.0 else 4.0))
@@ -237,8 +241,8 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
     private var stepDistance = 0.0
     private var total = 0.0
     private var seconds = 0.0
-    private val listener: (Boolean) -> Unit = { staticChanged ->
-        if (staticChanged) renderer.draw()
+    private val listener: (Boolean) -> Unit = { _ ->
+        renderer.draw()
         invalidate()
     }
     private val phoneListener: (CarPhoneDirections) -> Unit = { applyPhoneDirections(it) }
@@ -404,16 +408,19 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
             toTarget, toTarget, toTarget / 1.4, CarIcons.arrow(carContext, rel))
     }
 
-    private fun hikeAction(): Action? {
+    private fun trackingAction(): Action {
         val snap = CarBridge.snapshot
         val recording = snap.recordingStatus == "recording" || snap.recordingStatus == "paused"
-        if (!CarBridge.engineAttached || (!recording && !snap.canStart)) return null
         // Icon only: next to "Waypoints" a second custom title breaks the
         // navigation action strip limit (1) and crashes the car screen.
+        // Always shown so tapping explains why tracking cannot start.
         return Action.Builder().setIcon(CarIcons.hike(recording)).setOnClickListener {
             CarBridge.setRecording(!recording) { err ->
-                CarToast.makeText(carContext, err ?: if (recording) "Hike stopped. Save it on your phone." else "Hike started",
-                    CarToast.LENGTH_LONG).show()
+                CarToast.makeText(
+                    carContext,
+                    err ?: if (recording) "Tracking stopped. Save it on your phone when you're parked." else "Tracking started.",
+                    CarToast.LENGTH_LONG,
+                ).show()
             }
         }.build()
     }
@@ -426,7 +433,7 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
             strip.addAction(Action.Builder().setTitle("Waypoints").setOnClickListener {
                 screenManager.push(WaypointListScreen(carContext, renderer) { startNavigation(it) })
             }.build())
-            hikeAction()?.let { strip.addAction(it) }
+            strip.addAction(trackingAction())
         }
         val mapStrip = ActionStrip.Builder()
             .addAction(Action.PAN)
