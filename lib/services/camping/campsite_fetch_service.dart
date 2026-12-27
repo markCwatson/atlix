@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../../models/campsite.dart';
+import 'campsite_cache_service.dart';
 import 'campsite_parsers.dart';
 
 /// Result of fetching campsites for a bounding box across all licensed sources.
@@ -53,11 +54,24 @@ class CampsiteFetchService {
 
   final http.Client? _client;
   final AssetBundle? _bundle;
+  final CampsiteCacheService? _cache;
+
+  /// When false, the Atlix VPS cache is skipped and the live government
+  /// servers are queried directly (legacy behaviour).
+  final bool useVpsCache;
   List<Campsite>? _ridbCache;
 
-  CampsiteFetchService({http.Client? client, AssetBundle? bundle})
-    : _client = client,
-      _bundle = bundle;
+  CampsiteFetchService({
+    http.Client? client,
+    AssetBundle? bundle,
+    CampsiteCacheService? cache,
+    this.useVpsCache = true,
+  }) : _client = client,
+       _bundle = bundle,
+       _cache = cache;
+
+  CampsiteCacheService get _cacheService =>
+      _cache ?? CampsiteCacheService.instance;
 
   /// Loads and caches all Recreation.gov RIDB campgrounds from the bundled
   /// gzipped asset. Works 100% offline.
@@ -121,9 +135,49 @@ class CampsiteFetchService {
     counts[CampsiteSource.recreationGov] = ridb.length;
     combined.addAll(ridb);
 
-    if (!includeOnlineSources) {
+    if (useVpsCache) {
+      // Atlix VPS cache first: verified tiles, downloaded or stored offline.
+      final cached = await _cacheService.sitesInBounds(
+        minLat: minLat,
+        minLon: minLon,
+        maxLat: maxLat,
+        maxLon: maxLon,
+        allowNetwork: includeOnlineSources,
+      );
+      if (cached.complete) {
+        combined.addAll(cached.sites);
+        for (final site in cached.sites) {
+          counts[site.source] = (counts[site.source] ?? 0) + 1;
+        }
+        // The bundled RIDB asset stays the offline baseline; dedupe by id.
+        return CampsiteFetchResult(
+          sites: deduplicateCampsites(combined),
+          sourceCounts: _countBySource(deduplicateCampsites(combined)),
+          warnings: warnings,
+        );
+      }
+      if (!includeOnlineSources) {
+        // Offline and some tiles were never stored: use what is stored plus
+        // the bundled RIDB baseline.
+        combined.addAll(cached.sites);
+        final deduped = deduplicateCampsites(combined);
+        return CampsiteFetchResult(
+          sites: deduped,
+          sourceCounts: _countBySource(deduped),
+          warnings: warnings,
+        );
+      }
+      warnings.add(
+        'Atlix campsite cache unavailable (${cached.failure?.name ?? 'unknown'}); '
+        'using direct sources',
+      );
+      // Keep any cached sites we did get; direct sources fill the gaps and
+      // dedupe by id removes repeats.
+      combined.addAll(cached.sites);
+    } else if (!includeOnlineSources) {
+      final deduped = deduplicateCampsites(combined);
       return CampsiteFetchResult(
-        sites: deduplicateCampsites(combined),
+        sites: deduped,
         sourceCounts: counts,
         warnings: warnings,
       );
@@ -191,11 +245,20 @@ class CampsiteFetchService {
       if (ownsClient) client.close();
     }
 
+    final deduped = deduplicateCampsites(combined);
     return CampsiteFetchResult(
-      sites: deduplicateCampsites(combined),
-      sourceCounts: counts,
+      sites: deduped,
+      sourceCounts: _countBySource(deduped),
       warnings: warnings,
     );
+  }
+
+  static Map<CampsiteSource, int> _countBySource(Iterable<Campsite> sites) {
+    final counts = <CampsiteSource, int>{};
+    for (final s in sites) {
+      counts[s.source] = (counts[s.source] ?? 0) + 1;
+    }
+    return counts;
   }
 
   Future<List<Campsite>> _fetchParksCanada(
@@ -216,7 +279,8 @@ class CampsiteFetchService {
           'geometryType': 'esriGeometryEnvelope',
           'inSR': '4326',
           'spatialRel': 'esriSpatialRelIntersects',
-          'outFields': 'OBJECTID,Name_e,Nom_f,URL_e,URL_f,Site_Num_Site,Accommodation_Type',
+          'outFields':
+              'OBJECTID,Name_e,Nom_f,URL_e,URL_f,Site_Num_Site,Accommodation_Type',
           'outSR': '4326',
           'resultOffset': offset.toString(),
           'resultRecordCount': '1000',
@@ -233,8 +297,7 @@ class CampsiteFetchService {
       if (feats is! List || feats.isEmpty) break;
       allFeatures.addAll(feats);
       final props = decoded['properties'];
-      final exceeded =
-          props is Map && props['exceededTransferLimit'] == true;
+      final exceeded = props is Map && props['exceededTransferLimit'] == true;
       if (!exceeded || feats.length < 1000) break;
       offset += feats.length;
     }
@@ -259,7 +322,8 @@ class CampsiteFetchService {
             'geometryType': 'esriGeometryEnvelope',
             'inSR': '4326',
             'spatialRel': 'esriSpatialRelIntersects',
-            'outFields': 'OBJECTID,FET_NAME,FET_SUBTYPE,ADMIN_ST,WEB_LINK,DESCRIPTION',
+            'outFields':
+                'OBJECTID,FET_NAME,FET_SUBTYPE,ADMIN_ST,WEB_LINK,DESCRIPTION',
             'outSR': '4326',
             'resultRecordCount': '1000',
             'f': 'geojson',

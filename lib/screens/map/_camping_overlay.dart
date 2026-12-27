@@ -142,7 +142,8 @@ extension _MapScreenCampingOverlay on _MapScreenState {
     final offline = await CampingStorageService.instance.loadAllOfflineSites();
     final myCamps = await CampingStorageService.instance.loadMyCamps();
     final ridb = await CampsiteFetchService.instance.loadRidbAll();
-    return deduplicateCampsites([...ridb, ...offline, ...myCamps]);
+    final cached = await CampsiteCacheService.instance.allStoredSites();
+    return deduplicateCampsites([...ridb, ...cached, ...offline, ...myCamps]);
   }
 
   Future<void> _refreshCampingLayer({required bool fetchOnline}) async {
@@ -167,7 +168,17 @@ extension _MapScreenCampingOverlay on _MapScreenState {
       );
       combined.addAll(ridb);
 
-      // Live ESRI fetch when zoomed in enough
+      // Tiles already saved from the Atlix VPS cache (works offline).
+      combined.addAll(
+        await CampsiteCacheService.instance.storedSitesInBounds(
+          minLat: bounds.minLat,
+          minLon: bounds.minLon,
+          maxLat: bounds.maxLat,
+          maxLon: bounds.maxLon,
+        ),
+      );
+
+      // Atlix VPS cache first, falling back to live ESRI fetch, when zoomed in enough
       if (fetchOnline && zoom >= _liveFetchMinZoom) {
         try {
           final res = await CampsiteFetchService.instance.fetchInBounds(
