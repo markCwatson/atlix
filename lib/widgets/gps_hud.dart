@@ -29,6 +29,10 @@ const double kGpsHudWidth = 166;
 /// standing still.
 const Duration kGpsHudRefreshInterval = Duration(seconds: 5);
 
+/// How long the panel waits for one refresh before ignoring its result.
+/// The next refresh still waits for the platform request to finish.
+const Duration kGpsHudRefreshTimeout = Duration(seconds: 10);
+
 /// Gap (pt) between the compass and the GPS panel.
 const double kGpsHudTopGap = 6;
 
@@ -90,7 +94,7 @@ class GpsHud extends StatefulWidget {
   final double? maxHeight;
 
   /// One-shot position request used by the refresh timer. Defaults to
-  /// `Geolocator.getCurrentPosition` at medium accuracy. Injectable for
+  /// `Geolocator.getCurrentPosition` at high accuracy. Injectable for
   /// tests. This is not a second position stream.
   final Future<geo.Position> Function()? fetchPosition;
 
@@ -170,10 +174,14 @@ class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
     }
   }
 
+  // High accuracy, like the map's own stream: a medium-accuracy request can
+  // return a coarse Wi-Fi / cell fix that would replace a good GPS fix.
+  // No timeLimit here: geolocator's timeLimit only stops waiting on the Dart
+  // side while the platform request keeps running, so the in-flight guard
+  // below tracks the real platform request instead.
   Future<geo.Position> _defaultFetch() => geo.Geolocator.getCurrentPosition(
     locationSettings: const geo.LocationSettings(
-      accuracy: geo.LocationAccuracy.medium,
-      timeLimit: Duration(seconds: 10),
+      accuracy: geo.LocationAccuracy.high,
     ),
   );
 
@@ -182,17 +190,36 @@ class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
     if (!(_prefs.visible && !_prefs.collapsed && _foreground)) return;
     _refreshInFlight = true;
     final startedAt = DateTime.now();
+    final Future<geo.Position> request;
     try {
-      final pos = await (widget.fetchPosition ?? _defaultFetch)();
+      request = (widget.fetchPosition ?? _defaultFetch)();
+    } catch (_) {
+      _refreshInFlight = false;
+      return;
+    }
+    // Cleared only when the platform request itself finishes, so a slow
+    // request is never overlapped by the next tick.
+    unawaited(
+      request.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
+        _refreshInFlight = false;
+      }),
+    );
+    try {
+      final pos = await request.timeout(kGpsHudRefreshTimeout);
       if (!mounted) return;
       // A stream fix that arrived while this request was running is newer.
       final latest = _store.latest;
       if (latest != null && latest.receivedAt.isAfter(startedAt)) return;
+      // Don't let an older cached fix replace a newer one.
+      if (latest != null &&
+          pos.timestamp.millisecondsSinceEpoch > 0 &&
+          latest.timestamp.millisecondsSinceEpoch > 0 &&
+          pos.timestamp.isBefore(latest.timestamp)) {
+        return;
+      }
       _store.report(pos);
     } catch (_) {
       // Timeout, permission or services off: keep showing the last fix.
-    } finally {
-      _refreshInFlight = false;
     }
   }
 

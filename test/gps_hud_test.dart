@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:atlix/services/gnss_status_service.dart';
@@ -106,6 +107,19 @@ void main() {
       expect(barsForQuality(GpsSignalQuality.fair), 2);
       expect(barsForQuality(GpsSignalQuality.good), 4);
       expect(barsForQuality(GpsSignalQuality.excellent), 5);
+    });
+  });
+
+  group('signal bars from C/N0', () {
+    test('>=40 excellent, >=35 good, >=25 fair, below 25 poor', () {
+      expect(qualityFromCn0(45), GpsSignalQuality.excellent);
+      expect(qualityFromCn0(40), GpsSignalQuality.excellent);
+      expect(qualityFromCn0(39.9), GpsSignalQuality.good);
+      expect(qualityFromCn0(35), GpsSignalQuality.good);
+      expect(qualityFromCn0(34.9), GpsSignalQuality.fair);
+      expect(qualityFromCn0(25), GpsSignalQuality.fair);
+      expect(qualityFromCn0(24.9), GpsSignalQuality.poor);
+      expect(qualityFromCn0(null), GpsSignalQuality.none);
     });
   });
 
@@ -248,6 +262,56 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 20));
       expect(calls, 0);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a slow request is not overlapped by later ticks', (
+      tester,
+    ) async {
+      final pending = <Completer<geo.Position>>[];
+      Future<geo.Position> slow() {
+        calls++;
+        final c = Completer<geo.Position>();
+        pending.add(c);
+        return c.future;
+      }
+
+      await tester.pumpWidget(_app(GpsHud(fetchPosition: slow)));
+      await tester.pump(const Duration(seconds: 5));
+      expect(calls, 1);
+      // Past the 10 s wait and several more ticks: still one request.
+      await tester.pump(const Duration(seconds: 30));
+      expect(calls, 1);
+      // Once it finishes (late), the next tick may ask again.
+      pending.single.complete(_pos(lat: 46));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 5));
+      expect(calls, 2);
+      pending.last.complete(_pos());
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('an older cached fix does not replace a newer one', (
+      tester,
+    ) async {
+      final newer = _pos(lat: 47);
+      GpsFixStore.instance.report(newer);
+      final old = geo.Position(
+        latitude: 40,
+        longitude: -63.5752,
+        timestamp: newer.timestamp.subtract(const Duration(minutes: 5)),
+        accuracy: 50,
+        altitude: 0,
+        altitudeAccuracy: 0,
+        heading: 0,
+        headingAccuracy: 0,
+        speed: 0,
+        speedAccuracy: 0,
+      );
+      await tester.pumpWidget(_app(GpsHud(fetchPosition: () async => old)));
+      await tester.pump(const Duration(seconds: 5));
+      expect(GpsFixStore.instance.latest!.latitude, 47);
       await tester.pumpWidget(const SizedBox());
     });
 
