@@ -10,6 +10,12 @@ class _GpxMapLayer {
   RouteProfile? profile;
   bool syncing = false;
   GpxRouteState? pending;
+
+  /// Last [GpxRouteState.showSeq] the map framed the route for.
+  int framedShowSeq = 0;
+
+  /// Last announced download (route id, status).
+  (String, RouteDownloadStatus)? lastDownloadKey;
 }
 
 final _gpxMapLayers = Expando<_GpxMapLayer>('gpxMapLayer');
@@ -70,15 +76,24 @@ extension _MapScreenGpxRoute on _MapScreenState {
 
   Future<void> _applyGpxRoute(GpxRouteState state) async {
     final map = _mapboxMap;
-    if (map == null) return;
     final g = _gpx;
     final route = state.activeRoute;
+    if (map == null) return;
     if (route == null || !state.visible) {
       await _removeGpxLayers();
       return;
     }
-    if (g.ready && g.routeId == route.id) return;
-
+    final showRequested = state.showSeq != g.framedShowSeq;
+    g.framedShowSeq = state.showSeq;
+    if (g.ready && g.routeId == route.id) {
+      // Already drawn. Showing it again from the Routes list still frames it.
+      if (showRequested) {
+        _noteStartupExplicitTarget();
+        _startupCamera.markUserMovedMap();
+        await _flyToGpxRoute(route);
+      }
+      return;
+    }
     final isNew = g.routeId != route.id;
     await _removeGpxLayers();
     final lines = [
@@ -152,8 +167,11 @@ extension _MapScreenGpxRoute on _MapScreenState {
     g.ready = true;
     g.routeId = route.id;
     g.profile = RouteProfile.fromRoute(route);
-    if (isNew) {
+    if (isNew || showRequested) {
       _noteStartupExplicitTarget();
+      // Like a manual pan: startup centring on the user's location must not
+      // move the camera back afterwards.
+      _startupCamera.markUserMovedMap();
       await _flyToGpxRoute(route);
     }
   }
@@ -178,29 +196,44 @@ extension _MapScreenGpxRoute on _MapScreenState {
     g.ready = false;
   }
 
-  /// Frame the whole route.
+  /// Frame the whole route, clear of the top HUD, the bottom route card
+  /// and the side toggles. Uses the same cameraForCoordinateBounds fit as
+  /// the shown-hike framing.
   Future<void> _flyToGpxRoute(GpxRoute route) async {
-    final b = RouteCorridor.routeBounds(route, paddingMeters: 200);
-    if (b.isEmpty || _mapboxMap == null) return;
-    // Crossing the antimeridian gives two boxes; frame the first.
-    final box = b.first;
-    final latSpan = (box.north - box.south).abs();
-    final lonSpan = (box.east - box.west).abs();
-    final midLat = (box.north + box.south) / 2;
-    final lonFit =
-        math.log(
-          360 / math.max(lonSpan, 1e-6) * math.cos(midLat * math.pi / 180),
-        ) /
-        math.ln2;
-    final latFit = math.log(170 / math.max(latSpan, 1e-6)) / math.ln2;
-    final zoom = (math.min(lonFit, latFit) + 0.6).clamp(3.0, 16.0);
-    await _mapboxMap!.flyTo(
-      CameraOptions(
-        center: Point(coordinates: Position((box.east + box.west) / 2, midLat)),
-        zoom: zoom,
-      ),
-      MapAnimationOptions(duration: 1200),
+    final map = _mapboxMap;
+    final bounds = RouteFit.boundsOf(route);
+    if (map == null || bounds == null || !mounted) return;
+    final mq = MediaQuery.of(context);
+    final padding = RouteFit.padding(
+      mapHeight: mq.size.height,
+      topHudBottom:
+          gpsHudTop(mq.padding) +
+          math.max(kMapCompassSize, _gpsHudHeight) +
+          kTopBannerGap,
+      cardBottom: mq.padding.bottom + 5,
     );
+    try {
+      final camera = await map.cameraForCoordinateBounds(
+        CoordinateBounds(
+          southwest: Point(coordinates: Position(bounds.west, bounds.south)),
+          northeast: Point(coordinates: Position(bounds.east, bounds.north)),
+          infiniteBounds: false,
+        ),
+        MbxEdgeInsets(
+          top: padding.top,
+          left: padding.left,
+          bottom: padding.bottom,
+          right: padding.right,
+        ),
+        null,
+        null,
+        RouteFit.maxZoom,
+        null,
+      );
+      await map.flyTo(camera, MapAnimationOptions(duration: 1200));
+    } catch (e) {
+      debugPrint('[GpxRoute] fit failed: $e');
+    }
   }
 
   /// Highlight the point [distanceMeters] along the route (null clears it).
@@ -237,11 +270,21 @@ extension _MapScreenGpxRoute on _MapScreenState {
           a.activeRouteId != b.activeRouteId ||
           a.visible != b.visible ||
           a.routes != b.routes ||
+          a.showSeq != b.showSeq ||
           a.download?.status != b.download?.status,
       listener: (context, state) {
         _syncGpxRoute(state);
         final dl = state.download;
-        if (dl == null || dl.status == RouteDownloadStatus.running) return;
+        // Only announce a download that just finished; re-showing a route
+        // (showSeq) must not repeat an earlier "saved" message.
+        final dlKey = dl == null ? null : (dl.routeId, dl.status);
+        final dlChanged = dlKey != _gpx.lastDownloadKey;
+        _gpx.lastDownloadKey = dlKey;
+        if (!dlChanged ||
+            dl == null ||
+            dl.status == RouteDownloadStatus.running) {
+          return;
+        }
         final done = dl.status == RouteDownloadStatus.done;
         AppNotification.show(
           context,
@@ -258,6 +301,12 @@ extension _MapScreenGpxRoute on _MapScreenState {
         final route = state.activeRoute;
         if (route == null) return const SizedBox.shrink();
         final cubit = context.read<GpxRouteCubit>();
+        TripSessionCubit? session;
+        try {
+          session = context.read<TripSessionCubit>();
+        } catch (_) {
+          session = null;
+        }
         // The trip HUD already shows distance to go; hide this bar while a
         // trip / follow-route session is active.
         return Positioned(
@@ -278,6 +327,13 @@ extension _MapScreenGpxRoute on _MapScreenState {
               onClose: cubit.clearActive,
               onDownload: () => cubit.downloadOffline(route.id),
               onScrub: _showGpxScrub,
+              // Same Follow Route request as the Routes list.
+              onFollow: session == null
+                  ? null
+                  : () => session!.followRoute(route.id),
+              following:
+                  session != null && session.state.session?.routeId == route.id,
+              onStopFollowing: session?.endSession,
             ),
           ),
         );

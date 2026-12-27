@@ -217,6 +217,12 @@ class TripSessionCubit extends Cubit<TripSessionState> {
     return r;
   }
 
+  /// Follow a saved GPX route: the same request the Routes list's
+  /// "Follow route" sends, handled by the map's Start Trip / Follow Route
+  /// flow. Callers already on the map don't navigate.
+  TripMapRequest followRoute(String routeId) =>
+      request(TripMapAction.start, routeId: routeId);
+
   void consumeRequest(int seq) {
     if (state.request?.seq != seq) return;
     emit(state.copyWith(request: () => null));
