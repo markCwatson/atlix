@@ -29,23 +29,61 @@ extension _MapScreenTrailOverlay on _MapScreenState {
     for (final id in _trailPackIds) ...[_trailLineId(id), _trackLineId(id)],
   ];
 
-  Future<void> _addTrailOverlayLayers() async {
-    if (_mapboxMap == null) return;
-    final svc = TrailPackService.instance;
-    await svc.loadInstalled();
-    for (final pack in svc.installed) {
-      await _addTrailPackLayer(pack);
-    }
+  /// Runs [op] after any earlier trail layer add/remove has finished, so a
+  /// remove and a newer add never touch the same layers at the same time.
+  Future<void> _queueTrailLayerOp(Future<void> Function() op) {
+    final run = _trailLayerQueue.then((_) => op());
+    _trailLayerQueue = run.catchError((Object e) {
+      debugPrint('[TrailOverlay] layer op failed: $e');
+    });
+    return run;
   }
 
-  Future<void> _addTrailPackLayer(InstalledTrailPack pack) async {
-    if (_mapboxMap == null || _trailPackIds.contains(pack.id)) return;
+  /// True when the Trails toggle that started work in generation [gen] has
+  /// been superseded (turned off, or turned off and on again).
+  bool _trailWorkStale(int gen) =>
+      !mounted || !_trailOverlayEnabled || gen != _trailOverlayGeneration;
+
+  Future<void> _addTrailOverlayLayers() {
+    final gen = _trailOverlayGeneration;
+    return _queueTrailLayerOp(() async {
+      if (_mapboxMap == null || _trailWorkStale(gen)) return;
+      final svc = TrailPackService.instance;
+      await svc.loadInstalled();
+      if (_trailWorkStale(gen)) return;
+      for (final pack in svc.installed) {
+        if (_trailWorkStale(gen)) return;
+        await _addTrailPackLayer(pack, gen);
+      }
+    });
+  }
+
+  Future<void> _addTrailPackLayer(InstalledTrailPack pack, int gen) async {
+    if (_mapboxMap == null || _trailWorkStale(gen)) return;
+    // A stale add of this pack may still be removing its layers; wait so we
+    // don't skip it as "already added" and then lose it.
+    final pending = _trailPackRemovals[pack.id];
+    if (pending != null) {
+      await pending;
+      if (_mapboxMap == null || _trailWorkStale(gen)) return;
+    }
+    if (_trailPackIds.contains(pack.id)) {
+      // Left on the map by an earlier generation that a newer enable kept.
+      _trailPackGenerations[pack.id] = gen;
+      return;
+    }
     if (!await LandPackService.instance.ensureServer()) {
       debugPrint('[TrailOverlay] tile server unavailable');
       return;
     }
+    if (_trailWorkStale(gen)) return;
+    final attribution = await TrailPackService.instance.mapAttributionForPack(
+      pack.id,
+    );
+    if (_trailWorkStale(gen)) return;
     final h = pack.archive.header;
     final src = _trailSourceId(pack.id);
+    var added = false;
     try {
       await _mapboxMap!.style.addSource(
         VectorSource(
@@ -54,12 +92,13 @@ extension _MapScreenTrailOverlay on _MapScreenState {
           bounds: h.bounds,
           minzoom: h.minZoom.toDouble(),
           maxzoom: h.maxZoom.toDouble(),
-          attribution: await TrailPackService.instance.mapAttributionForPack(
-            pack.id,
-          ),
+          attribution: attribution,
         ),
       );
+      added = true;
       _trailPackIds.add(pack.id);
+      _trailPackGenerations[pack.id] = gen;
+      if (await _dropTrailPackIfStale(pack.id, gen)) return;
       await _mapboxMap!.style.addLayer(
         LineLayer(
           id: _trackLineId(pack.id),
@@ -72,6 +111,7 @@ extension _MapScreenTrailOverlay on _MapScreenState {
           lineDasharray: [3.0, 2.0],
         ),
       );
+      if (await _dropTrailPackIfStale(pack.id, gen)) return;
       await _mapboxMap!.style.setStyleLayerProperty(
         _trackLineId(pack.id),
         'filter',
@@ -81,6 +121,7 @@ extension _MapScreenTrailOverlay on _MapScreenState {
           'track',
         ],
       );
+      if (await _dropTrailPackIfStale(pack.id, gen)) return;
       await _mapboxMap!.style.addLayer(
         LineLayer(
           id: _trailLineId(pack.id),
@@ -92,6 +133,7 @@ extension _MapScreenTrailOverlay on _MapScreenState {
           lineOpacity: 0.92,
         ),
       );
+      if (await _dropTrailPackIfStale(pack.id, gen)) return;
       await _mapboxMap!.style.setStyleLayerProperty(
         _trailLineId(pack.id),
         'filter',
@@ -101,6 +143,7 @@ extension _MapScreenTrailOverlay on _MapScreenState {
           'track',
         ],
       );
+      if (await _dropTrailPackIfStale(pack.id, gen)) return;
       await _mapboxMap!.style.addLayer(
         SymbolLayer(
           id: _trailLabelId(pack.id),
@@ -116,29 +159,81 @@ extension _MapScreenTrailOverlay on _MapScreenState {
           textAllowOverlap: false,
         ),
       );
+      if (await _dropTrailPackIfStale(pack.id, gen)) return;
       debugPrint('[TrailOverlay] pack ${pack.id} added');
     } catch (e) {
       debugPrint('[TrailOverlay] ERROR adding pack ${pack.id}: $e');
+      if (added) await _dropTrailPackIfStale(pack.id, gen);
     }
   }
 
-  Future<void> _removeTrailOverlayLayers() async {
-    if (_mapboxMap == null) return;
-    for (final id in _trailPackIds.toList()) {
-      for (final layer in [
-        _trailLabelId(id),
-        _trailLineId(id),
-        _trackLineId(id),
-      ]) {
-        try {
-          await _mapboxMap!.style.removeStyleLayer(layer);
-        } catch (_) {}
+  /// After an await in [_addTrailPackLayer]: if generation [gen] is stale,
+  /// returns true (the caller stops). When Trails is now off, the pack this
+  /// add put on the map is removed unless a newer enable claimed it.
+  Future<bool> _dropTrailPackIfStale(String id, int gen) async {
+    if (!_trailWorkStale(gen)) return false;
+    if (_trailOverlayEnabled && mounted) {
+      // Superseded by a newer enable: keep the pack for it.
+      if (_trailPackIds.contains(id)) {
+        _trailPackGenerations[id] = _trailOverlayGeneration;
       }
+      return true;
+    }
+    if (_trailPackIds.contains(id) && _trailPackGenerations[id] == gen) {
+      final removal = _removeTrailPack(id, gen);
+      _trailPackRemovals[id] = removal;
       try {
-        await _mapboxMap!.style.removeStyleSource(_trailSourceId(id));
+        await removal;
+      } finally {
+        if (identical(_trailPackRemovals[id], removal)) {
+          _trailPackRemovals.remove(id);
+        }
+      }
+    }
+    return true;
+  }
+
+  /// Removes one pack's layers and source. Afterwards forgets the pack unless
+  /// a newer generation has claimed the id in the meantime.
+  Future<void> _removeTrailPack(String id, int gen) async {
+    if (_mapboxMap == null) return;
+    for (final layer in [
+      _trailLabelId(id),
+      _trailLineId(id),
+      _trackLineId(id),
+    ]) {
+      try {
+        await _mapboxMap!.style.removeStyleLayer(layer);
       } catch (_) {}
     }
-    _trailPackIds.clear();
+    try {
+      await _mapboxMap!.style.removeStyleSource(_trailSourceId(id));
+    } catch (_) {}
+    if (_trailPackGenerations[id] == gen) {
+      _trailPackIds.remove(id);
+      _trailPackGenerations.remove(id);
+    }
+  }
+
+  Future<void> _removeTrailOverlayLayers() {
+    final gen = _trailOverlayGeneration;
+    return _queueTrailLayerOp(() async {
+      if (_mapboxMap == null) return;
+      // Only the packs that were on the map for this disable. A pack a newer
+      // enable added (or claimed) carries a newer generation and is kept.
+      final snapshot = {
+        for (final id in _trailPackIds) id: _trailPackGenerations[id] ?? gen,
+      };
+      for (final entry in snapshot.entries) {
+        final id = entry.key;
+        if (!_trailPackIds.contains(id)) continue;
+        if (_trailOverlayEnabled && _trailPackGenerations[id] != entry.value) {
+          continue;
+        }
+        if (_trailOverlayEnabled && gen != _trailOverlayGeneration) continue;
+        await _removeTrailPack(id, entry.value);
+      }
+    });
   }
 
   Future<void> _ensureTrailsForView() async {
@@ -197,8 +292,10 @@ extension _MapScreenTrailOverlay on _MapScreenState {
         duration: const Duration(seconds: 4),
       );
     }
+    final gen = _trailOverlayGeneration;
     for (final pack in res.packs) {
-      await _addTrailPackLayer(pack);
+      if (_trailWorkStale(gen)) return;
+      await _queueTrailLayerOp(() => _addTrailPackLayer(pack, gen));
     }
   }
 
@@ -212,15 +309,24 @@ extension _MapScreenTrailOverlay on _MapScreenState {
   }
 
   Future<void> _toggleTrailOverlay() async {
+    // Flip the shared state first so every Trails switch (Hikes and Layers)
+    // updates right away, then add or remove the map layers. Same order as
+    // the campsites toggle. Each toggle starts a new generation; adds and
+    // removes from an older generation stop when they notice.
+    final gen = ++_trailOverlayGeneration;
     if (_trailOverlayEnabled) {
       _trailViewTimer?.cancel();
-      await _removeTrailOverlayLayers();
       setState(() => _trailOverlayEnabled = false);
+      await _removeTrailOverlayLayers();
     } else {
       _trailNoCoverageNotified = false;
-      await _addTrailOverlayLayers();
-      if (!mounted) return;
       setState(() => _trailOverlayEnabled = true);
+      // Packs an older remove left behind now belong to this enable.
+      for (final id in _trailPackIds) {
+        _trailPackGenerations[id] = gen;
+      }
+      await _addTrailOverlayLayers();
+      if (_trailWorkStale(gen)) return;
       _ensureTrailsForView();
     }
   }

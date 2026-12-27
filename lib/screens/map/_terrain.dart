@@ -9,8 +9,10 @@ extension _MapScreenTerrain on _MapScreenState {
   static const _skyLayerId = 'sky-layer-3d';
 
   /// Enable 3D terrain: add DEM source, set terrain, add sky, pitch camera.
-  Future<void> _enable3D() async {
-    if (_mapboxMap == null) return;
+  /// Returns false when 3D could not be enabled (no map yet, or a style
+  /// error), so the toggle can put the 3D state back to off.
+  Future<bool> _enable3D() async {
+    if (_mapboxMap == null) return false;
     final style = _mapboxMap!.style;
 
     try {
@@ -49,8 +51,10 @@ extension _MapScreenTerrain on _MapScreenState {
         CameraOptions(pitch: 60),
         MapAnimationOptions(duration: 1000),
       );
+      return true;
     } catch (e) {
       debugPrint('[Terrain] Failed to enable 3D: $e');
+      return false;
     }
   }
 
@@ -100,13 +104,49 @@ extension _MapScreenTerrain on _MapScreenState {
   }
 
   /// Toggle 3D mode on/off.
+  ///
+  /// Taps are applied one at a time: while a toggle is running, further taps
+  /// flip the desired state ([_is3DEnabled]) and the running toggle then makes
+  /// the map match it, so overlapping taps can't leave the map out of sync.
   Future<void> _toggle3D() async {
-    if (_is3DEnabled) {
-      await _disable3D();
-    } else {
-      await _enable3D();
+    // Flip the 3D state first so the exaggeration slider (showing the 3.0x
+    // default the first time) appears right away, then apply the map style.
+    final enable = !_is3DEnabled;
+    setState(() => _is3DEnabled = enable);
+    if (_terrainBusy) {
+      // The running toggle reconciles the map with _is3DEnabled when done.
+      _terrainRetoggle = true;
+      return;
     }
-    setState(() => _is3DEnabled = !_is3DEnabled);
+    _terrainBusy = true;
+    try {
+      var want = enable;
+      while (true) {
+        _terrainRetoggle = false;
+        if (want) {
+          final ok = await _enable3D();
+          if (!ok && mounted) {
+            // Could not enable (e.g. the map isn't ready): show 3D as off.
+            setState(() => _is3DEnabled = false);
+            _terrainRetoggle = false;
+            await _disable3D();
+            break;
+          }
+        } else {
+          await _disable3D();
+        }
+        if (!mounted) break;
+        // Taps arrived while the map was changing: match the latest state.
+        if (_terrainRetoggle && _is3DEnabled != want) {
+          want = _is3DEnabled;
+          continue;
+        }
+        break;
+      }
+    } finally {
+      _terrainBusy = false;
+      _terrainRetoggle = false;
+    }
   }
 
   /// 2D/3D toggle button (matches existing 44×44 FAB pattern).

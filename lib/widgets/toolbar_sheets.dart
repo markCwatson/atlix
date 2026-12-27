@@ -29,14 +29,74 @@ class ToolbarSheetScaffold extends StatelessWidget {
   final String title;
   final List<Widget> children;
 
+  /// When set, a close (X) button is shown at the right of the title bar.
+  final VoidCallback? onClose;
+
   const ToolbarSheetScaffold({
     super.key,
     required this.title,
     required this.children,
+    this.onClose,
   });
+
+  static const _titleStyle = TextStyle(
+    color: Colors.white,
+    fontSize: 20,
+    fontWeight: FontWeight.bold,
+  );
 
   @override
   Widget build(BuildContext context) {
+    if (onClose != null) {
+      // Title row with the close (X) stays pinned above the scrolling
+      // content, so it never scrolls out of reach. The row is at least 48 pt
+      // tall and the Stack doesn't clip, so the X keeps its full tap target.
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: Stack(
+                  alignment: Alignment.center,
+                  clipBehavior: Clip.none,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Center(child: Text(title, style: _titleStyle)),
+                    ),
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      bottom: 0,
+                      child: Center(
+                        child: IconButton(
+                          key: const Key('toolbar-sheet-close'),
+                          tooltip: 'Close',
+                          icon: const Icon(Icons.close, color: Colors.white),
+                          onPressed: onClose,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: children,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -44,14 +104,7 @@ class ToolbarSheetScaffold extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              Text(title, style: _titleStyle),
               const SizedBox(height: 16),
               ...children,
             ],
@@ -506,10 +559,18 @@ class LayersMenuSheet extends StatelessWidget {
   final bool setbackOverlayEnabled;
   final bool parcelOverlayEnabled;
   final bool huntingUnitOverlayEnabled;
+  final bool trailsEnabled;
+  final bool campsitesEnabled;
   final VoidCallback onLandOverlay;
   final VoidCallback onSetbacks;
   final VoidCallback onPropertyLines;
   final VoidCallback onHuntingUnits;
+
+  /// Same shared trail overlay state as the Trails toggle in the Hikes sheet.
+  final VoidCallback onTrails;
+
+  /// Same shared campsites layer state as the toggle in the Camping sheet.
+  final VoidCallback onCampsites;
   final VoidCallback onUpgrade;
 
   const LayersMenuSheet({
@@ -520,10 +581,14 @@ class LayersMenuSheet extends StatelessWidget {
     required this.setbackOverlayEnabled,
     required this.parcelOverlayEnabled,
     required this.huntingUnitOverlayEnabled,
+    required this.trailsEnabled,
+    required this.campsitesEnabled,
     required this.onLandOverlay,
     required this.onSetbacks,
     required this.onPropertyLines,
     required this.onHuntingUnits,
+    required this.onTrails,
+    required this.onCampsites,
     required this.onUpgrade,
   });
 
@@ -590,6 +655,34 @@ class LayersMenuSheet extends StatelessWidget {
             active: huntingUnitOverlayEnabled,
             onTap: isPro ? onHuntingUnits : onUpgrade,
           ),
+        ToolbarSheetOption(
+          key: const Key('layers-option-trails'),
+          icon: Icons.terrain,
+          color: const Color(0xFF10B981),
+          label: 'Trails',
+          subtitle: isPro
+              ? (trailsEnabled
+                    ? 'On · Tap to hide trails & woods tracks'
+                    : 'Show trails & woods tracks on the map')
+              : 'Pro: show trails & woods tracks on the map',
+          locked: !isPro,
+          active: trailsEnabled,
+          onTap: isPro ? onTrails : onUpgrade,
+        ),
+        ToolbarSheetOption(
+          key: const Key('layers-option-campsites'),
+          icon: Icons.cabin,
+          color: Colors.greenAccent,
+          label: 'Campsites',
+          subtitle: isPro
+              ? (campsitesEnabled
+                    ? 'On · Tap to hide campsites'
+                    : 'Show campsites on the map')
+              : 'Pro: show campsites on the map',
+          locked: !isPro,
+          active: campsitesEnabled,
+          onTap: isPro ? onCampsites : onUpgrade,
+        ),
       ],
     );
   }

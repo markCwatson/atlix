@@ -423,16 +423,18 @@ void main() {
       await _disposeMap(tester);
     });
 
-    testWidgets('Tools expands with Layers submenu and consistent neutral icons', (
+    testWidgets('Tools expands without Layers or Measure, and includes Firearms', (
       tester,
     ) async {
       await _pumpMap(tester);
       await tester.tap(find.byKey(const Key('map-tools-button')));
       await _settle(tester);
       for (final label in [
-        'Layers',
+        'Ballistics',
+        'Firearms',
         'Weather',
-        'Measure',
+        'Night Sky',
+        'Camping',
         'Hikes',
         'Identify',
       ]) {
@@ -450,22 +452,18 @@ void main() {
         expect(_visible(tester, moved), isFalse, reason: moved);
       }
       expect(find.text('Settings'), findsNothing);
-
-      // Tapping Layers opens the Layers sheet with all map layer options.
-      await tester.tap(find.text('Layers'));
-      await _settle(tester);
-      expect(find.text('Land Overlay'), findsOneWidget);
-      expect(find.text('Property Lines'), findsOneWidget);
+      expect(_visible(tester, 'Layers'), isFalse);
+      expect(_visible(tester, 'Measure'), isFalse);
       await _disposeMap(tester);
     });
 
-    testWidgets('Measure is in the Tools menu and starts measure mode', (
+    testWidgets('Measure is in the Map Controls menu and starts measure mode', (
       tester,
     ) async {
       await _pumpMap(tester);
-      expect(find.byKey(const Key('map-tools-active-dot')), findsNothing);
+      expect(find.byKey(const Key('map-controls-active-dot')), findsNothing);
 
-      await tester.tap(find.byKey(const Key('map-tools-button')));
+      await tester.tap(find.byKey(const Key('map-controls-button')));
       await _settle(tester);
       final measureItem = find.byKey(const Key('map-menu-item-measure'));
       expect(measureItem, findsOneWidget);
@@ -481,15 +479,15 @@ void main() {
 
       await tester.tap(find.text('Measure'));
       await _settle(tester);
-      // Measure mode is on and the Tools menu collapsed.
+      // Measure mode is on and the Map Controls menu collapsed.
       expect(find.text('Tap the map to start measuring'), findsOneWidget);
       expect(find.byKey(const ValueKey('measure-close')), findsOneWidget);
       expect(_visible(tester, 'Measure'), isFalse);
-      // Collapsed Tools button shows the active dot while measuring.
-      expect(find.byKey(const Key('map-tools-active-dot')), findsOneWidget);
+      // Collapsed Map Controls button shows the active dot while measuring.
+      expect(find.byKey(const Key('map-controls-active-dot')), findsOneWidget);
 
-      // Reopening Tools shows the Measure button highlighted.
-      await tester.tap(find.byKey(const Key('map-tools-button')));
+      // Reopening Map Controls shows the Measure button highlighted.
+      await tester.tap(find.byKey(const Key('map-controls-button')));
       await _settle(tester);
       FloatingActionButton measureFab() => tester.widget<FloatingActionButton>(
         find.byKey(const Key('map-measure-button')),
@@ -501,9 +499,37 @@ void main() {
       await _settle(tester);
       expect(find.text('Tap the map to start measuring'), findsNothing);
       expect(_visible(tester, 'Measure'), isFalse);
-      expect(find.byKey(const Key('map-tools-active-dot')), findsNothing);
+      expect(find.byKey(const Key('map-controls-active-dot')), findsNothing);
       await _disposeMap(tester);
     });
+
+    testWidgets(
+      'ending Measure from the Measure panel close button clears the right '
+      'Map Controls active dot',
+      (tester) async {
+        await _pumpMap(tester);
+        expect(find.byKey(const Key('map-controls-active-dot')), findsNothing);
+
+        await tester.tap(find.byKey(const Key('map-controls-button')));
+        await _settle(tester);
+        await tester.tap(find.text('Measure'));
+        await _settle(tester);
+        expect(find.byKey(const ValueKey('measure-close')), findsOneWidget);
+        expect(find.byKey(const Key('map-controls-active-dot')), findsOneWidget);
+
+        // Close Measure from its panel, not from the Measure button.
+        await tester.tap(find.byKey(const ValueKey('measure-close')));
+        await _settle(tester);
+        expect(find.byKey(const ValueKey('measure-close')), findsNothing);
+        expect(find.text('Tap the map to start measuring'), findsNothing);
+        expect(
+          find.byKey(const Key('map-controls-active-dot')),
+          findsNothing,
+          reason: 'the right dot must clear when Measure ends from its panel',
+        );
+        await _disposeMap(tester);
+      },
+    );
 
     testWidgets('Hikes sheet offers Trails and no longer offers Measure Distance', (
       tester,
@@ -519,32 +545,43 @@ void main() {
       await _disposeMap(tester);
     });
 
-    testWidgets('opening one menu closes the other and right menu has Firearms', (
+    testWidgets('opening one menu closes the other and right menu has Layers and Measure', (
       tester,
     ) async {
       await _pumpMap(tester);
       await tester.tap(find.byKey(const Key('map-tools-button')));
       await _settle(tester);
-      expect(_visible(tester, 'Layers'), isTrue);
+      expect(_visible(tester, 'Weather'), isTrue);
+      // Collapsed Map Controls button uses a map icon.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('map-controls-button')),
+          matching: find.byIcon(Icons.map_outlined),
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const Key('map-controls-button')));
       await _settle(tester);
-      expect(_visible(tester, 'Layers'), isFalse);
+      expect(_visible(tester, 'Weather'), isFalse);
       for (final label in [
         'Settings',
         'Offline Maps',
+        'Layers',
+        'Measure',
         '3D Terrain',
         'Compass',
         'My Location',
-        'Firearms',
+        'Shooter',
       ]) {
         expect(_visible(tester, label), isTrue, reason: label);
       }
+      expect(_visible(tester, 'Firearms'), isFalse);
 
       await tester.tap(find.byKey(const Key('map-tools-button')));
       await _settle(tester);
       expect(_visible(tester, 'Settings'), isFalse);
-      expect(_visible(tester, 'Layers'), isTrue);
+      expect(_visible(tester, 'Weather'), isTrue);
       await _disposeMap(tester);
     });
 
