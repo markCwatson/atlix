@@ -388,47 +388,6 @@ extension _MapScreenTrailOverlay on _MapScreenState {
       ),
     );
   }
-
-  Widget _trailOverlayButton({required bool isPro}) {
-    return SizedBox(
-      width: 44,
-      height: 44,
-      child: Tooltip(
-        message: 'Trails & Woods Tracks (long-press to search)',
-        child: GestureDetector(
-          onLongPress: isPro ? _showTrailSearchSheet : null,
-          child: FloatingActionButton(
-            heroTag: 'trail_overlay',
-            mini: true,
-            backgroundColor: _trailOverlayEnabled
-                ? const Color(0xFF10B981)
-                : (isPro ? Colors.black87 : Colors.grey[800]!),
-            onPressed: isPro
-                ? _toggleTrailOverlay
-                : () => _showUpgradeSheet(context),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Icon(
-                  Icons.terrain,
-                  color: _trailOverlayEnabled
-                      ? Colors.black
-                      : (isPro ? Colors.white : Colors.white38),
-                  size: 20,
-                ),
-                if (!isPro)
-                  const Positioned(
-                    right: -2,
-                    bottom: -2,
-                    child: Icon(Icons.lock, color: Colors.white54, size: 10),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Parsed trail attributes from a vector tile feature's properties map.

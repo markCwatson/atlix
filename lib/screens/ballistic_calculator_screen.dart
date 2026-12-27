@@ -44,6 +44,11 @@ class BallisticCalculatorScreen extends StatefulWidget {
   /// Optional rifle profile id to pre-select (e.g. the rifle used on the map).
   final String? initialRifleId;
 
+  /// Optional callback to pick shooter and target points on the map and return
+  /// to the calculator with the computed range and elevation angle.
+  final void Function(BallisticCalcInput currentInput, String? selectedRifleId)?
+      onPickOnMap;
+
   const BallisticCalculatorScreen({
     super.key,
     this.initialLat,
@@ -51,6 +56,7 @@ class BallisticCalculatorScreen extends StatefulWidget {
     this.weatherFetcher,
     this.initialInput,
     this.initialRifleId,
+    this.onPickOnMap,
   });
 
   @override
@@ -998,6 +1004,27 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
               ),
             ],
           ),
+          if (widget.onPickOnMap != null) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const Key('ballistic-calc-pick-on-map'),
+                onPressed: () {
+                  final cb = widget.onPickOnMap!;
+                  Navigator.of(context).pop();
+                  cb(_input, _selectedRifleId);
+                },
+                icon: const Icon(Icons.pin_drop_outlined, size: 18),
+                label: const Text('Pick Shooter & Target on Map'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.orangeAccent,
+                  side: const BorderSide(color: Colors.orangeAccent),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           // Target distance row
           Row(

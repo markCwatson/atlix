@@ -39,8 +39,23 @@ extension _MapScreenShooterOrigin on _MapScreenState {
     _originCubit.startPick(mode);
   }
 
+  /// Starts a two-point map pick (shooter, then target) that feeds the
+  /// resulting range and inclination angle back into [BallisticCalculatorScreen].
+  void _beginCalculatorTwoPointPick(
+    BallisticCalcInput currentInput,
+    String? rifleId,
+  ) {
+    _calcPickActive = true;
+    _calcPickInput = currentInput;
+    _calcPickRifleId = rifleId;
+    _beginPick(ShotPickMode.shooter);
+  }
+
   void _cancelPick() {
     _pickLineId = null;
+    _calcPickActive = false;
+    _calcPickInput = null;
+    _calcPickRifleId = null;
     _originCubit.cancelPick();
   }
 
@@ -49,24 +64,121 @@ extension _MapScreenShooterOrigin on _MapScreenState {
     final cubit = _originCubit;
     final mode = cubit.state.pickMode;
     final lineId = _pickLineId;
-    _pickLineId = null;
     final ep = lineId != null ? _lineEndpoints[lineId] : null;
     switch (mode) {
       case ShotPickMode.none:
         return;
       case ShotPickMode.shooter:
         cubit.setCustom(lat, lon);
-        if (ep != null) {
+        if (ep != null && !_calcPickActive) {
+          _pickLineId = null;
           _runShot(ep.tLat, ep.tLon, replacingLineId: lineId);
         } else {
-          _showOriginSnack(
-            'Shooter point set. Long-press a target to calculate from here.',
-          );
+          // Two-point flow: now ask the user to tap the target point.
+          cubit.startPick(ShotPickMode.target);
         }
       case ShotPickMode.target:
+        _pickLineId = null;
         cubit.cancelPick();
-        _runShot(lat, lon, replacingLineId: lineId);
+        if (_calcPickActive) {
+          final baseInput = _calcPickInput ?? const BallisticCalcInput();
+          final rifleId = _calcPickRifleId;
+          _calcPickActive = false;
+          _calcPickInput = null;
+          _calcPickRifleId = null;
+          _completeCalculatorTwoPointPick(
+            targetLat: lat,
+            targetLon: lon,
+            baseInput: baseInput,
+            rifleId: rifleId,
+          );
+        } else {
+          _runShot(lat, lon, replacingLineId: lineId);
+        }
     }
+  }
+
+  /// Draws shooter-to-target markers/line, computes horizontal/slant distance
+  /// and elevation angle (when elevation data is available), and re-opens the
+  /// Ballistic Calculator with those values pre-filled.
+  Future<void> _completeCalculatorTwoPointPick({
+    required double targetLat,
+    required double targetLon,
+    required BallisticCalcInput baseInput,
+    required String? rifleId,
+  }) async {
+    final origin = _originCubit.state.resolve(_effectiveLat, _effectiveLon);
+    if (origin == null) {
+      if (mounted) {
+        AppNotification.warning(context, 'Shooter point unavailable');
+      }
+      return;
+    }
+    final (shooterLat, shooterLon) = origin;
+
+    // Draw target marker and line between shooter and target on the map.
+    try {
+      await _annotationManager?.create(
+        PointAnnotationOptions(
+          geometry: Point(coordinates: Position(targetLon, targetLat)),
+          iconSize: 1.5,
+          iconImage: 'marker-15',
+        ),
+      );
+      await _lineManager?.create(
+        PolylineAnnotationOptions(
+          geometry: LineString(
+            coordinates: [
+              Position(shooterLon, shooterLat),
+              Position(targetLon, targetLat),
+            ],
+          ),
+          lineColor: Colors.orangeAccent.toARGB32(),
+          lineWidth: 4.0,
+        ),
+      );
+    } catch (_) {}
+
+    final horizYds = haversineYards(shooterLat, shooterLon, targetLat, targetLon);
+    double rangeYds = horizYds;
+    double angleDeg = 0.0;
+    double? shooterElevFt;
+
+    try {
+      final elevPair = await ElevationService().getElevationPairFeetOrNull(
+        shooterLat,
+        shooterLon,
+        targetLat,
+        targetLon,
+      );
+      if (elevPair != null) {
+        final (sElev, tElev) = elevPair;
+        shooterElevFt = sElev;
+        final deltaFt = tElev - sElev;
+        final horizFt = horizYds * 3.0;
+        if (horizFt > 0) {
+          rangeYds = math.sqrt(horizFt * horizFt + deltaFt * deltaFt) / 3.0;
+          angleDeg = (math.atan2(deltaFt, horizFt) * 180.0 / math.pi).clamp(
+            -60.0,
+            60.0,
+          );
+        }
+      }
+    } catch (_) {
+      // Elevation unavailable (offline/timeout): keep horizontal distance & 0° angle.
+    }
+
+    if (!mounted) return;
+    final clampedYds = rangeYds.clamp(10.0, 4000.0);
+    final updated = baseInput.copyWith(
+      distanceYards: clampedYds,
+      shotAngleDeg: double.parse(angleDeg.toStringAsFixed(1)),
+      altitudeFt: shooterElevFt ?? baseInput.altitudeFt,
+    );
+    _openBallisticCalculator(
+      initialInput: updated,
+      initialRifleId: rifleId,
+    );
   }
 
   /// Shooter becomes the target and the target becomes the shooter.
@@ -233,15 +345,15 @@ extension _MapScreenShooterOrigin on _MapScreenState {
     );
   }
 
-  /// Instruction banner while a shooter / target pick is pending.
-  Widget _shotPickBanner() {
+  /// Instruction banner content while a shooter / target pick is pending.
+  /// Rendered inside the unified top-of-map HUD stack so it never overlaps
+  /// the compass or weather pills.
+  Widget _shotPickBannerContent() {
     return BlocBuilder<ShooterOriginCubit, ShooterOriginState>(
       builder: (context, st) {
         if (!st.isPicking) return const SizedBox.shrink();
-        return Positioned(
-          top: MediaQuery.of(context).padding.top + 64,
-          left: 12,
-          right: 12,
+        return Padding(
+          padding: const EdgeInsets.only(top: kTopBannerGap),
           child: Center(
             child: ShotPickBanner(mode: st.pickMode, onCancel: _cancelPick),
           ),

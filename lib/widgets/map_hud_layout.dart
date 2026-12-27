@@ -51,8 +51,17 @@ double rightButtonsBottom(EdgeInsets padding) => sideButtonsBottom(padding);
 /// Bottom of the left-hand button column; same as the right-hand one.
 double leftButtonsBottom(EdgeInsets padding) => sideButtonsBottom(padding);
 
-/// Top of the top-left weapon profile pill for the safe-area [padding].
+/// Top of the top-left HUD band (compass) for the safe-area [padding].
 double profilePillTop(EdgeInsets padding) => padding.top + kProfilePillTopGap;
+
+/// Gap (pt) below the top HUD row (top-left compass and top-right weather pill)
+/// before full-width top banners (guided directions, shot pick banner, etc.).
+const double kTopBannerGap = 8;
+
+/// Top offset for full-width top-of-map banners/cards so they sit cleanly
+/// below the top-left compass and top-right weather pill without overlapping.
+double topBannerTop(EdgeInsets padding) =>
+    padding.top + kMapCompassMargin + kMapCompassSize + kTopBannerGap;
 
 /// Gap (pt) between the top of the right-hand button column and the 3D
 /// elevation exaggeration slider above it.
@@ -109,8 +118,8 @@ const double kMapAttributionLeft = kMapAttributionMarginLeft;
 const double kMapBottomStripRight =
     kMapAttributionMarginLeft + kMapAttributionWidth;
 
-/// Compass pinned top-right and always shown (also when facing north), so
-/// the top-right HUD column (weather pill etc.) always sits under it.
+/// Compass pinned top-left and always shown (also when facing north), in
+/// the spot previously occupied by the selected-rifle pill.
 CompassSettings mapCompassSettings(
   EdgeInsets padding, {
   required bool android,
@@ -118,7 +127,7 @@ CompassSettings mapCompassSettings(
   enabled: true,
   visibility: true,
   fadeWhenFacingNorth: false,
-  position: OrnamentPosition.TOP_RIGHT,
+  position: OrnamentPosition.TOP_LEFT,
   marginTop: (android ? padding.top : 0) + kMapCompassMargin,
-  marginRight: kMapCompassMargin,
+  marginLeft: kMapCompassMargin,
 );

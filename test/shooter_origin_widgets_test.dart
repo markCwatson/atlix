@@ -279,7 +279,7 @@ void main() {
       await t.pumpWidget(
         _host(ShotPickBanner(mode: ShotPickMode.target, onCancel: () {})),
       );
-      expect(find.text('Tap the map to move the target'), findsOneWidget);
+      expect(find.text('Tap the map to set the target'), findsOneWidget);
     });
 
     testWidgets('renders nothing when not picking', (t) async {

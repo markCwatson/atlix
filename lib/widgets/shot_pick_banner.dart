@@ -13,7 +13,7 @@ class ShotPickBanner extends StatelessWidget {
   /// Instruction text for [mode].
   static String messageFor(ShotPickMode mode) => switch (mode) {
     ShotPickMode.shooter => 'Tap the map to set the shooter point',
-    ShotPickMode.target => 'Tap the map to move the target',
+    ShotPickMode.target => 'Tap the map to set the target',
     ShotPickMode.none => '',
   };
 

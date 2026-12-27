@@ -255,16 +255,22 @@ void main() {
           fieldText(tester, 'Muzzle velocity (fps)'),
           load.muzzleVelocityFps.toStringAsFixed(0),
         );
-        // Default profile uses G7 and Hornady publishes a G7 BC for ELD-X.
+        // Blank new profile defaults to G1, so G1 BC is applied.
         expect(
           fieldText(tester, 'Ballistic coefficient'),
-          load.bcG7.toString(),
+          load.bcG1.toString(),
         );
         expect(
           find.textContaining('All fields remain editable'),
           findsOneWidget,
         );
 
+        await edit(tester, 'Name', 'My 6.5');
+        await edit(tester, 'Barrel length (in)', '22');
+        await edit(tester, 'Twist rate (1:X in)', '8');
+        await edit(tester, 'Sight height (in)', '1.75');
+        await edit(tester, 'Zero distance (yds)', '100');
+        await edit(tester, 'Click value (MOA)', '0.25');
         await edit(tester, 'Muzzle velocity (fps)', '2650');
         await edit(tester, 'Ballistic coefficient', '0.61');
         await edit(tester, 'Bullet weight (gr)', '140');
@@ -277,7 +283,7 @@ void main() {
         expect(p.muzzleVelocityFps, 2650);
         expect(p.ballisticCoefficient, 0.61);
         expect(p.bulletWeightGrains, 140);
-        expect(p.dragModel, DragModel.g7);
+        expect(p.dragModel, DragModel.g1);
       },
     );
 

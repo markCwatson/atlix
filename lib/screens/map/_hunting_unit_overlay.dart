@@ -269,45 +269,6 @@ extension _MapScreenHuntingUnitOverlay on _MapScreenState {
       ),
     );
   }
-
-  // ── Sidebar button ────────────────────────────────────────────────
-  Widget _huntingUnitOverlayButton({required bool isPro}) {
-    return SizedBox(
-      width: 44,
-      height: 44,
-      child: Tooltip(
-        message: 'Hunting Units',
-        child: FloatingActionButton(
-          heroTag: 'hunting_unit_overlay',
-          mini: true,
-          backgroundColor: _huntingUnitOverlayEnabled
-              ? const Color(0xFFF59E0B)
-              : (isPro ? Colors.black87 : Colors.grey[800]!),
-          onPressed: isPro
-              ? _toggleHuntingUnitOverlay
-              : () => _showUpgradeSheet(context),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Icon(
-                Icons.map_outlined,
-                color: _huntingUnitOverlayEnabled
-                    ? Colors.black
-                    : (isPro ? Colors.white : Colors.white38),
-                size: 20,
-              ),
-              if (!isPro)
-                const Positioned(
-                  right: -2,
-                  bottom: -2,
-                  child: Icon(Icons.lock, color: Colors.white54, size: 10),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Parsed hunting-unit attributes from a vector tile feature's properties map.

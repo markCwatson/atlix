@@ -255,8 +255,9 @@ extension _MapScreenDirections on _MapScreenState {
     );
   }
 
-  /// Live in-app waypoint directions HUD card positioned at the top of the map.
-  Widget _waypointDirectionsHud() {
+  /// Live in-app waypoint directions HUD card rendered inside the unified
+  /// top-of-map HUD stack so it never overlaps the compass or weather pills.
+  Widget _waypointDirectionsHudContent() {
     return BlocConsumer<WaypointDirectionsCubit, WaypointDirectionsState>(
       bloc: _waypointDirections,
       listenWhen: (a, b) =>
@@ -268,10 +269,8 @@ extension _MapScreenDirections on _MapScreenState {
       },
       builder: (context, state) {
         if (!state.active) return const SizedBox.shrink();
-        return Positioned(
-          top: MediaQuery.of(context).padding.top + 12,
-          left: 12,
-          right: 12,
+        return Padding(
+          padding: const EdgeInsets.only(top: kTopBannerGap),
           child: WaypointDirectionsHud(
             state: state,
             position: () {
