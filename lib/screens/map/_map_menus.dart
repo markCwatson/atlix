@@ -238,6 +238,13 @@ extension _MapScreenMenus on _MapScreenState {
           },
         ),
       ),
+      // Field Manual (free): offline survival guides, moved from the Hikes
+      // sheet so it is one tap from Tools.
+      MapMenuEntry(
+        id: 'field-manual',
+        label: 'Field Manual',
+        button: _fieldManualButton(),
+      ),
       // AI identify (plant, animal photo, footprint, scat + saved)
       MapMenuEntry(
         id: 'identify',

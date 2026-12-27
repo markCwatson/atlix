@@ -411,6 +411,154 @@ void main() {
       Hive.init(_hiveDir.path);
     });
 
+    testWidgets('a tap in the gap between entries keeps the menu open', (
+      tester,
+    ) async {
+      final pressed = <String>[];
+      await tester.pumpWidget(
+        _MenuHost(
+          side: MapMenuSide.left,
+          onPressed: pressed.add,
+          initiallyExpanded: true,
+        ),
+      );
+      await _settle(tester);
+      final a = tester.getRect(find.byKey(const Key('map-menu-item-weather')));
+      final b = tester.getRect(find.byKey(const Key('map-menu-item-trails')));
+      final gapY = (a.bottom + b.top) / 2;
+      await tester.tapAt(Offset(a.left + 10, gapY));
+      await _settle(tester);
+      expect(pressed, isEmpty);
+      expect(find.text('Weather').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('a tap just above or below an entry presses that entry', (
+      tester,
+    ) async {
+      final pressed = <String>[];
+      await tester.pumpWidget(
+        _MenuHost(
+          side: MapMenuSide.left,
+          onPressed: pressed.add,
+          initiallyExpanded: true,
+        ),
+      );
+      await _settle(tester);
+      final trails = tester.getRect(
+        find.byKey(const Key('map-menu-item-trails')),
+      );
+      expect(trails.height, greaterThanOrEqualTo(44));
+      // 1 pt above the visible pill: inside the enlarged 48 pt target.
+      await tester.tapAt(Offset(trails.left + 22, trails.top - 1));
+      await _settle(tester);
+      expect(pressed, ['trails']);
+      // collapseOnTap false for trails: still open.
+      expect(find.text('Trails').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('entry touch targets are at least 48 pt tall', (tester) async {
+      await tester.pumpWidget(
+        _MenuHost(
+          side: MapMenuSide.right,
+          onPressed: (_) {},
+          initiallyExpanded: true,
+        ),
+      );
+      await _settle(tester);
+      final pill = tester.getRect(
+        find.byKey(const Key('map-menu-item-weather')),
+      );
+      final row = tester.getRect(
+        find
+            .ancestor(
+              of: find.byKey(const Key('map-menu-item-weather')),
+              matching: find.byType(Listener),
+            )
+            .first,
+      );
+      expect(pill.height, 44);
+      expect(row.height, greaterThanOrEqualTo(48));
+    });
+
+    testWidgets(
+      'the toggle has a working 48 pt target and near-misses do not dismiss',
+      (tester) async {
+        for (final side in MapMenuSide.values) {
+          for (final expanded in [false, true]) {
+            var toggles = 0;
+            var outside = 0;
+            await tester.pumpWidget(
+              MaterialApp(
+                home: Scaffold(
+                  body: Stack(
+                    children: [
+                      // Stands in for the map's tap-outside dismiss barrier.
+                      Positioned.fill(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => outside++,
+                        ),
+                      ),
+                      Align(
+                        alignment: side == MapMenuSide.left
+                            ? Alignment.bottomLeft
+                            : Alignment.bottomRight,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: MapExpandableMenu(
+                            side: side,
+                            expanded: expanded,
+                            icon: Icons.handyman,
+                            tooltip: 'Tools',
+                            toggleKey: _toolsKey,
+                            onToggle: () => toggles++,
+                            onEntryTap: (_) {},
+                            entries: [
+                              MapMenuEntry(
+                                id: 'weather',
+                                label: 'Weather',
+                                button: _roundButton('weather', () {}),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+            await _settle(tester);
+            final r = tester.getRect(find.byKey(_toolsKey));
+            expect(r.size, const Size(44, 44));
+            final halo = <Offset>[
+              Offset(r.left - 1.5, r.center.dy),
+              Offset(r.right + 1.5, r.center.dy),
+              Offset(r.center.dx, r.bottom + 1.5),
+              if (!expanded) Offset(r.center.dx, r.top - 1.5),
+            ];
+            for (final p in halo) {
+              await tester.tapAt(p);
+              await tester.pump();
+            }
+            expect(toggles, halo.length, reason: '$side expanded=$expanded');
+            expect(outside, 0, reason: '$side expanded=$expanded');
+
+            // Just beyond the 48 pt target the tap reaches the barrier.
+            await tester.tapAt(Offset(r.center.dx, r.bottom + 4));
+            await tester.pump();
+            expect(toggles, halo.length);
+            expect(outside, 1);
+
+            // The button itself still toggles exactly once.
+            await tester.tap(find.byKey(_toolsKey));
+            await tester.pump();
+            expect(toggles, halo.length + 1);
+          }
+        }
+      },
+    );
+
     testWidgets('collapsed map shows both toggles and no entries', (
       tester,
     ) async {
@@ -423,39 +571,41 @@ void main() {
       await _disposeMap(tester);
     });
 
-    testWidgets('Tools expands without Layers or Measure, and includes Firearms', (
-      tester,
-    ) async {
-      await _pumpMap(tester);
-      await tester.tap(find.byKey(const Key('map-tools-button')));
-      await _settle(tester);
-      for (final label in [
-        'Ballistics',
-        'Firearms',
-        'Weather',
-        'Night Sky',
-        'Camping',
-        'Hikes',
-        'Identify',
-      ]) {
-        expect(_visible(tester, label), isTrue, reason: label);
-        expect(label.split(' ').length, lessThanOrEqualTo(2));
-      }
-      // Individual layers and Trails moved into submenus.
-      for (final moved in [
-        'Land Overlay',
-        'Setbacks',
-        'Property Lines',
-        'Hunting Units',
-        'Trails',
-      ]) {
-        expect(_visible(tester, moved), isFalse, reason: moved);
-      }
-      expect(find.text('Settings'), findsNothing);
-      expect(_visible(tester, 'Layers'), isFalse);
-      expect(_visible(tester, 'Measure'), isFalse);
-      await _disposeMap(tester);
-    });
+    testWidgets(
+      'Tools expands without Layers or Measure, and includes Firearms',
+      (tester) async {
+        await _pumpMap(tester);
+        await tester.tap(find.byKey(const Key('map-tools-button')));
+        await _settle(tester);
+        for (final label in [
+          'Ballistics',
+          'Firearms',
+          'Weather',
+          'Night Sky',
+          'Camping',
+          'Hikes',
+          'Field Manual',
+          'Identify',
+        ]) {
+          expect(_visible(tester, label), isTrue, reason: label);
+          expect(label.split(' ').length, lessThanOrEqualTo(2));
+        }
+        // Individual layers and Trails moved into submenus.
+        for (final moved in [
+          'Land Overlay',
+          'Setbacks',
+          'Property Lines',
+          'Hunting Units',
+          'Trails',
+        ]) {
+          expect(_visible(tester, moved), isFalse, reason: moved);
+        }
+        expect(find.text('Settings'), findsNothing);
+        expect(_visible(tester, 'Layers'), isFalse);
+        expect(_visible(tester, 'Measure'), isFalse);
+        await _disposeMap(tester);
+      },
+    );
 
     testWidgets('Measure is in the Map Controls menu and starts measure mode', (
       tester,
@@ -515,7 +665,10 @@ void main() {
         await tester.tap(find.text('Measure'));
         await _settle(tester);
         expect(find.byKey(const ValueKey('measure-close')), findsOneWidget);
-        expect(find.byKey(const Key('map-controls-active-dot')), findsOneWidget);
+        expect(
+          find.byKey(const Key('map-controls-active-dot')),
+          findsOneWidget,
+        );
 
         // Close Measure from its panel, not from the Measure button.
         await tester.tap(find.byKey(const ValueKey('measure-close')));
@@ -531,57 +684,87 @@ void main() {
       },
     );
 
-    testWidgets('Hikes sheet offers Trails and no longer offers Measure Distance', (
-      tester,
-    ) async {
-      await _pumpMap(tester);
-      await tester.tap(find.byKey(const Key('map-tools-button')));
-      await _settle(tester);
-      await tester.tap(find.text('Hikes'));
-      await _settle(tester);
-      expect(find.text('Saved Hikes'), findsOneWidget);
-      expect(find.text('Trails'), findsOneWidget);
-      expect(find.text('Measure Distance'), findsNothing);
-      await _disposeMap(tester);
-    });
+    testWidgets(
+      'Hikes sheet offers Trails and no longer offers Measure Distance',
+      (tester) async {
+        await _pumpMap(tester);
+        await tester.tap(find.byKey(const Key('map-tools-button')));
+        await _settle(tester);
+        await tester.tap(find.text('Hikes'));
+        await _settle(tester);
+        expect(find.text('Saved Hikes'), findsOneWidget);
+        expect(find.text('Trails'), findsOneWidget);
+        expect(find.text('Measure Distance'), findsNothing);
+        await _disposeMap(tester);
+      },
+    );
 
-    testWidgets('opening one menu closes the other and right menu has Layers and Measure', (
+    testWidgets(
+      'opening one menu closes the other and right menu has Layers and Measure',
+      (tester) async {
+        await _pumpMap(tester);
+        await tester.tap(find.byKey(const Key('map-tools-button')));
+        await _settle(tester);
+        expect(_visible(tester, 'Weather'), isTrue);
+        // Collapsed Map Controls button uses a map icon.
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('map-controls-button')),
+            matching: find.byIcon(Icons.map_outlined),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.byKey(const Key('map-controls-button')));
+        await _settle(tester);
+        expect(_visible(tester, 'Weather'), isFalse);
+        for (final label in [
+          'Settings',
+          'Offline Maps',
+          'Layers',
+          'Measure',
+          '3D Terrain',
+          'Compass',
+          'My Location',
+          'Shooter',
+        ]) {
+          expect(_visible(tester, label), isTrue, reason: label);
+        }
+        expect(_visible(tester, 'Firearms'), isFalse);
+
+        await tester.tap(find.byKey(const Key('map-tools-button')));
+        await _settle(tester);
+        expect(_visible(tester, 'Settings'), isFalse);
+        expect(_visible(tester, 'Weather'), isTrue);
+        await _disposeMap(tester);
+      },
+    );
+
+    testWidgets('Field Manual is in Tools and opens from there', (
       tester,
     ) async {
       await _pumpMap(tester);
       await tester.tap(find.byKey(const Key('map-tools-button')));
       await _settle(tester);
-      expect(_visible(tester, 'Weather'), isTrue);
-      // Collapsed Map Controls button uses a map icon.
-      expect(
+      expect(_visible(tester, 'Field Manual'), isTrue);
+      // Field Manual is free, so its icon is plain white like the other
+      // unlocked tool icons (it used to be light green).
+      final fmIcon = tester.widget<Icon>(
         find.descendant(
-          of: find.byKey(const Key('map-controls-button')),
-          matching: find.byIcon(Icons.map_outlined),
+          of: find.byKey(const Key('left-tool-field-manual')),
+          matching: find.byIcon(Icons.menu_book),
         ),
-        findsOneWidget,
       );
-
-      await tester.tap(find.byKey(const Key('map-controls-button')));
+      expect(fmIcon.color, Colors.white);
+      await tester.tap(find.text('Field Manual'));
       await _settle(tester);
-      expect(_visible(tester, 'Weather'), isFalse);
-      for (final label in [
-        'Settings',
-        'Offline Maps',
-        'Layers',
-        'Measure',
-        '3D Terrain',
-        'Compass',
-        'My Location',
-        'Shooter',
-      ]) {
-        expect(_visible(tester, label), isTrue, reason: label);
-      }
-      expect(_visible(tester, 'Firearms'), isFalse);
-
-      await tester.tap(find.byKey(const Key('map-tools-button')));
-      await _settle(tester);
-      expect(_visible(tester, 'Settings'), isFalse);
-      expect(_visible(tester, 'Weather'), isTrue);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Field Manual'), findsWidgets);
+      // The Field Manual screen itself is open (its search / guide list).
+      expect(
+        find.byKey(const Key('left-tool-field-manual')).hitTestable(),
+        findsNothing,
+      );
       await _disposeMap(tester);
     });
 
@@ -592,8 +775,9 @@ void main() {
       expect(_visible(tester, 'Settings'), isTrue);
       expect(find.byKey(const Key('map-menu-dismiss-barrier')), findsOneWidget);
 
-      // Middle of the map, away from any HUD control.
-      await tester.tapAt(const Offset(195, 400));
+      // Middle of the map, away from any HUD control. (400 sat on the
+      // Settings entry once each entry got a 48 pt touch target.)
+      await tester.tapAt(const Offset(195, 300));
       await _settle(tester);
       expect(_visible(tester, 'Settings'), isFalse);
       expect(find.byKey(const Key('map-menu-dismiss-barrier')), findsNothing);

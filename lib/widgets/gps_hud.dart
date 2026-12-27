@@ -12,6 +12,7 @@ import '../services/units.dart';
 import 'app_notification.dart';
 import 'weather/wind_pill.dart';
 import 'gps_hud_format.dart';
+import 'zoom_scale_bar.dart';
 
 const Key kGpsHudKey = Key('gps-hud');
 const Key kGpsHudHeaderKey = Key('gps-hud-header');
@@ -19,9 +20,17 @@ const Key kGpsHudCoordsKey = Key('gps-hud-coords');
 const Key kGpsHudSatRowKey = Key('gps-hud-sat-row');
 const Key kGpsHudSignalKey = Key('gps-hud-signal');
 
-/// Panel width (pt). Fits beside nothing: it sits under the compass on the
-/// left, and on a 320 pt wide phone leaves room for the right-hand pills.
+/// Panel width (pt). It sits to the right of the top-left compass; on a
+/// narrow phone it shrinks so it never runs into the top-right weather pill.
 const double kGpsHudWidth = 166;
+
+/// Gap (pt) between the compass and the GPS panel beside it.
+const double kGpsHudSideGap = 6;
+
+/// Width (pt) kept free on the right for the top-right weather pill
+/// (about 130 pt for a typical reading, more for long ones) plus its
+/// 12 pt margin and a gap.
+const double kGpsHudRightReserve = 150;
 
 /// How often the panel asks for a fresh fix while it is visible and
 /// expanded in the foreground. The map's position stream only reports
@@ -33,7 +42,8 @@ const Duration kGpsHudRefreshInterval = Duration(seconds: 5);
 /// The next refresh still waits for the platform request to finish.
 const Duration kGpsHudRefreshTimeout = Duration(seconds: 10);
 
-/// Gap (pt) between the compass and the GPS panel.
+/// Former gap (pt) between the compass and the GPS panel under it. Kept
+/// for callers; the panel is now beside the compass.
 const double kGpsHudTopGap = 6;
 
 /// Gap (pt) kept under the GPS panel before the zoom scale bar.
@@ -42,9 +52,33 @@ const double kGpsHudBottomGap = 6;
 /// Height (pt) the zoom scale bar occupies (label + bracket).
 const double kGpsHudScaleBarBand = 24;
 
-/// Top of the GPS panel: just under the top-left compass.
-double gpsHudTop(EdgeInsets padding) =>
-    padding.top + kMapCompassMargin + kMapCompassSize + kGpsHudTopGap;
+/// Top of the GPS panel: level with the top of the top-left compass.
+double gpsHudTop(EdgeInsets padding) => padding.top + kMapCompassMargin;
+
+/// Left edge of the GPS panel: just right of the top-left compass.
+double gpsHudLeft(EdgeInsets padding) =>
+    padding.left + kMapCompassMargin + kMapCompassSize + kGpsHudSideGap;
+
+/// Width of the GPS panel on a screen of [size] with safe-area [padding]:
+/// [kGpsHudWidth], shrunk on narrow screens so the top-right weather pill
+/// still fits beside it. There is no minimum: a floor would push the panel
+/// into the weather pill on screens narrower than about 344 pt.
+double gpsHudWidth(Size size, EdgeInsets padding) {
+  final available =
+      size.width - padding.right - gpsHudLeft(padding) - kGpsHudRightReserve;
+  if (available >= kGpsHudWidth) return kGpsHudWidth;
+  return available < 0 ? 0 : available;
+}
+
+/// Extra space (pt) below the compass taken by a GPS panel of [height]
+/// (0 when hidden), so the zoom scale bar and top banners sit below the
+/// panel. The panel starts level with the compass, so only the part that
+/// extends below the zoom scale bar's normal top counts.
+double gpsHudBandBelowCompass(double height) {
+  if (height <= 0) return 0;
+  final extra = height + kGpsHudBottomGap - kMapCompassSize - kZoomScaleBarGap;
+  return extra > 0 ? extra : 0;
+}
 
 const Color _accent = Color(0xFF5EEAD4); // teal instrument glow
 const Color _label = Color(0xFF8FA3B5);
@@ -77,6 +111,7 @@ class GpsHud extends StatefulWidget {
     this.showSatellites,
     this.clock,
     this.maxHeight,
+    this.width = kGpsHudWidth,
     this.fetchPosition,
   });
 
@@ -89,6 +124,9 @@ class GpsHud extends StatefulWidget {
 
   /// Injectable clock for tests.
   final DateTime Function()? clock;
+
+  /// Panel width; see [gpsHudWidth].
+  final double width;
 
   /// Caps the expanded panel height (small screens); content scrolls.
   final double? maxHeight;
@@ -340,7 +378,7 @@ class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
       label: 'GPS status',
       child: Container(
         key: kGpsHudKey,
-        width: kGpsHudWidth,
+        width: widget.width,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(10),
           gradient: const LinearGradient(
@@ -457,11 +495,16 @@ class _Header extends StatelessWidget {
             ),
             if (collapsed && fix != null) ...[
               const SizedBox(height: 3),
-              Text(
-                '${formatHudLatitude(fix!.latitude)}  ${formatHudLongitude(fix!.longitude)}',
-                maxLines: 1,
-                overflow: TextOverflow.clip,
-                style: _mono(size: 9, color: _label),
+              // Scales down instead of clipping when the panel is narrowed
+              // on a small phone.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${formatHudLatitude(fix!.latitude)}  ${formatHudLongitude(fix!.longitude)}',
+                  maxLines: 1,
+                  style: _mono(size: 9, color: _label),
+                ),
               ),
             ],
           ],

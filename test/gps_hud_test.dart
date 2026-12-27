@@ -182,6 +182,58 @@ void main() {
       GpsHudPrefs.instance.resetForTest();
     });
 
+    test(
+      'defaults to collapsed when no choice is saved, honours a saved one',
+      () async {
+        final prefs = GpsHudPrefs.instance;
+        final box = await Hive.openBox(GpsHudPrefs.boxName);
+        await box.delete(GpsHudPrefs.collapsedKey);
+        prefs.resetForTest(collapsed: GpsHudPrefs.defaultCollapsed);
+        await prefs.load();
+        expect(prefs.collapsed, isTrue);
+
+        // User expanded it earlier: the saved choice wins.
+        await box.put(GpsHudPrefs.collapsedKey, false);
+        prefs.resetForTest(collapsed: GpsHudPrefs.defaultCollapsed);
+        await prefs.load();
+        expect(prefs.collapsed, isFalse);
+
+        await box.put(GpsHudPrefs.collapsedKey, true);
+        prefs.resetForTest(collapsed: false);
+        await prefs.load();
+        expect(prefs.collapsed, isTrue);
+      },
+    );
+
+    test(
+      'panel position helpers put it right of the compass, level with it',
+      () {
+        const pad = EdgeInsets.only(top: 59);
+        expect(gpsHudTop(pad), 59 + 8);
+        expect(gpsHudLeft(pad), 8 + 40 + 6);
+        // iPhone 16e (390 pt) and wider keep the full width.
+        expect(gpsHudWidth(const Size(390, 844), pad), kGpsHudWidth);
+        expect(gpsHudWidth(const Size(402, 874), pad), kGpsHudWidth);
+        // Narrow phones shrink it so the weather pill still fits beside it.
+        // 320 - 54 (left edge) - 150 (right reserve) = 116.
+        expect(gpsHudWidth(const Size(320, 568), pad), 116);
+        expect(
+          gpsHudLeft(pad) + gpsHudWidth(const Size(320, 568), pad),
+          lessThanOrEqualTo(320 - kGpsHudRightReserve),
+        );
+        // Right edge stays clear of the reserved weather-pill space on 16e.
+        expect(
+          gpsHudLeft(pad) + gpsHudWidth(const Size(390, 844), pad),
+          lessThanOrEqualTo(390 - kGpsHudRightReserve),
+        );
+        expect(gpsHudBandBelowCompass(0), 0);
+        // Collapsed panel (~41 pt) does not push the scale bar down.
+        expect(gpsHudBandBelowCompass(41), 1);
+        // Expanded panel does.
+        expect(gpsHudBandBelowCompass(176), 176 + 6 - 40 - 6);
+      },
+    );
+
     test('collapsed state is written to the settings box', () async {
       final prefs = GpsHudPrefs.instance;
       expect(prefs.collapsed, isFalse);
