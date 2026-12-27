@@ -106,8 +106,8 @@ GpsSignalQuality qualityFromAccuracy(double? accuracyMeters) {
 /// Quality from mean C/N0 (dB-Hz) of the satellites used in the fix.
 GpsSignalQuality qualityFromCn0(double? cn0) {
   if (cn0 == null || !cn0.isFinite || cn0 <= 0) return GpsSignalQuality.none;
-  if (cn0 >= 38) return GpsSignalQuality.excellent;
-  if (cn0 >= 32) return GpsSignalQuality.good;
+  if (cn0 >= 40) return GpsSignalQuality.excellent;
+  if (cn0 >= 35) return GpsSignalQuality.good;
   if (cn0 >= 25) return GpsSignalQuality.fair;
   return GpsSignalQuality.poor;
 }
