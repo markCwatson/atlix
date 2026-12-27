@@ -298,42 +298,6 @@ extension _MapScreenSetbackOverlay on _MapScreenState {
     _ensureSetbackForView();
   }
 
-  // ── Sidebar button ────────────────────────────────────────────────
-  Widget _setbackOverlayButton({required bool isPro}) {
-    return SizedBox(
-      width: 44,
-      height: 44,
-      child: FloatingActionButton(
-        heroTag: 'setback_overlay',
-        mini: true,
-        backgroundColor: _setbackOverlayEnabled
-            ? Colors.redAccent
-            : (isPro ? Colors.black87 : Colors.grey[800]!),
-        onPressed: isPro
-            ? _toggleSetbackOverlay
-            : () => _showUpgradeSheet(context),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Icon(
-              Icons.shield,
-              color: _setbackOverlayEnabled
-                  ? Colors.white
-                  : (isPro ? Colors.white : Colors.white38),
-              size: 20,
-            ),
-            if (!isPro)
-              const Positioned(
-                right: -2,
-                bottom: -2,
-                child: Icon(Icons.lock, color: Colors.white54, size: 10),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
   // ── Map legend (visible when overlay is active) ───────────────────
   Widget _setbackLegend() {
     final regionId = _setbackRegionId;

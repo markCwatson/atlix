@@ -111,7 +111,7 @@ extension _MapScreenHiking on _MapScreenState {
               Icons.directions_walk,
               color: isActive
                   ? Colors.white
-                  : (isPro ? Colors.teal : Colors.white38),
+                  : (isPro ? Colors.white : Colors.white38),
               size: 20,
             ),
             if (!isPro)
@@ -206,6 +206,15 @@ extension _MapScreenHiking on _MapScreenState {
         onPlanRoute: () {
           Navigator.pop(ctx);
           _startPlanRoute();
+        },
+        trailsEnabled: _trailOverlayEnabled,
+        onTrails: () {
+          Navigator.pop(ctx);
+          _toggleTrailOverlay();
+        },
+        onSearchTrails: () {
+          Navigator.pop(ctx);
+          _showTrailSearchSheet();
         },
         onFieldManual: () {
           Navigator.pop(ctx);

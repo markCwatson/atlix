@@ -221,5 +221,150 @@ void main() {
       );
       expect(find.text('Trips'), findsNothing);
     });
+
+    testWidgets('trails row toggles for Pro and shows ON badge', (
+      tester,
+    ) async {
+      var trails = 0, upgrades = 0;
+      await _open(
+        tester,
+        (_) => HikeMenuSheet(
+          isPro: true,
+          onStart: () {},
+          onSaved: () {},
+          onUpgrade: () => upgrades++,
+          onTrails: () => trails++,
+          trailsEnabled: true,
+        ),
+      );
+      expect(find.text('Trails'), findsOneWidget);
+      expect(find.byKey(const ValueKey('sheet-option-on')), findsOneWidget);
+      await tester.tap(find.text('Trails'));
+      expect(trails, 1);
+      expect(upgrades, 0);
+    });
+
+    testWidgets('search trails row opens search for Pro, paywall for free', (
+      tester,
+    ) async {
+      var searches = 0, upgrades = 0;
+      await _open(
+        tester,
+        (_) => HikeMenuSheet(
+          isPro: true,
+          onStart: () {},
+          onSaved: () {},
+          onUpgrade: () => upgrades++,
+          onSearchTrails: () => searches++,
+        ),
+      );
+      final row = find.byKey(const Key('hike-option-search-trails'));
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      expect(searches, 1);
+      expect(upgrades, 0);
+      Navigator.of(tester.element(row)).pop();
+      await tester.pumpAndSettle();
+
+      await _open(
+        tester,
+        (_) => HikeMenuSheet(
+          isPro: false,
+          onStart: () {},
+          onSaved: () {},
+          onUpgrade: () => upgrades++,
+          onSearchTrails: () => searches++,
+        ),
+      );
+      final lockedRow = find.byKey(const Key('hike-option-search-trails'));
+      await tester.ensureVisible(lockedRow);
+      await tester.pumpAndSettle();
+      await tester.tap(lockedRow);
+      expect(searches, 1);
+      expect(upgrades, 1);
+    });
+
+    testWidgets('trails row is paywalled for free users', (tester) async {
+      var trails = 0, upgrades = 0;
+      await _open(
+        tester,
+        (_) => HikeMenuSheet(
+          isPro: false,
+          onStart: () {},
+          onSaved: () {},
+          onUpgrade: () => upgrades++,
+          onTrails: () => trails++,
+        ),
+      );
+      await tester.tap(find.text('Trails'));
+      expect(trails, 0);
+      expect(upgrades, 1);
+    });
+  });
+
+  group('Layers menu', () {
+    testWidgets('shows all four layers with active ON indicators for Pro', (
+      tester,
+    ) async {
+      final tapped = <String>[];
+      await _open(
+        tester,
+        (_) => LayersMenuSheet(
+          isPro: true,
+          showHuntingLayers: true,
+          landOverlayEnabled: true,
+          setbackOverlayEnabled: false,
+          parcelOverlayEnabled: true,
+          huntingUnitOverlayEnabled: false,
+          onLandOverlay: () => tapped.add('land'),
+          onSetbacks: () => tapped.add('setbacks'),
+          onPropertyLines: () => tapped.add('property'),
+          onHuntingUnits: () => tapped.add('hunting'),
+          onUpgrade: () => fail('Pro user must not see paywall'),
+        ),
+      );
+      expect(find.text('Layers'), findsOneWidget);
+      expect(find.byKey(const ValueKey('sheet-option-on')), findsNWidgets(2));
+      for (final label in [
+        'Land Overlay',
+        'Setbacks',
+        'Property Lines',
+        'Hunting Units',
+      ]) {
+        expect(find.text(label), findsOneWidget);
+        await tester.tap(find.text(label));
+      }
+      expect(tapped, ['land', 'setbacks', 'property', 'hunting']);
+    });
+
+    testWidgets('free user taps route to upgrade and non-hunting hides hunting layers', (
+      tester,
+    ) async {
+      var upgrades = 0;
+      await _open(
+        tester,
+        (_) => LayersMenuSheet(
+          isPro: false,
+          showHuntingLayers: false,
+          landOverlayEnabled: false,
+          setbackOverlayEnabled: false,
+          parcelOverlayEnabled: false,
+          huntingUnitOverlayEnabled: false,
+          onLandOverlay: () => fail('locked'),
+          onSetbacks: () => fail('locked'),
+          onPropertyLines: () => fail('locked'),
+          onHuntingUnits: () => fail('locked'),
+          onUpgrade: () => upgrades++,
+        ),
+      );
+      expect(find.text('Land Overlay'), findsOneWidget);
+      expect(find.text('Property Lines'), findsOneWidget);
+      expect(find.text('Setbacks'), findsNothing);
+      expect(find.text('Hunting Units'), findsNothing);
+      await tester.tap(find.text('Land Overlay'));
+      await tester.tap(find.text('Property Lines'));
+      expect(upgrades, 2);
+    });
   });
 }

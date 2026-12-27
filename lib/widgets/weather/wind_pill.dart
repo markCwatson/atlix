@@ -12,9 +12,9 @@ const double kMapCompassMargin = 8;
 const double kMapCompassSize = 40;
 
 /// Offset (pt) below the safe-area top for the top-right HUD column
-/// (weather pill, wind pill, trip/hike pills). Clears the compass
-/// ([kMapCompassMargin] + [kMapCompassSize] = 48) with a small gap.
-const double kTopRightHudTopOffset = 52;
+/// (weather pill, wind pill, trip/hike pills). Aligns with the top-left
+/// compass margin now that the compass lives top-left.
+const double kTopRightHudTopOffset = kMapCompassMargin;
 
 /// Top position of the top-right HUD column for the given safe-area
 /// [padding] (`MediaQuery.of(context).padding`).

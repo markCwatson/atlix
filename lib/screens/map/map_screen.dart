@@ -245,6 +245,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// Open expandable button menu (Tools bottom-left / Map Controls
   /// bottom-right). See _map_menus.dart.
   _MapMenu _openMapMenu = _MapMenu.none;
+
+  // ── Ballistic calculator two-point map pick state ────────────────
+  bool _calcPickActive = false;
+  BallisticCalcInput? _calcPickInput;
+  String? _calcPickRifleId;
+  PointAnnotation? _calcPickPin;
+  PolylineAnnotation? _calcPickLine;
   double _elevationExaggeration = 1.5;
 
   // ── Land overlay state ────────────────────────────────────────────
@@ -1458,6 +1465,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             initialLon: _effectiveLon,
             initialInput: initialInput,
             initialRifleId: initialRifleId,
+            onPickOnMap: _beginCalculatorTwoPointPick,
           ),
         ),
       ),
@@ -1676,73 +1684,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     zoomScaleBarTop(MediaQuery.of(context).padding) + 84,
                   ),
 
-                // Profile indicator (top left) — tappable when profiles exist
-                Positioned(
-                  top: profilePillTop(MediaQuery.of(context).padding),
-                  left: 12,
-                  child: BlocBuilder<ProfileCubit, ProfileState>(
-                    builder: (context, state) {
-                      // Weapon profile is a ballistics tool.
-                      if (!_activityProfile.showBallistics) {
-                        return const SizedBox.shrink();
-                      }
-                      final hasProfile = state is ProfileLoaded;
-                      final maxW = MediaQuery.sizeOf(context).width * 0.42;
-                      return GestureDetector(
-                        onTap: _openProfileScreen,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: maxW),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black87,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  hasProfile ? Icons.edit : Icons.add,
-                                  color: hasProfile
-                                      ? Colors.orangeAccent
-                                      : Colors.orange,
-                                  size: 16,
-                                ),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    hasProfile
-                                        ? state.profile.name
-                                        : 'Create Profile',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 13,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                    maxLines: 1,
-                                  ),
-                                ),
-                                if (hasProfile) ...[
-                                  const SizedBox(width: 4),
-                                  const Icon(
-                                    Icons.chevron_right,
-                                    color: Colors.white38,
-                                    size: 16,
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-
-                // Zoom-only scale bar (top left, under the profile pill):
+                // Zoom-only scale bar (top left, under the compass):
                 // shows while zooming and fades out 3 s after zooming stops.
                 Positioned(
                   top: zoomScaleBarTop(MediaQuery.of(context).padding),
@@ -2008,10 +1950,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 // Back to Truck / Camp HUD (only while toggled on)
                 _backToCampHud(),
 
-                // In-app waypoint directions HUD (active when navigating to a waypoint)
-                _waypointDirectionsHud(),
-
-                // Badge queue (top-right, stacking)
+                // Unified top-of-map HUD stack:
+                // Row 1: reserves top-left space for the native Mapbox compass
+                //        and aligns the weather pill top-right.
+                // Below: full-width banners (guided directions, shooter/target
+                //        pick) followed by any secondary right-side pills so
+                //        nothing ever overlaps.
                 BlocBuilder<HikeTrackCubit, HikeTrackState>(
                   builder: (context, hikeState) {
                     final hikeActive =
@@ -2025,19 +1969,48 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                           (c) => c.state.session,
                         );
                     return Positioned(
-                      // Below the Mapbox compass (top-right ornament).
                       top: topRightHudTop(MediaQuery.of(context).padding),
+                      left: 12,
                       right: 12,
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          // Live weather pill (map focus; tap → sheet)
-                          if (_showWeatherPill) ...[
-                            _weatherPill(),
-                            const SizedBox(height: 6),
-                          ],
-                          // Active ballistics wind (overlay / manual)
-                          if (_windEnabled) ...[
+                          // Row 1: top-left reserved for compass, top-right weather pill
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minHeight: kMapCompassSize,
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const SizedBox(
+                                  width: kMapCompassSize + kMapCompassMargin,
+                                ),
+                                Expanded(
+                                  child: Align(
+                                    alignment: Alignment.topRight,
+                                    child: _showWeatherPill
+                                        ? _weatherPill()
+                                        : const SizedBox.shrink(),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          // Guided waypoint directions card (full width, below row 1)
+                          _waypointDirectionsHudContent(),
+                          // Shooter / target pick banner (centered, below row 1)
+                          _shotPickBannerContent(),
+                          // Secondary right-side badges (wind, trip, hike, manual loc, legend)
+                          Align(
+                            alignment: Alignment.topRight,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_windEnabled) ...[
+                                  const SizedBox(height: 6),
                             WindPill(
                               speedMph: _windSpeedMph,
                               bearingDeg: _windBearingDeg,
@@ -2154,11 +2127,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                                 ),
                               ),
                             ),
-                          // Setback zone legend
-                          if (_setbackOverlayEnabled) ...[
-                            const SizedBox(height: 6),
-                            _setbackLegend(),
-                          ],
+                                // Setback zone legend
+                                if (_setbackOverlayEnabled) ...[
+                                  const SizedBox(height: 6),
+                                  _setbackLegend(),
+                                ],
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     );
@@ -2183,8 +2159,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     child: _exaggerationSlider(),
                   ),
 
-                // "Tap the map to set the shooter / move the target" banner
-                _shotPickBanner(),
+
 
                 // Solution computing indicator
                 BlocBuilder<SolutionCubit, SolutionState>(

@@ -89,17 +89,20 @@ void main() {
     }
   });
 
-  test('compass is always visible top-right (no fade at north)', () {
+  test('compass is always visible top-left (no fade at north)', () {
     for (final android in [true, false]) {
       final c = mapCompassSettings(pad, android: android);
       expect(c.enabled, isTrue);
       expect(c.visibility, isTrue);
       expect(c.fadeWhenFacingNorth, isFalse);
-      expect(c.position, OrnamentPosition.TOP_RIGHT);
+      expect(c.position, OrnamentPosition.TOP_LEFT);
       expect(c.marginTop, (android ? 47 : 0) + kMapCompassMargin);
-      // Weather pill column clears the compass.
+      expect(c.marginLeft, kMapCompassMargin);
+      // Weather pill column moved up to top margin now that compass is top-left.
+      expect(topRightHudTop(pad), pad.top + kMapCompassMargin);
+      // Full-width top banners sit cleanly below the compass & weather pill row.
       expect(
-        topRightHudTop(pad) - pad.top,
+        topBannerTop(pad) - pad.top,
         greaterThan(kMapCompassMargin + kMapCompassSize),
       );
     }

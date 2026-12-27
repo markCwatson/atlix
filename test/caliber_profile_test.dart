@@ -304,10 +304,58 @@ void main() {
       return cubit;
     }
 
+    testWidgets('new rifle profile starts blank with no Tikka prefill', (
+      tester,
+    ) async {
+      final cubit = await pump(tester);
+      expect(find.textContaining('Tikka'), findsNothing);
+      expect(find.text('Pick a calibre'), findsOneWidget);
+      for (final label in [
+        'Name',
+        'Barrel length (in)',
+        'Twist rate (1:X in)',
+        'Sight height (in)',
+        'Zero distance (yds)',
+        'Click value (MOA)',
+        'Muzzle velocity (fps)',
+        'Bullet weight (gr)',
+        'Ballistic coefficient',
+      ]) {
+        final f = tester.widget<TextFormField>(
+          find.widgetWithText(TextFormField, label),
+        );
+        expect(f.controller!.text, isEmpty, reason: label);
+      }
+      await tester.tap(find.text('SAVE'));
+      await tester.pumpAndSettle();
+      expect(cubit.added, isNull);
+    });
+
+    Future<void> fillRequiredRifleFields(WidgetTester tester) async {
+      final values = {
+        'Name': 'Test Rifle',
+        'Barrel length (in)': '22',
+        'Twist rate (1:X in)': '10',
+        'Sight height (in)': '1.75',
+        'Zero distance (yds)': '100',
+        'Click value (MOA)': '0.25',
+        'Muzzle velocity (fps)': '3000',
+        'Bullet weight (gr)': '55',
+        'Ballistic coefficient': '0.25',
+      };
+      for (final e in values.entries) {
+        await tester.enterText(
+          find.widgetWithText(TextFormField, e.key),
+          e.value,
+        );
+      }
+    }
+
     testWidgets('no free-text calibre field; picking sets name + diameter', (
       tester,
     ) async {
       final cubit = await pump(tester);
+      await fillRequiredRifleFields(tester);
       expect(find.widgetWithText(TextFormField, 'Caliber'), findsNothing);
       await tester.tap(find.byKey(const Key('caliber-picker')));
       await tester.pumpAndSettle();
@@ -361,6 +409,7 @@ void main() {
       tester,
     ) async {
       final cubit = await pump(tester);
+      await fillRequiredRifleFields(tester);
       await tester.tap(find.byKey(const Key('caliber-picker')));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
@@ -466,6 +515,7 @@ void main() {
 
     testWidgets('custom diameter with a comma decimal saves', (tester) async {
       final cubit = await pump(tester);
+      await fillRequiredRifleFields(tester);
       final state = tester.state(find.byType(ProfileScreen)) as dynamic;
       state.applyCaliberPick(const CaliberPick.custom());
       await tester.pump();

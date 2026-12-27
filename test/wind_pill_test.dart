@@ -63,17 +63,15 @@ void main() {
         ),
       );
 
-  group('top-right HUD clears the Mapbox compass', () {
-    test('offset is at least 52 pt below the safe-area top', () {
+  group('top-right HUD sits at top margin (compass moved to top-left)', () {
+    test('offset matches kMapCompassMargin below safe-area top', () {
       for (final top in [0.0, 24.0, 47.0, 59.0]) {
         final hudTop = topRightHudTop(EdgeInsets.only(top: top));
-        expect(hudTop, greaterThanOrEqualTo(top + 52));
-        // Compass occupies [top + margin, top + margin + size].
-        expect(hudTop, greaterThan(top + kMapCompassMargin + kMapCompassSize));
+        expect(hudTop, top + kMapCompassMargin);
       }
     });
 
-    testWidgets('HUD column is laid out below the compass area', (
+    testWidgets('HUD column sits at safe-area top + margin', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -82,7 +80,7 @@ void main() {
       final topLeft = tester.getTopLeft(
         find.byKey(const ValueKey('top-right-hud')),
       );
-      expect(topLeft.dy, greaterThanOrEqualTo(47 + 52));
+      expect(topLeft.dy, 47 + kMapCompassMargin);
     });
   });
 

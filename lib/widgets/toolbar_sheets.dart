@@ -74,6 +74,9 @@ class ToolbarSheetOption extends StatelessWidget {
   /// [onTap] still fires so the caller can show the paywall.
   final bool locked;
 
+  /// Shows an active "ON" pill when a toggleable layer/overlay is enabled.
+  final bool active;
+
   const ToolbarSheetOption({
     super.key,
     required this.icon,
@@ -82,6 +85,7 @@ class ToolbarSheetOption extends StatelessWidget {
     required this.onTap,
     this.subtitle,
     this.locked = false,
+    this.active = false,
   });
 
   @override
@@ -122,10 +126,28 @@ class ToolbarSheetOption extends StatelessWidget {
                   fontSize: 12,
                 ),
               ),
-        trailing: Icon(
-          locked ? Icons.workspace_premium : Icons.chevron_right,
-          color: Colors.white38,
-        ),
+        trailing: active && !locked
+            ? Container(
+                key: const ValueKey('sheet-option-on'),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.22),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: color.withValues(alpha: 0.7)),
+                ),
+                child: Text(
+                  'ON',
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              )
+            : Icon(
+                locked ? Icons.workspace_premium : Icons.chevron_right,
+                color: Colors.white38,
+              ),
         onTap: onTap,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         tileColor: Colors.grey[800],
@@ -361,6 +383,15 @@ class HikeMenuSheet extends StatelessWidget {
   /// Opens the tap-to-plan Route Builder (free); hidden when null.
   final VoidCallback? onPlanRoute;
 
+  /// Toggles the Trails & Woods Tracks overlay (Pro); hidden when null.
+  final VoidCallback? onTrails;
+
+  /// Whether the Trails & Woods Tracks overlay is currently enabled.
+  final bool trailsEnabled;
+
+  /// Opens offline named trail search (Pro); hidden when null.
+  final VoidCallback? onSearchTrails;
+
   /// Opens the offline Woodsman / Survival Field Manual (free); hidden when
   /// null.
   final VoidCallback? onFieldManual;
@@ -374,6 +405,9 @@ class HikeMenuSheet extends StatelessWidget {
     this.onTrips,
     this.onRoutes,
     this.onPlanRoute,
+    this.onTrails,
+    this.trailsEnabled = false,
+    this.onSearchTrails,
     this.onFieldManual,
   });
 
@@ -423,6 +457,33 @@ class HikeMenuSheet extends StatelessWidget {
             subtitle: 'Import, follow and download a GPX route',
             onTap: onRoutes!,
           ),
+        if (onTrails != null)
+          ToolbarSheetOption(
+            key: const Key('hike-option-trails'),
+            icon: Icons.terrain,
+            color: const Color(0xFF10B981),
+            label: 'Trails',
+            subtitle: isPro
+                ? (trailsEnabled
+                      ? 'On · Tap to hide trails & woods tracks'
+                      : 'Show trails & woods tracks on the map')
+                : 'Pro: show trails & woods tracks on the map',
+            locked: !isPro,
+            active: trailsEnabled,
+            onTap: isPro ? onTrails! : onUpgrade,
+          ),
+        if (onSearchTrails != null)
+          ToolbarSheetOption(
+            key: const Key('hike-option-search-trails'),
+            icon: Icons.search,
+            color: const Color(0xFF10B981),
+            label: 'Search Trails',
+            subtitle: isPro
+                ? 'Find a named trail or woods track and fly to it'
+                : 'Pro: find a named trail or woods track',
+            locked: !isPro,
+            onTap: isPro ? onSearchTrails! : onUpgrade,
+          ),
         if (onFieldManual != null)
           ToolbarSheetOption(
             icon: Icons.menu_book,
@@ -430,6 +491,104 @@ class HikeMenuSheet extends StatelessWidget {
             label: 'Field Manual',
             subtitle: 'Offline survival guides for your region & season',
             onTap: onFieldManual!,
+          ),
+      ],
+    );
+  }
+}
+
+/// Layers button sheet: consistent with [HikeMenuSheet], lets the user toggle
+/// Land Overlay, Setbacks, Property Lines, and Hunting Units.
+class LayersMenuSheet extends StatelessWidget {
+  final bool isPro;
+  final bool showHuntingLayers;
+  final bool landOverlayEnabled;
+  final bool setbackOverlayEnabled;
+  final bool parcelOverlayEnabled;
+  final bool huntingUnitOverlayEnabled;
+  final VoidCallback onLandOverlay;
+  final VoidCallback onSetbacks;
+  final VoidCallback onPropertyLines;
+  final VoidCallback onHuntingUnits;
+  final VoidCallback onUpgrade;
+
+  const LayersMenuSheet({
+    super.key,
+    required this.isPro,
+    required this.showHuntingLayers,
+    required this.landOverlayEnabled,
+    required this.setbackOverlayEnabled,
+    required this.parcelOverlayEnabled,
+    required this.huntingUnitOverlayEnabled,
+    required this.onLandOverlay,
+    required this.onSetbacks,
+    required this.onPropertyLines,
+    required this.onHuntingUnits,
+    required this.onUpgrade,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ToolbarSheetScaffold(
+      title: 'Layers',
+      children: [
+        ToolbarSheetOption(
+          key: const Key('layers-option-land'),
+          icon: Icons.layers,
+          color: Colors.orangeAccent,
+          label: 'Land Overlay',
+          subtitle: isPro
+              ? (landOverlayEnabled
+                    ? 'On · Tap for legend & options'
+                    : 'Public, Crown & protected land boundaries')
+              : 'Pro: public, Crown & protected land boundaries',
+          locked: !isPro,
+          active: landOverlayEnabled,
+          onTap: isPro ? onLandOverlay : onUpgrade,
+        ),
+        if (showHuntingLayers)
+          ToolbarSheetOption(
+            key: const Key('layers-option-setbacks'),
+            icon: Icons.shield_outlined,
+            color: Colors.redAccent,
+            label: 'Setbacks',
+            subtitle: isPro
+                ? (setbackOverlayEnabled
+                      ? 'On · Tap to hide no-hunt setback zones'
+                      : 'Show building & road setback buffers')
+                : 'Pro: building & road setback buffers',
+            locked: !isPro,
+            active: setbackOverlayEnabled,
+            onTap: isPro ? onSetbacks : onUpgrade,
+          ),
+        ToolbarSheetOption(
+          key: const Key('layers-option-property-lines'),
+          icon: Icons.grid_on,
+          color: const Color(0xFF38BDF8),
+          label: 'Property Lines',
+          subtitle: isPro
+              ? (parcelOverlayEnabled
+                    ? 'On · Tap to hide parcel boundaries'
+                    : 'Show private property parcel lines')
+              : 'Pro: private property parcel lines',
+          locked: !isPro,
+          active: parcelOverlayEnabled,
+          onTap: isPro ? onPropertyLines : onUpgrade,
+        ),
+        if (showHuntingLayers)
+          ToolbarSheetOption(
+            key: const Key('layers-option-hunting-units'),
+            icon: Icons.map_outlined,
+            color: const Color(0xFFF59E0B),
+            label: 'Hunting Units',
+            subtitle: isPro
+                ? (huntingUnitOverlayEnabled
+                      ? 'On · Tap to hide WMU / hunting units'
+                      : 'Show wildlife management unit boundaries')
+                : 'Pro: wildlife management unit boundaries',
+            locked: !isPro,
+            active: huntingUnitOverlayEnabled,
+            onTap: isPro ? onHuntingUnits : onUpgrade,
           ),
       ],
     );

@@ -33,7 +33,7 @@ extension _MapScreenAiId on _MapScreenState {
                 children: [
                   Icon(
                     Icons.auto_awesome,
-                    color: isPro ? Colors.purpleAccent : Colors.white38,
+                    color: isPro ? Colors.white : Colors.white38,
                     size: 20,
                   ),
                   if (!isPro)

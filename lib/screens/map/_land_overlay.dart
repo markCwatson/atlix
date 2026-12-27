@@ -353,47 +353,6 @@ extension _MapScreenLandOverlay on _MapScreenState {
     }
   }
 
-  // ── Sidebar button ────────────────────────────────────────────────
-  Widget _landOverlayButton({required bool isPro}) {
-    return GestureDetector(
-      onLongPress: isPro && _landOverlayEnabled ? _showLandOverlaySheet : null,
-      child: SizedBox(
-        width: 44,
-        height: 44,
-        child: FloatingActionButton(
-          heroTag: 'land_overlay',
-          mini: true,
-          backgroundColor: _landOverlayEnabled
-              ? Colors.orangeAccent
-              : (isPro ? Colors.black87 : Colors.grey[800]!),
-          onPressed: isPro
-              ? () => _landOverlayEnabled
-                    ? _showLandOverlaySheet()
-                    : _toggleLandOverlay()
-              : () => _showUpgradeSheet(context),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Icon(
-                Icons.layers,
-                color: _landOverlayEnabled
-                    ? Colors.black
-                    : (isPro ? Colors.white : Colors.white38),
-                size: 20,
-              ),
-              if (!isPro)
-                const Positioned(
-                  right: -2,
-                  bottom: -2,
-                  child: Icon(Icons.lock, color: Colors.white54, size: 10),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   // ── Filter bottom sheet ───────────────────────────────────────────
   void _showLandOverlaySheet() {
     showModalBottomSheet<void>(

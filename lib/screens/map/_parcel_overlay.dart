@@ -223,45 +223,6 @@ extension _MapScreenParcelOverlay on _MapScreenState {
       ),
     );
   }
-
-  // ── Sidebar button ────────────────────────────────────────────────
-  Widget _parcelOverlayButton({required bool isPro}) {
-    return SizedBox(
-      width: 44,
-      height: 44,
-      child: Tooltip(
-        message: 'Property Lines',
-        child: FloatingActionButton(
-          heroTag: 'parcel_overlay',
-          mini: true,
-          backgroundColor: _parcelOverlayEnabled
-              ? const Color(0xFFEF4444)
-              : (isPro ? Colors.black87 : Colors.grey[800]!),
-          onPressed: isPro
-              ? _toggleParcelOverlay
-              : () => _showUpgradeSheet(context),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Icon(
-                Icons.grid_on,
-                color: _parcelOverlayEnabled
-                    ? Colors.white
-                    : (isPro ? Colors.white : Colors.white38),
-                size: 20,
-              ),
-              if (!isPro)
-                const Positioned(
-                  right: -2,
-                  bottom: -2,
-                  child: Icon(Icons.lock, color: Colors.white54, size: 10),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Decoded parcel attributes read directly from an offline vector tile.

@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../services/map_scale_bar_math.dart';
 import '../services/units.dart';
-import 'map_hud_layout.dart';
+import 'weather/wind_pill.dart';
 
 /// Minimum zoom change that counts as "zooming".
 const double kZoomScaleThreshold = 0.01;
@@ -84,9 +84,9 @@ const double kProfilePillHeight = 34;
 /// Gap (pt) between the profile pill and the zoom scale bar under it.
 const double kZoomScaleBarGap = 6;
 
-/// Top of the zoom-only scale bar: just under the weapon profile pill.
+/// Top of the zoom-only scale bar: just under the top-left compass.
 double zoomScaleBarTop(EdgeInsets padding) =>
-    profilePillTop(padding) + kProfilePillHeight + kZoomScaleBarGap;
+    padding.top + kMapCompassMargin + kMapCompassSize + kZoomScaleBarGap;
 
 /// Minimal onX-style scale bar: distance label over a thin bracket line
 /// with upward end ticks. Never receives touches.

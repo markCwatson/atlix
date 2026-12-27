@@ -423,16 +423,14 @@ void main() {
       await _disposeMap(tester);
     });
 
-    testWidgets('Tools expands with every left-side tool labelled', (
+    testWidgets('Tools expands with Layers submenu and consistent neutral icons', (
       tester,
     ) async {
       await _pumpMap(tester);
       await tester.tap(find.byKey(const Key('map-tools-button')));
       await _settle(tester);
       for (final label in [
-        'Land Overlay',
-        'Property Lines',
-        'Trails',
+        'Layers',
         'Weather',
         'Measure',
         'Hikes',
@@ -441,7 +439,23 @@ void main() {
         expect(_visible(tester, label), isTrue, reason: label);
         expect(label.split(' ').length, lessThanOrEqualTo(2));
       }
+      // Individual layers and Trails moved into submenus.
+      for (final moved in [
+        'Land Overlay',
+        'Setbacks',
+        'Property Lines',
+        'Hunting Units',
+        'Trails',
+      ]) {
+        expect(_visible(tester, moved), isFalse, reason: moved);
+      }
       expect(find.text('Settings'), findsNothing);
+
+      // Tapping Layers opens the Layers sheet with all map layer options.
+      await tester.tap(find.text('Layers'));
+      await _settle(tester);
+      expect(find.text('Land Overlay'), findsOneWidget);
+      expect(find.text('Property Lines'), findsOneWidget);
       await _disposeMap(tester);
     });
 
@@ -491,7 +505,7 @@ void main() {
       await _disposeMap(tester);
     });
 
-    testWidgets('Hikes sheet no longer offers Measure Distance', (
+    testWidgets('Hikes sheet offers Trails and no longer offers Measure Distance', (
       tester,
     ) async {
       await _pumpMap(tester);
@@ -500,25 +514,29 @@ void main() {
       await tester.tap(find.text('Hikes'));
       await _settle(tester);
       expect(find.text('Saved Hikes'), findsOneWidget);
+      expect(find.text('Trails'), findsOneWidget);
       expect(find.text('Measure Distance'), findsNothing);
       await _disposeMap(tester);
     });
 
-    testWidgets('opening one menu closes the other', (tester) async {
+    testWidgets('opening one menu closes the other and right menu has Firearms', (
+      tester,
+    ) async {
       await _pumpMap(tester);
       await tester.tap(find.byKey(const Key('map-tools-button')));
       await _settle(tester);
-      expect(_visible(tester, 'Land Overlay'), isTrue);
+      expect(_visible(tester, 'Layers'), isTrue);
 
       await tester.tap(find.byKey(const Key('map-controls-button')));
       await _settle(tester);
-      expect(_visible(tester, 'Land Overlay'), isFalse);
+      expect(_visible(tester, 'Layers'), isFalse);
       for (final label in [
         'Settings',
         'Offline Maps',
         '3D Terrain',
         'Compass',
         'My Location',
+        'Firearms',
       ]) {
         expect(_visible(tester, label), isTrue, reason: label);
       }
@@ -526,7 +544,7 @@ void main() {
       await tester.tap(find.byKey(const Key('map-tools-button')));
       await _settle(tester);
       expect(_visible(tester, 'Settings'), isFalse);
-      expect(_visible(tester, 'Land Overlay'), isTrue);
+      expect(_visible(tester, 'Layers'), isTrue);
       await _disposeMap(tester);
     });
 

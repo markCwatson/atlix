@@ -568,6 +568,74 @@ void main() {
       );
       expect(find.text('RIGHT'), findsOneWidget);
     });
+
+    testWidgets(
+      'Pick Shooter & Target on Map button invokes callback with current input',
+      (tester) async {
+        BallisticCalcInput? pickedInput;
+        String? pickedRifleId;
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<ProfileCubit>.value(
+                value: _TestProfileCubit(
+                  ProfileLoaded(_rifle65, profiles: [_rifle65]),
+                ),
+              ),
+              BlocProvider<UnitsCubit>.value(
+                value: _TestUnitsCubit(Units.imperial),
+              ),
+              BlocProvider<SubscriptionCubit>.value(
+                value: _TestSubscriptionCubit(isPro: false),
+              ),
+            ],
+            child: MaterialApp(
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => BallisticCalculatorScreen(
+                              initialInput: const BallisticCalcInput(
+                                distanceYards: 350,
+                              ),
+                              initialRifleId: _rifle65.id,
+                              onPickOnMap: (input, rifleId) {
+                                pickedInput = input;
+                                pickedRifleId = rifleId;
+                              },
+                            ),
+                          ),
+                        );
+                      },
+                      child: const Text('Open Calc'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open Calc'));
+        await tester.pumpAndSettle();
+
+        final pickBtn = find.byKey(const Key('ballistic-calc-pick-on-map'));
+        await tester.scrollUntilVisible(
+          pickBtn,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(pickBtn, findsOneWidget);
+        await tester.tap(pickBtn);
+        await tester.pumpAndSettle();
+
+        expect(pickedInput?.distanceYards, 350);
+        expect(pickedRifleId, _rifle65.id);
+      },
+    );
   });
 }
 

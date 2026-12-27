@@ -129,13 +129,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _wadType = edit.wadType;
       _ammoSpreadClass = edit.ammoSpreadClass;
       _gameTarget = edit.gameTarget;
-      // Init rifle controllers to defaults (unused but must exist)
-      _initRifleControllers(RifleProfile.default308());
+      // Init blank rifle controllers (unused but must exist)
+      _initBlankRifleControllers();
+    } else if (edit is RifleProfile) {
+      _weaponType = WeaponType.rifle;
+      _name = TextEditingController(text: edit.name);
+      _initRifleControllers(edit);
+      // Init shotgun controllers to defaults (unused but must exist)
+      _initShotgunControllers(ShotgunSetup.default12gaMod());
     } else {
       _weaponType = WeaponType.rifle;
-      final r = edit as RifleProfile? ?? _defaultRifleFromState();
-      _name = TextEditingController(text: r.name);
-      _initRifleControllers(r);
+      _name = TextEditingController();
+      _initBlankRifleControllers();
       // Init shotgun controllers to defaults (unused but must exist)
       _initShotgunControllers(ShotgunSetup.default12gaMod());
     }
@@ -187,6 +192,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   void _onLoadTextChanged() {
     if (mounted) setState(() {});
+  }
+
+  void _initBlankRifleControllers() {
+    _caliberSpec = null;
+    _ammoCaliberId = null;
+    _ammoCaliberName = null;
+    _customCaliber = false;
+    _legacyDiameterEstimate = false;
+    _caliber = TextEditingController();
+    _customDiameter = TextEditingController();
+    _barrelLength = TextEditingController();
+    _twistRate = TextEditingController();
+    _sightHeight = TextEditingController();
+    _zeroDistance = TextEditingController();
+    _clickValue = TextEditingController();
+    _muzzleVelocity = TextEditingController();
+    _bulletWeight = TextEditingController();
+    _bc = TextEditingController();
+    _dragModel = DragModel.g1;
   }
 
   void _initRifleControllers(RifleProfile p) {
@@ -253,14 +277,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _pelletCount.dispose();
     _sgMuzzleVelocity.dispose();
     super.dispose();
-  }
-
-  RifleProfile _defaultRifleFromState() {
-    final state = context.read<ProfileCubit>().state;
-    if (state is ProfileLoaded && state.profile is RifleProfile) {
-      return state.profile as RifleProfile;
-    }
-    return RifleProfile.default308();
   }
 
   /// The saved shotgun profile being edited (null for a new profile).
@@ -659,9 +675,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       if (_weaponType != WeaponType.rifle) {
                         setState(() {
                           _weaponType = WeaponType.rifle;
-                          if (_name.text.isEmpty ||
-                              _name.text == '12 ga Modified — #6 Lead') {
-                            _name.text = _defaultRifleFromState().name;
+                          if (_name.text == '12 ga Modified — #6 Lead') {
+                            _name.text = '';
                           }
                         });
                       }
@@ -677,7 +692,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         setState(() {
                           _weaponType = WeaponType.shotgun;
                           if (_name.text.isEmpty ||
-                              _name.text == _defaultRifleFromState().name ||
                               _name.text ==
                                   'Tikka T3X Varmint - Federal 175 Matchking') {
                             _name.text = '12 ga Modified — #6 Lead';

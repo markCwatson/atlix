@@ -73,67 +73,121 @@ extension _MapScreenMenus on _MapScreenState {
     );
   }
 
+  Widget _layersButton({required bool isPro}) {
+    final anyLayerOn =
+        _landOverlayEnabled ||
+        _setbackOverlayEnabled ||
+        _parcelOverlayEnabled ||
+        _huntingUnitOverlayEnabled;
+    return SizedBox(
+      width: 44,
+      height: 44,
+      child: FloatingActionButton(
+        key: const Key('left-tool-layers'),
+        heroTag: 'layers_menu',
+        mini: true,
+        tooltip: 'Layers',
+        backgroundColor: anyLayerOn
+            ? Colors.orangeAccent
+            : (isPro ? Colors.black87 : Colors.grey[800]!),
+        onPressed: () => _showLayersMenu(context, isPro: isPro),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Icon(
+              Icons.layers,
+              color: anyLayerOn
+                  ? Colors.black
+                  : (isPro ? Colors.white : Colors.white38),
+              size: 20,
+            ),
+            if (!isPro)
+              const Positioned(
+                right: -2,
+                bottom: -2,
+                child: Icon(Icons.lock, color: Colors.white54, size: 10),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showLayersMenu(BuildContext context, {required bool isPro}) {
+    showToolbarSheet<void>(
+      context,
+      builder: (ctx) => LayersMenuSheet(
+        isPro: isPro,
+        showHuntingLayers: _activityProfile.showSetback,
+        landOverlayEnabled: _landOverlayEnabled,
+        setbackOverlayEnabled: _setbackOverlayEnabled,
+        parcelOverlayEnabled: _parcelOverlayEnabled,
+        huntingUnitOverlayEnabled: _huntingUnitOverlayEnabled,
+        onLandOverlay: () {
+          Navigator.pop(ctx);
+          if (_landOverlayEnabled) {
+            _showLandOverlaySheet();
+          } else {
+            _toggleLandOverlay();
+          }
+        },
+        onSetbacks: () {
+          Navigator.pop(ctx);
+          _toggleSetbackOverlay();
+        },
+        onPropertyLines: () {
+          Navigator.pop(ctx);
+          _toggleParcelOverlay();
+        },
+        onHuntingUnits: () {
+          Navigator.pop(ctx);
+          _toggleHuntingUnitOverlay();
+        },
+        onUpgrade: () {
+          Navigator.pop(ctx);
+          _showUpgradeSheet(context);
+        },
+      ),
+    );
+  }
+
+  Widget _firearmsButton() {
+    return BlocBuilder<ProfileCubit, ProfileState>(
+      builder: (context, state) {
+        final hasProfile = state is ProfileLoaded;
+        return SizedBox(
+          width: 44,
+          height: 44,
+          child: FloatingActionButton(
+            key: const Key('right-tool-firearms'),
+            heroTag: 'firearms_profile',
+            mini: true,
+            tooltip: hasProfile
+                ? 'Firearms (${state.profile.name})'
+                : 'Firearms',
+            backgroundColor: Colors.black87,
+            onPressed: _openProfileScreen,
+            child: const Icon(
+              Icons.gps_fixed,
+              color: Colors.white,
+              size: 20,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   List<MapMenuEntry> _toolsMenuEntries() {
     return [
-      // Land overlay
+      // Map layers submenu (Land Overlay, Setbacks, Property Lines, Hunting Units)
       MapMenuEntry(
-        id: 'land',
-        label: 'Land Overlay',
-        collapseOnTap: false,
+        id: 'layers',
+        label: 'Layers',
         button: Builder(
           builder: (context) {
             final isPro = context.watch<SubscriptionCubit>().isPro;
-            return _landOverlayButton(isPro: isPro);
-          },
-        ),
-      ),
-      // Setback (no-hunt zone) overlay
-      if (_activityProfile.showSetback)
-        MapMenuEntry(
-          id: 'setbacks',
-          label: 'Setbacks',
-          collapseOnTap: false,
-          button: Builder(
-            builder: (context) {
-              final isPro = context.watch<SubscriptionCubit>().isPro;
-              return _setbackOverlayButton(isPro: isPro);
-            },
-          ),
-        ),
-      // Private property parcel lines overlay
-      MapMenuEntry(
-        id: 'property-lines',
-        label: 'Property Lines',
-        collapseOnTap: false,
-        button: Builder(
-          builder: (context) {
-            final isPro = context.watch<SubscriptionCubit>().isPro;
-            return _parcelOverlayButton(isPro: isPro);
-          },
-        ),
-      ),
-      // Hunting unit / WMU boundaries overlay
-      if (_activityProfile.showSetback)
-        MapMenuEntry(
-          id: 'hunting-units',
-          label: 'Hunting Units',
-          collapseOnTap: false,
-          button: Builder(
-            builder: (context) {
-              final isPro = context.watch<SubscriptionCubit>().isPro;
-              return _huntingUnitOverlayButton(isPro: isPro);
-            },
-          ),
-        ),
-      // Trails & woods tracks overlay
-      MapMenuEntry(
-        id: 'trails',
-        label: 'Trails',
-        collapseOnTap: false,
-        button: Builder(
-          builder: (context) {
-            final isPro = context.watch<SubscriptionCubit>().isPro;
-            return _trailOverlayButton(isPro: isPro);
+            return _layersButton(isPro: isPro);
           },
         ),
       ),
@@ -273,6 +327,12 @@ extension _MapScreenMenus on _MapScreenState {
               label: 'My Location',
               button: _myLocationButton(),
             ),
+            if (_activityProfile.showBallistics)
+              MapMenuEntry(
+                id: 'firearms',
+                label: 'Firearms',
+                button: _firearmsButton(),
+              ),
             if (_activityProfile.showBallistics)
               MapMenuEntry(
                 id: 'shooter',
