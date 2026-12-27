@@ -9,6 +9,8 @@ import '../../services/camping/camping_storage_service.dart';
 import '../../services/location_weather_service.dart';
 import '../../services/units.dart';
 import '../../services/waypoint_directions_service.dart';
+import '../../widgets/sky/tonights_sky_card.dart';
+import '../sky/star_finder_screen.dart';
 
 /// Multi-night camping trip detail screen with nightly camps, drive legs,
 /// per-night weather forecasts, and an editable packing checklist.
@@ -25,7 +27,8 @@ class CampingTripDetailScreen extends StatefulWidget {
     required double toLat,
     required double toLon,
     required String targetName,
-  })? fetchLeg;
+  })?
+  fetchLeg;
 
   const CampingTripDetailScreen({
     super.key,
@@ -48,7 +51,8 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
       widget.storage ?? CampingStorageService.instance;
   late CampingTrip _trip;
   final Map<String, DailyWeather> _nightWeather = {};
-  final Map<String, ({double meters, double seconds, bool isStraightLine})> _legs = {};
+  final Map<String, ({double meters, double seconds, bool isStraightLine})>
+  _legs = {};
 
   @override
   void initState() {
@@ -64,7 +68,8 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
 
   Future<void> _refreshEnrichments() async {
     final nights = _trip.nights;
-    final weatherFetcher = widget.fetchWeather ?? LocationWeatherService.instance.fetch;
+    final weatherFetcher =
+        widget.fetchWeather ?? LocationWeatherService.instance.fetch;
     for (var i = 0; i < nights.length; i++) {
       final n = nights[i];
       try {
@@ -107,10 +112,19 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
           );
         });
       } catch (_) {
-        final dist = haversineDistanceMeters(from.lat, from.lon, to.lat, to.lon);
+        final dist = haversineDistanceMeters(
+          from.lat,
+          from.lon,
+          to.lat,
+          to.lon,
+        );
         if (!mounted) return;
         setState(() {
-          _legs[key] = (meters: dist, seconds: dist / 20.0, isStraightLine: true);
+          _legs[key] = (
+            meters: dist,
+            seconds: dist / 20.0,
+            isStraightLine: true,
+          );
         });
       }
     }
@@ -185,7 +199,11 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
       ),
     );
     if (name == null || name.isEmpty) return;
-    final item = PackingItem(id: const Uuid().v4(), name: name, category: 'Custom');
+    final item = PackingItem(
+      id: const Uuid().v4(),
+      name: name,
+      category: 'Custom',
+    );
     await _save(_trip.copyWith(packingList: [..._trip.packingList, item]));
   }
 
@@ -199,16 +217,14 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
           bottom: TabBar(
             tabs: [
               Tab(text: 'Nights (${_trip.nights.length})'),
-              Tab(text: 'Packing (${_trip.packedCount}/${_trip.packingList.length})'),
+              Tab(
+                text:
+                    'Packing (${_trip.packedCount}/${_trip.packingList.length})',
+              ),
             ],
           ),
         ),
-        body: TabBarView(
-          children: [
-            _buildNightsTab(),
-            _buildPackingTab(),
-          ],
-        ),
+        body: TabBarView(children: [_buildNightsTab(), _buildPackingTab()]),
       ),
     );
   }
@@ -242,7 +258,9 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
                         Card(
                           child: ListTile(
                             leading: CircleAvatar(
-                              backgroundColor: Colors.orangeAccent.withValues(alpha: 0.2),
+                              backgroundColor: Colors.orangeAccent.withValues(
+                                alpha: 0.2,
+                              ),
                               child: Text(
                                 'N${n.nightNumber}',
                                 style: const TextStyle(
@@ -257,7 +275,10 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 if (n.sourceLabel != null)
-                                  Text(n.sourceLabel!, style: const TextStyle(fontSize: 12)),
+                                  Text(
+                                    n.sourceLabel!,
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
                                 if (weather != null)
                                   Text(
                                     '${WeatherCondition.fromWmo(weather.weatherCode).label} • High ${widget.units.temperatureFromF(weather.highF)} / Low ${widget.units.temperatureFromF(weather.lowF)}',
@@ -269,8 +290,59 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
                               ],
                             ),
                             trailing: IconButton(
-                              icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                color: Colors.redAccent,
+                              ),
                               onPressed: () => _removeNight(n.id),
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6, bottom: 4),
+                          child: Theme(
+                            data: Theme.of(
+                              context,
+                            ).copyWith(dividerColor: Colors.transparent),
+                            child: ExpansionTile(
+                              key: Key('trip-night-sky-${n.id}'),
+                              initiallyExpanded: false,
+                              tilePadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              leading: const Icon(
+                                Icons.nights_stay,
+                                color: Colors.white70,
+                                size: 18,
+                              ),
+                              title: Text(
+                                "Night ${n.nightNumber} Sky",
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                ),
+                              ),
+                              children: [
+                                TonightsSkyCard(
+                                  lat: n.lat,
+                                  lon: n.lon,
+                                  date: (_trip.startDate ?? DateTime.now()).add(
+                                    Duration(days: i),
+                                  ),
+                                  fetchWeather: widget.fetchWeather,
+                                  compact: true,
+                                  onOpenStarFinder: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => StarFinderScreen(
+                                          lat: n.lat,
+                                          lon: n.lon,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -280,11 +352,18 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                const Icon(Icons.directions_car, size: 15, color: Colors.white54),
+                                const Icon(
+                                  Icons.directions_car,
+                                  size: 15,
+                                  color: Colors.white54,
+                                ),
                                 const SizedBox(width: 6),
                                 Text(
                                   '${widget.units.distance(leg.meters)} • ${_formatDuration(leg.seconds)}${leg.isStraightLine ? ' (est.)' : ''}',
-                                  style: const TextStyle(color: Colors.white54, fontSize: 12),
+                                  style: const TextStyle(
+                                    color: Colors.white54,
+                                    fontSize: 12,
+                                  ),
                                 ),
                               ],
                             ),
@@ -334,22 +413,32 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
                 title: Text(
                   item.name,
                   style: TextStyle(
-                    decoration: item.isChecked ? TextDecoration.lineThrough : null,
+                    decoration: item.isChecked
+                        ? TextDecoration.lineThrough
+                        : null,
                     color: item.isChecked ? Colors.white54 : Colors.white,
                   ),
                 ),
                 subtitle: item.category == null ? null : Text(item.category!),
                 secondary: IconButton(
-                  icon: const Icon(Icons.close, size: 18, color: Colors.white38),
+                  icon: const Icon(
+                    Icons.close,
+                    size: 18,
+                    color: Colors.white38,
+                  ),
                   onPressed: () {
-                    final updated = _trip.packingList.where((x) => x.id != item.id).toList();
+                    final updated = _trip.packingList
+                        .where((x) => x.id != item.id)
+                        .toList();
                     _save(_trip.copyWith(packingList: updated));
                   },
                 ),
                 onChanged: (checked) {
                   final updated = [
                     for (final x in _trip.packingList)
-                      x.id == item.id ? x.copyWith(isChecked: checked ?? false) : x,
+                      x.id == item.id
+                          ? x.copyWith(isChecked: checked ?? false)
+                          : x,
                   ];
                   _save(_trip.copyWith(packingList: updated));
                 },
@@ -391,7 +480,11 @@ class _PickCampForNightSheetState extends State<_PickCampForNightSheet> {
   @override
   Widget build(BuildContext context) {
     final matches = widget.sites
-        .where((s) => _query.isEmpty || s.name.toLowerCase().contains(_query.toLowerCase()))
+        .where(
+          (s) =>
+              _query.isEmpty ||
+              s.name.toLowerCase().contains(_query.toLowerCase()),
+        )
         .take(80)
         .toList();
     return SafeArea(
@@ -402,7 +495,11 @@ class _PickCampForNightSheetState extends State<_PickCampForNightSheet> {
           children: [
             const Text(
               'Pick Night Camp',
-              style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             const SizedBox(height: 10),
             TextField(
@@ -433,10 +530,16 @@ class _PickCampForNightSheetState extends State<_PickCampForNightSheet> {
                       itemBuilder: (ctx, i) {
                         final s = matches[i];
                         return ListTile(
-                          title: Text(s.name, style: const TextStyle(color: Colors.white)),
+                          title: Text(
+                            s.name,
+                            style: const TextStyle(color: Colors.white),
+                          ),
                           subtitle: Text(
                             '${s.agency} • ${s.type.shortLabel}',
-                            style: const TextStyle(color: Colors.white54, fontSize: 12),
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 12,
+                            ),
                           ),
                           onTap: () => Navigator.of(ctx).pop(s),
                         );

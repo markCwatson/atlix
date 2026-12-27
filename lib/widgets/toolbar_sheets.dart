@@ -594,3 +594,53 @@ class LayersMenuSheet extends StatelessWidget {
     );
   }
 }
+
+/// Compass button: Map Heading Mode (free) and AR Compass (Pro).
+///
+/// Map Heading Mode is free for everyone. AR Compass is Pro: for a free
+/// user ([isPro] false) it is shown locked and tapping it calls [onUpgrade]
+/// instead of [onArCompass].
+class CompassMenuSheet extends StatelessWidget {
+  final bool isPro;
+  final bool compassEnabled;
+  final VoidCallback onMapHeading;
+  final VoidCallback onArCompass;
+  final VoidCallback onUpgrade;
+
+  const CompassMenuSheet({
+    super.key,
+    required this.isPro,
+    required this.compassEnabled,
+    required this.onMapHeading,
+    required this.onArCompass,
+    required this.onUpgrade,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ToolbarSheetScaffold(
+      title: 'Compass',
+      children: [
+        ToolbarSheetOption(
+          icon: Icons.explore,
+          color: Colors.white,
+          label: compassEnabled ? 'Disable Map Compass' : 'Map Heading Mode',
+          subtitle: 'Rotate the map to match device heading',
+          active: compassEnabled,
+          onTap: onMapHeading,
+        ),
+        const SizedBox(height: 10),
+        ToolbarSheetOption(
+          icon: Icons.camera_alt_outlined,
+          color: Colors.white,
+          label: 'AR Compass',
+          subtitle: isPro
+              ? 'Live camera heading ring with degrees, arcminutes & true north'
+              : 'Pro: live camera heading ring with degrees, arcminutes & true north',
+          locked: !isPro,
+          onTap: isPro ? onArCompass : onUpgrade,
+        ),
+      ],
+    );
+  }
+}

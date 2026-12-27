@@ -69,7 +69,7 @@
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Atlix Outdoors uses the camera to photograph animal tracks and plants for identification, and patterning boards for shotgun calibration.</string>
+	<string>Atlix Outdoors uses the camera to photograph animal tracks and plants for identification, patterning boards for shotgun calibration, and live camera views for the AR compass and star finder.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Atlix Outdoors accesses your photo library to select track, plant, and shotgun patterning board photos for analysis.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

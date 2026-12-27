@@ -311,8 +311,8 @@ class DataSourcesSettingsSection extends StatelessWidget {
         key: const Key('settings-data-attribution'),
         contentPadding: const EdgeInsets.symmetric(horizontal: 4),
         leading: const Icon(Icons.info_outline, color: Colors.white70),
-        title: const Text('Camping & Map Data Credits'),
-        subtitle: const Text('Parks Canada, Recreation.gov, BLM, USFS'),
+        title: const Text('Camping, Map & Sky Data Credits'),
+        subtitle: const Text('Parks Canada, Recreation.gov, BLM, USFS, BSC5, WMM2025'),
         onTap: () => showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -339,6 +339,31 @@ class DataSourcesSettingsSection extends StatelessWidget {
                   SizedBox(height: 8),
                   Text(
                     '• U.S. Forest Service (USFS) Recreation Sites (Public Domain / CC0)',
+                    style: TextStyle(fontSize: 13, height: 1.4),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    '• Yale Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren, 1991 — Public Domain)',
+                    style: TextStyle(fontSize: 13, height: 1.4),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    '• Constellation figures & names from d3-celestial (© 2015 Olaf Frohn — BSD-3-Clause)',
+                    style: TextStyle(fontSize: 13, height: 1.4),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    '• NOAA/NCEI World Magnetic Model WMM2025 (Public Domain)',
+                    style: TextStyle(fontSize: 13, height: 1.4),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    '• CelesTrak GP Orbital Elements for ISS (NORAD 25544)',
+                    style: TextStyle(fontSize: 13, height: 1.4),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    '• International Meteor Organization (IMO) Annual Meteor Shower Calendar',
                     style: TextStyle(fontSize: 13, height: 1.4),
                   ),
                   SizedBox(height: 12),
