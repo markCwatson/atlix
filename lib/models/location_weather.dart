@@ -166,6 +166,7 @@ class HourlyWeather {
   final double windSpeedMph;
   final double windDirectionDeg;
   final double? pressureInHg;
+  final int? cloudCoverPercent;
 
   const HourlyWeather({
     required this.time,
@@ -180,6 +181,7 @@ class HourlyWeather {
     required this.windDirectionDeg,
     this.precipitationProbability,
     this.pressureInHg,
+    this.cloudCoverPercent,
   });
 
   Map<String, dynamic> toJson() => {
@@ -196,6 +198,7 @@ class HourlyWeather {
     'windSpeedMph': windSpeedMph,
     'windDirectionDeg': windDirectionDeg,
     if (pressureInHg != null) 'pressureInHg': pressureInHg,
+    if (cloudCoverPercent != null) 'cloudCoverPercent': cloudCoverPercent,
   };
 
   /// Reads [toJson] output. Null when required fields are missing.
@@ -219,6 +222,7 @@ class HourlyWeather {
       windSpeedMph: _num(json['windSpeedMph']) ?? 0,
       windDirectionDeg: _num(json['windDirectionDeg']) ?? 0,
       pressureInHg: _num(json['pressureInHg']),
+      cloudCoverPercent: _num(json['cloudCoverPercent'])?.round(),
     );
   }
 
@@ -461,6 +465,7 @@ class LocationWeather {
             windSpeedMph: kmhToMph(at(hr['wind_speed_10m'], i) ?? 0),
             windDirectionDeg: at(hr['wind_direction_10m'], i) ?? 0,
             pressureInHg: pressure == null ? null : hpaToInHg(pressure),
+            cloudCoverPercent: at(hr['cloud_cover'], i)?.round(),
           ),
         );
       }

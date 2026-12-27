@@ -1,0 +1,1254 @@
+{
+  "generatedAt": "2026-12-26",
+  "queries": {
+    "horizons": "https://ssd.jpl.nasa.gov/api/horizons.api?format=json&COMMAND='<id>'&EPHEM_TYPE='OBSERVER'&CENTER='coord@399'&COORD_TYPE='GEODETIC'&SITE_COORD='<lon>,<lat>,0'&QUANTITIES='2,4'&APPARENT='REFRACTED'&ANG_FORMAT='DEG'",
+    "usno": "https://aa.usno.navy.mil/api/rstt/oneday?date=<YYYY-MM-DD>&coords=<lat>,<lon>&tz=<offset>",
+    "wmm2025": "https://www.ncei.noaa.gov/sites/default/files/2024-12/WMM2025COF.zip (WMM2025_TestValues.txt)"
+  },
+  "horizonsVectors": [
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "sun",
+      "utc": "2026-06-21T03:00:00Z",
+      "airlessAzDeg": 341.489283,
+      "airlessAltDeg": -19.733614
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "sun",
+      "utc": "2026-06-21T16:00:00Z",
+      "airlessAzDeg": 169.829748,
+      "airlessAltDeg": 68.532689,
+      "refractedAzDeg": 169.829748,
+      "refractedAltDeg": 68.539358
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "sun",
+      "utc": "2026-12-26T16:00:00Z",
+      "airlessAzDeg": 176.307867,
+      "airlessAltDeg": 21.916072,
+      "refractedAzDeg": 176.307867,
+      "refractedAltDeg": 21.95756
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "sun",
+      "utc": "2026-12-26T23:00:00Z",
+      "airlessAzDeg": 260.166151,
+      "airlessAltDeg": -23.933098
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "sun",
+      "utc": "2027-03-20T01:00:00Z",
+      "airlessAzDeg": 299.869999,
+      "airlessAltDeg": -27.16451
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "sun",
+      "utc": "2026-06-21T03:00:00Z",
+      "airlessAzDeg": 303.623406,
+      "airlessAltDeg": -3.17403
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "sun",
+      "utc": "2026-06-21T16:00:00Z",
+      "airlessAzDeg": 94.607587,
+      "airlessAltDeg": 45.147984,
+      "refractedAzDeg": 94.607587,
+      "refractedAltDeg": 45.164808
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "sun",
+      "utc": "2026-12-26T16:00:00Z",
+      "airlessAzDeg": 134.160687,
+      "airlessAltDeg": 12.536924,
+      "refractedAzDeg": 134.160687,
+      "refractedAltDeg": 12.609891
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "sun",
+      "utc": "2026-12-26T23:00:00Z",
+      "airlessAzDeg": 229.873739,
+      "airlessAltDeg": 9.326193,
+      "refractedAzDeg": 229.873739,
+      "refractedAltDeg": 9.422248
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "sun",
+      "utc": "2027-03-20T01:00:00Z",
+      "airlessAzDeg": 265.707174,
+      "airlessAltDeg": 4.849082,
+      "refractedAzDeg": 265.707174,
+      "refractedAltDeg": 5.014089
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "moon",
+      "utc": "2026-06-21T03:00:00Z",
+      "airlessAzDeg": 264.80793,
+      "airlessAltDeg": 7.621745,
+      "refractedAzDeg": 264.80793,
+      "refractedAltDeg": 7.736475
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "moon",
+      "utc": "2026-06-21T16:00:00Z",
+      "airlessAzDeg": 90.384579,
+      "airlessAltDeg": -1.922099
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "moon",
+      "utc": "2026-12-26T16:00:00Z",
+      "airlessAzDeg": 317.752324,
+      "airlessAltDeg": -17.072716
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "moon",
+      "utc": "2026-12-26T23:00:00Z",
+      "airlessAzDeg": 55.690211,
+      "airlessAltDeg": -10.137442
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "moon",
+      "utc": "2027-03-20T01:00:00Z",
+      "airlessAzDeg": 145.580503,
+      "airlessAltDeg": 52.191661,
+      "refractedAzDeg": 145.580503,
+      "refractedAltDeg": 52.204798
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "moon",
+      "utc": "2026-06-21T03:00:00Z",
+      "airlessAzDeg": 229.395325,
+      "airlessAltDeg": 41.423297,
+      "refractedAzDeg": 229.395325,
+      "refractedAltDeg": 41.442447
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "moon",
+      "utc": "2026-06-21T16:00:00Z",
+      "airlessAzDeg": 57.55451,
+      "airlessAltDeg": -35.972188
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "moon",
+      "utc": "2026-12-26T16:00:00Z",
+      "airlessAzDeg": 285.058508,
+      "airlessAltDeg": 9.269249,
+      "refractedAzDeg": 285.058508,
+      "refractedAltDeg": 9.365835
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "moon",
+      "utc": "2026-12-26T23:00:00Z",
+      "airlessAzDeg": 14.215513,
+      "airlessAltDeg": -34.551353
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "moon",
+      "utc": "2027-03-20T01:00:00Z",
+      "airlessAzDeg": 95.348175,
+      "airlessAltDeg": 24.819638,
+      "refractedAzDeg": 95.348175,
+      "refractedAltDeg": 24.855856
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "mercury",
+      "utc": "2026-06-21T03:00:00Z",
+      "airlessAzDeg": 317.995296,
+      "airlessAltDeg": -12.468633
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "mercury",
+      "utc": "2026-06-21T16:00:00Z",
+      "airlessAzDeg": 124.467169,
+      "airlessAltDeg": 56.327331,
+      "refractedAzDeg": 124.467169,
+      "refractedAltDeg": 56.338618
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "mercury",
+      "utc": "2026-12-26T16:00:00Z",
+      "airlessAzDeg": 180.027876,
+      "airlessAltDeg": 20.605273,
+      "refractedAzDeg": 180.027876,
+      "refractedAltDeg": 20.649579
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "mercury",
+      "utc": "2026-12-26T23:00:00Z",
+      "airlessAzDeg": 261.26457,
+      "airlessAltDeg": -27.355419
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "mercury",
+      "utc": "2027-03-20T01:00:00Z",
+      "airlessAzDeg": 318.263981,
+      "airlessAltDeg": -50.817803
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "mercury",
+      "utc": "2026-06-21T03:00:00Z",
+      "airlessAzDeg": 286.709186,
+      "airlessAltDeg": 13.535524,
+      "refractedAzDeg": 286.709186,
+      "refractedAltDeg": 13.603296
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "mercury",
+      "utc": "2026-06-21T16:00:00Z",
+      "airlessAzDeg": 81.453233,
+      "airlessAltDeg": 24.204391,
+      "refractedAzDeg": 81.453233,
+      "refractedAltDeg": 24.24163
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "mercury",
+      "utc": "2026-12-26T16:00:00Z",
+      "airlessAzDeg": 137.84605,
+      "airlessAltDeg": 13.455898,
+      "refractedAzDeg": 137.84605,
+      "refractedAltDeg": 13.524059
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "mercury",
+      "utc": "2026-12-26T23:00:00Z",
+      "airlessAzDeg": 231.390022,
+      "airlessAltDeg": 6.095779,
+      "refractedAzDeg": 231.390022,
+      "refractedAltDeg": 6.233967
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "mercury",
+      "utc": "2027-03-20T01:00:00Z",
+      "airlessAzDeg": 271.873585,
+      "airlessAltDeg": -21.947321
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "venus",
+      "utc": "2026-06-21T03:00:00Z",
+      "airlessAzDeg": 304.309291,
+      "airlessAltDeg": -4.770841
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "venus",
+      "utc": "2026-06-21T16:00:00Z",
+      "airlessAzDeg": 107.691686,
+      "airlessAltDeg": 44.496273,
+      "refractedAzDeg": 107.691686,
+      "refractedAltDeg": 44.513481
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "venus",
+      "utc": "2026-12-26T16:00:00Z",
+      "airlessAzDeg": 226.169671,
+      "airlessAltDeg": 18.557265,
+      "refractedAzDeg": 226.169671,
+      "refractedAltDeg": 18.60669
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "venus",
+      "utc": "2026-12-26T23:00:00Z",
+      "airlessAzDeg": 310.446048,
+      "airlessAltDeg": -50.205977
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "venus",
+      "utc": "2027-03-20T01:00:00Z",
+      "airlessAzDeg": 330.580381,
+      "airlessAltDeg": -56.783604
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "venus",
+      "utc": "2026-06-21T03:00:00Z",
+      "airlessAzDeg": 275.99762,
+      "airlessAltDeg": 25.392885,
+      "refractedAzDeg": 275.99762,
+      "refractedAltDeg": 25.428193
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "venus",
+      "utc": "2026-06-21T16:00:00Z",
+      "airlessAzDeg": 73.021655,
+      "airlessAltDeg": 10.521993,
+      "refractedAzDeg": 73.021655,
+      "refractedAltDeg": 10.608032
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "venus",
+      "utc": "2026-12-26T16:00:00Z",
+      "airlessAzDeg": 178.609664,
+      "airlessAltDeg": 37.328024,
+      "refractedAzDeg": 178.609664,
+      "refractedAltDeg": 37.350155
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "venus",
+      "utc": "2026-12-26T23:00:00Z",
+      "airlessAzDeg": 267.186877,
+      "airlessAltDeg": -19.52733
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "venus",
+      "utc": "2027-03-20T01:00:00Z",
+      "airlessAzDeg": 275.891355,
+      "airlessAltDeg": -30.614402
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "mars",
+      "utc": "2026-06-21T03:00:00Z",
+      "airlessAzDeg": 19.363365,
+      "airlessAltDeg": -24.6386
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "mars",
+      "utc": "2026-06-21T16:00:00Z",
+      "airlessAzDeg": 238.055573,
+      "airlessAltDeg": 51.74394,
+      "refractedAzDeg": 238.055573,
+      "refractedAltDeg": 51.757289
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "mars",
+      "utc": "2026-12-26T16:00:00Z",
+      "airlessAzDeg": 291.748019,
+      "airlessAltDeg": -5.811503
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "mars",
+      "utc": "2026-12-26T23:00:00Z",
+      "airlessAzDeg": 38.722968,
+      "airlessAltDeg": -25.992004
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "mars",
+      "utc": "2027-03-20T01:00:00Z",
+      "airlessAzDeg": 147.059757,
+      "airlessAltDeg": 59.616726,
+      "refractedAzDeg": 147.059757,
+      "refractedAltDeg": 59.626662
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "mars",
+      "utc": "2026-06-21T03:00:00Z",
+      "airlessAzDeg": 330.502706,
+      "airlessAltDeg": -27.405811
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "mars",
+      "utc": "2026-06-21T16:00:00Z",
+      "airlessAzDeg": 148.374837,
+      "airlessAltDeg": 67.331024,
+      "refractedAzDeg": 148.374837,
+      "refractedAltDeg": 67.338107
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "mars",
+      "utc": "2026-12-26T16:00:00Z",
+      "airlessAzDeg": 262.147319,
+      "airlessAltDeg": 27.303844,
+      "refractedAzDeg": 262.147319,
+      "refractedAltDeg": 27.336365
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "mars",
+      "utc": "2026-12-26T23:00:00Z",
+      "airlessAzDeg": 345.946946,
+      "airlessAltDeg": -39.362158
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "mars",
+      "utc": "2027-03-20T01:00:00Z",
+      "airlessAzDeg": 92.299849,
+      "airlessAltDeg": 32.047742,
+      "refractedAzDeg": 92.299849,
+      "refractedAltDeg": 32.07464
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "jupiter",
+      "utc": "2026-06-21T03:00:00Z",
+      "airlessAzDeg": 313.786598,
+      "airlessAltDeg": -10.365552
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "jupiter",
+      "utc": "2026-06-21T16:00:00Z",
+      "airlessAzDeg": 118.920505,
+      "airlessAltDeg": 53.267419,
+      "refractedAzDeg": 118.920505,
+      "refractedAltDeg": 53.280056
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "jupiter",
+      "utc": "2026-12-26T16:00:00Z",
+      "airlessAzDeg": 302.873832,
+      "airlessAltDeg": -11.913779
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "jupiter",
+      "utc": "2026-12-26T23:00:00Z",
+      "airlessAzDeg": 48.923616,
+      "airlessAltDeg": -17.615858
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "jupiter",
+      "utc": "2027-03-20T01:00:00Z",
+      "airlessAzDeg": 156.61464,
+      "airlessAltDeg": 60.097506,
+      "refractedAzDeg": 156.61464,
+      "refractedAltDeg": 60.107252
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "jupiter",
+      "utc": "2026-06-21T03:00:00Z",
+      "airlessAzDeg": 283.555959,
+      "airlessAltDeg": 17.028288,
+      "refractedAzDeg": 283.555959,
+      "refractedAltDeg": 17.082259
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "jupiter",
+      "utc": "2026-06-21T16:00:00Z",
+      "airlessAzDeg": 78.988351,
+      "airlessAltDeg": 20.415389,
+      "refractedAzDeg": 78.988351,
+      "refractedAltDeg": 20.460129
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "jupiter",
+      "utc": "2026-12-26T16:00:00Z",
+      "airlessAzDeg": 272.358594,
+      "airlessAltDeg": 18.9352,
+      "refractedAzDeg": 272.358594,
+      "refractedAltDeg": 18.983604
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "jupiter",
+      "utc": "2026-12-26T23:00:00Z",
+      "airlessAzDeg": 2.040107,
+      "airlessAltDeg": -37.938443
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "jupiter",
+      "utc": "2027-03-20T01:00:00Z",
+      "airlessAzDeg": 96.747585,
+      "airlessAltDeg": 35.130842,
+      "refractedAzDeg": 96.747585,
+      "refractedAltDeg": 35.154807
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "saturn",
+      "utc": "2026-06-21T03:00:00Z",
+      "airlessAzDeg": 63.437224,
+      "airlessAltDeg": -20.149316
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "saturn",
+      "utc": "2026-06-21T16:00:00Z",
+      "airlessAzDeg": 260.030081,
+      "airlessAltDeg": 14.504011,
+      "refractedAzDeg": 260.030081,
+      "refractedAltDeg": 14.567359
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "saturn",
+      "utc": "2026-12-26T16:00:00Z",
+      "airlessAzDeg": 84.476499,
+      "airlessAltDeg": -4.21087
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "saturn",
+      "utc": "2026-12-26T23:00:00Z",
+      "airlessAzDeg": 192.0745,
+      "airlessAltDeg": 45.681934,
+      "refractedAzDeg": 192.0745,
+      "refractedAltDeg": 45.698449
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "body": "saturn",
+      "utc": "2027-03-20T01:00:00Z",
+      "airlessAzDeg": 289.98551,
+      "airlessAltDeg": -13.745826
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "saturn",
+      "utc": "2026-06-21T03:00:00Z",
+      "airlessAzDeg": 16.603905,
+      "airlessAltDeg": -46.903697
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "saturn",
+      "utc": "2026-06-21T16:00:00Z",
+      "airlessAzDeg": 221.338742,
+      "airlessAltDeg": 47.072499,
+      "refractedAzDeg": 221.338742,
+      "refractedAltDeg": 47.088235
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "saturn",
+      "utc": "2026-12-26T16:00:00Z",
+      "airlessAzDeg": 49.816873,
+      "airlessAltDeg": -37.781805
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "saturn",
+      "utc": "2026-12-26T23:00:00Z",
+      "airlessAzDeg": 128.27421,
+      "airlessAltDeg": 39.05295,
+      "refractedAzDeg": 128.27421,
+      "refractedAltDeg": 39.073762
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "body": "saturn",
+      "utc": "2027-03-20T01:00:00Z",
+      "airlessAzDeg": 258.925234,
+      "airlessAltDeg": 19.736642,
+      "refractedAzDeg": 258.925234,
+      "refractedAltDeg": 19.783001
+    }
+  ],
+  "usnoRstt": {
+    "halifax_2026-06-21": {
+      "closestphase": {
+        "day": 21,
+        "month": 6,
+        "phase": "First Quarter",
+        "time": "18:55",
+        "year": 2026
+      },
+      "curphase": "Waxing Crescent",
+      "day": 21,
+      "day_of_week": "Sunday",
+      "fracillum": "47%",
+      "isdst": false,
+      "label": null,
+      "month": 6,
+      "moondata": [
+        {
+          "phen": "Set",
+          "time": "00:48"
+        },
+        {
+          "phen": "Rise",
+          "time": "13:06"
+        },
+        {
+          "phen": "Upper Transit",
+          "time": "19:12"
+        }
+      ],
+      "sundata": [
+        {
+          "phen": "Begin Civil Twilight",
+          "time": "04:52"
+        },
+        {
+          "phen": "Rise",
+          "time": "05:29"
+        },
+        {
+          "phen": "Upper Transit",
+          "time": "13:16"
+        },
+        {
+          "phen": "Set",
+          "time": "21:03"
+        },
+        {
+          "phen": "End Civil Twilight",
+          "time": "21:40"
+        }
+      ],
+      "tz": -3,
+      "year": 2026
+    },
+    "halifax_2026-12-26": {
+      "closestphase": {
+        "day": 23,
+        "month": 12,
+        "phase": "Full Moon",
+        "time": "21:28",
+        "year": 2026
+      },
+      "curphase": "Waning Gibbous",
+      "day": 26,
+      "day_of_week": "Saturday",
+      "fracillum": "90%",
+      "isdst": false,
+      "label": null,
+      "month": 12,
+      "moondata": [
+        {
+          "phen": "Upper Transit",
+          "time": "02:29"
+        },
+        {
+          "phen": "Set",
+          "time": "10:03"
+        },
+        {
+          "phen": "Rise",
+          "time": "20:03"
+        }
+      ],
+      "sundata": [
+        {
+          "phen": "Begin Civil Twilight",
+          "time": "07:17"
+        },
+        {
+          "phen": "Rise",
+          "time": "07:50"
+        },
+        {
+          "phen": "Upper Transit",
+          "time": "12:15"
+        },
+        {
+          "phen": "Set",
+          "time": "16:40"
+        },
+        {
+          "phen": "End Civil Twilight",
+          "time": "17:13"
+        }
+      ],
+      "tz": -4,
+      "year": 2026
+    },
+    "halifax_2027-03-20": {
+      "closestphase": {
+        "day": 22,
+        "month": 3,
+        "phase": "Full Moon",
+        "time": "07:44",
+        "year": 2027
+      },
+      "curphase": "Waxing Gibbous",
+      "day": 20,
+      "day_of_week": "Saturday",
+      "fracillum": "96%",
+      "isdst": false,
+      "label": null,
+      "month": 3,
+      "moondata": [
+        {
+          "phen": "Set",
+          "time": "06:17"
+        },
+        {
+          "phen": "Rise",
+          "time": "17:36"
+        }
+      ],
+      "sundata": [
+        {
+          "phen": "Begin Civil Twilight",
+          "time": "06:49"
+        },
+        {
+          "phen": "Rise",
+          "time": "07:18"
+        },
+        {
+          "phen": "Upper Transit",
+          "time": "13:22"
+        },
+        {
+          "phen": "Set",
+          "time": "19:27"
+        },
+        {
+          "phen": "End Civil Twilight",
+          "time": "19:56"
+        }
+      ],
+      "tz": -3,
+      "year": 2027
+    },
+    "moab_2026-06-21": {
+      "closestphase": {
+        "day": 21,
+        "month": 6,
+        "phase": "First Quarter",
+        "time": "15:55",
+        "year": 2026
+      },
+      "curphase": "Waxing Crescent",
+      "day": 21,
+      "day_of_week": "Sunday",
+      "fracillum": "48%",
+      "isdst": false,
+      "label": null,
+      "month": 6,
+      "moondata": [
+        {
+          "phen": "Set",
+          "time": "00:53"
+        },
+        {
+          "phen": "Rise",
+          "time": "13:18"
+        },
+        {
+          "phen": "Upper Transit",
+          "time": "19:22"
+        }
+      ],
+      "sundata": [
+        {
+          "phen": "Begin Civil Twilight",
+          "time": "05:22"
+        },
+        {
+          "phen": "Rise",
+          "time": "05:54"
+        },
+        {
+          "phen": "Upper Transit",
+          "time": "13:20"
+        },
+        {
+          "phen": "Set",
+          "time": "20:46"
+        },
+        {
+          "phen": "End Civil Twilight",
+          "time": "21:18"
+        }
+      ],
+      "tz": -6,
+      "year": 2026
+    },
+    "moab_2026-12-26": {
+      "closestphase": {
+        "day": 23,
+        "month": 12,
+        "phase": "Full Moon",
+        "time": "18:28",
+        "year": 2026
+      },
+      "curphase": "Waning Gibbous",
+      "day": 26,
+      "day_of_week": "Saturday",
+      "fracillum": "89%",
+      "isdst": false,
+      "label": null,
+      "month": 12,
+      "moondata": [
+        {
+          "phen": "Upper Transit",
+          "time": "02:41"
+        },
+        {
+          "phen": "Set",
+          "time": "09:56"
+        },
+        {
+          "phen": "Rise",
+          "time": "20:31"
+        }
+      ],
+      "sundata": [
+        {
+          "phen": "Begin Civil Twilight",
+          "time": "07:05"
+        },
+        {
+          "phen": "Rise",
+          "time": "07:34"
+        },
+        {
+          "phen": "Upper Transit",
+          "time": "12:19"
+        },
+        {
+          "phen": "Set",
+          "time": "17:03"
+        },
+        {
+          "phen": "End Civil Twilight",
+          "time": "17:33"
+        }
+      ],
+      "tz": -7,
+      "year": 2026
+    },
+    "moab_2027-03-20": {
+      "closestphase": {
+        "day": 22,
+        "month": 3,
+        "phase": "Full Moon",
+        "time": "04:44",
+        "year": 2027
+      },
+      "curphase": "Waxing Gibbous",
+      "day": 20,
+      "day_of_week": "Saturday",
+      "fracillum": "96%",
+      "isdst": false,
+      "label": null,
+      "month": 3,
+      "moondata": [
+        {
+          "phen": "Set",
+          "time": "06:16"
+        },
+        {
+          "phen": "Rise",
+          "time": "17:54"
+        }
+      ],
+      "sundata": [
+        {
+          "phen": "Begin Civil Twilight",
+          "time": "06:55"
+        },
+        {
+          "phen": "Rise",
+          "time": "07:22"
+        },
+        {
+          "phen": "Upper Transit",
+          "time": "13:26"
+        },
+        {
+          "phen": "Set",
+          "time": "19:30"
+        },
+        {
+          "phen": "End Civil Twilight",
+          "time": "19:57"
+        }
+      ],
+      "tz": -6,
+      "year": 2027
+    }
+  },
+  "astroTwilightHorizons": [
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "date": "2026-12-26",
+      "event": "astroDawn",
+      "utc": "2026-12-26T10:04:09Z"
+    },
+    {
+      "site": "halifax",
+      "lat": 44.6488,
+      "lon": -63.5752,
+      "date": "2026-12-26",
+      "event": "astroDusk",
+      "utc": "2026-12-26T22:25:47Z"
+    },
+    {
+      "site": "moab",
+      "lat": 38.5733,
+      "lon": -109.5498,
+      "date": "2026-12-26",
+      "event": "astroDusk",
+      "utc": "2026-12-27T01:38:51Z"
+    }
+  ],
+  "wmm2025TestValues": [
+    {
+      "year": 2025,
+      "altKm": 28,
+      "lat": 89,
+      "lon": -121,
+      "declinationDeg": -99.77,
+      "inclinationDeg": 88.47
+    },
+    {
+      "year": 2025,
+      "altKm": 51,
+      "lat": -33,
+      "lon": 109,
+      "declinationDeg": -5.49,
+      "inclinationDeg": -67.5
+    },
+    {
+      "year": 2025,
+      "altKm": 66,
+      "lat": 14,
+      "lon": 143,
+      "declinationDeg": -0.19,
+      "inclinationDeg": 12.82
+    },
+    {
+      "year": 2025.5,
+      "altKm": 69,
+      "lat": 38,
+      "lon": -144,
+      "declinationDeg": 12.93,
+      "inclinationDeg": 56.97
+    },
+    {
+      "year": 2025.5,
+      "altKm": 22,
+      "lat": -37,
+      "lon": 140,
+      "declinationDeg": 9.28,
+      "inclinationDeg": -68.62
+    },
+    {
+      "year": 2026,
+      "altKm": 74,
+      "lat": -57,
+      "lon": 3,
+      "declinationDeg": -22.51,
+      "inclinationDeg": -58.65
+    },
+    {
+      "year": 2026,
+      "altKm": 47,
+      "lat": -72,
+      "lon": -22,
+      "declinationDeg": -6.32,
+      "inclinationDeg": -61.16
+    },
+    {
+      "year": 2026,
+      "altKm": 34,
+      "lat": -19,
+      "lon": 43,
+      "declinationDeg": -14.98,
+      "inclinationDeg": -52.33
+    },
+    {
+      "year": 2026.5,
+      "altKm": 44,
+      "lat": -46,
+      "lon": -42,
+      "declinationDeg": -11.36,
+      "inclinationDeg": -54.39
+    },
+    {
+      "year": 2026.5,
+      "altKm": 12,
+      "lat": -79,
+      "lon": 115,
+      "declinationDeg": -137.58,
+      "inclinationDeg": -77.37
+    },
+    {
+      "year": 2027,
+      "altKm": 37,
+      "lat": -66,
+      "lon": -5,
+      "declinationDeg": -17.22,
+      "inclinationDeg": -59.04
+    },
+    {
+      "year": 2027,
+      "altKm": 57,
+      "lat": -43,
+      "lon": 50,
+      "declinationDeg": -48.27,
+      "inclinationDeg": -63.13
+    },
+    {
+      "year": 2027,
+      "altKm": 61,
+      "lat": 59,
+      "lon": -77,
+      "declinationDeg": -16.48,
+      "inclinationDeg": 78.68
+    },
+    {
+      "year": 2027.5,
+      "altKm": 98,
+      "lat": -5,
+      "lon": 159,
+      "declinationDeg": 7.79,
+      "inclinationDeg": -23.22
+    },
+    {
+      "year": 2027.5,
+      "altKm": 96,
+      "lat": -46,
+      "lon": -85,
+      "declinationDeg": 17.93,
+      "inclinationDeg": -47.37
+    },
+    {
+      "year": 2028,
+      "altKm": 49,
+      "lat": 20,
+      "lon": 167,
+      "declinationDeg": 5.1,
+      "inclinationDeg": 26.82
+    },
+    {
+      "year": 2028,
+      "altKm": 30,
+      "lat": -36,
+      "lon": -64,
+      "declinationDeg": -4.65,
+      "inclinationDeg": -40.08
+    },
+    {
+      "year": 2028,
+      "altKm": 45,
+      "lat": -46,
+      "lon": -41,
+      "declinationDeg": -11.68,
+      "inclinationDeg": -54.96
+    },
+    {
+      "year": 2028.5,
+      "altKm": 39,
+      "lat": -65,
+      "lon": -88,
+      "declinationDeg": 29.45,
+      "inclinationDeg": -60.2
+    },
+    {
+      "year": 2028.5,
+      "altKm": 55,
+      "lat": 86,
+      "lon": 70,
+      "declinationDeg": 67.64,
+      "inclinationDeg": 87.57
+    },
+    {
+      "year": 2029,
+      "altKm": 95,
+      "lat": -60,
+      "lon": -59,
+      "declinationDeg": 8.58,
+      "inclinationDeg": -55.17
+    },
+    {
+      "year": 2029,
+      "altKm": 57,
+      "lat": 34,
+      "lon": -13,
+      "declinationDeg": -1.89,
+      "inclinationDeg": 45.74
+    },
+    {
+      "year": 2029,
+      "altKm": 41,
+      "lat": 42,
+      "lon": -19,
+      "declinationDeg": -4.13,
+      "inclinationDeg": 56.44
+    },
+    {
+      "year": 2029.5,
+      "altKm": 51,
+      "lat": -76,
+      "lon": 40,
+      "declinationDeg": -56.34,
+      "inclinationDeg": -66.22
+    }
+  ]
+}

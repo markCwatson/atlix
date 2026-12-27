@@ -40,7 +40,7 @@ class LocationWeatherService {
     'surface_pressure,wind_speed_10m,wind_direction_10m,is_day'
     '&hourly=temperature_2m,weather_code,precipitation,rain,snowfall,'
     'precipitation_probability,wind_speed_10m,wind_direction_10m,'
-    'surface_pressure,is_day'
+    'surface_pressure,cloud_cover,is_day'
     '&daily=temperature_2m_max,temperature_2m_min,weather_code,'
     'precipitation_sum'
     '&forecast_days=7&timezone=auto',

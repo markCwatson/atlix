@@ -9,6 +9,8 @@ import '../../services/location_weather_service.dart';
 import '../../services/saved_photo_store.dart';
 import '../../services/sun_moon_calc.dart';
 import '../../services/units.dart';
+import '../../screens/sky/star_finder_screen.dart';
+import '../sky/tonights_sky_card.dart';
 
 /// Info card bottom sheet for a campsite or private My Camp.
 class CampsiteInfoSheet extends StatefulWidget {
@@ -200,6 +202,21 @@ class _CampsiteInfoSheetState extends State<CampsiteInfoSheet> {
                     ),
                 ],
               ),
+            ),
+            const SizedBox(height: 12),
+            TonightsSkyCard(
+              lat: s.lat,
+              lon: s.lon,
+              date: widget.now ?? DateTime.now(),
+              fetchWeather: widget.fetchWeather,
+              compact: true,
+              onOpenStarFinder: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => StarFinderScreen(lat: s.lat, lon: s.lon),
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 10),
             Text(

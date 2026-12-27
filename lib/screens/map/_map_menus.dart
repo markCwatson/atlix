@@ -203,6 +203,17 @@ extension _MapScreenMenus on _MapScreenState {
       MapMenuEntry(id: 'weather', label: 'Weather', button: _weatherButton()),
       // Distance / elevation measuring (free, every activity profile)
       MapMenuEntry(id: 'measure', label: 'Measure', button: _measureButton()),
+      // Night Sky (Pro): Tonight's Sky card & point-at-the-sky Star Finder
+      MapMenuEntry(
+        id: 'night-sky',
+        label: 'Night Sky',
+        button: Builder(
+          builder: (context) {
+            final isPro = context.watch<SubscriptionCubit>().isPro;
+            return _nightSkyButton(isPro: isPro);
+          },
+        ),
+      ),
       // Camping (Pro): campsites layer, offline downloads, My Camps & trips
       MapMenuEntry(
         id: 'camping',

@@ -117,6 +117,9 @@ import '../plant_result_screen.dart';
 import '../pattern_result_screen.dart';
 import '../hike_summary_screen.dart';
 import '../trips_screen.dart';
+import '../sky/ar_compass_screen.dart';
+import '../sky/night_sky_screen.dart';
+import '../sky/star_finder_screen.dart';
 import '../../ballistics/standalone_calculator.dart';
 import '../ballistic_calculator_screen.dart';
 import '../profile_list_screen.dart';
@@ -177,6 +180,7 @@ part '_saved_weather.dart';
 part '_map_menus.dart';
 part '_directions.dart';
 part '_camping_overlay.dart';
+part '_night_sky.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -1574,25 +1578,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         heroTag: 'compass',
         mini: true,
         backgroundColor: _compassEnabled ? Colors.orangeAccent : Colors.black87,
-        onPressed: () {
-          if (_heading == null) {
-            AppNotification.warning(
-              context,
-              'Compass not available on this device',
-            );
-            return;
-          }
-          setState(() => _compassEnabled = !_compassEnabled);
-          if (!_compassEnabled) {
-            // Reset map to north-up when leaving compass mode
-            _mapboxMap?.flyTo(
-              CameraOptions(bearing: 0),
-              MapAnimationOptions(duration: 300),
-            );
-          } else {
-            _updateMapBearing();
-          }
-        },
+        onPressed: () => _showCompassMenu(context),
         child: Icon(
           Icons.explore,
           color: _compassEnabled ? Colors.black : Colors.white,
