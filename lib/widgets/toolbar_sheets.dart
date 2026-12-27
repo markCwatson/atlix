@@ -389,6 +389,9 @@ class HikeMenuSheet extends StatelessWidget {
   /// Whether the Trails & Woods Tracks overlay is currently enabled.
   final bool trailsEnabled;
 
+  /// Opens offline named trail search (Pro); hidden when null.
+  final VoidCallback? onSearchTrails;
+
   /// Opens the offline Woodsman / Survival Field Manual (free); hidden when
   /// null.
   final VoidCallback? onFieldManual;
@@ -404,6 +407,7 @@ class HikeMenuSheet extends StatelessWidget {
     this.onPlanRoute,
     this.onTrails,
     this.trailsEnabled = false,
+    this.onSearchTrails,
     this.onFieldManual,
   });
 
@@ -467,6 +471,18 @@ class HikeMenuSheet extends StatelessWidget {
             locked: !isPro,
             active: trailsEnabled,
             onTap: isPro ? onTrails! : onUpgrade,
+          ),
+        if (onSearchTrails != null)
+          ToolbarSheetOption(
+            key: const Key('hike-option-search-trails'),
+            icon: Icons.search,
+            color: const Color(0xFF10B981),
+            label: 'Search Trails',
+            subtitle: isPro
+                ? 'Find a named trail or woods track and fly to it'
+                : 'Pro: find a named trail or woods track',
+            locked: !isPro,
+            onTap: isPro ? onSearchTrails! : onUpgrade,
           ),
         if (onFieldManual != null)
           ToolbarSheetOption(

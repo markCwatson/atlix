@@ -250,6 +250,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool _calcPickActive = false;
   BallisticCalcInput? _calcPickInput;
   String? _calcPickRifleId;
+  PointAnnotation? _calcPickPin;
+  PolylineAnnotation? _calcPickLine;
   double _elevationExaggeration = 1.5;
 
   // ── Land overlay state ────────────────────────────────────────────

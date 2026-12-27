@@ -35,6 +35,10 @@ extension _MapScreenShooterOrigin on _MapScreenState {
   /// target. When [lineId] is given, that shot is recomputed afterwards.
   void _beginPick(ShotPickMode mode, {String? lineId}) {
     _pickLineId = lineId;
+    // Any ordinary pick replaces a pending calculator two-point pick.
+    _calcPickActive = false;
+    _calcPickInput = null;
+    _calcPickRifleId = null;
     _cancelPoiMove();
     _originCubit.startPick(mode);
   }
@@ -45,10 +49,10 @@ extension _MapScreenShooterOrigin on _MapScreenState {
     BallisticCalcInput currentInput,
     String? rifleId,
   ) {
+    _beginPick(ShotPickMode.shooter);
     _calcPickActive = true;
     _calcPickInput = currentInput;
     _calcPickRifleId = rifleId;
-    _beginPick(ShotPickMode.shooter);
   }
 
   void _cancelPick() {
@@ -70,12 +74,17 @@ extension _MapScreenShooterOrigin on _MapScreenState {
         return;
       case ShotPickMode.shooter:
         cubit.setCustom(lat, lon);
-        if (ep != null && !_calcPickActive) {
+        if (_calcPickActive) {
+          // Calculator two-point flow: now ask the user to tap the target.
+          cubit.startPick(ShotPickMode.target);
+        } else if (ep != null) {
           _pickLineId = null;
           _runShot(ep.tLat, ep.tLon, replacingLineId: lineId);
         } else {
-          // Two-point flow: now ask the user to tap the target point.
-          cubit.startPick(ShotPickMode.target);
+          _pickLineId = null;
+          _showOriginSnack(
+            'Shooter point set. Long-press a target to calculate from here.',
+          );
         }
       case ShotPickMode.target:
         _pickLineId = null;
@@ -98,6 +107,20 @@ extension _MapScreenShooterOrigin on _MapScreenState {
     }
   }
 
+  /// Removes the pin and line drawn by the last calculator two-point pick.
+  Future<void> _clearCalculatorPickDrawing() async {
+    final pin = _calcPickPin;
+    final line = _calcPickLine;
+    _calcPickPin = null;
+    _calcPickLine = null;
+    try {
+      if (pin != null) await _annotationManager?.delete(pin);
+      if (line != null) await _lineManager?.delete(line);
+    } catch (_) {
+      // Style reloaded or annotation already gone.
+    }
+  }
+
   /// Draws shooter-to-target markers/line, computes horizontal/slant distance
   /// and elevation angle (when elevation data is available), and re-opens the
   /// Ballistic Calculator with those values pre-filled.
@@ -117,15 +140,18 @@ extension _MapScreenShooterOrigin on _MapScreenState {
     final (shooterLat, shooterLon) = origin;
 
     // Draw target marker and line between shooter and target on the map.
+    // Replace the drawing from any earlier calculator pick so unmanaged
+    // pins and lines never pile up on the map.
+    await _clearCalculatorPickDrawing();
     try {
-      await _annotationManager?.create(
+      _calcPickPin = await _annotationManager?.create(
         PointAnnotationOptions(
           geometry: Point(coordinates: Position(targetLon, targetLat)),
           iconSize: 1.5,
           iconImage: 'marker-15',
         ),
       );
-      await _lineManager?.create(
+      _calcPickLine = await _lineManager?.create(
         PolylineAnnotationOptions(
           geometry: LineString(
             coordinates: [

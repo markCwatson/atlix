@@ -244,6 +244,47 @@ void main() {
       expect(upgrades, 0);
     });
 
+    testWidgets('search trails row opens search for Pro, paywall for free', (
+      tester,
+    ) async {
+      var searches = 0, upgrades = 0;
+      await _open(
+        tester,
+        (_) => HikeMenuSheet(
+          isPro: true,
+          onStart: () {},
+          onSaved: () {},
+          onUpgrade: () => upgrades++,
+          onSearchTrails: () => searches++,
+        ),
+      );
+      final row = find.byKey(const Key('hike-option-search-trails'));
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      expect(searches, 1);
+      expect(upgrades, 0);
+      Navigator.of(tester.element(row)).pop();
+      await tester.pumpAndSettle();
+
+      await _open(
+        tester,
+        (_) => HikeMenuSheet(
+          isPro: false,
+          onStart: () {},
+          onSaved: () {},
+          onUpgrade: () => upgrades++,
+          onSearchTrails: () => searches++,
+        ),
+      );
+      final lockedRow = find.byKey(const Key('hike-option-search-trails'));
+      await tester.ensureVisible(lockedRow);
+      await tester.pumpAndSettle();
+      await tester.tap(lockedRow);
+      expect(searches, 1);
+      expect(upgrades, 1);
+    });
+
     testWidgets('trails row is paywalled for free users', (tester) async {
       var trails = 0, upgrades = 0;
       await _open(

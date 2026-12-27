@@ -212,6 +212,10 @@ extension _MapScreenHiking on _MapScreenState {
           Navigator.pop(ctx);
           _toggleTrailOverlay();
         },
+        onSearchTrails: () {
+          Navigator.pop(ctx);
+          _showTrailSearchSheet();
+        },
         onFieldManual: () {
           Navigator.pop(ctx);
           _openFieldManual();
