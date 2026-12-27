@@ -55,6 +55,7 @@ extension _MapScreenMenus on _MapScreenState {
             _parcelOverlayEnabled ||
             _huntingUnitOverlayEnabled ||
             _trailOverlayEnabled ||
+            _campingOverlayEnabled ||
             (_windEnabled && _windField != null) ||
             hikeActive ||
             _measuring;
@@ -202,6 +203,17 @@ extension _MapScreenMenus on _MapScreenState {
       MapMenuEntry(id: 'weather', label: 'Weather', button: _weatherButton()),
       // Distance / elevation measuring (free, every activity profile)
       MapMenuEntry(id: 'measure', label: 'Measure', button: _measureButton()),
+      // Camping (Pro): campsites layer, offline downloads, My Camps & trips
+      MapMenuEntry(
+        id: 'camping',
+        label: 'Camping',
+        button: Builder(
+          builder: (context) {
+            final isPro = context.watch<SubscriptionCubit>().isPro;
+            return _campingButton(isPro: isPro);
+          },
+        ),
+      ),
       // Hike tracking
       MapMenuEntry(
         id: 'hikes',

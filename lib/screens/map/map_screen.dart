@@ -136,6 +136,20 @@ import '../track_result_screen.dart';
 import '../../widgets/backcountry/backcountry.dart';
 import '../../widgets/app_notification.dart';
 
+import '../../models/camping_trip.dart';
+import '../../models/campsite.dart';
+import '../../services/camping/camping_storage_service.dart';
+import '../../services/camping/campsite_fetch_service.dart';
+import '../../services/camping/campsite_parsers.dart';
+import '../../services/saved_photo_store.dart';
+import '../camping/camping_trips_screen.dart';
+import '../camping/my_camps_screen.dart';
+import '../camping/nearest_camps_screen.dart';
+import '../../widgets/camping/camping_menu_sheet.dart';
+import '../../widgets/camping/campsite_filter_sheet.dart';
+import '../../widgets/camping/campsite_info_sheet.dart';
+import '../../widgets/camping/offline_camping_areas_sheet.dart';
+
 part '_weather.dart';
 part '_hiking.dart';
 part '_track_id.dart';
@@ -161,6 +175,7 @@ part '_shown_hike.dart';
 part '_saved_weather.dart';
 part '_map_menus.dart';
 part '_directions.dart';
+part '_camping_overlay.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -252,6 +267,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   String? _calcPickRifleId;
   PointAnnotation? _calcPickPin;
   PolylineAnnotation? _calcPickLine;
+  // ── Camping overlay state (see _camping_overlay.dart) ────────────
+  bool _campingOverlayEnabled = false;
+  CampsiteFilter _campingFilter = CampsiteFilter.empty;
+  List<Campsite> _campingVisibleSites = const [];
+  List<Campsite> _campingLiveCache = const [];
+  final Map<String, Campsite> _campingById = {};
+  Timer? _campingIdleTimer;
   double _elevationExaggeration = 1.5;
 
   // ── Land overlay state ────────────────────────────────────────────
@@ -503,6 +525,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _parcelViewTimer?.cancel();
     _huntingUnitViewTimer?.cancel();
     _trailViewTimer?.cancel();
+    _campingIdleTimer?.cancel();
     _focusWeatherTimer?.cancel();
     _compassSub?.cancel();
     _stopPositionStream();
@@ -759,6 +782,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Style (re)loads drop custom layers: restore the saved-area circle.
     final savedPlayback = _savedPlayback;
     if (savedPlayback != null) unawaited(_drawSavedArea(savedPlayback));
+    if (_campingOverlayEnabled) unawaited(_refreshCampingLayer(fetchOnline: false));
     await _applyStartupCamera();
     final applied = _startupCamera.appliedTarget;
     if (applied == null || !mounted) return;
@@ -1260,10 +1284,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
 
-    if ((_trailOverlayEnabled && _trailPackIds.isNotEmpty) ||
+    if (_campingOverlayEnabled ||
+        (_trailOverlayEnabled && _trailPackIds.isNotEmpty) ||
         (_parcelOverlayEnabled && _parcelPackIds.isNotEmpty) ||
         (_huntingUnitOverlayEnabled && _huntingUnitPackIds.isNotEmpty)) {
       unawaited(() async {
+        if (_campingOverlayEnabled) {
+          if (await _tryInspectCampsite(gesture, lat, lon)) return;
+        }
         if (_trailOverlayEnabled && _trailPackIds.isNotEmpty) {
           if (await _tryInspectTrail(gesture, lat, lon)) return;
         }
@@ -1661,6 +1689,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _onParcelMapIdle();
                       _onHuntingUnitMapIdle();
                       _onTrailMapIdle();
+                      _onCampingMapIdle();
                       _scheduleFocusWeather(); // debounced weather pill
                     },
                     onMapIdleListener: (_) {
@@ -1672,6 +1701,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _onParcelMapIdle();
                       _onHuntingUnitMapIdle();
                       _onTrailMapIdle();
+                      _onCampingMapIdle();
                       _scheduleFocusWeather();
                     },
                   ),

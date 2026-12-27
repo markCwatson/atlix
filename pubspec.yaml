@@ -72,6 +72,7 @@ flutter:
     - assets/icons/car_waypoint_glyphs/
     - assets/ballistics/
     - assets/images/field_manual/
+    - assets/camping/
   # assets:
   #   - images/a_dot_burr.jpeg
   #   - images/a_dot_ham.jpeg

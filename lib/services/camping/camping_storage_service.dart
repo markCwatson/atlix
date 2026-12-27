@@ -1,0 +1,233 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:hive/hive.dart';
+
+import '../../models/camping_trip.dart';
+import '../../models/campsite.dart';
+import '../saved_photo_store.dart';
+
+/// A campsite paired with its straight-line distance in meters from a point.
+class CampsiteWithDistance {
+  final Campsite site;
+  final double distanceMeters;
+
+  const CampsiteWithDistance({
+    required this.site,
+    required this.distanceMeters,
+  });
+}
+
+/// Computes Haversine distance in meters between two WGS84 coordinates.
+double haversineDistanceMeters(
+  double lat1,
+  double lon1,
+  double lat2,
+  double lon2,
+) {
+  const earthRadiusM = 6371000.0;
+  final dLat = _toRad(lat2 - lat1);
+  final dLon = _toRad(lon2 - lon1);
+  final a =
+      math.sin(dLat / 2) * math.sin(dLat / 2) +
+      math.cos(_toRad(lat1)) *
+          math.cos(_toRad(lat2)) *
+          math.sin(dLon / 2) *
+          math.sin(dLon / 2);
+  final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+  return earthRadiusM * c;
+}
+
+double _toRad(double deg) => deg * math.pi / 180.0;
+
+/// Sorts [sites] by ascending Haversine distance from ([fromLat], [fromLon]).
+List<CampsiteWithDistance> sortCampsitesByDistance(
+  Iterable<Campsite> sites, {
+  required double fromLat,
+  required double fromLon,
+  bool excludeIndividualSites = true,
+}) {
+  final list = <CampsiteWithDistance>[];
+  for (final s in sites) {
+    if (excludeIndividualSites && s.type == CampsiteType.individualSite) {
+      continue;
+    }
+    list.add(
+      CampsiteWithDistance(
+        site: s,
+        distanceMeters: haversineDistanceMeters(fromLat, fromLon, s.lat, s.lon),
+      ),
+    );
+  }
+  list.sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters));
+  return list;
+}
+
+/// Hive-backed local storage for downloaded offline camping areas, private
+/// My Camps pins, and multi-night Camping Trips.
+class CampingStorageService {
+  static const String areasBoxName = 'camping_offline_areas_v1';
+  static const String areaSitesBoxName = 'camping_offline_sites_v1';
+  static const String myCampsBoxName = 'camping_my_camps_v1';
+  static const String tripsBoxName = 'camping_trips_v1';
+
+  static final CampingStorageService instance = CampingStorageService();
+
+  final String _prefix;
+
+  CampingStorageService({String boxPrefix = ''}) : _prefix = boxPrefix;
+
+  Future<Box<String>> _open(String name) async {
+    final full = '$_prefix$name';
+    if (Hive.isBoxOpen(full)) return Hive.box<String>(full);
+    return Hive.openBox<String>(full);
+  }
+
+  Future<void> saveOfflineArea(
+    OfflineCampingArea area,
+    List<Campsite> sites,
+  ) async {
+    final areasBox = await _open(areasBoxName);
+    final sitesBox = await _open(areaSitesBoxName);
+    final updatedArea = OfflineCampingArea(
+      id: area.id,
+      name: area.name,
+      minLat: area.minLat,
+      minLon: area.minLon,
+      maxLat: area.maxLat,
+      maxLon: area.maxLon,
+      siteCount: sites.length,
+      downloadedAt: area.downloadedAt,
+    );
+    await areasBox.put(area.id, jsonEncode(updatedArea.toJson()));
+    await sitesBox.put(
+      area.id,
+      jsonEncode(sites.map((s) => s.toJson()).toList()),
+    );
+  }
+
+  Future<List<OfflineCampingArea>> listOfflineAreas() async {
+    final areasBox = await _open(areasBoxName);
+    final out = <OfflineCampingArea>[];
+    for (final raw in areasBox.values) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          out.add(OfflineCampingArea.fromJson(decoded));
+        }
+      } catch (_) {}
+    }
+    out.sort((a, b) => b.downloadedAt.compareTo(a.downloadedAt));
+    return out;
+  }
+
+  Future<void> deleteOfflineArea(String areaId) async {
+    final areasBox = await _open(areasBoxName);
+    final sitesBox = await _open(areaSitesBoxName);
+    await areasBox.delete(areaId);
+    await sitesBox.delete(areaId);
+  }
+
+  Future<List<Campsite>> loadAllOfflineSites() async {
+    final sitesBox = await _open(areaSitesBoxName);
+    final byId = <String, Campsite>{};
+    for (final raw in sitesBox.values) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          for (final item in decoded) {
+            if (item is Map) {
+              final s = Campsite.fromJson(Map<String, dynamic>.from(item));
+              byId[s.id] = s;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    return byId.values.toList();
+  }
+
+  Future<List<Campsite>> loadOfflineSitesInBounds({
+    required double minLat,
+    required double minLon,
+    required double maxLat,
+    required double maxLon,
+  }) async {
+    final all = await loadAllOfflineSites();
+    return all
+        .where(
+          (s) =>
+              s.lat >= minLat &&
+              s.lat <= maxLat &&
+              s.lon >= minLon &&
+              s.lon <= maxLon,
+        )
+        .toList();
+  }
+
+  Future<List<Campsite>> loadMyCamps() async {
+    final box = await _open(myCampsBoxName);
+    final out = <Campsite>[];
+    for (final raw in box.values) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          out.add(Campsite.fromJson(decoded));
+        }
+      } catch (_) {}
+    }
+    out.sort(
+      (a, b) => (b.createdAt ?? DateTime(2000)).compareTo(
+        a.createdAt ?? DateTime(2000),
+      ),
+    );
+    return out;
+  }
+
+  Future<void> saveMyCamp(Campsite camp) async {
+    final box = await _open(myCampsBoxName);
+    await box.put(camp.id, jsonEncode(camp.toJson()));
+  }
+
+  Future<void> deleteMyCamp(String campId) async {
+    final box = await _open(myCampsBoxName);
+    await box.delete(campId);
+  }
+
+  Future<Set<String>> referencedPhotoNames() async {
+    final camps = await loadMyCamps();
+    final names = <String>{};
+    for (final c in camps) {
+      final p = c.photoPath;
+      if (p != null && p.isNotEmpty) {
+        names.add(SavedPhotoStore.fileName(p));
+      }
+    }
+    return names;
+  }
+
+  Future<List<CampingTrip>> loadTrips() async {
+    final box = await _open(tripsBoxName);
+    final out = <CampingTrip>[];
+    for (final raw in box.values) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          out.add(CampingTrip.fromJson(decoded));
+        }
+      } catch (_) {}
+    }
+    out.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return out;
+  }
+
+  Future<void> saveTrip(CampingTrip trip) async {
+    final box = await _open(tripsBoxName);
+    await box.put(trip.id, jsonEncode(trip.toJson()));
+  }
+
+  Future<void> deleteTrip(String tripId) async {
+    final box = await _open(tripsBoxName);
+    await box.delete(tripId);
+  }
+}
