@@ -140,7 +140,7 @@ extension _MapScreenAiPlacement on _MapScreenState {
     if (!_aiPlacement.active) return const [];
     return [
       Positioned(
-        top: MediaQuery.of(context).padding.top + 82,
+        top: MediaQuery.of(context).padding.top + 82 + _gpsHudBand,
         left: 12,
         right: 12,
         child: Center(

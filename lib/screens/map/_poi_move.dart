@@ -107,7 +107,7 @@ extension _MapScreenPoiMove on _MapScreenState {
   Widget _poiMoveBanner(BuildContext context) {
     if (!_poiMove.active) return const SizedBox.shrink();
     return Positioned(
-      top: MediaQuery.of(context).padding.top + 82,
+      top: MediaQuery.of(context).padding.top + 82 + _gpsHudBand,
       left: 12,
       right: 12,
       child: Center(

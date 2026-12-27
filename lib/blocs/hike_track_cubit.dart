@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 
 import '../ballistics/conversions.dart';
 import '../models/hike_track.dart';
+import '../services/gps_fix_store.dart';
 import '../services/hike_track_service.dart';
 import '../services/trip_service.dart';
 
@@ -390,6 +391,9 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
   }
 
   void _onPosition(Position pos) {
+    // The map's own stream is stopped while a hike records, so feed the
+    // GPS HUD from the hike stream instead (no extra subscription).
+    GpsFixStore.instance.report(pos);
     final point = HikePoint(
       lat: pos.latitude,
       lon: pos.longitude,

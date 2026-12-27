@@ -122,7 +122,7 @@ extension _MapScreenHikerTools on _MapScreenState {
         final m = _hikerTools.measure;
         if (!m.active) return const SizedBox.shrink();
         return Positioned(
-          top: MediaQuery.of(context).padding.top + 82,
+          top: MediaQuery.of(context).padding.top + 82 + _gpsHudBand,
           left: 12,
           right: 12,
           child: m.isPlanning

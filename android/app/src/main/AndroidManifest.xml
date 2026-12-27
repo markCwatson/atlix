@@ -13,8 +13,8 @@
          Google Play hide the app from devices without that hardware (some
          tablets, TVs and phones). The camera is only used by optional AR
          views, which fall back to a drawn background, so neither is required. -->
-    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" tools:replace="android:required" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>

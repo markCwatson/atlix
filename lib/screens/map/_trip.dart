@@ -260,7 +260,7 @@ extension _MapScreenTrip on _MapScreenState {
     return [
       if (_tripLayer.pickWaypoint)
         Positioned(
-          top: top + 82,
+          top: top + 82 + _gpsHudBand,
           left: 12,
           right: 12,
           child: Center(
@@ -298,7 +298,7 @@ extension _MapScreenTrip on _MapScreenState {
           ),
         ),
       TripOverlayLayer(
-        top: top + 82,
+        top: top + 82 + _gpsHudBand,
         onPause: () => context.read<HikeTrackCubit>().pause(),
         onResume: () {
           _stopPositionStream();
