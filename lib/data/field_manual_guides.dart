@@ -16,6 +16,8 @@ const _forest = {
   B.mountainAlpine,
 };
 const _doctrine = 'FM 21-76 / TC 3-21.76, NOLS, SAR protocols';
+const _sanitation =
+    'Leave No Trace Principle 3 (Dispose of Waste Properly); tongue-in-cheek field doctrine';
 
 const List<FieldGuide> kFieldGuides = [
   // ───────────── 1. Priorities & First Aid ─────────────
@@ -1123,6 +1125,299 @@ const List<FieldGuide> kFieldGuides = [
     ],
     packItems: ['Regional plant guide', 'Atlix Plant ID'],
     source: 'FM 21-76 edible plants, regional extension service guides',
+  ),
+
+  // ───────────── 8. Sanitation Protocols (tongue-in-cheek) ─────────────
+  // Joke chapter: deadpan tone, but the Leave No Trace facts are real
+  // (cathole 15–20 cm deep, 60 m / 200 ft from water, trails and camps,
+  // pack out toilet paper).
+  FieldGuide(
+    id: 'sanitation_classic_squat',
+    title: 'The Classic Squat',
+    subtitle:
+        'Foundational pooping technique; the standard all others are judged against',
+    category: C.sanitation,
+    priority: 1,
+    steps: [
+      'Survey the site. Select ground at least 60 m (200 ft) from water, trails and camp. Pace it out; 59 m is a disciplinary matter.',
+      'Excavate a cathole 15–20 cm (6–8 in) deep with a trowel. Retain the removed soil in a neat spoil pile for later reinstatement.',
+      'Inspect the excavation. Confirm depth, stability of the rim and absence of roots, rocks and unimpressed wildlife.',
+      'Assume the regulation squat: feet flat, heels down, knees out, back straight. Hover directly over the cathole. Dignity is mandatory.',
+      'Verify stability. A thumbs-up is optional but strongly encouraged by the manual.',
+      'Backfill with the reserved soil, disguise with leaves and natural debris, and pack out all toilet paper in a sealed bag. Leave no trace of the operation.',
+    ],
+    regionNotes: {
+      B.aridDesert:
+          'Desert soils are thin and hard; a sturdy trowel is issued equipment, not a suggestion.',
+      B.subarcticTundra:
+          'Above the treeline, soils are shallow. Dig where soil exists, and never in snowmelt draining to water.',
+    },
+    seasonNotes: {
+      S.winter:
+          'Frozen ground: carry a trowel with authority. If digging is impossible, pack it out in a wag bag where required.',
+    },
+    mistakes: [
+      'Squatting on tiptoe. Heel contact with the ground is a stability requirement.',
+      'Digging within 60 m of water, a trail or camp.',
+      'Burying toilet paper. It does not decompose on your schedule; pack it out.',
+    ],
+    naturalMaterials: ['Loose soil', 'Leaf litter for disguise'],
+    packItems: [
+      'Trowel',
+      'Toilet paper',
+      'Sealable waste bag',
+      'Hand sanitizer',
+    ],
+    source: _sanitation,
+  ),
+  FieldGuide(
+    id: 'sanitation_pole_dancer',
+    title: 'The Pole-Dancer',
+    subtitle:
+        'Assisted pooping technique using a live sapling as a balance aid',
+    category: C.sanitation,
+    priority: 1,
+    steps: [
+      'Dig a cathole 15–20 cm deep at least 60 m (200 ft) from water, trails and camp, immediately beside a suitable sapling.',
+      'Select a live sapling approximately wrist-thick. It must be rooted, vertical and free of thorns, ants and prior claimants.',
+      'Inspect the sapling. Grasp and apply gentle lateral pressure to confirm it is firmly rooted. A sapling that moves is not a sapling; it is a liability.',
+      'Grip the sapling with both hands at chest height and descend in a controlled manner into the squat position.',
+      'Hold firm throughout the procedure. The sapling is a balance aid, not a swing, and spinning is prohibited.',
+      'Release the sapling, backfill the cathole, disguise the site and pack out all toilet paper. Leave the sapling exactly as issued.',
+    ],
+    seasonNotes: {
+      S.winter:
+          'Saplings may be brittle in deep cold. Test gently; a snapped sapling is an incident report.',
+      S.spring:
+          'New growth is flexible but tender. Do not strip leaves for camouflage.',
+    },
+    mistakes: [
+      'Uprooting or breaking the sapling. Live vegetation is not consumable equipment.',
+      'Selecting a dead sapling, which will fail at the worst possible moment.',
+      'Choosing a sapling within 60 m of a trail, where your technique will be reviewed by the public.',
+    ],
+    naturalMaterials: ['Live wrist-thick sapling', 'Loose soil'],
+    packItems: [
+      'Trowel',
+      'Toilet paper',
+      'Sealable waste bag',
+      'Hand sanitizer',
+    ],
+    source: _sanitation,
+  ),
+  FieldGuide(
+    id: 'sanitation_break_dancer',
+    title: 'The Break-Dancer',
+    subtitle:
+        'Advanced counterbalanced pooping technique for operators lacking natural support',
+    category: C.sanitation,
+    priority: 1,
+    steps: [
+      'Dig a cathole 15–20 cm deep at least 60 m (200 ft) from water, trails and camp, on level ground with room to extend a limb.',
+      'Squat beside the cathole and assess your balance. Note any tendency to tip rearward; this is the condition the technique corrects.',
+      'Lean back slightly and plant one hand on the ground behind you. This is the signature break-dance posture.',
+      'Keep that hand grounded for stability throughout. The free arm may be extended forward as a counterbalance.',
+      'Rise, backfill the cathole with the reserved soil, disguise it, and pack out all toilet paper in a sealed bag.',
+      'Depart with composure. Do not discuss the manoeuvre.',
+    ],
+    regionNotes: {
+      B.southeastCoastal:
+          'Inspect the ground behind you for fire ants, snakes and other parties before planting a hand.',
+      B.aridDesert:
+          'Desert ground may be hot or home to scorpions. Inspect before placing a hand.',
+    },
+    mistakes: [
+      'Attempting the technique on a slope, where the counterbalance becomes a descent.',
+      'Placing the supporting hand in mud, cactus or an existing cathole.',
+      'Performing spins. This is sanitation, not a competition.',
+    ],
+    naturalMaterials: ['Level ground', 'Loose soil'],
+    packItems: [
+      'Trowel',
+      'Toilet paper',
+      'Sealable waste bag',
+      'Hand sanitizer',
+    ],
+    source: _sanitation,
+  ),
+  FieldGuide(
+    id: 'sanitation_tree_lean',
+    title: 'The Tree Lean',
+    subtitle: 'Supported pooping technique using a mature tree as a backrest',
+    category: C.sanitation,
+    priority: 1,
+    steps: [
+      'Select a sturdy, living tree. Look up first and reject any tree with dead limbs overhead ("widowmakers").',
+      'Dig a cathole 15–20 cm deep at the base of the tree, on the side you intend to occupy, at least 60 m (200 ft) from water, trails and camp.',
+      'Stand with your back flat against the trunk, feet positioned slightly forward of the cathole.',
+      'Slide down the trunk in a controlled manner into a supported squat. The tree bears the load; you retain command.',
+      'Stand tall and survey your work. Confirm the site is secure and no equipment has been left behind.',
+      'Backfill the cathole, disguise it, pack out all toilet paper, and depart, leaving the site as found.',
+    ],
+    regionNotes: {
+      B.pnwRainforest:
+          'Mossy trunks are slick when wet. Test your footing before committing to the descent.',
+      B.borealAcadian:
+          'Spruce trunks are sticky with resin. Inspect your shirt before returning to camp.',
+    },
+    seasonNotes: {
+      S.fall:
+          'Check the base of the tree for fallen nuts and, in some regions, for hunters who had the same idea.',
+    },
+    mistakes: [
+      'Leaning on a dead or leaning tree, which may join you on the ground.',
+      'Damaging bark with a trowel or boots. The tree is a partner, not a target.',
+      'Skipping the overhead check for widowmakers.',
+    ],
+    naturalMaterials: ['Sturdy living tree', 'Loose soil'],
+    packItems: [
+      'Trowel',
+      'Toilet paper',
+      'Sealable waste bag',
+      'Hand sanitizer',
+    ],
+    source: _sanitation,
+  ),
+  FieldGuide(
+    id: 'sanitation_log_hanger',
+    title: 'The Log Hanger',
+    subtitle: 'Seated pooping technique conducted at the edge of a fallen log',
+    category: C.sanitation,
+    priority: 1,
+    steps: [
+      'Survey the site. Select ground at least 60 m (200 ft) from water, trails and camp, and locate a fallen log.',
+      'Find a solid fallen log and dig a cathole 15–20 cm deep in the ground directly beside it.',
+      'Test the log. Press down firmly and confirm it will not roll, shift or crumble. A log that rolls is a hazard, not furniture.',
+      'Sit at the edge of the log, not on top of it, leaning back against its side with the cathole directly below. Sitting on top is a different and inferior technique.',
+      'Stand, backfill the cathole, disguise it with natural debris and pack out all toilet paper.',
+      'Depart, leaving the site as found. The log is to be left in place for the next operator.',
+    ],
+    regionNotes: {
+      B.pnwRainforest:
+          'Rotten nurse logs look solid and are not. Test thoroughly.',
+      B.southeastCoastal:
+          'Check logs for snakes, spiders and fire ants before sitting.',
+    },
+    mistakes: [
+      'Sitting on top of the log. This is not the Log Hanger; it is a picnic.',
+      'Using a rotten or unstable log.',
+      'Moving or cutting the log. Leave it for wildlife and future operators.',
+    ],
+    naturalMaterials: ['Solid fallen log', 'Loose soil'],
+    packItems: [
+      'Trowel',
+      'Toilet paper',
+      'Sealable waste bag',
+      'Hand sanitizer',
+    ],
+    source: _sanitation,
+  ),
+  FieldGuide(
+    id: 'sanitation_windbreaker',
+    title: 'The Windbreaker',
+    subtitle: 'Wind-aware pooping technique; orientation is everything',
+    category: C.sanitation,
+    priority: 1,
+    steps: [
+      'Survey the site. Select ground at least 60 m (200 ft) from water, trails and camp, preferably not upwind of camp.',
+      'Raise a wetted finger and read the wind. Record the direction mentally; there will be no second briefing.',
+      'Toss a pinch of dry grass or dust and confirm the wind direction. If the two readings disagree, trust the grass.',
+      'Dig a cathole 15–20 cm deep and take position so the wind is at your back.',
+      'Assume the regulation squat, facing downwind. Maintain this orientation regardless of comfort or pride.',
+      'Backfill the cathole, disguise it and pack out all toilet paper, which the wind will otherwise attempt to redistribute.',
+    ],
+    regionNotes: {
+      B.plainsPrairie:
+          'Prairie winds are strong and constant. Secure toilet paper before it begins its journey.',
+      B.mountainAlpine:
+          'Ridge winds shift quickly. Re-check direction immediately before proceeding.',
+    },
+    seasonNotes: {
+      S.winter:
+          'Cold winds make this technique feel longer than it is. Be efficient.',
+    },
+    mistakes: [
+      'Facing into the wind. The consequences are self-explanatory.',
+      'Siting upwind of camp, the kitchen or your hiking partners.',
+      'Letting the wind carry off toilet paper. Pack it out.',
+    ],
+    naturalMaterials: ['Dry grass or dust', 'Loose soil'],
+    packItems: [
+      'Trowel',
+      'Toilet paper',
+      'Sealable waste bag',
+      'Hand sanitizer',
+    ],
+    source: _sanitation,
+  ),
+  FieldGuide(
+    id: 'sanitation_ninja',
+    title: 'The Ninja',
+    subtitle:
+        'Low-visibility pooping technique for use near trailheads and other people',
+    category: C.sanitation,
+    priority: 1,
+    steps: [
+      'Leave the trailhead unseen. Move quietly and deliberately, at least 60 m (200 ft) from the trail, water and camp.',
+      'Use tree cover. Pause behind a trunk and scan for approaching hikers before proceeding.',
+      'Conceal yourself behind a bush and confirm the area is clear. Patience is a tactical asset.',
+      'Dig a cathole 15–20 cm deep, silently. Loud digging compromises the operation.',
+      'Assume the low-profile squat, keeping your silhouette below the surrounding vegetation.',
+      'Erase all trace: backfill, disguise and pack out all toilet paper. Depart as though you were never there.',
+    ],
+    seasonNotes: {
+      S.fall: 'Dry leaves are loud underfoot. Move slowly.',
+      S.winter: 'Snow records footprints. Choose your exit route with care.',
+    },
+    mistakes: [
+      'Stopping too close to the trailhead because it was convenient.',
+      'Wearing bright colours. Stealth begins with wardrobe.',
+      'Leaving toilet paper behind, which identifies the operative.',
+    ],
+    naturalMaterials: ['Tree cover', 'Bushes', 'Loose soil'],
+    packItems: [
+      'Trowel',
+      'Toilet paper',
+      'Sealable waste bag',
+      'Hand sanitizer',
+    ],
+    source: _sanitation,
+  ),
+  FieldGuide(
+    id: 'sanitation_panic_sprint',
+    title: 'The Panic Sprint',
+    subtitle: 'Emergency pooping protocol for sudden and urgent situations',
+    category: C.sanitation,
+    priority: 1,
+    steps: [
+      'Recognize Code Brown. Remain calm. Panic is permitted only in the legs.',
+      'Sprint at least 60 m (200 ft) from the trail, water and camp, carrying trowel and toilet paper.',
+      'Dig fast, but dig properly: the cathole must still be 15–20 cm deep. Emergencies do not waive the standard.',
+      'Assume the emergency squat. Execute the procedure.',
+      'Backfill the cathole, disguise it and pack out all toilet paper, even under time pressure.',
+      'Resume the hike and report nothing. The incident is closed.',
+    ],
+    regionNotes: {
+      B.aridDesert:
+          'Open desert offers little cover. Distance is your concealment; keep running.',
+    },
+    seasonNotes: {
+      S.winter:
+          'Bulky winter layers slow the response. Practise the drill in advance.',
+    },
+    mistakes: [
+      'Stopping short of 60 m because the situation felt urgent.',
+      'Digging a shallow cathole in haste.',
+      'Abandoning toilet paper at the scene.',
+    ],
+    naturalMaterials: ['Loose soil'],
+    packItems: [
+      'Trowel (keep it handy)',
+      'Toilet paper',
+      'Sealable waste bag',
+      'Hand sanitizer',
+    ],
+    source: _sanitation,
   ),
 ];
 
