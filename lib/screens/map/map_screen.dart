@@ -29,6 +29,7 @@ import '../../blocs/trip_session_cubit.dart';
 import '../../models/trip.dart';
 import '../../services/hike_track_service.dart';
 import '../../services/poi_move_controller.dart';
+import '../../services/map_banner_ad_controller.dart';
 import '../../widgets/waypoint_move_banner.dart';
 import '../../widgets/waypoint_photo_gallery.dart';
 import '../../widgets/trip/route_builder_panel.dart';
@@ -230,7 +231,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   int _shooterPinSeq = 0; // guards against racing pin updates
   String? _pickLineId; // shot to recompute when a shooter/target pick lands
   StreamSubscription<ShooterOriginState>? _originSub;
-  BannerAd? _bannerAd;
+  late final MapBannerAdController _bannerAds = MapBannerAdController(
+    adUnitId: () => AdService.bannerAdUnitId,
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
+  BannerAd? get _bannerAd => _bannerAds.visibleAd;
   StreamSubscription<SubscriptionState>? _subSub;
   bool _compassEnabled = false;
   double? _heading;
@@ -439,16 +446,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Only load ads for free-tier users
     final subCubit = context.read<SubscriptionCubit>();
     if (subCubit.state is! SubscriptionPro) {
+      _bannerAds.enable();
       // Defer ad loading until after the first frame so MediaQuery is available
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _loadBannerAd();
+        if (mounted) _syncBannerAd();
       });
     }
     // Listen for subscription changes to hide ads after purchase
     _subSub = subCubit.stream.listen((state) {
-      if (state is SubscriptionPro && _bannerAd != null) {
-        _bannerAd!.dispose();
-        if (mounted) setState(() => _bannerAd = null);
+      if (state is SubscriptionPro && _bannerAds.enabled) {
+        _bannerAds.disableAndDisposeAd();
       }
     });
     // Adjust zoom when profile loads/changes (shotgun → closer)
@@ -579,7 +586,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _unitsSub?.cancel();
     _originSub?.cancel();
     _disposeSharedWaypointLinks();
-    _bannerAd?.dispose();
+    _bannerAds.dispose();
     _backToCamp.close();
     _waypointDirections.close();
     _disposeHikerTools();
@@ -590,32 +597,27 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  void _loadBannerAd() async {
-    final width = MediaQuery.sizeOf(context).width.truncate();
-    if (width == 0) return;
-
-    // Use an anchored adaptive banner sized to the screen width
-    final adSize = await AdSize.getAnchoredAdaptiveBannerAdSize(
-      Orientation.portrait,
-      width,
+  /// Loads the banner for the current orientation, or reloads it when the
+  /// orientation changed: portrait keeps the anchored adaptive banner sized
+  /// to the screen width, landscape uses the slim fixed 320x50 banner.
+  void _syncBannerAd() {
+    if (!mounted) return;
+    _bannerAds.sync(
+      orientation: MediaQuery.orientationOf(context),
+      portraitWidth: MediaQuery.sizeOf(context).width.truncate(),
     );
+  }
 
-    if (adSize == null || !mounted) return;
-
-    _bannerAd = BannerAd(
-      adUnitId: AdService.bannerAdUnitId,
-      size: adSize,
-      request: const AdRequest(nonPersonalizedAds: true),
-      listener: BannerAdListener(
-        onAdLoaded: (ad) {
-          if (mounted) setState(() {});
-        },
-        onAdFailedToLoad: (ad, error) {
-          ad.dispose();
-          _bannerAd = null;
-        },
-      ),
-    )..load();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Reload the banner at the right size after a rotation. The controller
+    // ignores repeats for the orientation it already requested. Deferred to
+    // after the frame because syncing can retire an ad and ask for a rebuild,
+    // which is not allowed while dependencies are changing.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncBannerAd();
+    });
   }
 
   void _stopPositionStream() {
@@ -2501,7 +2503,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               child: SizedBox(
                 width: _bannerAd!.size.width.toDouble(),
                 height: _bannerAd!.size.height.toDouble(),
-                child: AdWidget(ad: _bannerAd!),
+                // Keyed by ad so a replacement ad gets a fresh AdWidget
+                // instead of reusing the previous ad's element.
+                child: AdWidget(key: ObjectKey(_bannerAd), ad: _bannerAd!),
               ),
             ),
         ],
