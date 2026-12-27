@@ -125,6 +125,9 @@ class ConstellationBoundaries {
 }
 
 /// Builds a [SkyScene], skipping every computation for layers that are off.
+/// Placeholder centre for constellations whose name label is not computed.
+const SkyVec _noCentre = SkyVec(0, 0, 1, 0, 90);
+
 class SkySceneBuilder {
   final SkyCatalog? catalog;
   final List<List<({double raDeg, double decDeg})>>? boundaries;
@@ -187,6 +190,8 @@ class SkySceneBuilder {
 
     if (cat != null && (layers.constellationLines || layers.constellationNames)) {
       final curated = prefs.detail.curatedConstellations;
+      // Centres are only used for constellation name labels.
+      final needCentres = layers.constellationNames && layers.labels;
       for (final c in cat.constellations) {
         if (curated && !kSimpleConstellationIds.contains(c.id)) continue;
         final lines = <ScenePolyline>[];
@@ -200,12 +205,14 @@ class SkySceneBuilder {
             if (pts.length >= 2) lines.add(ScenePolyline(pts));
           }
         }
-        stats.constellationPoints++;
-        figures.add(SceneConstellation(
-          c,
-          lines,
-          _star(c.centerRaDeg, c.centerDecDeg, utc: utc),
-        ));
+        SkyVec centre;
+        if (needCentres) {
+          stats.constellationPoints++;
+          centre = _star(c.centerRaDeg, c.centerDecDeg, utc: utc);
+        } else {
+          centre = _noCentre;
+        }
+        figures.add(SceneConstellation(c, lines, centre));
       }
       if (curated && layers.constellationNames && layers.labels) {
         pleiades = _star(kPleiadesRaDeg, kPleiadesDecDeg, utc: utc);

@@ -23,8 +23,13 @@ class SkyVec {
   bool get belowHorizon => altDeg < 0.0;
 }
 
-/// Stereographic tangent projection around a view direction, identical to the
-/// original Star Finder projection but with the view basis cached per frame.
+/// Tangent projection around a view direction, with the view basis cached per
+/// frame.
+///
+/// In the drawn-sky mode ([gnomonic] false) this is the original stereographic
+/// projection. When the camera is live the overlay sits on the camera image,
+/// which is a gnomonic (rectilinear) projection, so [gnomonic] true uses
+/// x = (v . right) / cosC, y = (v . up) / cosC.
 ///
 /// [fovDeg] is the horizontal field of view across the screen width.
 class SkyProjector {
@@ -32,6 +37,15 @@ class SkyProjector {
   final double viewAzDeg;
   final double viewAltDeg;
   final double fovDeg;
+
+  /// True for the camera overlay (gnomonic), false for the drawn sky
+  /// (stereographic).
+  final bool gnomonic;
+
+  /// Points this close to (or behind) the plane through the viewer
+  /// perpendicular to the view direction are rejected in gnomonic mode,
+  /// where they would project to infinity.
+  static const double gnomonicMinCos = 1e-3;
 
   late final double _ve, _vn, _vu;
   late final double _re, _rn;
@@ -43,6 +57,7 @@ class SkyProjector {
     required this.viewAzDeg,
     required this.viewAltDeg,
     required this.fovDeg,
+    this.gnomonic = false,
   }) {
     final az0 = viewAzDeg * math.pi / 180.0;
     final alt0 = viewAltDeg * math.pi / 180.0;
@@ -70,10 +85,19 @@ class SkyProjector {
   /// false, points far outside the screen are also null.
   Offset? project(SkyVec v, {bool allowOffscreen = false, double margin = 60}) {
     final cosC = cosFromCentre(v);
-    if (cosC <= 0.05) return null;
-    final k = 2.0 / (1.0 + cosC);
-    final x = k * (v.east * _re + v.north * _rn);
-    final y = k * (v.east * _ue + v.north * _un + v.up * _uu);
+    final double x, y;
+    if (gnomonic) {
+      if (cosC <= gnomonicMinCos) return null;
+      x = (v.east * _re + v.north * _rn) / cosC;
+      y = (v.east * _ue + v.north * _un + v.up * _uu) / cosC;
+    } else {
+      // Off-screen queries (line endpoints) keep points until they are
+      // behind the camera; point queries keep the original 0.05 cutoff.
+      if (cosC <= (allowOffscreen ? 0.0 : 0.05)) return null;
+      final k = 2.0 / (1.0 + cosC);
+      x = k * (v.east * _re + v.north * _rn);
+      y = k * (v.east * _ue + v.north * _un + v.up * _uu);
+    }
     final sx = _cx + x * _scale;
     final sy = _cy - y * _scale;
     if (!allowOffscreen &&

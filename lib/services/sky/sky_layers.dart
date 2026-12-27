@@ -331,7 +331,12 @@ class StarFinderPrefsStore {
     debugOnSave?.call(prefs);
     try {
       final f = await _file();
-      if (f != null) await f.writeAsString(prefs.encode(), flush: true);
+      if (f != null) {
+        // Atomic write: a crash mid-write leaves the previous file intact.
+        final tmp = File('${f.path}.tmp');
+        await tmp.writeAsString(prefs.encode(), flush: true);
+        await tmp.rename(f.path);
+      }
     } catch (_) {}
   }
 

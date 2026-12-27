@@ -163,9 +163,16 @@ class StarFinderScreen extends StatefulWidget {
   @visibleForTesting
   static SkyComputeStats? debugLastStats;
 
-  /// Per-paint durations in microseconds (benchmarks).
+  /// Per-paint durations in microseconds (benchmarks). Only recorded while
+  /// [debugRecordPaintTimes] is true, so normal use never allocates a
+  /// stopwatch or grows this list per frame.
   @visibleForTesting
   static final List<int> debugPaintUs = [];
+
+  /// Benchmark flag: record each paint duration in [debugPaintUs]. Off by
+  /// default (always off in release unless a benchmark turns it on).
+  @visibleForTesting
+  static bool debugRecordPaintTimes = false;
 
   /// Number of sky scene rebuilds since launch (tests / benchmarks).
   @visibleForTesting
@@ -312,7 +319,7 @@ class _StarFinderScreenState extends State<StarFinderScreen>
   }
 
   void _rebuildScene() {
-    if (!mounted && _builder != null) return;
+    if (!mounted) return;
     _builder = SkySceneBuilder(
       catalog: _catalog,
       boundaries: _boundaries,
@@ -434,6 +441,7 @@ class _StarFinderScreenState extends State<StarFinderScreen>
   Size _screenSize = const Size(430, 932);
 
   void _syncPose() {
+    if (!mounted) return;
     _pose.value = _SkyPose(_viewAz, _viewAlt, _effectiveFov(_screenSize));
   }
 
@@ -448,6 +456,7 @@ class _StarFinderScreenState extends State<StarFinderScreen>
   Future<void> _startCamera({bool auto = false}) async {
     if (_cameraStarting || _cameraEnabled) return;
     _cameraStarting = true;
+    CameraController? ctrl;
     try {
       final cams = await availableCameras();
       if (cams.isEmpty) {
@@ -460,22 +469,31 @@ class _StarFinderScreenState extends State<StarFinderScreen>
         (c) => c.lensDirection == CameraLensDirection.back,
         orElse: () => cams.first,
       );
-      final ctrl = CameraController(
+      ctrl = CameraController(
         back,
         ResolutionPreset.high,
         enableAudio: false,
       );
       await ctrl.initialize();
       final fov = await CameraFovService.backCameraLandscapeHorizontalFovDeg();
-      if (!mounted) {
+      final life = _lifecycle;
+      final backgrounded = life == AppLifecycleState.inactive ||
+          life == AppLifecycleState.paused ||
+          life == AppLifecycleState.hidden ||
+          life == AppLifecycleState.detached;
+      if (!mounted || backgrounded) {
+        // Finished initializing after the screen closed or while the app was
+        // in the background: release the camera instead of showing it.
         await ctrl.dispose();
+        ctrl = null;
         return;
       }
       try {
         await ctrl.lockCaptureOrientation(DeviceOrientation.portraitUp);
       } catch (_) {}
+      _cameraController = ctrl;
+      ctrl = null; // ownership moved to _cameraController
       setState(() {
-        _cameraController = ctrl;
         _cameraEnabled = true;
         _cameraDenied = false;
         _cameraStatusNote = null;
@@ -483,6 +501,8 @@ class _StarFinderScreenState extends State<StarFinderScreen>
       });
       _syncPose();
     } on CameraException catch (e) {
+      await _disposeQuietly(ctrl);
+      ctrl = null;
       final denied = e.code == 'CameraAccessDenied' ||
           e.code == 'CameraAccessDeniedWithoutPrompt' ||
           e.code == 'CameraAccessRestricted';
@@ -495,12 +515,20 @@ class _StarFinderScreenState extends State<StarFinderScreen>
         });
       }
     } catch (_) {
+      await _disposeQuietly(ctrl);
+      ctrl = null;
       if (mounted && !auto) {
         setState(() => _cameraStatusNote = 'Camera unavailable');
       }
     } finally {
       _cameraStarting = false;
     }
+  }
+
+  static Future<void> _disposeQuietly(CameraController? c) async {
+    try {
+      await c?.dispose();
+    } catch (_) {}
   }
 
   Future<void> _stopCamera() async {
@@ -530,13 +558,21 @@ class _StarFinderScreenState extends State<StarFinderScreen>
     }
   }
 
+  AppLifecycleState _lifecycle = AppLifecycleState.resumed;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
-      if (_cameraEnabled) {
+    _lifecycle = state;
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      if (_cameraEnabled || _cameraController != null) {
         final c = _cameraController;
         _cameraController = null;
         _cameraEnabled = false;
+        // Rebuild so the preview and the camera chip reflect the release.
+        if (mounted) setState(() {});
+        _syncPose();
         c?.dispose();
       }
     } else if (state == AppLifecycleState.resumed) {
@@ -1323,15 +1359,19 @@ class _SkyDomePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final sw = Stopwatch()..start();
+    final sw = StarFinderScreen.debugRecordPaintTimes
+        ? (Stopwatch()..start())
+        : null;
     hitTargetsOut.clear();
     final s = scene.value;
     final p = pose.value;
+    // The camera image is gnomonic; the drawn sky stays stereographic.
     final proj = SkyProjector(
       size: size,
       viewAzDeg: p.azDeg,
       viewAltDeg: p.altDeg,
       fovDeg: p.fovDeg,
+      gnomonic: cameraBackground,
     );
 
     if (!cameraBackground) {
@@ -1465,7 +1505,7 @@ class _SkyDomePainter extends CustomPainter {
     if (layers.constellationNames && layers.labels) {
       for (final c in s.constellations) {
         final alt = c.center.altDeg;
-        if (alt < -5 || _hiddenBelow(alt)) continue;
+        if (_hiddenBelow(alt)) continue;
         final cpt = proj.project(c.center);
         if (cpt == null) continue;
         pendingLabels.add(_PendingSkyLabel(
@@ -1489,8 +1529,10 @@ class _SkyDomePainter extends CustomPainter {
             anchor: pt,
             kind: SkyLabelKind.constellation,
             markerRadius: 0.0,
-            color: (nightMode ? const Color(0xFFCC3333) : const Color(0xFF9CC3EE))
-                .withValues(alpha: 0.85),
+            color: _fade(
+                (nightMode ? const Color(0xFFCC3333) : const Color(0xFF9CC3EE))
+                    .withValues(alpha: 0.85),
+                pl.altDeg < 0),
             fontSize: 9.5,
           ));
         }
@@ -1509,7 +1551,7 @@ class _SkyDomePainter extends CustomPainter {
     };
     for (final b in s.bodies) {
       final alt = b.vec.altDeg;
-      if (alt < -8.0 || _hiddenBelow(alt)) continue;
+      if (_hiddenBelow(alt)) continue;
       final pt = proj.project(b.vec);
       if (pt == null) continue;
       final body = b.body;
@@ -1616,7 +1658,7 @@ class _SkyDomePainter extends CustomPainter {
     if (layers.labels) {
       _placeAndDrawLabels(canvas, size, pendingLabels);
     }
-    StarFinderScreen.debugPaintUs.add(sw.elapsedMicroseconds);
+    if (sw != null) StarFinderScreen.debugPaintUs.add(sw.elapsedMicroseconds);
   }
 
   /// Draws a polyline on the sky. Segments crossing the horizon are split at
@@ -1634,9 +1676,12 @@ class _SkyDomePainter extends CustomPainter {
     Offset? prev;
     SkyVec? prevV;
     for (final v in pts) {
-      final pt = proj.project(v);
-      if (prev != null && prevV != null && pt != null &&
-          (pt - prev).distance < size.width * 0.6) {
+      // Keep off-screen endpoints so long segments are clipped by the canvas
+      // instead of dropped; project() only returns null behind the camera.
+      final pt = proj.project(v, allowOffscreen: true);
+      final behind = proj.cosFromCentre(v) <= 0.0 ||
+          (prevV != null && proj.cosFromCentre(prevV) <= 0.0);
+      if (prev != null && prevV != null && pt != null && !behind) {
         final aBelow = prevV.altDeg < 0;
         final bBelow = v.altDeg < 0;
         if (!aBelow && !bBelow) {

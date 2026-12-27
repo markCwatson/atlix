@@ -88,6 +88,11 @@ class MainActivity : FlutterActivity() {
             if (c.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) continue
             val focals = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS) ?: continue
             val size = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE) ?: continue
+            // Assumption: the first entry of LENS_INFO_AVAILABLE_FOCAL_LENGTHS
+            // is the main (widest non-ultrawide) lens of this back camera. On
+            // logical multi-cameras the list can also contain the ultra-wide or
+            // telephoto focal lengths, and the order is not guaranteed by the
+            // API, so this is an approximation of the 1x preview FOV.
             val f = focals.firstOrNull() ?: continue
             if (f <= 0f) continue
             val longSide = maxOf(size.width, size.height)
