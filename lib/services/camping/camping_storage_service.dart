@@ -71,6 +71,9 @@ class CampingStorageService {
   static const String myCampsBoxName = 'camping_my_camps_v1';
   static const String tripsBoxName = 'camping_trips_v1';
 
+  /// Cached Atlix VPS campsite tiles and manifest (build 48).
+  static const String cacheBoxName = 'camping_cache_tiles_v1';
+
   static final CampingStorageService instance = CampingStorageService();
 
   final String _prefix;
@@ -229,5 +232,29 @@ class CampingStorageService {
   Future<void> deleteTrip(String tripId) async {
     final box = await _open(tripsBoxName);
     await box.delete(tripId);
+  }
+
+  // ---------------------------------------------------------------------
+  // Atlix VPS campsite cache (manifest + tiles), stored as JSON strings.
+  // ---------------------------------------------------------------------
+
+  Future<String?> readCacheEntry(String key) async {
+    final box = await _open(cacheBoxName);
+    return box.get(key);
+  }
+
+  Future<void> writeCacheEntry(String key, String value) async {
+    final box = await _open(cacheBoxName);
+    await box.put(key, value);
+  }
+
+  Future<void> deleteCacheEntries(Iterable<String> keys) async {
+    final box = await _open(cacheBoxName);
+    await box.deleteAll(keys);
+  }
+
+  Future<List<String>> cacheEntryKeys() async {
+    final box = await _open(cacheBoxName);
+    return box.keys.map((k) => k.toString()).toList();
   }
 }

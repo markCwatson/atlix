@@ -139,6 +139,7 @@ import '../../widgets/app_notification.dart';
 import '../../models/camping_trip.dart';
 import '../../models/campsite.dart';
 import '../../services/camping/camping_storage_service.dart';
+import '../../services/camping/campsite_cache_service.dart';
 import '../../services/camping/campsite_fetch_service.dart';
 import '../../services/camping/campsite_parsers.dart';
 import '../../services/saved_photo_store.dart';
