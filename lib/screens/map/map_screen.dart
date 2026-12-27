@@ -95,6 +95,8 @@ import '../../ballistics/shotgun_ballistics.dart';
 import '../../widgets/bullet_arc_overlay.dart';
 import '../../widgets/compass_overlay.dart';
 import '../../widgets/zoom_scale_bar.dart';
+import '../../widgets/gps_hud.dart';
+import '../../services/gps_fix_store.dart';
 import '../../widgets/map_expandable_menu.dart';
 import '../../widgets/lethal_range_overlay.dart';
 import '../../widgets/ai_placement_banner.dart';
@@ -199,6 +201,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   PointAnnotationManager? _annotationManager;
   PolylineAnnotationManager? _lineManager;
   PointAnnotationManager? _labelManager;
+
+  /// Measured height of the GPS panel (0 when hidden), so the zoom scale
+  /// bar and top banners sit below it.
+  double _gpsHudHeight = 0;
+
+  double get _gpsHudBand =>
+      _gpsHudHeight > 0 ? _gpsHudHeight + kGpsHudTopGap + kGpsHudBottomGap : 0;
   double? _userLat;
   double? _userLon;
   bool _locationReady = false;
@@ -625,6 +634,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         ).listen(
           (pos) {
             if (!mounted) return;
+            GpsFixStore.instance.report(pos);
             _speed = pos.speed;
             _userLat = pos.latitude;
             _userLon = pos.longitude;
@@ -650,14 +660,23 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   Future<void> _initLocation() async {
     bool serviceEnabled = await geo.Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) return;
+    if (!serviceEnabled) {
+      GpsFixStore.instance.reportDenied();
+      return;
+    }
 
     geo.LocationPermission permission = await geo.Geolocator.checkPermission();
     if (permission == geo.LocationPermission.denied) {
       permission = await geo.Geolocator.requestPermission();
-      if (permission == geo.LocationPermission.denied) return;
+      if (permission == geo.LocationPermission.denied) {
+        GpsFixStore.instance.reportDenied();
+        return;
+      }
     }
-    if (permission == geo.LocationPermission.deniedForever) return;
+    if (permission == geo.LocationPermission.deniedForever) {
+      GpsFixStore.instance.reportDenied();
+      return;
+    }
 
     // Start position stream only after location permission is granted
     _startPositionStream();
@@ -672,6 +691,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         ),
       );
       if (mounted) {
+        GpsFixStore.instance.report(pos);
         _userLat = pos.latitude;
         _userLon = pos.longitude;
         if (!_locationReady) {
@@ -726,6 +746,21 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // saved viewport / last known location is applied now.
     _applyStartupCamera();
   }
+
+  /// Max height of the expanded GPS panel: keeps it above the collapsed
+  /// left Tools button (and the bottom ornament strip) on short screens.
+  double _gpsHudMaxHeight(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final bottomReserved = sideButtonsBottom(mq.padding) + 44 + 12;
+    final h =
+        mq.size.height -
+        gpsHudTop(mq.padding) -
+        bottomReserved -
+        _gpsHudScaleBand;
+    return h.clamp(60.0, 400.0);
+  }
+
+  static const double _gpsHudScaleBand = kGpsHudScaleBarBand + kGpsHudBottomGap;
 
   /// A live position arrived (stream, getCurrentPosition or hike track).
   void _onLiveFix(double lat, double lon) {
@@ -1739,19 +1774,38 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   _savedWeatherPlaybackPill(
                     // Below the top-left profile pill + zoom scale bar band
                     // and below the top-right weather / wind pills.
-                    zoomScaleBarTop(MediaQuery.of(context).padding) + 84,
+                    zoomScaleBarTop(MediaQuery.of(context).padding) +
+                        _gpsHudBand +
+                        84,
                   ),
 
                 // Zoom-only scale bar (top left, under the compass):
                 // shows while zooming and fades out 3 s after zooming stops.
                 Positioned(
-                  top: zoomScaleBarTop(MediaQuery.of(context).padding),
+                  top:
+                      zoomScaleBarTop(MediaQuery.of(context).padding) +
+                      _gpsHudBand,
                   left: 12,
                   child: ZoomScaleBar(
                     visibility: _zoomScale,
                     zoom: _scaleZoom,
                     latitude: _scaleLat,
                     units: context.units,
+                  ),
+                ),
+
+                // GPS readout panel, top left under the compass. Below the
+                // zoom scale bar band is not needed: the scale bar moves
+                // under the panel instead (see _gpsHudBand).
+                Positioned(
+                  top: gpsHudTop(MediaQuery.of(context).padding),
+                  left: 12,
+                  child: GpsHudSizeReporter(
+                    onHeight: (h) {
+                      if (!mounted || (h - _gpsHudHeight).abs() < 0.5) return;
+                      setState(() => _gpsHudHeight = h);
+                    },
+                    child: GpsHud(maxHeight: _gpsHudMaxHeight(context)),
                   ),
                 ),
 
@@ -1898,7 +1952,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 // Location override pick-mode banner
                 if (_locationPickMode)
                   Positioned(
-                    top: MediaQuery.of(context).padding.top + 82,
+                    top: MediaQuery.of(context).padding.top + 82 + _gpsHudBand,
                     left: 0,
                     right: 0,
                     child: Center(
@@ -1968,7 +2022,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 // Wind / weather location-pick mode banner
                 if (_windPickLocation || _weatherPickLocation)
                   Positioned(
-                    top: MediaQuery.of(context).padding.top + 82,
+                    top: MediaQuery.of(context).padding.top + 82 + _gpsHudBand,
                     left: 0,
                     right: 0,
                     child: Center(
@@ -2068,6 +2122,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               ],
                             ),
                           ),
+                          // Space taken by the GPS panel under the compass.
+                          SizedBox(height: _gpsHudBand),
                           // Guided waypoint directions card (full width, below row 1)
                           _waypointDirectionsHudContent(),
                           // Shooter / target pick banner (centered, below row 1)

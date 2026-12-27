@@ -70,7 +70,7 @@ extension _MapScreenMyCampPick on _MapScreenState {
     return [
       const Positioned.fill(child: MyCampPickCrosshair()),
       Positioned(
-        top: MediaQuery.of(context).padding.top + 82,
+        top: MediaQuery.of(context).padding.top + 82 + _gpsHudBand,
         left: 12,
         right: 12,
         child: Center(

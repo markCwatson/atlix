@@ -63,7 +63,7 @@ extension _MapScreenBackcountry on _MapScreenState {
         final target = s.target;
         if (!s.showHud || target == null) return const SizedBox.shrink();
         return Positioned(
-          top: MediaQuery.of(context).padding.top + 76,
+          top: MediaQuery.of(context).padding.top + 76 + _gpsHudBand,
           left: 60,
           right: 60,
           child: Center(

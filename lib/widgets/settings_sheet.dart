@@ -7,6 +7,7 @@ import '../models/campsite.dart';
 import '../models/unit_system.dart';
 import '../services/units.dart';
 import '../screens/backup_screen.dart';
+import '../services/gps_hud_prefs.dart';
 import 'toolbar_sheets.dart';
 
 /// Settings sheet opened from the map's settings button. It holds the
@@ -42,6 +43,8 @@ class SettingsSheet extends StatelessWidget {
           ),
         const SizedBox(height: 8),
         const UnitsSettingsSection(),
+        const SizedBox(height: 8),
+        const GpsHudSettingsSection(),
         const SizedBox(height: 8),
         const BackupSettingsSection(),
         const SizedBox(height: 8),
@@ -394,4 +397,60 @@ class DataSourcesSettingsSection extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// Map display settings: show or hide the GPS readout panel under the
+/// top-left compass. Applies immediately and is remembered.
+class GpsHudSettingsSection extends StatefulWidget {
+  const GpsHudSettingsSection({super.key});
+
+  @override
+  State<GpsHudSettingsSection> createState() => _GpsHudSettingsSectionState();
+}
+
+class _GpsHudSettingsSectionState extends State<GpsHudSettingsSection> {
+  final GpsHudPrefs _prefs = GpsHudPrefs.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    _prefs.load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionHeader('MAP'),
+        Material(
+          color: Colors.grey[800],
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: ListenableBuilder(
+            listenable: _prefs,
+            builder: (context, _) => SwitchListTile(
+              key: const Key('settings-gps-hud-toggle'),
+              secondary: const Icon(Icons.gps_fixed, color: Colors.white70),
+              title: const Text(
+                'GPS Panel',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: const Text(
+                'Coordinates, accuracy, altitude and signal by the compass',
+                style: TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+              activeThumbColor: Colors.orangeAccent,
+              value: _prefs.visible,
+              onChanged: (v) => _prefs.setVisible(v),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

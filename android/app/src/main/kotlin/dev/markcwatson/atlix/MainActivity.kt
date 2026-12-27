@@ -68,6 +68,8 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
             }
+        // GPS satellite status for the map GPS panel (Android only).
+        GnssStatusStreamHandler.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         // Android Auto data bridge (lib/services/car/car_bridge.dart).
         CarBridge.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
     }

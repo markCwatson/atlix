@@ -185,7 +185,10 @@ extension _MapScreenShownHike on _MapScreenState {
         buildWhen: (a, b) => a.showHudCard != b.showHudCard,
         builder: (context, trip) => trip.showHudCard
             ? const SizedBox.shrink()
-            : ShownHikePillLayer(top: top + 82, onFit: _fitShownHike),
+            : ShownHikePillLayer(
+                top: top + 82 + _gpsHudBand,
+                onFit: _fitShownHike,
+              ),
       ),
     ];
   }
