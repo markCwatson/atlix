@@ -12,6 +12,7 @@ IconData fieldCategoryIcon(FieldCategory c) => switch (c) {
   FieldCategory.knots => Icons.cable,
   FieldCategory.navigation => Icons.explore_outlined,
   FieldCategory.hazards => Icons.warning_amber_rounded,
+  FieldCategory.sanitation => Icons.wc,
 };
 
 Color fieldCategoryColor(FieldCategory c) => switch (c) {
@@ -22,6 +23,7 @@ Color fieldCategoryColor(FieldCategory c) => switch (c) {
   FieldCategory.knots => Colors.amberAccent,
   FieldCategory.navigation => Colors.tealAccent,
   FieldCategory.hazards => Colors.lightGreenAccent,
+  FieldCategory.sanitation => Colors.purpleAccent,
 };
 
 /// Offline Woodsman / Survival Field Manual home.

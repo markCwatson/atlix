@@ -99,8 +99,8 @@ void main() {
   });
 
   group('guides', () {
-    test('28 guides, unique ids, all 7 categories covered', () {
-      expect(kFieldGuides.length, 28);
+    test('36 guides, unique ids, all 8 categories covered', () {
+      expect(kFieldGuides.length, 36);
       expect(kFieldGuides.map((g) => g.id).toSet().length, kFieldGuides.length);
       for (final c in FieldCategory.values) {
         expect(
@@ -193,6 +193,29 @@ void main() {
       expect(kFieldGuides.every((g) => g.matches('')), isTrue);
     });
 
+    test('sanitation joke guides: 8 guides, searchable, never recommended', () {
+      final joke = kFieldGuides
+          .where((g) => g.category == FieldCategory.sanitation)
+          .toList();
+      expect(joke.length, 8);
+      for (final q in ['poop', 'cathole', 'toilet paper']) {
+        final hits = kFieldGuides.where((g) => g.matches(q)).map((g) => g.id);
+        for (final g in joke) {
+          expect(hits, contains(g.id), reason: '"$q" should find ${g.id}');
+        }
+      }
+      for (final b in Bioregion.values) {
+        for (final s in Season.values) {
+          final rec = recommendedGuides(kFieldGuides, b, s, count: 28);
+          expect(
+            rec.where((g) => g.category == FieldCategory.sanitation),
+            isEmpty,
+            reason: '${b.id}/${s.name}',
+          );
+        }
+      }
+    });
+
     test(
       'edible plants exist for most region/season pairs and all carry warnings',
       () {
@@ -218,7 +241,7 @@ void main() {
 
   group('widgets', () {
     testWidgets(
-      'home shows detected region + season, recommendations and 7 categories',
+      'home shows detected region + season, recommendations and 8 categories',
       (tester) async {
         bigScreen(tester);
         await tester.pumpWidget(

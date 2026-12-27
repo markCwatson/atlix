@@ -55,7 +55,8 @@ enum Season {
   const Season(this.label);
 }
 
-/// The seven categories, in survival-priority order.
+/// The eight categories, in survival-priority order. The last one,
+/// Sanitation Protocols, is a tongue-in-cheek chapter.
 enum FieldCategory {
   priorities('Priorities & First Aid'),
   shelter('Shelter'),
@@ -63,7 +64,8 @@ enum FieldCategory {
   water('Water'),
   knots('Knots & Campcraft'),
   navigation('Navigation & Signaling'),
-  hazards('Regional Hazards & Foraging');
+  hazards('Regional Hazards & Foraging'),
+  sanitation('Sanitation Protocols');
 
   final String label;
   const FieldCategory(this.label);
@@ -283,14 +285,22 @@ List<FieldGuide> rankGuides(List<FieldGuide> guides, Bioregion b, Season s) {
   return [for (final e in indexed) e.value];
 }
 
-/// Top guides for the active bioregion + season.
+/// Top guides for the active bioregion + season. The joke Sanitation
+/// Protocols guides are never recommended.
 List<FieldGuide> recommendedGuides(
   List<FieldGuide> guides,
   Bioregion b,
   Season s, {
   int count = 6,
 }) => rankGuides(
-  guides.where((g) => g.appliesTo(b) && g.appliesIn(s)).toList(),
+  guides
+      .where(
+        (g) =>
+            g.category != FieldCategory.sanitation &&
+            g.appliesTo(b) &&
+            g.appliesIn(s),
+      )
+      .toList(),
   b,
   s,
 ).take(count).toList();
