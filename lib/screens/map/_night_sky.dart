@@ -37,8 +37,10 @@ extension _MapScreenNightSky on _MapScreenState {
 
   Future<({double lat, double lon})> _resolveSkyCoordinates() async {
     final cam = await _mapboxMap?.getCameraState();
-    final lat = _effectiveLat ?? cam?.center.coordinates.lat.toDouble() ?? 44.6488;
-    final lon = _effectiveLon ?? cam?.center.coordinates.lng.toDouble() ?? -63.5752;
+    final lat =
+        _effectiveLat ?? cam?.center.coordinates.lat.toDouble() ?? 44.6488;
+    final lon =
+        _effectiveLon ?? cam?.center.coordinates.lng.toDouble() ?? -63.5752;
     return (lat: lat, lon: lon);
   }
 
@@ -52,7 +54,9 @@ extension _MapScreenNightSky on _MapScreenState {
     final lat2 = lat2Deg * math.pi / 180.0;
     final dLon = (lon2Deg - lon1Deg) * math.pi / 180.0;
     final y = math.sin(dLon) * math.cos(lat2);
-    final x = math.cos(lat1) * math.sin(lat2) - math.sin(lat1) * math.cos(lat2) * math.cos(dLon);
+    final x =
+        math.cos(lat1) * math.sin(lat2) -
+        math.sin(lat1) * math.cos(lat2) * math.cos(dLon);
     return (math.atan2(y, x) * 180.0 / math.pi + 360.0) % 360.0;
   }
 
@@ -117,72 +121,62 @@ extension _MapScreenNightSky on _MapScreenState {
 
   void _showCompassMenu(BuildContext context) {
     final nav = Navigator.of(context);
+    final isPro = context.read<SubscriptionCubit>().isPro;
     showToolbarSheet<void>(
       context,
-      builder: (ctx) => ToolbarSheetScaffold(
-        title: 'Compass',
-        children: [
-          ToolbarSheetOption(
-            icon: Icons.explore,
-            color: Colors.white,
-            label: _compassEnabled ? 'Disable Map Compass' : 'Map Heading Mode',
-            subtitle: 'Rotate the map to match device heading',
-            active: _compassEnabled,
-            onTap: () {
-              Navigator.pop(ctx);
-              if (_heading == null) {
-                AppNotification.warning(
-                  context,
-                  'Compass not available on this device',
-                );
-                return;
-              }
-              setState(() => _compassEnabled = !_compassEnabled);
-              if (!_compassEnabled) {
-                _mapboxMap?.flyTo(
-                  CameraOptions(bearing: 0),
-                  MapAnimationOptions(duration: 300),
-                );
-              } else {
-                _updateMapBearing();
-              }
-            },
-          ),
-          const SizedBox(height: 10),
-          ToolbarSheetOption(
-            icon: Icons.camera_alt_outlined,
-            color: Colors.white,
-            label: 'AR Compass',
-            subtitle: 'Live camera heading ring with degrees, arcminutes & true north',
-            onTap: () async {
-              Navigator.pop(ctx);
-              final pos = await _resolveSkyCoordinates();
-              double? targetBearing;
-              String? targetName;
-              final dirState = _waypointDirections.state;
-              if (dirState.targetLat != null && dirState.targetLon != null) {
-                targetBearing = _initialBearingDeg(
-                  pos.lat,
-                  pos.lon,
-                  dirState.targetLat!,
-                  dirState.targetLon!,
-                );
-                targetName = dirState.targetName;
-              }
-              if (!mounted) return;
-              nav.push(
-                MaterialPageRoute(
-                  builder: (_) => ArCompassScreen(
-                    lat: pos.lat,
-                    lon: pos.lon,
-                    targetBearingDeg: targetBearing,
-                    targetName: targetName,
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
+      builder: (ctx) => CompassMenuSheet(
+        isPro: isPro,
+        compassEnabled: _compassEnabled,
+        onMapHeading: () {
+          Navigator.pop(ctx);
+          if (_heading == null) {
+            AppNotification.warning(
+              context,
+              'Compass not available on this device',
+            );
+            return;
+          }
+          setState(() => _compassEnabled = !_compassEnabled);
+          if (!_compassEnabled) {
+            _mapboxMap?.flyTo(
+              CameraOptions(bearing: 0),
+              MapAnimationOptions(duration: 300),
+            );
+          } else {
+            _updateMapBearing();
+          }
+        },
+        onArCompass: () async {
+          Navigator.pop(ctx);
+          final pos = await _resolveSkyCoordinates();
+          double? targetBearing;
+          String? targetName;
+          final dirState = _waypointDirections.state;
+          if (dirState.targetLat != null && dirState.targetLon != null) {
+            targetBearing = _initialBearingDeg(
+              pos.lat,
+              pos.lon,
+              dirState.targetLat!,
+              dirState.targetLon!,
+            );
+            targetName = dirState.targetName;
+          }
+          if (!mounted) return;
+          nav.push(
+            MaterialPageRoute(
+              builder: (_) => ArCompassScreen(
+                lat: pos.lat,
+                lon: pos.lon,
+                targetBearingDeg: targetBearing,
+                targetName: targetName,
+              ),
+            ),
+          );
+        },
+        onUpgrade: () {
+          Navigator.pop(ctx);
+          _showUpgradeSheet(context);
+        },
       ),
     );
   }

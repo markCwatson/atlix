@@ -338,33 +338,99 @@ void main() {
       expect(tapped, ['land', 'setbacks', 'property', 'hunting']);
     });
 
-    testWidgets('free user taps route to upgrade and non-hunting hides hunting layers', (
+    testWidgets(
+      'free user taps route to upgrade and non-hunting hides hunting layers',
+      (tester) async {
+        var upgrades = 0;
+        await _open(
+          tester,
+          (_) => LayersMenuSheet(
+            isPro: false,
+            showHuntingLayers: false,
+            landOverlayEnabled: false,
+            setbackOverlayEnabled: false,
+            parcelOverlayEnabled: false,
+            huntingUnitOverlayEnabled: false,
+            onLandOverlay: () => fail('locked'),
+            onSetbacks: () => fail('locked'),
+            onPropertyLines: () => fail('locked'),
+            onHuntingUnits: () => fail('locked'),
+            onUpgrade: () => upgrades++,
+          ),
+        );
+        expect(find.text('Land Overlay'), findsOneWidget);
+        expect(find.text('Property Lines'), findsOneWidget);
+        expect(find.text('Setbacks'), findsNothing);
+        expect(find.text('Hunting Units'), findsNothing);
+        await tester.tap(find.text('Land Overlay'));
+        await tester.tap(find.text('Property Lines'));
+        expect(upgrades, 2);
+      },
+    );
+  });
+
+  group('Compass menu', () {
+    testWidgets('Pro user opens Map Heading Mode and AR Compass', (
       tester,
     ) async {
-      var upgrades = 0;
+      var headingTaps = 0, arTaps = 0;
       await _open(
         tester,
-        (_) => LayersMenuSheet(
+        (_) => CompassMenuSheet(
+          isPro: true,
+          compassEnabled: false,
+          onMapHeading: () => headingTaps++,
+          onArCompass: () => arTaps++,
+          onUpgrade: () => fail('Pro user must not see the paywall'),
+        ),
+      );
+      expect(find.text('Compass'), findsOneWidget);
+      expect(find.text('Map Heading Mode'), findsOneWidget);
+      expect(find.text('AR Compass'), findsOneWidget);
+      expect(find.byKey(const ValueKey('pro-lock')), findsNothing);
+
+      await tester.tap(find.text('Map Heading Mode'));
+      await tester.tap(find.text('AR Compass'));
+      expect(headingTaps, 1);
+      expect(arTaps, 1);
+    });
+
+    testWidgets('free user keeps Map Heading Mode, AR Compass is paywalled', (
+      tester,
+    ) async {
+      var headingTaps = 0, arTaps = 0, upgrades = 0;
+      await _open(
+        tester,
+        (_) => CompassMenuSheet(
           isPro: false,
-          showHuntingLayers: false,
-          landOverlayEnabled: false,
-          setbackOverlayEnabled: false,
-          parcelOverlayEnabled: false,
-          huntingUnitOverlayEnabled: false,
-          onLandOverlay: () => fail('locked'),
-          onSetbacks: () => fail('locked'),
-          onPropertyLines: () => fail('locked'),
-          onHuntingUnits: () => fail('locked'),
+          compassEnabled: true,
+          onMapHeading: () => headingTaps++,
+          onArCompass: () => arTaps++,
           onUpgrade: () => upgrades++,
         ),
       );
-      expect(find.text('Land Overlay'), findsOneWidget);
-      expect(find.text('Property Lines'), findsOneWidget);
-      expect(find.text('Setbacks'), findsNothing);
-      expect(find.text('Hunting Units'), findsNothing);
-      await tester.tap(find.text('Land Overlay'));
-      await tester.tap(find.text('Property Lines'));
-      expect(upgrades, 2);
+      // Map heading is on, and its toggle stays free.
+      expect(find.text('Disable Map Compass'), findsOneWidget);
+      // Only AR Compass carries the Pro lock.
+      expect(find.byKey(const ValueKey('pro-lock')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('AR Compass'),
+            matching: find.byType(ListTile),
+          ),
+          matching: find.byKey(const ValueKey('pro-lock')),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Disable Map Compass'));
+      expect(headingTaps, 1, reason: 'Map Heading Mode is free');
+      expect(upgrades, 0);
+
+      await tester.tap(find.text('AR Compass'));
+      expect(arTaps, 0, reason: 'AR Compass is Pro-only');
+      expect(upgrades, 1);
     });
   });
 }
