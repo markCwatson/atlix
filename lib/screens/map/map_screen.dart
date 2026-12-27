@@ -206,6 +206,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// bar and top banners sit below it.
   double _gpsHudHeight = 0;
 
+  /// Height of the map area (the body minus the banner ad below it).
+  double? _mapAreaHeight;
+
   double get _gpsHudBand => gpsHudBandBelowCompass(_gpsHudHeight);
   double? _userLat;
   double? _userLon;
@@ -753,12 +756,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// [MapExpandableMenu] through [MapMenuHeightLimit].
   Widget _menuHeightLimit(BuildContext context, Widget menu) {
     final mq = MediaQuery.of(context);
+    // The banner ad sits below the map in the body Column, so the map (and
+    // its menus) is shorter than the screen. Measure the map area itself.
+    final areaHeight = _mapAreaHeight ?? mq.size.height;
     final topHudBottom =
         gpsHudTop(mq.padding) +
         math.max(kMapCompassSize, _gpsHudHeight) +
         kTopBannerGap;
     final maxHeight =
-        mq.size.height - topHudBottom - sideButtonsBottom(mq.padding);
+        areaHeight - topHudBottom - sideButtonsBottom(mq.padding);
     return MapMenuHeightLimit(
       maxHeight: maxHeight > 0 ? maxHeight : 0,
       child: menu,
@@ -1734,7 +1740,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       body: Column(
         children: [
           Expanded(
-            child: Stack(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                _mapAreaHeight = constraints.maxHeight.isFinite
+                    ? constraints.maxHeight
+                    : null;
+                return Stack(
               children: [
                 // Map. Built only once the last known location lookup has
                 // finished so its initial camera opens there (the creation
@@ -2479,6 +2490,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   },
                 ),
               ],
+                );
+              },
             ),
           ),
           // Banner ad

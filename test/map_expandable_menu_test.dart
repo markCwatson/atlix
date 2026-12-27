@@ -899,6 +899,80 @@ void main() {
       },
     );
 
+    testWidgets(
+      'landscape with a banner ad below the map: expanded menus stay below the top HUD',
+      (tester) async {
+        // iPhone 16e landscape with typical insets (sides 47, bottom 21).
+        tester.view.physicalSize = const Size(844, 390) * 3;
+        tester.view.devicePixelRatio = 3;
+        const padding = FakeViewPadding(left: 141, right: 141, bottom: 63);
+        tester.view.padding = padding;
+        tester.view.viewPadding = padding;
+        addTearDown(tester.view.reset);
+        _mockChannels(tester);
+        // The device shows a banner ad under the map (measured on the
+        // iPhone 16e: map area 280 pt of the 390 pt screen), so the map is
+        // shorter than MediaQuery.size.height.
+        const banner = 110.0;
+        await tester.pumpWidget(
+          Column(
+            children: [
+              Expanded(child: _mapApp()),
+              const SizedBox(height: banner),
+            ],
+          ),
+        );
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 300));
+        }
+        const mapBottom = 390.0 - banner;
+        for (final (toggle, top, bottom) in [
+          (const Key('map-tools-button'), 'Ballistics', 'Identify'),
+          (const Key('map-controls-button'), 'Settings', 'Shooter'),
+        ]) {
+          await tester.tap(find.byKey(toggle));
+          await _settle(tester);
+
+          final toggleRect = tester.getRect(find.byKey(toggle));
+          expect(toggleRect.bottom, lessThanOrEqualTo(mapBottom), reason: '$toggle');
+          expect(find.byKey(toggle).hitTestable(), findsOneWidget);
+
+          final scroll = menuScroll(tester, toggle);
+          expect(scroll.maxScrollExtent, greaterThan(0), reason: '$toggle');
+          expect(scroll.pixels, scroll.maxScrollExtent, reason: '$toggle');
+          expect(_visible(tester, bottom), isTrue, reason: bottom);
+
+          final viewport = tester.getRect(
+            find.byKey(const Key('map-menu-entries-scroll')).hitTestable(),
+          );
+          final gps = tester.getRect(find.byKey(kGpsHudKey));
+          expect(
+            viewport.top,
+            greaterThanOrEqualTo(gps.bottom),
+            reason: '$toggle viewport $viewport gps $gps',
+          );
+          expect(viewport.bottom, lessThanOrEqualTo(toggleRect.top));
+
+          scroll.jumpTo(0);
+          await _settle(tester);
+          expect(_visible(tester, top), isTrue, reason: top);
+          final topViewport = tester.getRect(
+            find.byKey(const Key('map-menu-entries-scroll')).hitTestable(),
+          );
+          expect(
+            topViewport.top,
+            greaterThanOrEqualTo(gps.bottom),
+            reason: '$toggle top viewport $topViewport gps $gps',
+          );
+          expect(tester.getRect(find.byKey(toggle)), toggleRect);
+
+          await tester.tap(find.byKey(toggle));
+          await _settle(tester);
+        }
+        await _disposeMap(tester);
+      },
+    );
+
     testWidgets('portrait: menus fit, do not scroll, and lay out as before', (
       tester,
     ) async {
