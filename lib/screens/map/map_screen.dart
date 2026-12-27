@@ -108,6 +108,7 @@ import '../../widgets/shown_hike_pill.dart';
 import '../../widgets/shooter_origin_sheet.dart';
 import '../../widgets/shot_pick_banner.dart';
 import '../../widgets/toolbar_sheets.dart';
+import '../../widgets/map_brand_mark.dart';
 import '../../widgets/wind_overlay.dart';
 import '../../widgets/weather/location_weather_sheet.dart';
 import '../../widgets/map_hud_layout.dart';
@@ -1765,6 +1766,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   // bottom ornament strip (Mapbox wordmark and (i)).
                   bottom: leftButtonsBottom(MediaQuery.of(context).padding),
                   child: _toolsMenu(),
+                ),
+
+                // Atlix Outdoors brand mark, lower right, opposite the
+                // Mapbox wordmark and (i). Sits in the ornament strip below
+                // the right-hand Map Controls button; ignores pointers.
+                Positioned(
+                  right: kMapBrandMarkRightMargin,
+                  bottom: mapBrandMarkBottom(MediaQuery.of(context).padding),
+                  child: const MapBrandMark(),
                 ),
 
                 // Map controls (right side): one button at the bottom-right
