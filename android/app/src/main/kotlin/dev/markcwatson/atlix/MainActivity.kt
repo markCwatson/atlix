@@ -1,5 +1,8 @@
 package dev.markcwatson.atlix
 
+import android.content.Context
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.net.Uri
 import android.os.StatFs
 import android.provider.OpenableColumns
@@ -52,8 +55,50 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+        // Rear camera horizontal field of view for the Star Finder overlay.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.markcwatson.atlix/camera_fov")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "backCameraFovDeg") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                try {
+                    result.success(backCameraFovDeg())
+                } catch (e: Exception) {
+                    result.success(null)
+                }
+            }
         // Android Auto data bridge (lib/services/car/car_bridge.dart).
         CarBridge.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+    }
+
+    /// Horizontal FOV (degrees) of the back camera along the sensor long side,
+    /// from the focal length and physical sensor size.
+    private fun backCameraFovDeg(): Double? {
+        val manager = getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return null
+        // Prefer the logical multi-camera (what the camera plugin opens), then
+        // any other back camera.
+        val ids = manager.cameraIdList.sortedByDescending { id ->
+            val caps = manager.getCameraCharacteristics(id)
+                .get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: IntArray(0)
+            if (caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA)) 1 else 0
+        }
+        for (id in ids) {
+            val c = manager.getCameraCharacteristics(id)
+            if (c.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) continue
+            val focals = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS) ?: continue
+            val size = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE) ?: continue
+            // Assumption: the first entry of LENS_INFO_AVAILABLE_FOCAL_LENGTHS
+            // is the main (widest non-ultrawide) lens of this back camera. On
+            // logical multi-cameras the list can also contain the ultra-wide or
+            // telephoto focal lengths, and the order is not guaranteed by the
+            // API, so this is an approximation of the 1x preview FOV.
+            val f = focals.firstOrNull() ?: continue
+            if (f <= 0f) continue
+            val longSide = maxOf(size.width, size.height)
+            return Math.toDegrees(2.0 * Math.atan((longSide / (2.0 * f))))
+        }
+        return null
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

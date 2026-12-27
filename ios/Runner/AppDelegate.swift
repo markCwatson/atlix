@@ -1,3 +1,4 @@
+import AVFoundation
 import Flutter
 import UIKit
 
@@ -13,8 +14,33 @@ import UIKit
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     registerBackupChannel(engineBridge.pluginRegistry)
+    registerCameraFovChannel(engineBridge.pluginRegistry)
     // CarPlay data bridge (lib/services/car/car_bridge.dart).
     CarBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
+  }
+
+  /// Rear wide camera horizontal field of view (degrees, landscape long side)
+  /// for the Star Finder camera overlay. See lib/services/sky/camera_fov_service.dart.
+  private func registerCameraFovChannel(_ registry: FlutterPluginRegistry) {
+    guard let registrar = registry.registrar(forPlugin: "AtlixCameraFov") else { return }
+    let channel = FlutterMethodChannel(
+      name: "dev.markcwatson.atlix/camera_fov",
+      binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "backCameraFovDeg" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
+      guard let device = device else {
+        result(nil)
+        return
+      }
+      // If the camera plugin's session is running, activeFormat is the format
+      // in use; otherwise it is the default format, which may differ slightly.
+      let fov = device.activeFormat.videoFieldOfView
+      result(fov > 0 ? NSNumber(value: fov) : nil)
+    }
   }
 
   /// Free space for the backup free-space check, so Dart doesn't have to
