@@ -79,7 +79,9 @@ extension _MapScreenMenus on _MapScreenState {
         _landOverlayEnabled ||
         _setbackOverlayEnabled ||
         _parcelOverlayEnabled ||
-        _huntingUnitOverlayEnabled;
+        _huntingUnitOverlayEnabled ||
+        _trailOverlayEnabled ||
+        _campingOverlayEnabled;
     return SizedBox(
       width: 44,
       height: 44,
@@ -124,6 +126,8 @@ extension _MapScreenMenus on _MapScreenState {
         setbackOverlayEnabled: _setbackOverlayEnabled,
         parcelOverlayEnabled: _parcelOverlayEnabled,
         huntingUnitOverlayEnabled: _huntingUnitOverlayEnabled,
+        trailsEnabled: _trailOverlayEnabled,
+        campsitesEnabled: _campingOverlayEnabled,
         onLandOverlay: () {
           Navigator.pop(ctx);
           if (_landOverlayEnabled) {
@@ -143,6 +147,14 @@ extension _MapScreenMenus on _MapScreenState {
         onHuntingUnits: () {
           Navigator.pop(ctx);
           _toggleHuntingUnitOverlay();
+        },
+        onTrails: () {
+          Navigator.pop(ctx);
+          _toggleTrailOverlay();
+        },
+        onCampsites: () {
+          Navigator.pop(ctx);
+          _toggleCampingOverlay();
         },
         onUpgrade: () {
           Navigator.pop(ctx);
@@ -168,11 +180,7 @@ extension _MapScreenMenus on _MapScreenState {
                 : 'Firearms',
             backgroundColor: Colors.black87,
             onPressed: _openProfileScreen,
-            child: const Icon(
-              Icons.gps_fixed,
-              color: Colors.white,
-              size: 20,
-            ),
+            child: const Icon(Icons.gps_fixed, color: Colors.white, size: 20),
           ),
         );
       },
@@ -181,17 +189,6 @@ extension _MapScreenMenus on _MapScreenState {
 
   List<MapMenuEntry> _toolsMenuEntries() {
     return [
-      // Map layers submenu (Land Overlay, Setbacks, Property Lines, Hunting Units)
-      MapMenuEntry(
-        id: 'layers',
-        label: 'Layers',
-        button: Builder(
-          builder: (context) {
-            final isPro = context.watch<SubscriptionCubit>().isPro;
-            return _layersButton(isPro: isPro);
-          },
-        ),
-      ),
       // Standalone Ballistic Calculator (free)
       if (_activityProfile.showBallistics)
         MapMenuEntry(
@@ -199,10 +196,16 @@ extension _MapScreenMenus on _MapScreenState {
           label: 'Ballistics',
           button: _ballisticCalculatorButton(),
         ),
+      // Firearms (rifle profiles): a firearm tool, not a map tool, so it lives
+      // in Tools. Hidden in activity profiles without ballistics.
+      if (_activityProfile.showBallistics)
+        MapMenuEntry(
+          id: 'firearms',
+          label: 'Firearms',
+          button: _firearmsButton(),
+        ),
       // Weather (location forecast + wind tools)
       MapMenuEntry(id: 'weather', label: 'Weather', button: _weatherButton()),
-      // Distance / elevation measuring (free, every activity profile)
-      MapMenuEntry(id: 'measure', label: 'Measure', button: _measureButton()),
       // Night Sky (Pro): Tonight's Sky card & point-at-the-sky Star Finder
       MapMenuEntry(
         id: 'night-sky',
@@ -312,11 +315,18 @@ extension _MapScreenMenus on _MapScreenState {
             _compassEnabled ||
             _locationOverride ||
             origin.isCustom ||
-            origin.isPicking;
+            origin.isPicking ||
+            _landOverlayEnabled ||
+            _setbackOverlayEnabled ||
+            _parcelOverlayEnabled ||
+            _huntingUnitOverlayEnabled ||
+            _trailOverlayEnabled ||
+            _campingOverlayEnabled ||
+            _measuring;
         return MapExpandableMenu(
           side: MapMenuSide.right,
           expanded: _openMapMenu == _MapMenu.controls,
-          icon: Icons.tune,
+          icon: Icons.map_outlined,
           tooltip: 'Map Controls',
           toggleKey: const Key('map-controls-button'),
           showActiveDot: anyActive,
@@ -332,6 +342,24 @@ extension _MapScreenMenus on _MapScreenState {
               id: 'offline-maps',
               label: 'Offline Maps',
               button: _offlineMapsButton(),
+            ),
+            // Map layers submenu (Land Overlay, Setbacks, Property Lines,
+            // Hunting Units, Trails, Campsites), moved from Tools.
+            MapMenuEntry(
+              id: 'layers',
+              label: 'Layers',
+              button: Builder(
+                builder: (context) {
+                  final isPro = context.watch<SubscriptionCubit>().isPro;
+                  return _layersButton(isPro: isPro);
+                },
+              ),
+            ),
+            // Distance / elevation measuring (free), moved from Tools.
+            MapMenuEntry(
+              id: 'measure',
+              label: 'Measure',
+              button: _measureButton(),
             ),
             // Collapses so the 3D exaggeration slider (above this button)
             // is visible right after switching to 3D.
@@ -350,12 +378,6 @@ extension _MapScreenMenus on _MapScreenState {
               label: 'My Location',
               button: _myLocationButton(),
             ),
-            if (_activityProfile.showBallistics)
-              MapMenuEntry(
-                id: 'firearms',
-                label: 'Firearms',
-                button: _firearmsButton(),
-              ),
             if (_activityProfile.showBallistics)
               MapMenuEntry(
                 id: 'shooter',

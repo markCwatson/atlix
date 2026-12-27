@@ -14,6 +14,7 @@ import 'package:atlix/widgets/settings_sheet.dart';
 import 'package:atlix/widgets/toolbar_sheets.dart';
 
 void main() {
+  settingsBackTests();
   group('ActivityProfile', () {
     test('labels and descriptions', () {
       expect(ActivityProfile.all.label, 'All');
@@ -238,5 +239,83 @@ void main() {
       expect(find.text('Setback'), findsOneWidget);
       expect(find.text('Weapon profile'), findsOneWidget);
     });
+  });
+}
+
+// Settings close affordances (Mark, 2026-12-27: Settings had no way out).
+void settingsBackTests() {
+  group('Settings sheet can be closed', () {
+    late Directory dir;
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('atlix_hive_close_');
+      Hive.init(dir.path);
+    });
+    tearDown(() async {
+      await Hive.close();
+      await dir.delete(recursive: true);
+    });
+
+    Future<void> open(WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 932));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final cubit = ActivityProfileCubit(ActivityProfileService());
+      addTearDown(cubit.close);
+      final unitsCubit = UnitsCubit(UnitsService(), countryCode: 'US');
+      addTearDown(unitsCubit.close);
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: cubit),
+            BlocProvider.value(value: unitsCubit),
+          ],
+          child: MaterialApp(
+            theme: ThemeData.dark(),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => showToolbarSheet<void>(
+                      context,
+                      builder: (_) => SettingsSheet(
+                        current: cubit.state,
+                        onSelect: cubit.select,
+                      ),
+                    ),
+                    child: const Text('open settings'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('ACTIVITY PROFILE'), findsOneWidget);
+    }
+
+    testWidgets('close button in the Settings title bar leaves Settings', (
+      tester,
+    ) async {
+      await open(tester);
+      final close = find.byKey(const Key('toolbar-sheet-close'));
+      expect(close, findsOneWidget);
+      expect(find.byTooltip('Close'), findsOneWidget);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(find.text('ACTIVITY PROFILE'), findsNothing);
+      expect(find.text('open settings'), findsOneWidget);
+    });
+
+    testWidgets('system back (Android back / predictive back) leaves Settings', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('ACTIVITY PROFILE'), findsNothing);
+      expect(find.text('open settings'), findsOneWidget);
+    });
+
   });
 }

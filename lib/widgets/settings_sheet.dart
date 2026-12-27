@@ -26,6 +26,9 @@ class SettingsSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return ToolbarSheetScaffold(
       title: 'Settings',
+      // Settings is a bottom sheet, so the affordance is a close (X) button.
+      // Drag down, tapping outside, and the Android back button also close it.
+      onClose: () => Navigator.of(context).maybePop(),
       children: [
         const _SectionHeader('ACTIVITY PROFILE'),
         for (final profile in ActivityProfile.values)
@@ -312,7 +315,9 @@ class DataSourcesSettingsSection extends StatelessWidget {
         contentPadding: const EdgeInsets.symmetric(horizontal: 4),
         leading: const Icon(Icons.info_outline, color: Colors.white70),
         title: const Text('Camping, Map & Sky Data Credits'),
-        subtitle: const Text('Parks Canada, Recreation.gov, BLM, USFS, BSC5, WMM2025'),
+        subtitle: const Text(
+          'Parks Canada, Recreation.gov, BLM, USFS, BSC5, WMM2025',
+        ),
         onTap: () => showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -369,7 +374,11 @@ class DataSourcesSettingsSection extends StatelessWidget {
                   SizedBox(height: 12),
                   Text(
                     kCampingDisclaimer,
-                    style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
+                    style: TextStyle(
+                      color: Colors.white60,
+                      fontSize: 12,
+                      height: 1.4,
+                    ),
                   ),
                 ],
               ),

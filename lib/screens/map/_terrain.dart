@@ -101,12 +101,15 @@ extension _MapScreenTerrain on _MapScreenState {
 
   /// Toggle 3D mode on/off.
   Future<void> _toggle3D() async {
-    if (_is3DEnabled) {
-      await _disable3D();
-    } else {
+    // Flip the 3D state first so the exaggeration slider (showing the 3.0x
+    // default the first time) appears right away, then apply the map style.
+    final enable = !_is3DEnabled;
+    setState(() => _is3DEnabled = enable);
+    if (enable) {
       await _enable3D();
+    } else {
+      await _disable3D();
     }
-    setState(() => _is3DEnabled = !_is3DEnabled);
   }
 
   /// 2D/3D toggle button (matches existing 44×44 FAB pattern).

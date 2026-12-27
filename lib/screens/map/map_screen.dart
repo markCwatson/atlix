@@ -288,7 +288,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool _myCampPickShown = false;
   double? _myCampPickLat;
   double? _myCampPickLon;
-  double _elevationExaggeration = 1.5;
+  /// Default 3D terrain exaggeration for a fresh map.
+  double _elevationExaggeration = 3.0;
 
   // ── Land overlay state ────────────────────────────────────────────
   bool _landOverlayEnabled = false;

@@ -212,15 +212,18 @@ extension _MapScreenTrailOverlay on _MapScreenState {
   }
 
   Future<void> _toggleTrailOverlay() async {
+    // Flip the shared state first so every Trails switch (Hikes and Layers)
+    // updates right away, then add or remove the map layers. Same order as
+    // the campsites toggle.
     if (_trailOverlayEnabled) {
       _trailViewTimer?.cancel();
-      await _removeTrailOverlayLayers();
       setState(() => _trailOverlayEnabled = false);
+      await _removeTrailOverlayLayers();
     } else {
       _trailNoCoverageNotified = false;
-      await _addTrailOverlayLayers();
-      if (!mounted) return;
       setState(() => _trailOverlayEnabled = true);
+      await _addTrailOverlayLayers();
+      if (!mounted || !_trailOverlayEnabled) return;
       _ensureTrailsForView();
     }
   }

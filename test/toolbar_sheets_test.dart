@@ -317,10 +317,14 @@ void main() {
           setbackOverlayEnabled: false,
           parcelOverlayEnabled: true,
           huntingUnitOverlayEnabled: false,
+          trailsEnabled: false,
+          campsitesEnabled: false,
           onLandOverlay: () => tapped.add('land'),
           onSetbacks: () => tapped.add('setbacks'),
           onPropertyLines: () => tapped.add('property'),
           onHuntingUnits: () => tapped.add('hunting'),
+          onTrails: () => tapped.add('trails'),
+          onCampsites: () => tapped.add('campsites'),
           onUpgrade: () => fail('Pro user must not see paywall'),
         ),
       );
@@ -331,11 +335,21 @@ void main() {
         'Setbacks',
         'Property Lines',
         'Hunting Units',
+        'Trails',
+        'Campsites',
       ]) {
         expect(find.text(label), findsOneWidget);
+        await tester.ensureVisible(find.text(label));
         await tester.tap(find.text(label));
       }
-      expect(tapped, ['land', 'setbacks', 'property', 'hunting']);
+      expect(tapped, [
+        'land',
+        'setbacks',
+        'property',
+        'hunting',
+        'trails',
+        'campsites',
+      ]);
     });
 
     testWidgets(
@@ -351,10 +365,14 @@ void main() {
             setbackOverlayEnabled: false,
             parcelOverlayEnabled: false,
             huntingUnitOverlayEnabled: false,
+            trailsEnabled: false,
+            campsitesEnabled: false,
             onLandOverlay: () => fail('locked'),
             onSetbacks: () => fail('locked'),
             onPropertyLines: () => fail('locked'),
             onHuntingUnits: () => fail('locked'),
+            onTrails: () => fail('locked'),
+            onCampsites: () => fail('locked'),
             onUpgrade: () => upgrades++,
           ),
         );
