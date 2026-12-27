@@ -42,7 +42,7 @@ import '../../blocs/shotgun_pattern_cubit.dart';
 import '../../models/activity_profile.dart';
 import '../../models/gpx_route.dart';
 import '../../models/hike_track.dart';
-import '../../services/gpx/route_corridor.dart';
+import '../../services/gpx/route_fit.dart';
 import '../../services/gpx/route_math.dart';
 import '../../services/units.dart';
 import '../../widgets/calibrated_sigma_builder.dart';

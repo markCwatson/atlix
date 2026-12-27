@@ -27,6 +27,15 @@ class ActiveRouteCard extends StatefulWidget {
   final VoidCallback onDownload;
   final ValueChanged<double?>? onScrub;
 
+  /// Starts following this route (the same Follow Route flow as the Routes
+  /// list). Null hides the Follow route action.
+  final VoidCallback? onFollow;
+
+  /// This route is being followed right now: the action reads "Following"
+  /// and tapping it stops following ([onStopFollowing]).
+  final bool following;
+  final VoidCallback? onStopFollowing;
+
   /// How far from the line the user can be and still count as following.
   static const followRadiusMeters = 250.0;
 
@@ -40,6 +49,9 @@ class ActiveRouteCard extends StatefulWidget {
     required this.onDownload,
     this.download,
     this.onScrub,
+    this.onFollow,
+    this.following = false,
+    this.onStopFollowing,
   });
 
   @override
@@ -142,6 +154,7 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
                   _iconButton(Icons.close, 'Clear route', widget.onClose),
                 ],
               ),
+              if (widget.onFollow != null || widget.following) _followRow(),
               if (_expanded) ..._details(p, units),
             ],
           ),
@@ -184,6 +197,51 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
       const SizedBox(height: 4),
       _downloadRow(),
     ];
+  }
+
+  /// "Follow route" (or "Following" while this route is followed), shown in
+  /// both the collapsed and expanded card. At least 48 pt tall to tap.
+  Widget _followRow() {
+    final following = widget.following;
+    return Padding(
+      padding: const EdgeInsets.only(right: 6, top: 2, bottom: 2),
+      child: SizedBox(
+        width: double.infinity,
+        child: following
+            ? OutlinedButton.icon(
+                key: const ValueKey('route-card-follow'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.tealAccent,
+                  side: const BorderSide(color: Colors.tealAccent),
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                onPressed: widget.onStopFollowing,
+                icon: const Icon(Icons.near_me, size: 18),
+                label: const Text(
+                  'Following  ·  Stop',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              )
+            : FilledButton.icon(
+                key: const ValueKey('route-card-follow'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.deepOrangeAccent,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                onPressed: widget.onFollow,
+                icon: const Icon(Icons.near_me, size: 18),
+                label: const Text(
+                  'Follow route',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ),
+      ),
+    );
   }
 
   Widget _downloadRow() {

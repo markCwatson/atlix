@@ -101,6 +101,15 @@ TripSessionCubit? _session(BuildContext context) {
   }
 }
 
+/// Follows [routeId] through the shared Follow Route request, then returns
+/// to the map.
+void _followRoute(BuildContext context, String routeId) {
+  final session = _session(context);
+  if (session == null) return;
+  session.followRoute(routeId);
+  Navigator.of(context).popUntil((r) => r.isFirst);
+}
+
 /// Hands [action] to the map (Plan Route / Follow Route) and returns to it.
 void _toMap(BuildContext context, TripMapAction action, {String? routeId}) {
   final session = _session(context);
@@ -231,7 +240,7 @@ class _RouteTile extends StatelessWidget {
     final cubit = context.read<GpxRouteCubit>();
     switch (action) {
       case _RouteAction.follow:
-        _toMap(context, TripMapAction.start, routeId: route.id);
+        _followRoute(context, route.id);
       case _RouteAction.show:
         onTap();
       case _RouteAction.export:

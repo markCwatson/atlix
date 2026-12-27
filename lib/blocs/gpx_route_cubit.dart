@@ -81,11 +81,17 @@ class GpxRouteState extends Equatable {
   final bool visible;
   final RouteDownload? download;
 
+  /// Bumped every time the user asks to show a route on the map (Routes
+  /// list tap / "Show on map"), even when that route is already the active
+  /// one, so the map frames it again.
+  final int showSeq;
+
   const GpxRouteState({
     this.routes = const [],
     this.activeRouteId,
     this.visible = true,
     this.download,
+    this.showSeq = 0,
   });
 
   GpxRoute? get activeRoute {
@@ -102,15 +108,23 @@ class GpxRouteState extends Equatable {
     String? Function()? activeRouteId,
     bool? visible,
     RouteDownload? Function()? download,
+    int? showSeq,
   }) => GpxRouteState(
     routes: routes ?? this.routes,
     activeRouteId: activeRouteId != null ? activeRouteId() : this.activeRouteId,
     visible: visible ?? this.visible,
     download: download != null ? download() : this.download,
+    showSeq: showSeq ?? this.showSeq,
   );
 
   @override
-  List<Object?> get props => [routes, activeRouteId, visible, download];
+  List<Object?> get props => [
+    routes,
+    activeRouteId,
+    visible,
+    download,
+    showSeq,
+  ];
 }
 
 /// Imported GPX routes, the active route on the map, and route downloads.
@@ -192,7 +206,14 @@ class GpxRouteCubit extends Cubit<GpxRouteState> {
   Future<void> activate(String id) async {
     if (!state.routes.any((r) => r.id == id)) return;
     await _service.saveActiveId(id);
-    emit(state.copyWith(activeRouteId: () => id, visible: true));
+    if (isClosed) return;
+    emit(
+      state.copyWith(
+        activeRouteId: () => id,
+        visible: true,
+        showSeq: state.showSeq + 1,
+      ),
+    );
   }
 
   void setVisible(bool visible) => emit(state.copyWith(visible: visible));
