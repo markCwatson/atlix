@@ -145,6 +145,9 @@ import '../../services/camping/campsite_parsers.dart';
 import '../../services/saved_photo_store.dart';
 import '../camping/camping_trips_screen.dart';
 import '../camping/my_camps_screen.dart';
+import '../camping/my_camp_editor_sheet.dart';
+import '../../services/camping/my_camp_pick_controller.dart';
+import '../../widgets/camping/my_camp_pick_banner.dart';
 import '../camping/nearest_camps_screen.dart';
 import '../../widgets/camping/camping_menu_sheet.dart';
 import '../../widgets/camping/campsite_filter_sheet.dart';
@@ -177,6 +180,7 @@ part '_saved_weather.dart';
 part '_map_menus.dart';
 part '_directions.dart';
 part '_camping_overlay.dart';
+part '_my_camp_pick.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -275,6 +279,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   List<Campsite> _campingLiveCache = const [];
   final Map<String, Campsite> _campingById = {};
   Timer? _campingIdleTimer;
+  // ── My Camp pick-on-map state (see _my_camp_pick.dart) ───────────
+  VoidCallback? _myCampPickListener;
+  bool _myCampPickShown = false;
+  double? _myCampPickLat;
+  double? _myCampPickLon;
   double _elevationExaggeration = 1.5;
 
   // ── Land overlay state ────────────────────────────────────────────
@@ -380,6 +389,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _attachHikerTools();
     _attachTripTools();
     _attachShownHikeTools();
+    _attachMyCampPick();
     // Keep the native Mapbox scale bar disabled if units change.
     _unitsSub = context.read<UnitsCubit>().stream.listen((units) {
       final map = _mapboxMap;
@@ -544,6 +554,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _disposeHikerTools();
     _disposeTripTools();
     _disposeShownHikeTools();
+    _disposeMyCampPick();
     _poiMove.dispose();
     super.dispose();
   }
@@ -1208,6 +1219,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
 
+    // Picking a My Camp spot: the crosshair marks the centre; ignore.
+    if (_myCampPick.active) return;
+
+    // Campsites layer on: offer the usual long-press action plus
+    // "Save as My Camp" at the pressed point.
+    if (_campingOverlayEnabled) {
+      _showCampingLongPressActions(lat, lon);
+      return;
+    }
+
     // Ballistics hidden (Hiking & Camping): long-press drops a waypoint.
     if (!_activityProfile.showBallistics) {
       _showPoiTypePicker(lat, lon);
@@ -1248,6 +1269,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       _handleShotPick(lat, lon);
       return;
     }
+
+    // Picking a My Camp spot uses the centre crosshair; ignore taps.
+    if (_myCampPick.active) return;
 
     // Intercept tap for manual location override picking
     if (_locationPickMode) {
@@ -1691,6 +1715,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _onHuntingUnitMapIdle();
                       _onTrailMapIdle();
                       _onCampingMapIdle();
+                      _onMyCampPickCameraChanged(e);
                       _scheduleFocusWeather(); // debounced weather pill
                     },
                     onMapIdleListener: (_) {
@@ -1925,6 +1950,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
                 // Pick-a-spot banner for an AI identification waypoint
                 ..._aiPlacementOverlay(context),
+
+                // My Camp pick mode: centre crosshair + Use This Spot
+                ..._myCampPickOverlay(context),
 
                 // Wind / weather location-pick mode banner
                 if (_windPickLocation || _weatherPickLocation)
