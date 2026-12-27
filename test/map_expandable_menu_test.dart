@@ -30,6 +30,7 @@ import 'package:atlix/services/track_service.dart';
 import 'package:atlix/services/trip_service.dart';
 import 'package:atlix/services/units_service.dart';
 import 'package:atlix/services/weather_service.dart';
+import 'package:atlix/widgets/gps_hud.dart';
 import 'package:atlix/widgets/map_expandable_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -782,6 +783,244 @@ void main() {
       expect(_visible(tester, 'Settings'), isFalse);
       expect(find.byKey(const Key('map-menu-dismiss-barrier')), findsNothing);
       expect(find.byKey(const Key('map-controls-button')), findsOneWidget);
+      await _disposeMap(tester);
+    });
+
+    Future<void> pumpMapSized(
+      WidgetTester tester,
+      Size logical, {
+      FakeViewPadding padding = FakeViewPadding.zero,
+    }) async {
+      tester.view.physicalSize = logical * 3;
+      tester.view.devicePixelRatio = 3;
+      tester.view.padding = padding;
+      tester.view.viewPadding = padding;
+      addTearDown(tester.view.reset);
+      _mockChannels(tester);
+      await tester.pumpWidget(_mapApp());
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+    }
+
+    ScrollPosition menuScroll(WidgetTester tester, Key toggle) {
+      final scrollable = find.descendant(
+        of: find.ancestor(
+          of: find.byKey(toggle),
+          matching: find.byType(MapExpandableMenu),
+        ),
+        matching: find.byKey(const Key('map-menu-entries-scroll')),
+      );
+      return tester
+          .state<ScrollableState>(
+            find.descendant(of: scrollable, matching: find.byType(Scrollable)),
+          )
+          .position;
+    }
+
+    testWidgets(
+      'landscape: expanded menus stay below the top HUD, scroll, and keep the toggle visible',
+      (tester) async {
+        // iPhone 16e landscape with typical insets (sides 47, bottom 21).
+        await pumpMapSized(
+          tester,
+          const Size(844, 390),
+          padding: const FakeViewPadding(left: 141, right: 141, bottom: 63),
+        );
+        for (final (toggle, top, bottom) in [
+          (const Key('map-tools-button'), 'Ballistics', 'Identify'),
+          (const Key('map-controls-button'), 'Settings', 'Shooter'),
+        ]) {
+          await tester.tap(find.byKey(toggle));
+          await _settle(tester);
+
+          final toggleRect = tester.getRect(find.byKey(toggle));
+          expect(toggleRect.top, greaterThanOrEqualTo(0), reason: '$toggle');
+          expect(toggleRect.bottom, lessThanOrEqualTo(390), reason: '$toggle');
+          expect(find.byKey(toggle).hitTestable(), findsOneWidget);
+
+          final scroll = menuScroll(tester, toggle);
+          expect(scroll.maxScrollExtent, greaterThan(0), reason: '$toggle');
+          // Starts at the entries nearest the toggle.
+          expect(scroll.pixels, scroll.maxScrollExtent, reason: '$toggle');
+          expect(_visible(tester, bottom), isTrue, reason: bottom);
+          expect(_visible(tester, top), isFalse, reason: top);
+
+          // The entries viewport starts below the top HUD row.
+          final viewport = tester.getRect(
+            find.byKey(const Key('map-menu-entries-scroll')).hitTestable(),
+          );
+          final gps = tester.getRect(find.byKey(kGpsHudKey));
+          expect(
+            viewport.top,
+            greaterThanOrEqualTo(gps.bottom),
+            reason: '$toggle viewport $viewport gps $gps',
+          );
+          expect(viewport.bottom, lessThanOrEqualTo(toggleRect.top));
+
+          // Scroll to the far end: the top entry becomes reachable.
+          scroll.jumpTo(0);
+          await _settle(tester);
+          expect(_visible(tester, top), isTrue, reason: top);
+          // Toggle still pinned.
+          expect(tester.getRect(find.byKey(toggle)), toggleRect);
+
+          // A drag inside the menu scrolls it and does not dismiss it.
+          await tester.drag(find.text(top), const Offset(0, -120));
+          await _settle(tester);
+          expect(scroll.pixels, greaterThan(0), reason: '$toggle');
+          expect(
+            find.byKey(const Key('map-menu-dismiss-barrier')),
+            findsOneWidget,
+            reason: '$toggle',
+          );
+
+          // Back at the bottom, the last entry can be tapped.
+          scroll.jumpTo(scroll.maxScrollExtent);
+          await _settle(tester);
+          expect(_visible(tester, bottom), isTrue, reason: bottom);
+          await tester.tap(find.text(bottom));
+          await _settle(tester);
+          await tester.pump(const Duration(milliseconds: 400));
+          // Entry tap fired: the menu collapsed (both entries collapse).
+          expect(
+            find.byKey(const Key('map-menu-dismiss-barrier')),
+            findsNothing,
+            reason: '$toggle after tapping $bottom',
+          );
+          // Close whatever the entry opened, back to the map.
+          final nav = tester.state<NavigatorState>(
+            find.byType(Navigator).first,
+          );
+          nav.popUntil((r) => r.isFirst);
+          await _settle(tester);
+        }
+        await _disposeMap(tester);
+      },
+    );
+
+    testWidgets(
+      'landscape with a banner ad below the map: expanded menus stay below the top HUD',
+      (tester) async {
+        // iPhone 16e landscape with typical insets (sides 47, bottom 21).
+        tester.view.physicalSize = const Size(844, 390) * 3;
+        tester.view.devicePixelRatio = 3;
+        const padding = FakeViewPadding(left: 141, right: 141, bottom: 63);
+        tester.view.padding = padding;
+        tester.view.viewPadding = padding;
+        addTearDown(tester.view.reset);
+        _mockChannels(tester);
+        // The device shows a banner ad under the map (measured on the
+        // iPhone 16e: map area 280 pt of the 390 pt screen), so the map is
+        // shorter than MediaQuery.size.height.
+        const banner = 110.0;
+        await tester.pumpWidget(
+          Column(
+            children: [
+              Expanded(child: _mapApp()),
+              const SizedBox(height: banner),
+            ],
+          ),
+        );
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 300));
+        }
+        const mapBottom = 390.0 - banner;
+        for (final (toggle, top, bottom) in [
+          (const Key('map-tools-button'), 'Ballistics', 'Identify'),
+          (const Key('map-controls-button'), 'Settings', 'Shooter'),
+        ]) {
+          await tester.tap(find.byKey(toggle));
+          await _settle(tester);
+
+          final toggleRect = tester.getRect(find.byKey(toggle));
+          expect(toggleRect.bottom, lessThanOrEqualTo(mapBottom), reason: '$toggle');
+          expect(find.byKey(toggle).hitTestable(), findsOneWidget);
+
+          final scroll = menuScroll(tester, toggle);
+          expect(scroll.maxScrollExtent, greaterThan(0), reason: '$toggle');
+          expect(scroll.pixels, scroll.maxScrollExtent, reason: '$toggle');
+          expect(_visible(tester, bottom), isTrue, reason: bottom);
+
+          final viewport = tester.getRect(
+            find.byKey(const Key('map-menu-entries-scroll')).hitTestable(),
+          );
+          final gps = tester.getRect(find.byKey(kGpsHudKey));
+          expect(
+            viewport.top,
+            greaterThanOrEqualTo(gps.bottom),
+            reason: '$toggle viewport $viewport gps $gps',
+          );
+          expect(viewport.bottom, lessThanOrEqualTo(toggleRect.top));
+
+          scroll.jumpTo(0);
+          await _settle(tester);
+          expect(_visible(tester, top), isTrue, reason: top);
+          final topViewport = tester.getRect(
+            find.byKey(const Key('map-menu-entries-scroll')).hitTestable(),
+          );
+          expect(
+            topViewport.top,
+            greaterThanOrEqualTo(gps.bottom),
+            reason: '$toggle top viewport $topViewport gps $gps',
+          );
+          expect(tester.getRect(find.byKey(toggle)), toggleRect);
+
+          await tester.tap(find.byKey(toggle));
+          await _settle(tester);
+        }
+        await _disposeMap(tester);
+      },
+    );
+
+    testWidgets('portrait: menus fit, do not scroll, and lay out as before', (
+      tester,
+    ) async {
+      await _pumpMap(tester);
+      for (final (toggle, top, bottom) in [
+        (const Key('map-tools-button'), 'Ballistics', 'Identify'),
+        (const Key('map-controls-button'), 'Settings', 'Shooter'),
+      ]) {
+        final collapsedToggle = tester.getRect(find.byKey(toggle));
+        await tester.tap(find.byKey(toggle));
+        await _settle(tester);
+        expect(tester.getRect(find.byKey(toggle)), collapsedToggle);
+        final scroll = menuScroll(tester, toggle);
+        expect(scroll.maxScrollExtent, 0, reason: '$toggle');
+        expect(_visible(tester, top), isTrue, reason: top);
+        expect(_visible(tester, bottom), isTrue, reason: bottom);
+
+        // Viewport is exactly as tall as its entries: no extra space.
+        final viewport = tester.getRect(
+          find.byKey(const Key('map-menu-entries-scroll')),
+        );
+        final first = tester.getRect(
+          find.byKey(Key('map-menu-item-${top.toLowerCase()}')),
+        );
+        final last = tester.getRect(
+          find.byKey(Key('map-menu-item-${bottom.toLowerCase()}')),
+        );
+        // Rows carry 2 pt of transparent touch padding above and below the pill.
+        expect(viewport.top, closeTo(first.top - 2, 0.01), reason: '$toggle');
+        expect(
+          viewport.bottom,
+          closeTo(last.bottom + 2, 0.01),
+          reason: '$toggle',
+        );
+
+        // A vertical drag does not move anything and does not dismiss.
+        await tester.drag(find.text(bottom), const Offset(0, -60));
+        await _settle(tester);
+        expect(scroll.pixels, 0);
+        expect(
+          find.byKey(const Key('map-menu-dismiss-barrier')),
+          findsOneWidget,
+        );
+        expect(_visible(tester, top), isTrue, reason: top);
+
+        await tester.tap(find.byKey(toggle));
+        await _settle(tester);
+      }
       await _disposeMap(tester);
     });
   });

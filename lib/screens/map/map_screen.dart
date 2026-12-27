@@ -206,6 +206,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// bar and top banners sit below it.
   double _gpsHudHeight = 0;
 
+  /// Height of the map area (the body minus the banner ad below it).
+  double? _mapAreaHeight;
+
   double get _gpsHudBand => gpsHudBandBelowCompass(_gpsHudHeight);
   double? _userLat;
   double? _userLon;
@@ -744,6 +747,28 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // If the 2 s timeout already built the map at the fallback camera, the
     // saved viewport / last known location is applied now.
     _applyStartupCamera();
+  }
+
+  /// Caps an expanded Tools / Map Controls menu at the space between the
+  /// bottom of the top HUD row (compass, GPS panel and weather pill) and the
+  /// menu's toggle, so on short screens (landscape) the entries scroll
+  /// instead of running up over the top HUD. The limit reaches
+  /// [MapExpandableMenu] through [MapMenuHeightLimit].
+  Widget _menuHeightLimit(BuildContext context, Widget menu) {
+    final mq = MediaQuery.of(context);
+    // The banner ad sits below the map in the body Column, so the map (and
+    // its menus) is shorter than the screen. Measure the map area itself.
+    final areaHeight = _mapAreaHeight ?? mq.size.height;
+    final topHudBottom =
+        gpsHudTop(mq.padding) +
+        math.max(kMapCompassSize, _gpsHudHeight) +
+        kTopBannerGap;
+    final maxHeight =
+        areaHeight - topHudBottom - sideButtonsBottom(mq.padding);
+    return MapMenuHeightLimit(
+      maxHeight: maxHeight > 0 ? maxHeight : 0,
+      child: menu,
+    );
   }
 
   /// Max height of the expanded GPS panel: keeps it above the collapsed
@@ -1715,7 +1740,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       body: Column(
         children: [
           Expanded(
-            child: Stack(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                _mapAreaHeight = constraints.maxHeight.isFinite
+                    ? constraints.maxHeight
+                    : null;
+                return Stack(
               children: [
                 // Map. Built only once the last known location lookup has
                 // finished so its initial camera opens there (the creation
@@ -1824,7 +1854,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   // Same elevation as the right-hand menu, above the
                   // bottom ornament strip (Mapbox wordmark and (i)).
                   bottom: leftButtonsBottom(MediaQuery.of(context).padding),
-                  child: _toolsMenu(),
+                  child: _menuHeightLimit(context, _toolsMenu()),
                 ),
 
                 // Atlix Outdoors brand mark, lower right, opposite the
@@ -1841,7 +1871,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 Positioned(
                   right: 12,
                   bottom: rightButtonsBottom(MediaQuery.of(context).padding),
-                  child: _mapControlsMenu(),
+                  child: _menuHeightLimit(context, _mapControlsMenu()),
                 ),
 
                 // Compass overlay
@@ -2460,6 +2490,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   },
                 ),
               ],
+                );
+              },
             ),
           ),
           // Banner ad
