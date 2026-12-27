@@ -14,7 +14,7 @@ import '../../services/sky/star_catalog_service.dart';
 import '../../services/sky/wmm2025.dart';
 
 /// Projected sky object for hit-testing taps in the Star Finder.
-class _SkyHitTarget {
+class SkyHitTarget {
   final Offset screenPos;
   final String name;
   final String subtitle;
@@ -25,7 +25,10 @@ class _SkyHitTarget {
   final CatalogStar? star;
   final bool isIss;
 
-  const _SkyHitTarget({
+  /// Screen rect of this object's drawn name label, if a label was drawn.
+  final Rect? labelRect;
+
+  const SkyHitTarget({
     required this.screenPos,
     required this.name,
     required this.subtitle,
@@ -35,7 +38,74 @@ class _SkyHitTarget {
     this.body,
     this.star,
     this.isIss = false,
+    this.labelRect,
   });
+
+  bool get isLabelled => labelRect != null;
+}
+
+/// Picks the sky object a tap at [tap] should select.
+///
+/// 1. A tap inside an object's drawn name label selects that object (the
+///    smallest label wins if labels overlap).
+/// 2. Otherwise the nearest object within [maxDistance] is chosen; when
+///    several objects are within [closeDistance] of the nearest one, brighter
+///    and labelled objects are preferred.
+@visibleForTesting
+SkyHitTarget? pickSkyHitTarget(
+  Offset tap,
+  List<SkyHitTarget> targets, {
+  double maxDistance = 28.0,
+  double closeDistance = 10.0,
+  double labelPadding = 4.0,
+}) {
+  SkyHitTarget? labelHit;
+  var labelArea = double.infinity;
+  for (final t in targets) {
+    final r = t.labelRect;
+    if (r == null) continue;
+    if (r.inflate(labelPadding).contains(tap)) {
+      final area = r.width * r.height;
+      if (area < labelArea) {
+        labelArea = area;
+        labelHit = t;
+      }
+    }
+  }
+  if (labelHit != null) return labelHit;
+
+  SkyHitTarget? nearest;
+  var nearestDist = maxDistance;
+  for (final t in targets) {
+    final d = (t.screenPos - tap).distance;
+    if (d < nearestDist) {
+      nearestDist = d;
+      nearest = t;
+    }
+  }
+  if (nearest == null) return null;
+
+  SkyHitTarget best = nearest;
+  var bestScore = _hitPreference(nearest);
+  var bestDist = nearestDist;
+  for (final t in targets) {
+    if (identical(t, nearest)) continue;
+    final d = (t.screenPos - tap).distance;
+    if (d >= maxDistance || d > nearestDist + closeDistance) continue;
+    final score = _hitPreference(t);
+    if (score > bestScore || (score == bestScore && d < bestDist)) {
+      best = t;
+      bestScore = score;
+      bestDist = d;
+    }
+  }
+  return best;
+}
+
+/// Higher is preferred: brighter (lower magnitude) and labelled objects.
+double _hitPreference(SkyHitTarget t) {
+  final mag = t.magnitude ?? (t.isIss ? -2.0 : 3.5);
+  return -mag + (t.isLabelled ? 1.0 : 0.0);
 }
 
 /// Full-screen point-at-the-sky Star Finder (Pro).
@@ -94,8 +164,8 @@ class _StarFinderScreenState extends State<StarFinderScreen> {
   late final double _declinationDeg;
 
   // Selection & hit targets
-  final List<_SkyHitTarget> _hitTargets = [];
-  _SkyHitTarget? _selected;
+  final List<SkyHitTarget> _hitTargets = [];
+  SkyHitTarget? _selected;
   RiseTransitSet? _selectedRts;
 
   @override
@@ -227,15 +297,7 @@ class _StarFinderScreenState extends State<StarFinderScreen> {
 
   void _handleTap(TapUpDetails details) {
     final tap = details.localPosition;
-    _SkyHitTarget? best;
-    var bestDist = 28.0;
-    for (final t in _hitTargets) {
-      final d = (t.screenPos - tap).distance;
-      if (d < bestDist) {
-        bestDist = d;
-        best = t;
-      }
-    }
+    final best = pickSkyHitTarget(tap, _hitTargets);
     if (best == null) {
       if (_selected != null) setState(() => _selected = null);
       return;
@@ -510,7 +572,7 @@ class _StarFinderScreenState extends State<StarFinderScreen> {
   }
 
   Widget _buildSelectedCard(
-    _SkyHitTarget sel,
+    SkyHitTarget sel,
     RiseTransitSet? rts,
     Color accent,
   ) {
@@ -592,7 +654,7 @@ class _SkyDomePainter extends CustomPainter {
   final bool showGrid;
   final bool showConstellations;
   final bool cameraBackground;
-  final List<_SkyHitTarget> hitTargetsOut;
+  final List<SkyHitTarget> hitTargetsOut;
 
   _SkyDomePainter({
     required this.catalog,
@@ -820,8 +882,9 @@ class _SkyDomePainter extends CustomPainter {
         final radius = (4.0 - s.mag * 0.55).clamp(0.9, 4.5);
         canvas.drawCircle(pt, radius, Paint()..color = _starColor(s.bv));
 
+        Rect? labelRect;
         if (s.name.isNotEmpty && s.mag <= 2.2) {
-          _drawLabel(
+          labelRect = _drawLabel(
             canvas,
             s.name,
             pt + Offset(radius + 4, -6),
@@ -831,7 +894,8 @@ class _SkyDomePainter extends CustomPainter {
           );
         }
         if (s.mag <= 3.5 || s.name.isNotEmpty) {
-          hitTargetsOut.add(_SkyHitTarget(
+          hitTargetsOut.add(SkyHitTarget(
+            labelRect: labelRect,
             screenPos: pt,
             name: s.displayName,
             subtitle: 'Star (HR ${s.hr}${s.designation.isNotEmpty ? ' • ${s.designation}' : ''})',
@@ -881,7 +945,7 @@ class _SkyDomePainter extends CustomPainter {
         canvas.drawCircle(pt, 3.5, Paint()..color = color);
       }
 
-      _drawLabel(
+      final labelRect = _drawLabel(
         canvas,
         body.label,
         pt + const Offset(10, -7),
@@ -891,7 +955,8 @@ class _SkyDomePainter extends CustomPainter {
         center: false,
       );
 
-      hitTargetsOut.add(_SkyHitTarget(
+      hitTargetsOut.add(SkyHitTarget(
+        labelRect: labelRect,
         screenPos: pt,
         name: body.label,
         subtitle: body == CelestialBody.moon
@@ -919,8 +984,9 @@ class _SkyDomePainter extends CustomPainter {
               ..style = PaintingStyle.stroke
               ..strokeWidth = 1.6,
           );
-          _drawLabel(canvas, 'ISS', pt + const Offset(8, -7), color: c, fontSize: 11, bold: true, center: false);
-          hitTargetsOut.add(_SkyHitTarget(
+          final labelRect = _drawLabel(canvas, 'ISS', pt + const Offset(8, -7), color: c, fontSize: 11, bold: true, center: false);
+          hitTargetsOut.add(SkyHitTarget(
+            labelRect: labelRect,
             screenPos: pt,
             name: 'ISS (ZARYA)',
             subtitle: 'Space Station • Range ${la.rangeKm.round()} km • ${la.sunlit ? 'Sunlit' : 'In shadow'}',
@@ -970,7 +1036,8 @@ class _SkyDomePainter extends CustomPainter {
     );
   }
 
-  void _drawLabel(
+  /// Draws a label and returns the screen rect it occupies.
+  Rect _drawLabel(
     Canvas canvas,
     String text,
     Offset pos, {
@@ -994,6 +1061,7 @@ class _SkyDomePainter extends CustomPainter {
         ? Offset(pos.dx - tp.width / 2, pos.dy - tp.height / 2)
         : pos;
     tp.paint(canvas, offset);
+    return offset & Size(tp.width, tp.height);
   }
 
   @override

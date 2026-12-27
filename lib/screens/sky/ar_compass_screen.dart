@@ -23,7 +23,8 @@ String formatDegreesArcminutes(double headingDeg) {
   return '${deg.toString().padLeft(3, '0')}°${arcmin.toString().padLeft(2, '0')}′';
 }
 
-/// Full-screen AR Compass mode with live camera feed, 360° heading ring
+/// Full-screen AR Compass mode with live camera feed, 360° horizon ring drawn
+/// in perspective around the viewer (the user stands inside the circle), with
 /// (N/NE/E/SE/S/SW/W/NW + 1°/5°/10° ticks), degrees + arcminutes reticle with
 /// explicit sensor accuracy, True/Magnetic toggle (NOAA WMM2025 declination),
 /// calibration hint, pitch readout, and optional active waypoint bearing marker.
@@ -191,8 +192,8 @@ class _ArCompassScreenState extends State<ArCompassScreen> {
               ),
               child: _cameraNote != null
                   ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 180),
+                      child: Align(
+                        alignment: const Alignment(0, 0.72),
                         child: Text(
                           _cameraNote!,
                           style: const TextStyle(color: Colors.white38, fontSize: 13),
@@ -204,8 +205,9 @@ class _ArCompassScreenState extends State<ArCompassScreen> {
 
           // Full-screen AR heading ring + center reticle overlay
           CustomPaint(
-            painter: _ArCompassRingPainter(
+            painter: ArCompassRingPainter(
               headingDeg: _headingDeg,
+              pitchDeg: _pitchDeg,
               targetBearingDeg: widget.targetBearingDeg,
               targetName: widget.targetName,
             ),
@@ -371,18 +373,44 @@ class _ArCompassScreenState extends State<ArCompassScreen> {
   }
 }
 
-class _ArCompassRingPainter extends CustomPainter {
+
+/// Geometry of the AR compass horizon ring: a perspective ellipse around the
+/// viewer. The direction the user faces (front) is at the top of the ellipse,
+/// bearings increase clockwise (to the right), and the far side of the ring is
+/// foreshortened by perspective.
+class ArCompassRingLayout {
+  final Size size;
   final double headingDeg;
-  final double? targetBearingDeg;
-  final String? targetName;
 
-  _ArCompassRingPainter({
+  /// Device pitch in degrees: 0 = held upright facing the horizon,
+  /// negative = tilted down toward the ground.
+  final double pitchDeg;
+
+  late final Offset center;
+  late final double radiusX;
+  late final double radiusY;
+
+  /// Perspective foreshortening of the far (front) half, 0..1.
+  late final double perspective;
+
+  ArCompassRingLayout({
+    required this.size,
     required this.headingDeg,
-    this.targetBearingDeg,
-    this.targetName,
-  });
+    this.pitchDeg = 0,
+  }) {
+    // Positive when the phone is tilted down toward the ground.
+    final tiltDown = (-pitchDeg).clamp(-30.0, 75.0);
+    final open = ((tiltDown + 15.0) / 90.0).clamp(0.0, 1.0);
+    radiusX = math.min(size.width * 0.41, size.height * 0.24);
+    // Flat ellipse at eye level; opens up as the phone tilts down.
+    radiusY = radiusX * (0.34 + 0.46 * open);
+    perspective = 0.22 - 0.10 * open;
+    // Tilting down raises the horizon on screen.
+    final shift = (tiltDown / 75.0).clamp(-0.4, 1.0);
+    center = Offset(size.width / 2, size.height * (0.60 - 0.08 * shift));
+  }
 
-  static const _labels = <int, String>{
+  static const Map<int, String> cardinalLabels = <int, String>{
     0: 'N',
     45: 'NE',
     90: 'E',
@@ -393,115 +421,203 @@ class _ArCompassRingPainter extends CustomPainter {
     315: 'NW',
   };
 
+  /// Signed clockwise angle from the current heading to [bearingDeg], -180..180.
+  double relativeDeg(double bearingDeg) =>
+      AstronomyEngine.angleDiffDeg(bearingDeg, headingDeg);
+
+  /// Screen position of [bearingDeg] on the ring at radial [scale]
+  /// (1.0 = on the ring line, <1 inside, >1 outside).
+  Offset pointForBearing(double bearingDeg, {double scale = 1.0}) {
+    final d = relativeDeg(bearingDeg) * math.pi / 180.0;
+    final c = math.cos(d);
+    // Perspective: compress the far half (front) toward the centre.
+    final persp = c >= 0 ? 1.0 - perspective * c : 1.0 + perspective * 0.35 * (-c);
+    return Offset(
+      center.dx + radiusX * scale * math.sin(d) * (c >= 0 ? 1.0 - perspective * 0.5 * c : 1.0),
+      center.dy - radiusY * scale * c * persp,
+    );
+  }
+
+  /// Positions of the eight cardinal / intercardinal labels.
+  List<({String text, int bearing, Offset position})> cardinalLabelPositions() => [
+        for (final e in cardinalLabels.entries)
+          (
+            text: e.value,
+            bearing: e.key,
+            position: pointForBearing(e.key.toDouble(), scale: 0.80),
+          ),
+      ];
+
+  /// The ring outline as a closed path.
+  Path ringPath({double scale = 1.0}) {
+    final path = Path();
+    for (var d = 0; d <= 360; d += 2) {
+      final p = pointForBearing(headingDeg + d, scale: scale);
+      if (d == 0) {
+        path.moveTo(p.dx, p.dy);
+      } else {
+        path.lineTo(p.dx, p.dy);
+      }
+    }
+    path.close();
+    return path;
+  }
+}
+
+class ArCompassRingPainter extends CustomPainter {
+  final double headingDeg;
+  final double pitchDeg;
+  final double? targetBearingDeg;
+  final String? targetName;
+
+  ArCompassRingPainter({
+    required this.headingDeg,
+    this.pitchDeg = 0,
+    this.targetBearingDeg,
+    this.targetName,
+  });
+
   @override
   void paint(Canvas canvas, Size size) {
-    final cy = size.height * 0.46;
-    const bandH = 68.0;
-    const fovHorizDeg = 70.0; // degrees across full screen width
-    final pxPerDeg = size.width / fovHorizDeg;
-
-    // Translucent horizontal ring band
-    canvas.drawRect(
-      Rect.fromLTWH(0, cy - bandH / 2, size.width, bandH),
-      Paint()..color = Colors.black.withValues(alpha: 0.45),
+    final layout = ArCompassRingLayout(
+      size: size,
+      headingDeg: headingDeg,
+      pitchDeg: pitchDeg,
     );
-    canvas.drawLine(
-      Offset(0, cy - bandH / 2),
-      Offset(size.width, cy - bandH / 2),
-      Paint()..color = Colors.white24..strokeWidth = 1,
+    final c = layout.center;
+
+    // Ground disc inside the ring, so the viewer reads as standing inside it.
+    final disc = layout.ringPath();
+    canvas.drawPath(
+      disc,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            Colors.orangeAccent.withValues(alpha: 0.05),
+            Colors.white.withValues(alpha: 0.07),
+          ],
+        ).createShader(disc.getBounds()),
     );
-    canvas.drawLine(
-      Offset(0, cy + bandH / 2),
-      Offset(size.width, cy + bandH / 2),
-      Paint()..color = Colors.white24..strokeWidth = 1,
+
+    // Ring outline: far half slightly dimmer for depth.
+    final ringPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..color = Colors.white.withValues(alpha: 0.75);
+    canvas.drawPath(disc, ringPaint);
+    canvas.drawPath(
+      layout.ringPath(scale: 0.93),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8
+        ..color = Colors.white.withValues(alpha: 0.22),
     );
 
-    // Draw ticks every 1°, 5°, 10° across visible ±40° window
-    final startDeg = (headingDeg - fovHorizDeg / 2 - 2).floor();
-    final endDeg = (headingDeg + fovHorizDeg / 2 + 2).ceil();
-
-    for (var d = startDeg; d <= endDeg; d++) {
-      final norm = ((d % 360) + 360) % 360;
-      final delta = d - headingDeg;
-      final x = size.width / 2 + delta * pxPerDeg;
-      if (x < -10 || x > size.width + 10) continue;
-
-      final isCardinal = norm % 45 == 0;
-      final isMajor = norm % 10 == 0;
-      final isMid = norm % 5 == 0;
-
-      final tickH = isCardinal ? 22.0 : (isMajor ? 16.0 : (isMid ? 11.0 : 6.0));
-      final tickColor = norm == 0
-          ? Colors.orangeAccent
-          : (isMajor ? Colors.white : Colors.white54);
-
+    // Ticks every 5°, longer every 10°, longest at the 8 compass points.
+    for (var d = 0; d < 360; d += 5) {
+      final isPoint = d % 45 == 0;
+      final isTen = d % 10 == 0;
+      final inner = isPoint ? 0.90 : (isTen ? 0.945 : 0.965);
+      final outer = layout.pointForBearing(d.toDouble());
+      final innerPt = layout.pointForBearing(d.toDouble(), scale: inner);
       canvas.drawLine(
-        Offset(x, cy + bandH / 2 - tickH),
-        Offset(x, cy + bandH / 2),
+        innerPt,
+        outer,
         Paint()
-          ..color = tickColor
-          ..strokeWidth = isCardinal ? 2.2 : (isMajor ? 1.5 : 0.9),
+          ..color = d == 0
+              ? Colors.orangeAccent
+              : (isPoint ? Colors.white : (isTen ? Colors.white70 : Colors.white38))
+          ..strokeWidth = isPoint ? 2.2 : (isTen ? 1.3 : 0.8)
+          ..strokeCap = StrokeCap.round,
       );
 
-      final cardinal = _labels[norm];
-      if (cardinal != null) {
-        _drawText(
-          canvas,
-          cardinal,
-          Offset(x, cy - 12),
-          color: norm == 0 ? Colors.orangeAccent : Colors.white,
-          fontSize: cardinal.length == 1 ? 18 : 14,
-          bold: true,
-        );
-      } else if (norm % 30 == 0) {
-        _drawText(
-          canvas,
-          '$norm°',
-          Offset(x, cy - 10),
-          color: Colors.white70,
-          fontSize: 11,
-        );
+      // Degree labels every 30°, except where a compass-point label sits.
+      if (d % 30 == 0 && d % 45 != 0) {
+        final lp = layout.pointForBearing(d.toDouble(), scale: 1.09);
+        _drawText(canvas, '$d°', lp, color: Colors.white70, fontSize: 11);
       }
     }
 
-    // Optional waypoint/target bearing marker
+    // Eight compass-point labels inside the ring.
+    for (final l in layout.cardinalLabelPositions()) {
+      final isNorth = l.bearing == 0;
+      _drawText(
+        canvas,
+        l.text,
+        l.position,
+        color: isNorth ? Colors.orangeAccent : Colors.white,
+        fontSize: l.text.length == 1 ? 20 : 15,
+        bold: true,
+      );
+    }
+
+    // Viewer position at the centre, with a sight line to the front of the ring.
+    final front = layout.pointForBearing(headingDeg);
+    canvas.drawLine(
+      c,
+      front,
+      Paint()
+        ..color = Colors.orangeAccent.withValues(alpha: 0.55)
+        ..strokeWidth = 1.4,
+    );
+    canvas.drawCircle(c, 9, Paint()..color = Colors.orangeAccent.withValues(alpha: 0.18));
+    canvas.drawCircle(
+      c,
+      6,
+      Paint()
+        ..color = Colors.orangeAccent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8,
+    );
+    canvas.drawCircle(c, 2.2, Paint()..color = Colors.orangeAccent);
+
+    // Front heading marker: a lubber line fixed at the front of the ring with
+    // an index triangle pointing inward at the current heading. The heading in
+    // degrees and arc-minutes is shown in the large readout above.
+    final fx = c.dx;
+    final lubberTop = front.dy - 34;
+    canvas.drawLine(
+      Offset(fx, lubberTop),
+      Offset(fx, front.dy - 1),
+      Paint()
+        ..color = Colors.orangeAccent
+        ..strokeWidth = 2.0,
+    );
+    final tri = Path()
+      ..moveTo(fx, front.dy - 1)
+      ..lineTo(fx - 8, front.dy - 15)
+      ..lineTo(fx + 8, front.dy - 15)
+      ..close();
+    canvas.drawPath(tri, Paint()..color = Colors.orangeAccent);
+
+    // Optional waypoint/target bearing marker on the ring.
     if (targetBearingDeg != null) {
-      final delta = AstronomyEngine.angleDiffDeg(targetBearingDeg!, headingDeg);
-      final x = (size.width / 2 + delta * pxPerDeg).clamp(16.0, size.width - 16.0);
-      final markerPaint = Paint()..color = Colors.lightGreenAccent;
-      final tri = Path()
-        ..moveTo(x, cy - bandH / 2 - 2)
-        ..lineTo(x - 7, cy - bandH / 2 - 14)
-        ..lineTo(x + 7, cy - bandH / 2 - 14)
+      final onRing = layout.pointForBearing(targetBearingDeg!);
+      final outside = layout.pointForBearing(targetBearingDeg!, scale: 1.06);
+      final dir = outside - layout.center;
+      final len = dir.distance == 0 ? 1.0 : dir.distance;
+      final unit = dir / len;
+      final tipT = onRing;
+      final backT = onRing + unit * 14;
+      final perp = Offset(-unit.dy, unit.dx);
+      final marker = Path()
+        ..moveTo(tipT.dx, tipT.dy)
+        ..lineTo(backT.dx + perp.dx * 7, backT.dy + perp.dy * 7)
+        ..lineTo(backT.dx - perp.dx * 7, backT.dy - perp.dy * 7)
         ..close();
-      canvas.drawPath(tri, markerPaint);
+      canvas.drawPath(marker, Paint()..color = Colors.lightGreenAccent);
       if (targetName != null && targetName!.isNotEmpty) {
+        final lp = onRing + unit * 28;
         _drawText(
           canvas,
           targetName!,
-          Offset(x, cy - bandH / 2 - 24),
+          lp,
           color: Colors.lightGreenAccent,
           fontSize: 11,
           bold: true,
         );
       }
     }
-
-    // Center vertical reticle line + crosshair
-    final cx = size.width / 2;
-    canvas.drawLine(
-      Offset(cx, cy - bandH / 2 - 12),
-      Offset(cx, cy + bandH / 2 + 12),
-      Paint()..color = Colors.orangeAccent..strokeWidth = 2.0,
-    );
-    canvas.drawCircle(
-      Offset(cx, cy),
-      5,
-      Paint()
-        ..color = Colors.orangeAccent
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6,
-    );
   }
 
   void _drawText(
@@ -519,6 +635,7 @@ class _ArCompassRingPainter extends CustomPainter {
           color: color,
           fontSize: fontSize,
           fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+          shadows: const [Shadow(color: Colors.black, blurRadius: 3)],
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -527,8 +644,9 @@ class _ArCompassRingPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _ArCompassRingPainter old) =>
+  bool shouldRepaint(covariant ArCompassRingPainter old) =>
       old.headingDeg != headingDeg ||
+      old.pitchDeg != pitchDeg ||
       old.targetBearingDeg != targetBearingDeg ||
       old.targetName != targetName;
 }
