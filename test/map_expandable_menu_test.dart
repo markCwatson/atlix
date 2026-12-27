@@ -430,8 +430,11 @@ void main() {
       await tester.tap(find.byKey(const Key('map-tools-button')));
       await _settle(tester);
       for (final label in [
+        'Ballistics',
         'Firearms',
         'Weather',
+        'Night Sky',
+        'Camping',
         'Hikes',
         'Identify',
       ]) {
@@ -499,6 +502,34 @@ void main() {
       expect(find.byKey(const Key('map-controls-active-dot')), findsNothing);
       await _disposeMap(tester);
     });
+
+    testWidgets(
+      'ending Measure from the Measure panel close button clears the right '
+      'Map Controls active dot',
+      (tester) async {
+        await _pumpMap(tester);
+        expect(find.byKey(const Key('map-controls-active-dot')), findsNothing);
+
+        await tester.tap(find.byKey(const Key('map-controls-button')));
+        await _settle(tester);
+        await tester.tap(find.text('Measure'));
+        await _settle(tester);
+        expect(find.byKey(const ValueKey('measure-close')), findsOneWidget);
+        expect(find.byKey(const Key('map-controls-active-dot')), findsOneWidget);
+
+        // Close Measure from its panel, not from the Measure button.
+        await tester.tap(find.byKey(const ValueKey('measure-close')));
+        await _settle(tester);
+        expect(find.byKey(const ValueKey('measure-close')), findsNothing);
+        expect(find.text('Tap the map to start measuring'), findsNothing);
+        expect(
+          find.byKey(const Key('map-controls-active-dot')),
+          findsNothing,
+          reason: 'the right dot must clear when Measure ends from its panel',
+        );
+        await _disposeMap(tester);
+      },
+    );
 
     testWidgets('Hikes sheet offers Trails and no longer offers Measure Distance', (
       tester,

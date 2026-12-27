@@ -39,40 +39,39 @@ class ToolbarSheetScaffold extends StatelessWidget {
     this.onClose,
   });
 
+  static const _titleStyle = TextStyle(
+    color: Colors.white,
+    fontSize: 20,
+    fontWeight: FontWeight.bold,
+  );
+
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: SingleChildScrollView(
+    if (onClose != null) {
+      // Title row with the close (X) stays pinned above the scrolling
+      // content, so it never scrolls out of reach. The row is at least 48 pt
+      // tall and the Stack doesn't clip, so the X keeps its full tap target.
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (onClose == null)
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                )
-              else
-                SizedBox(
-                  width: double.infinity,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Positioned(
-                        right: 0,
+              SizedBox(
+                width: double.infinity,
+                child: Stack(
+                  alignment: Alignment.center,
+                  clipBehavior: Clip.none,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Center(child: Text(title, style: _titleStyle)),
+                    ),
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      bottom: 0,
+                      child: Center(
                         child: IconButton(
                           key: const Key('toolbar-sheet-close'),
                           tooltip: 'Close',
@@ -80,9 +79,32 @@ class ToolbarSheetScaffold extends StatelessWidget {
                           onPressed: onClose,
                         ),
                       ),
-                    ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: children,
                   ),
                 ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title, style: _titleStyle),
               const SizedBox(height: 16),
               ...children,
             ],
@@ -650,7 +672,7 @@ class LayersMenuSheet extends StatelessWidget {
         ToolbarSheetOption(
           key: const Key('layers-option-campsites'),
           icon: Icons.cabin,
-          color: Colors.orangeAccent,
+          color: Colors.greenAccent,
           label: 'Campsites',
           subtitle: isPro
               ? (campsitesEnabled

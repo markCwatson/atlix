@@ -265,6 +265,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   // ── 3D terrain state ──────────────────────────────────────────────
   bool _is3DEnabled = false;
+  /// True while a 3D enable/disable is applying to the map.
+  bool _terrainBusy = false;
+  /// A 3D tap arrived while [_terrainBusy]; reconcile afterwards.
+  bool _terrainRetoggle = false;
 
   /// Open expandable button menu (Tools bottom-left / Map Controls
   /// bottom-right). See _map_menus.dart.
@@ -325,6 +329,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   // ── Trail & woods-track overlay state ─────────────────────────────
   bool _trailOverlayEnabled = false;
   final Set<String> _trailPackIds = {}; // trail packs on the map
+  /// Bumped on every Trails toggle so in-flight adds/removes can tell they
+  /// were superseded by a newer toggle.
+  int _trailOverlayGeneration = 0;
+  /// Generation that added (or last claimed) each pack in [_trailPackIds].
+  final Map<String, int> _trailPackGenerations = {};
+  /// Packs whose layers a stale add is still removing; a newer add of the
+  /// same pack waits for that removal so it doesn't skip and lose the pack.
+  final Map<String, Future<void>> _trailPackRemovals = {};
+  /// Serializes trail layer adds and removes so they never interleave.
+  Future<void> _trailLayerQueue = Future<void>.value();
   Timer? _trailViewTimer; // debounces background trail pack fetches
   bool _trailNoCoverageNotified = false;
 
@@ -2196,8 +2210,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 if (_is3DEnabled && _openMapMenu != _MapMenu.controls)
                   Positioned(
                     right: 12,
-                    // 12 pt above the right sidebar buttons (5 buttons, +1
-                    // shooter button when ballistics is on).
+                    // 12 pt above the collapsed Map Controls button at the
+                    // bottom-right (the right sidebar buttons were folded
+                    // into that menu).
                     bottom: exaggerationSliderBottom(
                       MediaQuery.of(context).padding,
                       _sideButtonsHeight,

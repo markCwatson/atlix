@@ -307,6 +307,42 @@ void settingsBackTests() {
       expect(find.text('open settings'), findsOneWidget);
     });
 
+    testWidgets(
+      'close button stays pinned and works after scrolling Settings to the '
+      'bottom',
+      (tester) async {
+        await open(tester);
+        final close = find.byKey(const Key('toolbar-sheet-close'));
+        expect(close, findsOneWidget);
+        final before = tester.getRect(close);
+
+        final scrollable = find
+            .descendant(
+              of: find.byType(ToolbarSheetScaffold),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        final position = tester.state<ScrollableState>(scrollable).position;
+        await tester.drag(scrollable, const Offset(0, -3000));
+        await tester.pumpAndSettle();
+        expect(
+          position.pixels,
+          greaterThan(0),
+          reason: 'Settings content should have scrolled',
+        );
+        expect(position.pixels, position.maxScrollExtent);
+        // The X did not scroll away with the content.
+        expect(tester.getRect(close), before);
+        expect(close.hitTestable(), findsOneWidget);
+        // Full 48 pt tap target: tap near the bottom edge of the button.
+        final rect = tester.getRect(close);
+        await tester.tapAt(Offset(rect.center.dx, rect.bottom - 2));
+        await tester.pumpAndSettle();
+        expect(find.text('ACTIVITY PROFILE'), findsNothing);
+        expect(find.text('open settings'), findsOneWidget);
+      },
+    );
+
     testWidgets('system back (Android back / predictive back) leaves Settings', (
       tester,
     ) async {

@@ -36,29 +36,21 @@ extension _MapScreenMenus on _MapScreenState {
   }
 
   /// Bottom-left Tools menu.
-  Widget _toolsMenu() {
-    // Rebuild when measuring starts / stops so the active dot follows it.
-    return ListenableBuilder(
-      listenable: _hikerTools.measure,
-      builder: (context, _) => _toolsMenuBody(),
-    );
-  }
+  Widget _toolsMenu() => _toolsMenuBody();
 
   Widget _toolsMenuBody() {
     return BlocBuilder<HikeTrackCubit, HikeTrackState>(
       builder: (context, hikeState) {
         final hikeActive =
             hikeState is HikeTrackRecording || hikeState is HikeTrackPaused;
+        // Layers and Measure live in Map Controls now, so their overlays
+        // light the right-hand dot, not this one. Trails and Campsites stay
+        // here too because they can also be turned on from Hikes / Camping.
         final anyActive =
-            _landOverlayEnabled ||
-            _setbackOverlayEnabled ||
-            _parcelOverlayEnabled ||
-            _huntingUnitOverlayEnabled ||
             _trailOverlayEnabled ||
             _campingOverlayEnabled ||
             (_windEnabled && _windField != null) ||
-            hikeActive ||
-            _measuring;
+            hikeActive;
         return MapExpandableMenu(
           side: MapMenuSide.left,
           expanded: _openMapMenu == _MapMenu.tools,
@@ -86,7 +78,7 @@ extension _MapScreenMenus on _MapScreenState {
       width: 44,
       height: 44,
       child: FloatingActionButton(
-        key: const Key('left-tool-layers'),
+        key: const Key('right-tool-layers'),
         heroTag: 'layers_menu',
         mini: true,
         tooltip: 'Layers',
@@ -172,7 +164,7 @@ extension _MapScreenMenus on _MapScreenState {
           width: 44,
           height: 44,
           child: FloatingActionButton(
-            key: const Key('right-tool-firearms'),
+            key: const Key('left-tool-firearms'),
             heroTag: 'firearms_profile',
             mini: true,
             tooltip: hasProfile
@@ -308,6 +300,15 @@ extension _MapScreenMenus on _MapScreenState {
 
   /// Bottom-right Map Controls menu.
   Widget _mapControlsMenu() {
+    // Rebuild when measuring starts / stops (including from the Measure
+    // panel's close button) so the active dot follows it.
+    return ListenableBuilder(
+      listenable: _hikerTools.measure,
+      builder: (context, _) => _mapControlsMenuBody(),
+    );
+  }
+
+  Widget _mapControlsMenuBody() {
     return BlocBuilder<ShooterOriginCubit, ShooterOriginState>(
       builder: (context, origin) {
         final anyActive =

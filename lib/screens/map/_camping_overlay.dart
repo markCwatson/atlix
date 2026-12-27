@@ -146,15 +146,25 @@ extension _MapScreenCampingOverlay on _MapScreenState {
     return deduplicateCampsites([...ridb, ...cached, ...offline, ...myCamps]);
   }
 
+  /// True when a campsites refresh may keep going: the layer is still on and
+  /// the screen is still mounted. Checked again after every await so a
+  /// refresh that was in flight when Campsites was turned off never puts the
+  /// layer back.
+  bool get _campingRefreshCurrent =>
+      mounted && _campingOverlayEnabled && _mapboxMap != null;
+
   Future<void> _refreshCampingLayer({required bool fetchOnline}) async {
     if (!_campingOverlayEnabled || _mapboxMap == null || !mounted) return;
     final bounds = await _currentCampingBounds();
+    if (!_campingRefreshCurrent) return;
     final zoom = bounds?.zoom ?? _mapZoom;
 
     final combined = <Campsite>[];
     // Always load offline downloaded sites + My Camps
     final offline = await CampingStorageService.instance.loadAllOfflineSites();
+    if (!_campingRefreshCurrent) return;
     final myCamps = await CampingStorageService.instance.loadMyCamps();
+    if (!_campingRefreshCurrent) return;
     combined.addAll(offline);
     combined.addAll(myCamps);
 
@@ -166,6 +176,7 @@ extension _MapScreenCampingOverlay on _MapScreenState {
         maxLat: bounds.maxLat,
         maxLon: bounds.maxLon,
       );
+      if (!_campingRefreshCurrent) return;
       combined.addAll(ridb);
 
       // Tiles already saved from the Atlix VPS cache (works offline).
@@ -177,6 +188,7 @@ extension _MapScreenCampingOverlay on _MapScreenState {
           maxLon: bounds.maxLon,
         ),
       );
+      if (!_campingRefreshCurrent) return;
 
       // Atlix VPS cache first, falling back to live ESRI fetch, when zoomed in enough
       if (fetchOnline && zoom >= _liveFetchMinZoom) {
@@ -192,8 +204,10 @@ extension _MapScreenCampingOverlay on _MapScreenState {
         } catch (e) {
           debugPrint('[Camping] live fetch skipped/offline: $e');
         }
+        if (!_campingRefreshCurrent) return;
       }
     }
+    if (!_campingRefreshCurrent) return;
     combined.addAll(_campingLiveCache);
 
     final deduped = deduplicateCampsites(combined);
@@ -212,6 +226,10 @@ extension _MapScreenCampingOverlay on _MapScreenState {
       setState(() => _campingVisibleSites = filtered);
     }
     await _syncCampingGeoJson(filtered);
+    // Turned off while the layers were being written: take them off again.
+    if (mounted && !_campingOverlayEnabled) {
+      await _removeCampingLayers();
+    }
   }
 
   String _buildCampingGeoJson(List<Campsite> sites) {
@@ -246,9 +264,12 @@ extension _MapScreenCampingOverlay on _MapScreenState {
     final geoJson = _buildCampingGeoJson(sites);
     try {
       final exists = await map.style.styleSourceExists(_campSrcId);
+      if (!_campingOverlayEnabled) return;
       if (exists) {
         final src = await map.style.getSource(_campSrcId) as GeoJsonSource;
+        if (!_campingOverlayEnabled) return;
         await src.updateGeoJSON(geoJson);
+        if (!_campingOverlayEnabled) return;
         return;
       }
       await map.style.addSource(
@@ -260,6 +281,7 @@ extension _MapScreenCampingOverlay on _MapScreenState {
           clusterMaxZoom: 13,
         ),
       );
+      if (!_campingOverlayEnabled) return;
       await map.style.addLayer(
         CircleLayer(
           id: _campClusterCircleId,
@@ -271,6 +293,7 @@ extension _MapScreenCampingOverlay on _MapScreenState {
           circleStrokeWidth: 2.0,
         ),
       );
+      if (!_campingOverlayEnabled) return;
       await map.style.addLayer(
         SymbolLayer(
           id: _campClusterCountId,
@@ -281,6 +304,7 @@ extension _MapScreenCampingOverlay on _MapScreenState {
           textColor: 0xFFFFFFFF,
         ),
       );
+      if (!_campingOverlayEnabled) return;
       await map.style.addLayer(
         CircleLayer(
           id: _campPinCircleId,
@@ -292,6 +316,7 @@ extension _MapScreenCampingOverlay on _MapScreenState {
           circleStrokeWidth: 2.0,
         ),
       );
+      if (!_campingOverlayEnabled) return;
       await map.style.addLayer(
         SymbolLayer(
           id: _campPinLabelId,
@@ -306,6 +331,7 @@ extension _MapScreenCampingOverlay on _MapScreenState {
           textHaloWidth: 1.2,
         ),
       );
+      if (!_campingOverlayEnabled) return;
     } catch (e) {
       debugPrint('[Camping] layer sync failed: $e');
     }

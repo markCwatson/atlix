@@ -173,7 +173,7 @@ Future<void> _openToolsEntry(WidgetTester tester, String label) async {
 Future<void> _openLayers(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('map-controls-button')));
   await _settle(tester);
-  await tester.tap(find.byKey(const Key('left-tool-layers')));
+  await tester.tap(find.byKey(const Key('right-tool-layers')));
   await _settle(tester);
 }
 
@@ -375,6 +375,63 @@ void main() {
       expect(find.text('1.5×'), findsNothing);
       final slider = tester.widget<Slider>(find.byType(Slider));
       expect(slider.value, 3.0);
+      await _disposeMap(tester);
+    });
+
+    testWidgets('double-tapping 3D quickly leaves a consistent end state', (
+      tester,
+    ) async {
+      await _pumpMap(tester);
+      await tester.tap(find.byKey(const Key('map-controls-button')));
+      await _settle(tester);
+
+      // Two taps with no frame in between.
+      final terrain = find.text('3D Terrain').hitTestable();
+      expect(terrain, findsOneWidget);
+      await tester.tap(terrain);
+      final again = find.text('3D Terrain').hitTestable();
+      if (again.evaluate().isNotEmpty) {
+        await tester.tap(again);
+      } else {
+        // The menu collapsed after the first tap: tap the 3D button itself
+        // if it is reachable, otherwise reopen the menu and tap again.
+        final button = find.byWidgetPredicate(
+          (w) => w is FloatingActionButton && w.heroTag == 'terrain_3d',
+        );
+        if (button.hitTestable().evaluate().isNotEmpty) {
+          await tester.tap(button.hitTestable());
+        } else {
+          await tester.tap(find.byKey(const Key('map-controls-button')));
+          await tester.pump();
+          final label = find.text('3D Terrain').hitTestable();
+          if (label.evaluate().isNotEmpty) await tester.tap(label);
+        }
+      }
+      await _settle(tester);
+      await tester.pump(const Duration(seconds: 2));
+      if (find.text('3D Terrain').hitTestable().evaluate().isNotEmpty) {
+        await tester.tap(find.byKey(const Key('map-controls-button')));
+        await _settle(tester);
+      }
+      final sliderShown = find.byType(Slider).evaluate().isNotEmpty;
+
+      // Reopen Map Controls and read the 3D button state.
+      await tester.tap(find.byKey(const Key('map-controls-button')));
+      await _settle(tester);
+      final fab = tester.widget<FloatingActionButton>(
+        find.byWidgetPredicate(
+          (w) => w is FloatingActionButton && w.heroTag == 'terrain_3d',
+        ),
+      );
+      final buttonOn = fab.backgroundColor == Colors.orangeAccent;
+      await tester.tap(find.byKey(const Key('map-controls-button')));
+      await _settle(tester);
+      expect(
+        find.byType(Slider).evaluate().isNotEmpty,
+        buttonOn,
+        reason: 'slider visibility must match the 3D button state',
+      );
+      expect(sliderShown, buttonOn);
       await _disposeMap(tester);
     });
   });

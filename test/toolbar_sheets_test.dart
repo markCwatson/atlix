@@ -382,7 +382,11 @@ void main() {
         expect(find.text('Hunting Units'), findsNothing);
         await tester.tap(find.text('Land Overlay'));
         await tester.tap(find.text('Property Lines'));
-        expect(upgrades, 2);
+        await tester.ensureVisible(find.text('Trails'));
+        await tester.tap(find.text('Trails'));
+        await tester.ensureVisible(find.text('Campsites'));
+        await tester.tap(find.text('Campsites'));
+        expect(upgrades, 4);
       },
     );
   });
