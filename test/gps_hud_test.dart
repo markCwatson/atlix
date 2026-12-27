@@ -251,8 +251,83 @@ void main() {
       expect(calls, 1);
       GpsHudPrefs.instance.setCollapsed(false);
       await tester.pump();
+      // Expanding refreshes immediately...
+      expect(calls, 2);
+      // ...then every 5 s again.
+      await tester.pump(const Duration(seconds: 5));
+      expect(calls, 3);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('expanding after a long collapse refreshes immediately', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_app(GpsHud(fetchPosition: fetch)));
+      await tester.tap(find.byKey(kGpsHudHeaderKey));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 49));
+      expect(calls, 0);
+      await tester.tap(find.byKey(kGpsHudHeaderKey));
+      await tester.pump();
+      expect(GpsHudPrefs.instance.collapsed, isFalse);
+      expect(calls, 1);
+      await tester.pump();
+      expect(GpsFixStore.instance.latest!.latitude, closeTo(45.001, 1e-9));
       await tester.pump(const Duration(seconds: 5));
       expect(calls, 2);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('expanding does not overlap a request still in flight', (
+      tester,
+    ) async {
+      final pending = <Completer<geo.Position>>[];
+      Future<geo.Position> slow() {
+        calls++;
+        final c = Completer<geo.Position>();
+        pending.add(c);
+        return c.future;
+      }
+
+      await tester.pumpWidget(_app(GpsHud(fetchPosition: slow)));
+      await tester.pump(const Duration(seconds: 5));
+      expect(calls, 1);
+      // Collapse while the request is still running, then expand again.
+      GpsHudPrefs.instance.setCollapsed(true);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 20));
+      GpsHudPrefs.instance.setCollapsed(false);
+      await tester.pump();
+      expect(calls, 1);
+      // Once the earlier request finishes, the next tick asks again.
+      pending.single.complete(_pos(lat: 46));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 5));
+      expect(calls, 2);
+      pending.last.complete(_pos());
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('expanding while backgrounded waits for the foreground', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_app(GpsHud(fetchPosition: fetch)));
+      GpsHudPrefs.instance.setCollapsed(true);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      GpsHudPrefs.instance.setCollapsed(false);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 20));
+      expect(calls, 0);
+      // Resume while expanded refreshes immediately.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(calls, 1);
       await tester.pumpWidget(const SizedBox());
     });
 

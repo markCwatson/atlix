@@ -112,6 +112,7 @@ class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
   bool _refreshInFlight = false;
   bool _gnssAcquired = false;
   bool _foreground = true;
+  late bool _wasCollapsed;
 
   bool get _showSats => widget.showSatellites ?? GnssStatusService.isSupported;
 
@@ -123,6 +124,7 @@ class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _prefs.load();
     _prefs.addListener(_onPrefs);
+    _wasCollapsed = _prefs.collapsed;
     _syncGnss();
     _syncTimer();
     _syncRefreshTimer();
@@ -157,6 +159,13 @@ class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
     _syncGnss();
     _syncTimer();
     _syncRefreshTimer();
+    // Expanding after the panel was collapsed: refresh right away rather
+    // than showing a fix that aged while the details were hidden, until
+    // the next 5 s tick. _refreshFix keeps the no-overlap guard and only
+    // runs while the panel is visible, expanded and in the foreground.
+    final expandedNow = _wasCollapsed && !_prefs.collapsed;
+    _wasCollapsed = _prefs.collapsed;
+    if (expandedNow) unawaited(_refreshFix());
     setState(() {});
   }
 
@@ -541,6 +550,8 @@ class _Body extends StatelessWidget {
                         f == null ? '--' : formatHudLongitude(f.longitude),
                       ),
                     ),
+                    // Small gap so the copy icon doesn't crowd the E/W letter.
+                    const SizedBox(width: 5),
                     Icon(
                       Icons.copy_rounded,
                       size: 10,
