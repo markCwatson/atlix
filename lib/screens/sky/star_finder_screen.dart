@@ -10,6 +10,7 @@ import 'package:sensors_plus/sensors_plus.dart';
 import '../../services/sky/astronomy_engine.dart';
 import '../../services/sky/iss_tle_service.dart';
 import '../../services/sky/sgp4.dart';
+import '../../services/sky/sky_label_layout.dart';
 import '../../services/sky/star_catalog_service.dart';
 import '../../services/sky/wmm2025.dart';
 
@@ -42,6 +43,20 @@ class SkyHitTarget {
   });
 
   bool get isLabelled => labelRect != null;
+
+  /// Copy of this target with its drawn label rectangle set to [rect].
+  SkyHitTarget withLabelRect(Rect? rect) => SkyHitTarget(
+        screenPos: screenPos,
+        name: name,
+        subtitle: subtitle,
+        magnitude: magnitude,
+        azDeg: azDeg,
+        altDeg: altDeg,
+        body: body,
+        star: star,
+        isIss: isIss,
+        labelRect: rect,
+      );
 }
 
 /// Picks the sky object a tap at [tap] should select.
@@ -394,6 +409,9 @@ class _StarFinderScreenState extends State<StarFinderScreen> {
                 showConstellations: _showConstellations,
                 cameraBackground: _cameraEnabled,
                 hitTargetsOut: _hitTargets,
+                viewPadding: MediaQuery.of(context).padding,
+                selectionCardVisible: _selected != null,
+                cameraNoteVisible: _cameraStatusNote != null,
               ),
             ),
           ),
@@ -641,6 +659,33 @@ class _StarFinderScreenState extends State<StarFinderScreen> {
   }
 }
 
+/// A label waiting to be placed by [placeSkyLabels].
+class _PendingSkyLabel {
+  final String text;
+  final Offset anchor;
+  final SkyLabelKind kind;
+  final double magnitude;
+  final double markerRadius;
+  final Color color;
+  final double fontSize;
+  final bool bold;
+
+  /// Index in the painter's hit-target list, or -1 (constellation names).
+  final int hitIndex;
+
+  _PendingSkyLabel({
+    required this.text,
+    required this.anchor,
+    required this.kind,
+    this.magnitude = 0.0,
+    required this.markerRadius,
+    required this.color,
+    required this.fontSize,
+    this.bold = false,
+    this.hitIndex = -1,
+  });
+}
+
 class _SkyDomePainter extends CustomPainter {
   final SkyCatalog? catalog;
   final Tle? issTle;
@@ -655,6 +700,9 @@ class _SkyDomePainter extends CustomPainter {
   final bool showConstellations;
   final bool cameraBackground;
   final List<SkyHitTarget> hitTargetsOut;
+  final EdgeInsets viewPadding;
+  final bool selectionCardVisible;
+  final bool cameraNoteVisible;
 
   _SkyDomePainter({
     required this.catalog,
@@ -670,6 +718,9 @@ class _SkyDomePainter extends CustomPainter {
     required this.showConstellations,
     required this.cameraBackground,
     required this.hitTargetsOut,
+    this.viewPadding = EdgeInsets.zero,
+    this.selectionCardVisible = false,
+    this.cameraNoteVisible = false,
   });
 
   // Stereographic-like tangent projection around (viewAzDeg, viewAltDeg)
@@ -824,6 +875,10 @@ class _SkyDomePainter extends CustomPainter {
       );
     }
 
+    // Labels are collected here and placed together (with collision
+    // avoidance) after every object has been drawn.
+    final pendingLabels = <_PendingSkyLabel>[];
+
     // 2. Constellation stick figures & names
     final cat = catalog;
     if (cat != null && showConstellations) {
@@ -848,14 +903,15 @@ class _SkyDomePainter extends CustomPainter {
         if (centerHor.altitudeDeg > -5) {
           final cpt = _project(centerHor.azimuthDeg, centerHor.altitudeDeg, size);
           if (cpt != null) {
-            _drawLabel(
-              canvas,
-              c.name.toUpperCase(),
-              cpt,
+            pendingLabels.add(_PendingSkyLabel(
+              text: c.name.toUpperCase(),
+              anchor: cpt,
+              kind: SkyLabelKind.constellation,
+              markerRadius: 0.0,
               color: (nightMode ? const Color(0xFFCC3333) : const Color(0xFF7CA7D9))
                   .withValues(alpha: 0.7),
               fontSize: 9.5,
-            );
+            ));
           }
         }
       }
@@ -882,20 +938,10 @@ class _SkyDomePainter extends CustomPainter {
         final radius = (4.0 - s.mag * 0.55).clamp(0.9, 4.5);
         canvas.drawCircle(pt, radius, Paint()..color = _starColor(s.bv));
 
-        Rect? labelRect;
-        if (s.name.isNotEmpty && s.mag <= 2.2) {
-          labelRect = _drawLabel(
-            canvas,
-            s.name,
-            pt + Offset(radius + 4, -6),
-            color: (nightMode ? const Color(0xFFFF6666) : Colors.white70),
-            fontSize: 10.5,
-            center: false,
-          );
-        }
+        var hitIndex = -1;
         if (s.mag <= 3.5 || s.name.isNotEmpty) {
+          hitIndex = hitTargetsOut.length;
           hitTargetsOut.add(SkyHitTarget(
-            labelRect: labelRect,
             screenPos: pt,
             name: s.displayName,
             subtitle: 'Star (HR ${s.hr}${s.designation.isNotEmpty ? ' • ${s.designation}' : ''})',
@@ -903,6 +949,18 @@ class _SkyDomePainter extends CustomPainter {
             azDeg: hor.azimuthDeg,
             altDeg: hor.altitudeDeg,
             star: s,
+          ));
+        }
+        if (s.name.isNotEmpty && s.mag <= 2.2) {
+          pendingLabels.add(_PendingSkyLabel(
+            text: s.name,
+            anchor: pt,
+            kind: SkyLabelKind.star,
+            magnitude: s.mag,
+            markerRadius: radius,
+            color: (nightMode ? const Color(0xFFFF6666) : Colors.white70),
+            fontSize: 10.5,
+            hitIndex: hitIndex,
           ));
         }
       }
@@ -945,18 +1003,8 @@ class _SkyDomePainter extends CustomPainter {
         canvas.drawCircle(pt, 3.5, Paint()..color = color);
       }
 
-      final labelRect = _drawLabel(
-        canvas,
-        body.label,
-        pt + const Offset(10, -7),
-        color: color,
-        fontSize: 12,
-        bold: true,
-        center: false,
-      );
-
+      final hitIndex = hitTargetsOut.length;
       hitTargetsOut.add(SkyHitTarget(
-        labelRect: labelRect,
         screenPos: pt,
         name: body.label,
         subtitle: body == CelestialBody.moon
@@ -966,6 +1014,17 @@ class _SkyDomePainter extends CustomPainter {
         azDeg: pos.horizontal.azimuthDeg,
         altDeg: pos.horizontal.altitudeDeg,
         body: body,
+      ));
+      pendingLabels.add(_PendingSkyLabel(
+        text: body.label,
+        anchor: pt,
+        kind: SkyLabelKind.body,
+        magnitude: pos.magnitude,
+        markerRadius: moonPhase != null ? 10.0 : (body == CelestialBody.sun ? 11.0 : 5.0),
+        color: color,
+        fontSize: 12,
+        bold: true,
+        hitIndex: hitIndex,
       ));
     }
 
@@ -984,9 +1043,8 @@ class _SkyDomePainter extends CustomPainter {
               ..style = PaintingStyle.stroke
               ..strokeWidth = 1.6,
           );
-          final labelRect = _drawLabel(canvas, 'ISS', pt + const Offset(8, -7), color: c, fontSize: 11, bold: true, center: false);
+          final hitIndex = hitTargetsOut.length;
           hitTargetsOut.add(SkyHitTarget(
-            labelRect: labelRect,
             screenPos: pt,
             name: 'ISS (ZARYA)',
             subtitle: 'Space Station • Range ${la.rangeKm.round()} km • ${la.sunlit ? 'Sunlit' : 'In shadow'}',
@@ -994,7 +1052,74 @@ class _SkyDomePainter extends CustomPainter {
             altDeg: la.elevationDeg,
             isIss: true,
           ));
+          pendingLabels.add(_PendingSkyLabel(
+            text: 'ISS',
+            anchor: pt,
+            kind: SkyLabelKind.body,
+            magnitude: -3.0,
+            markerRadius: 6.0,
+            color: c,
+            fontSize: 11,
+            bold: true,
+            hitIndex: hitIndex,
+          ));
         }
+      }
+    }
+
+    _placeAndDrawLabels(canvas, size, pendingLabels);
+  }
+
+  /// Measures, places (greedy collision avoidance) and draws the collected
+  /// labels, then stores each drawn rectangle on its hit target so a tap on a
+  /// label selects that object.
+  void _placeAndDrawLabels(
+    Canvas canvas,
+    Size size,
+    List<_PendingSkyLabel> pending,
+  ) {
+    final painters = <TextPainter>[];
+    final requests = <SkyLabelRequest>[];
+    for (var i = 0; i < pending.length; i++) {
+      final l = pending[i];
+      final tp = TextPainter(
+        text: TextSpan(
+          text: l.text,
+          style: TextStyle(
+            color: l.color,
+            fontSize: l.fontSize,
+            fontWeight: l.bold ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      painters.add(tp);
+      requests.add(SkyLabelRequest(
+        id: i,
+        kind: l.kind,
+        anchor: l.anchor,
+        size: Size(tp.width, tp.height),
+        markerRadius: l.markerRadius,
+        magnitude: l.magnitude,
+      ));
+    }
+    final placed = placeSkyLabels(
+      labels: requests,
+      screenSize: size,
+      exclusionZones: starFinderExclusionZones(
+        screenSize: size,
+        topInset: viewPadding.top,
+        bottomInset: viewPadding.bottom,
+        selectionCardVisible: selectionCardVisible,
+        cameraNoteVisible: cameraNoteVisible,
+      ),
+    );
+    for (final p in placed) {
+      final i = p.request.id as int;
+      painters[i].paint(canvas, p.rect.topLeft);
+      final hi = pending[i].hitIndex;
+      if (hi >= 0) {
+        hitTargetsOut[hi] = hitTargetsOut[hi].withLabelRect(p.rect);
       }
     }
   }
