@@ -746,6 +746,25 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _applyStartupCamera();
   }
 
+  /// Caps an expanded Tools / Map Controls menu at the space between the
+  /// bottom of the top HUD row (compass, GPS panel and weather pill) and the
+  /// menu's toggle, so on short screens (landscape) the entries scroll
+  /// instead of running up over the top HUD. The limit reaches
+  /// [MapExpandableMenu] through [MapMenuHeightLimit].
+  Widget _menuHeightLimit(BuildContext context, Widget menu) {
+    final mq = MediaQuery.of(context);
+    final topHudBottom =
+        gpsHudTop(mq.padding) +
+        math.max(kMapCompassSize, _gpsHudHeight) +
+        kTopBannerGap;
+    final maxHeight =
+        mq.size.height - topHudBottom - sideButtonsBottom(mq.padding);
+    return MapMenuHeightLimit(
+      maxHeight: maxHeight > 0 ? maxHeight : 0,
+      child: menu,
+    );
+  }
+
   /// Max height of the expanded GPS panel: keeps it above the collapsed
   /// left Tools button (and the bottom ornament strip) on short screens.
   double _gpsHudMaxHeight(BuildContext context) {
@@ -1824,7 +1843,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   // Same elevation as the right-hand menu, above the
                   // bottom ornament strip (Mapbox wordmark and (i)).
                   bottom: leftButtonsBottom(MediaQuery.of(context).padding),
-                  child: _toolsMenu(),
+                  child: _menuHeightLimit(context, _toolsMenu()),
                 ),
 
                 // Atlix Outdoors brand mark, lower right, opposite the
@@ -1841,7 +1860,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 Positioned(
                   right: 12,
                   bottom: rightButtonsBottom(MediaQuery.of(context).padding),
-                  child: _mapControlsMenu(),
+                  child: _menuHeightLimit(context, _mapControlsMenu()),
                 ),
 
                 // Compass overlay

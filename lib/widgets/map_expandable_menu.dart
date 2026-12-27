@@ -40,7 +40,7 @@ class MapMenuEntry {
 /// entries.
 ///
 /// Left side: icon then label. Right side: label then icon, right-aligned.
-class MapExpandableMenu extends StatelessWidget {
+class MapExpandableMenu extends StatefulWidget {
   const MapExpandableMenu({
     super.key,
     required this.side,
@@ -52,6 +52,7 @@ class MapExpandableMenu extends StatelessWidget {
     required this.onEntryTap,
     required this.entries,
     this.showActiveDot = false,
+    this.maxHeight,
   });
 
   final MapMenuSide side;
@@ -69,7 +70,44 @@ class MapExpandableMenu extends StatelessWidget {
   /// Subtle dot on the collapsed button when something inside is active.
   final bool showActiveDot;
 
-  bool get _left => side == MapMenuSide.left;
+  /// Tallest the whole menu (entries plus the toggle) may be, in pt.
+  /// When the expanded entries need more room they scroll inside this
+  /// height, starting at the entries nearest the toggle. Null: no limit.
+  final double? maxHeight;
+
+  @override
+  State<MapExpandableMenu> createState() => _MapExpandableMenuState();
+}
+
+class _MapExpandableMenuState extends State<MapExpandableMenu> {
+  /// Size of the toggle button.
+  static const double _toggleSize = 44;
+
+  /// Starts at the bottom, so the entries nearest the toggle show first.
+  final ScrollController _scroll = ScrollController(
+    initialScrollOffset: double.maxFinite,
+  );
+
+  bool get _left => widget.side == MapMenuSide.left;
+
+  @override
+  void didUpdateWidget(MapExpandableMenu oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Reopening the menu shows the entries nearest the toggle again.
+    if (widget.expanded && !oldWidget.expanded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scroll.hasClients) return;
+        final max = _scroll.position.maxScrollExtent;
+        if (_scroll.position.pixels != max) _scroll.jumpTo(max);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +118,7 @@ class MapExpandableMenu extends StatelessWidget {
     // menu's bounds) whenever nothing inside the menu was hit there.
     return _ToggleTouchHalo(
       left: _left,
-      onTap: onToggle,
+      onTap: widget.onToggle,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: _left
@@ -95,7 +133,7 @@ class MapExpandableMenu extends StatelessWidget {
             // entries' BlocConsumers keep listening, e.g. the AI identify
             // button opens its result screen when classification finishes.
             child: Visibility(
-              visible: expanded,
+              visible: widget.expanded,
               maintainState: true,
               // Absorbs taps in the gaps between entries and in a margin
               // around them, so a near-miss stays inside the menu instead of
@@ -112,21 +150,25 @@ class MapExpandableMenu extends StatelessWidget {
                     left: kMapMenuTouchMargin,
                     right: kMapMenuTouchMargin,
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: _left
-                        ? CrossAxisAlignment.start
-                        : CrossAxisAlignment.end,
-                    children: [
-                      for (var i = 0; i < entries.length; i++) ...[
-                        if (i > 0) const SizedBox(height: 2),
-                        _EntryRow(
-                          entry: entries[i],
-                          left: _left,
-                          onTap: () => onEntryTap(entries[i].collapseOnTap),
-                        ),
+                  child: _scrollIfLimited(
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: _left
+                          ? CrossAxisAlignment.start
+                          : CrossAxisAlignment.end,
+                      children: [
+                        for (var i = 0; i < widget.entries.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 2),
+                          _EntryRow(
+                            entry: widget.entries[i],
+                            left: _left,
+                            onTap: () => widget.onEntryTap(
+                              widget.entries[i].collapseOnTap,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -134,6 +176,29 @@ class MapExpandableMenu extends StatelessWidget {
           ),
           _toggleButton(),
         ],
+      ),
+    );
+  }
+
+  double? get _maxHeight =>
+      widget.maxHeight ?? MapMenuHeightLimit.maybeOf(context);
+
+  /// Wraps the entries in a vertical scroll view capped at the space left
+  /// above the toggle. The viewport is as tall as its child when the child
+  /// fits, so a menu that fits lays out exactly as before, and the default
+  /// physics ignore drags while nothing overflows.
+  Widget _scrollIfLimited(Widget column) {
+    final maxHeight = _maxHeight;
+    if (maxHeight == null) return column;
+    // Padding around the entries inside the catcher: top margin + bottom 8.
+    const padding = kMapMenuTouchMargin + 8;
+    final maxEntries = maxHeight - _toggleSize - padding;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxEntries > 0 ? maxEntries : 0),
+      child: SingleChildScrollView(
+        key: const Key('map-menu-entries-scroll'),
+        controller: _scroll,
+        child: column,
       ),
     );
   }
@@ -149,29 +214,31 @@ class MapExpandableMenu extends StatelessWidget {
           // _ToggleTouchHalo around the whole menu (see build).
           Positioned.fill(
             child: FloatingActionButton(
-              key: toggleKey,
+              key: widget.toggleKey,
               heroTag: _left ? 'map_tools_menu' : 'map_controls_menu',
               mini: true,
-              tooltip: expanded ? 'Close' : tooltip,
-              backgroundColor: expanded ? Colors.grey[850] : Colors.black87,
-              shape: expanded
+              tooltip: widget.expanded ? 'Close' : widget.tooltip,
+              backgroundColor: widget.expanded
+                  ? Colors.grey[850]
+                  : Colors.black87,
+              shape: widget.expanded
                   ? const CircleBorder(
                       side: BorderSide(color: Colors.orangeAccent, width: 1.5),
                     )
                   : null,
-              onPressed: onToggle,
+              onPressed: widget.onToggle,
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 150),
                 child: Icon(
-                  expanded ? Icons.close : icon,
-                  key: ValueKey(expanded),
-                  color: expanded ? Colors.orangeAccent : Colors.white,
+                  widget.expanded ? Icons.close : widget.icon,
+                  key: ValueKey(widget.expanded),
+                  color: widget.expanded ? Colors.orangeAccent : Colors.white,
                   size: 22,
                 ),
               ),
             ),
           ),
-          if (showActiveDot && !expanded)
+          if (widget.showActiveDot && !widget.expanded)
             Align(
               alignment: _left ? Alignment.topRight : Alignment.topLeft,
               child: Container(
@@ -210,6 +277,7 @@ class _EntryRow extends StatefulWidget {
 
 class _EntryRowState extends State<_EntryRow> {
   final GlobalKey _buttonKey = GlobalKey();
+  final Map<int, Offset> _downAt = <int, Offset>{};
 
   /// Tapping the label presses the real button underneath, so the entry
   /// runs exactly the same handler (and Pro gate) as the button itself.
@@ -255,8 +323,17 @@ class _EntryRowState extends State<_EntryRow> {
     final button = KeyedSubtree(key: _buttonKey, child: widget.entry.button);
     return Listener(
       // Fires for taps on the button and on the label (the synthetic press
-      // included). Long-presses open their sheet and collapse too.
-      onPointerUp: (_) => widget.onTap(),
+      // included). Long-presses open their sheet and collapse too. A drag
+      // that scrolls the entries is not a tap, so it leaves the menu open.
+      onPointerDown: (e) => _downAt[e.pointer] = e.position,
+      onPointerCancel: (e) => _downAt.remove(e.pointer),
+      onPointerUp: (e) {
+        final start = _downAt.remove(e.pointer);
+        if (start != null && (e.position - start).distance > kTouchSlop) {
+          return;
+        }
+        widget.onTap();
+      },
       // Transparent padding makes the row's touch target at least 48 pt
       // tall; a tap there presses the entry's button.
       child: GestureDetector(
@@ -382,4 +459,24 @@ class _RenderToggleTouchHalo extends RenderProxyBox {
       _down.remove(event.pointer);
     }
   }
+}
+
+/// Supplies [MapExpandableMenu.maxHeight] to the menus below it, for screens
+/// that build their menus through intermediate widgets.
+class MapMenuHeightLimit extends InheritedWidget {
+  const MapMenuHeightLimit({
+    super.key,
+    required this.maxHeight,
+    required super.child,
+  });
+
+  final double maxHeight;
+
+  static double? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<MapMenuHeightLimit>()
+      ?.maxHeight;
+
+  @override
+  bool updateShouldNotify(MapMenuHeightLimit oldWidget) =>
+      maxHeight != oldWidget.maxHeight;
 }
