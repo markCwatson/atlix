@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'plant_service.dart';
+import 'camping/camping_storage_service.dart';
 import 'poi_service.dart';
 import 'saved_photo_store.dart';
 import 'track_service.dart';
@@ -31,7 +32,10 @@ Future<int> cleanupOrphanPhotos({
   }
   try {
     final store = waypointPhotos ?? SavedPhotoStore.waypoints;
-    final referenced = await (pois ?? PoiService()).referencedPhotoNames();
+    final referenced = <String>{
+      ...await (pois ?? PoiService()).referencedPhotoNames(),
+      ...await CampingStorageService.instance.referencedPhotoNames(),
+    };
     removed += await store.deleteOrphans(referenced);
   } catch (e) {
     debugPrint('[PhotoCleanup] waypoint photos skipped: $e');

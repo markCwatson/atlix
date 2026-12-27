@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../blocs/units_cubit.dart';
 import '../models/activity_profile.dart';
+import '../models/campsite.dart';
 import '../models/unit_system.dart';
 import '../services/units.dart';
 import '../screens/backup_screen.dart';
@@ -40,6 +41,8 @@ class SettingsSheet extends StatelessWidget {
         const UnitsSettingsSection(),
         const SizedBox(height: 8),
         const BackupSettingsSection(),
+        const SizedBox(height: 8),
+        const DataSourcesSettingsSection(),
       ],
     );
   }
@@ -290,6 +293,70 @@ class BackupSettingsSection extends StatelessWidget {
         title: const Text('Import backup'),
         subtitle: const Text('Restore from an .atlix file'),
         onTap: () => _open(context, const BackupImportScreen()),
+      ),
+    ],
+  );
+}
+
+/// Data sources, open-data attributions, and camping disclaimer.
+class DataSourcesSettingsSection extends StatelessWidget {
+  const DataSourcesSettingsSection({super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const _SectionHeader('DATA SOURCES & ATTRIBUTION'),
+      ListTile(
+        key: const Key('settings-data-attribution'),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+        leading: const Icon(Icons.info_outline, color: Colors.white70),
+        title: const Text('Camping & Map Data Credits'),
+        subtitle: const Text('Parks Canada, Recreation.gov, BLM, USFS'),
+        onTap: () => showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Data Sources & Attribution'),
+            content: const SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '• Contains information licensed under the Open Government Licence – Canada (Parks Canada)',
+                    style: TextStyle(fontSize: 13, height: 1.4),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    '• Data Source: Recreation.gov',
+                    style: TextStyle(fontSize: 13, height: 1.4),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    '• U.S. Bureau of Land Management (BLM) Recreation Points (Public Domain / CC0)',
+                    style: TextStyle(fontSize: 13, height: 1.4),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    '• U.S. Forest Service (USFS) Recreation Sites (Public Domain / CC0)',
+                    style: TextStyle(fontSize: 13, height: 1.4),
+                  ),
+                  SizedBox(height: 12),
+                  Text(
+                    kCampingDisclaimer,
+                    style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        ),
       ),
     ],
   );
