@@ -216,10 +216,6 @@ extension _MapScreenHiking on _MapScreenState {
           Navigator.pop(ctx);
           _showTrailSearchSheet();
         },
-        onFieldManual: () {
-          Navigator.pop(ctx);
-          _openFieldManual();
-        },
       ),
     );
   }
@@ -400,6 +396,27 @@ extension _MapScreenHiking on _MapScreenState {
         builder: (_) => BlocProvider.value(
           value: this.context.read<HikeTrackCubit>(),
           child: const SavedHikeTracksScreen(),
+        ),
+      ),
+    );
+  }
+
+  /// Field Manual button in the bottom-left Tools menu (free).
+  Widget _fieldManualButton() {
+    return SizedBox(
+      width: 44,
+      height: 44,
+      child: FloatingActionButton(
+        key: const Key('left-tool-field-manual'),
+        heroTag: 'field_manual',
+        mini: true,
+        tooltip: 'Field Manual',
+        backgroundColor: Colors.black87,
+        onPressed: _openFieldManual,
+        child: const Icon(
+          Icons.menu_book,
+          color: Colors.lightGreenAccent,
+          size: 20,
         ),
       ),
     );

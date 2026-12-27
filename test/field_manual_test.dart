@@ -355,28 +355,12 @@ void main() {
       expect(opened, 1);
     });
 
-    testWidgets('Hike menu shows Field Manual only when wired', (tester) async {
-      var tapped = false;
+    testWidgets('Hike menu no longer offers Field Manual', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: HikeMenuSheet(
-              isPro: false,
-              onStart: () {},
-              onSaved: () {},
-              onUpgrade: () {},
-              onFieldManual: () => tapped = true,
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('Field Manual'));
-      expect(tapped, isTrue);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: HikeMenuSheet(
-              isPro: false,
+              isPro: true,
               onStart: () {},
               onSaved: () {},
               onUpgrade: () {},
@@ -385,6 +369,7 @@ void main() {
         ),
       );
       expect(find.text('Field Manual'), findsNothing);
+      expect(find.text('Saved Hikes'), findsOneWidget);
     });
   });
 }

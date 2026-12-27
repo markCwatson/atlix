@@ -6,7 +6,8 @@ import 'package:hive_flutter/hive_flutter.dart';
 
 /// GPS HUD preferences in the shared 'settings' Hive box:
 /// whether the panel is shown (Settings toggle, default on) and whether it
-/// is collapsed to its header (tap the header).
+/// is collapsed to its header (tap the header). The panel starts collapsed
+/// until the user expands it; their choice is then saved and honoured.
 ///
 /// Widget tests (testWidgets) run in a fake-async zone where dart:io
 /// completions are never delivered. A Hive.openBox started from there never
@@ -25,8 +26,11 @@ class GpsHudPrefs extends ChangeNotifier {
   static const visibleKey = 'gps_hud_visible';
   static const collapsedKey = 'gps_hud_collapsed';
 
+  /// Collapsed until the user expands it (no saved choice yet).
+  static const defaultCollapsed = true;
+
   bool _visible = true;
-  bool _collapsed = false;
+  bool _collapsed = defaultCollapsed;
   Future<void>? _loading;
 
   /// Overrides [_diskIoUnsafe] in tests of this class.
@@ -76,7 +80,7 @@ class GpsHudPrefs extends ChangeNotifier {
     final v = box.get(visibleKey);
     final c = box.get(collapsedKey);
     final visible = v is bool ? v : true;
-    final collapsed = c is bool ? c : false;
+    final collapsed = c is bool ? c : defaultCollapsed;
     if (visible == _visible && collapsed == _collapsed) return;
     _visible = visible;
     _collapsed = collapsed;

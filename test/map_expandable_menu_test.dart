@@ -411,6 +411,75 @@ void main() {
       Hive.init(_hiveDir.path);
     });
 
+    testWidgets('a tap in the gap between entries keeps the menu open', (
+      tester,
+    ) async {
+      final pressed = <String>[];
+      await tester.pumpWidget(
+        _MenuHost(
+          side: MapMenuSide.left,
+          onPressed: pressed.add,
+          initiallyExpanded: true,
+        ),
+      );
+      await _settle(tester);
+      final a = tester.getRect(find.byKey(const Key('map-menu-item-weather')));
+      final b = tester.getRect(find.byKey(const Key('map-menu-item-trails')));
+      final gapY = (a.bottom + b.top) / 2;
+      await tester.tapAt(Offset(a.left + 10, gapY));
+      await _settle(tester);
+      expect(pressed, isEmpty);
+      expect(find.text('Weather').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('a tap just above or below an entry presses that entry', (
+      tester,
+    ) async {
+      final pressed = <String>[];
+      await tester.pumpWidget(
+        _MenuHost(
+          side: MapMenuSide.left,
+          onPressed: pressed.add,
+          initiallyExpanded: true,
+        ),
+      );
+      await _settle(tester);
+      final trails = tester.getRect(
+        find.byKey(const Key('map-menu-item-trails')),
+      );
+      expect(trails.height, greaterThanOrEqualTo(44));
+      // 1 pt above the visible pill: inside the enlarged 48 pt target.
+      await tester.tapAt(Offset(trails.left + 22, trails.top - 1));
+      await _settle(tester);
+      expect(pressed, ['trails']);
+      // collapseOnTap false for trails: still open.
+      expect(find.text('Trails').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('entry touch targets are at least 48 pt tall', (tester) async {
+      await tester.pumpWidget(
+        _MenuHost(
+          side: MapMenuSide.right,
+          onPressed: (_) {},
+          initiallyExpanded: true,
+        ),
+      );
+      await _settle(tester);
+      final pill = tester.getRect(
+        find.byKey(const Key('map-menu-item-weather')),
+      );
+      final row = tester.getRect(
+        find
+            .ancestor(
+              of: find.byKey(const Key('map-menu-item-weather')),
+              matching: find.byType(Listener),
+            )
+            .first,
+      );
+      expect(pill.height, 44);
+      expect(row.height, greaterThanOrEqualTo(48));
+    });
+
     testWidgets('collapsed map shows both toggles and no entries', (
       tester,
     ) async {
@@ -436,6 +505,7 @@ void main() {
         'Night Sky',
         'Camping',
         'Hikes',
+        'Field Manual',
         'Identify',
       ]) {
         expect(_visible(tester, label), isTrue, reason: label);
@@ -585,6 +655,25 @@ void main() {
       await _disposeMap(tester);
     });
 
+    testWidgets('Field Manual is in Tools and opens from there', (
+      tester,
+    ) async {
+      await _pumpMap(tester);
+      await tester.tap(find.byKey(const Key('map-tools-button')));
+      await _settle(tester);
+      expect(_visible(tester, 'Field Manual'), isTrue);
+      await tester.tap(find.text('Field Manual'));
+      await _settle(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Field Manual'), findsWidgets);
+      // The Field Manual screen itself is open (its search / guide list).
+      expect(
+        find.byKey(const Key('left-tool-field-manual')).hitTestable(),
+        findsNothing,
+      );
+      await _disposeMap(tester);
+    });
+
     testWidgets('tapping outside dismisses the open menu', (tester) async {
       await _pumpMap(tester);
       await tester.tap(find.byKey(const Key('map-controls-button')));
@@ -592,8 +681,9 @@ void main() {
       expect(_visible(tester, 'Settings'), isTrue);
       expect(find.byKey(const Key('map-menu-dismiss-barrier')), findsOneWidget);
 
-      // Middle of the map, away from any HUD control.
-      await tester.tapAt(const Offset(195, 400));
+      // Middle of the map, away from any HUD control. (400 sat on the
+      // Settings entry once each entry got a 48 pt touch target.)
+      await tester.tapAt(const Offset(195, 300));
       await _settle(tester);
       expect(_visible(tester, 'Settings'), isFalse);
       expect(find.byKey(const Key('map-menu-dismiss-barrier')), findsNothing);

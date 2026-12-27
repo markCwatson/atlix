@@ -206,8 +206,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// bar and top banners sit below it.
   double _gpsHudHeight = 0;
 
-  double get _gpsHudBand =>
-      _gpsHudHeight > 0 ? _gpsHudHeight + kGpsHudTopGap + kGpsHudBottomGap : 0;
+  double get _gpsHudBand => gpsHudBandBelowCompass(_gpsHudHeight);
   double? _userLat;
   double? _userLon;
   bool _locationReady = false;
@@ -1794,18 +1793,24 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   ),
                 ),
 
-                // GPS readout panel, top left under the compass. Below the
-                // zoom scale bar band is not needed: the scale bar moves
-                // under the panel instead (see _gpsHudBand).
+                // GPS readout panel, top left, immediately right of the
+                // compass and level with it. The zoom scale bar and top
+                // banners move below the panel (see _gpsHudBand).
                 Positioned(
                   top: gpsHudTop(MediaQuery.of(context).padding),
-                  left: 12,
+                  left: gpsHudLeft(MediaQuery.of(context).padding),
                   child: GpsHudSizeReporter(
                     onHeight: (h) {
                       if (!mounted || (h - _gpsHudHeight).abs() < 0.5) return;
                       setState(() => _gpsHudHeight = h);
                     },
-                    child: GpsHud(maxHeight: _gpsHudMaxHeight(context)),
+                    child: GpsHud(
+                      maxHeight: _gpsHudMaxHeight(context),
+                      width: gpsHudWidth(
+                        MediaQuery.of(context).size,
+                        MediaQuery.of(context).padding,
+                      ),
+                    ),
                   ),
                 ),
 
@@ -2122,7 +2127,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               ],
                             ),
                           ),
-                          // Space taken by the GPS panel under the compass.
+                          // Space the GPS panel (beside the compass) takes
+                          // below the compass.
                           SizedBox(height: _gpsHudBand),
                           // Guided waypoint directions card (full width, below row 1)
                           _waypointDirectionsHudContent(),

@@ -1,6 +1,12 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+/// Extra touch margin (pt) around the expanded entries.
+const double kMapMenuTouchMargin = 8;
+
+/// Minimum touch target (pt) for each entry and the toggle button.
+const double kMapMenuMinTouchTarget = 48;
+
 /// Which edge an expandable map menu is anchored to.
 enum MapMenuSide { left, right }
 
@@ -82,23 +88,37 @@ class MapExpandableMenu extends StatelessWidget {
           child: Visibility(
             visible: expanded,
             maintainState: true,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: _left
-                    ? CrossAxisAlignment.start
-                    : CrossAxisAlignment.end,
-                children: [
-                  for (var i = 0; i < entries.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 6),
-                    _EntryRow(
-                      entry: entries[i],
-                      left: _left,
-                      onTap: () => onEntryTap(entries[i].collapseOnTap),
-                    ),
+            // Absorbs taps in the gaps between entries and in a margin
+            // around them, so a near-miss stays inside the menu instead of
+            // falling through to the map's tap-outside barrier, which
+            // collapses the menu. Entry taps still reach their rows first.
+            child: GestureDetector(
+              key: const Key('map-menu-entries-catcher'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () {},
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: 8,
+                  top: kMapMenuTouchMargin,
+                  left: kMapMenuTouchMargin,
+                  right: kMapMenuTouchMargin,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: _left
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.end,
+                  children: [
+                    for (var i = 0; i < entries.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 2),
+                      _EntryRow(
+                        entry: entries[i],
+                        left: _left,
+                        onTap: () => onEntryTap(entries[i].collapseOnTap),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -115,6 +135,17 @@ class MapExpandableMenu extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
+          // Invisible 48x48 touch target around the 44 pt button.
+          Positioned(
+            left: -(kMapMenuMinTouchTarget - 44) / 2,
+            top: -(kMapMenuMinTouchTarget - 44) / 2,
+            width: kMapMenuMinTouchTarget,
+            height: kMapMenuMinTouchTarget,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onToggle,
+            ),
+          ),
           Positioned.fill(
             child: FloatingActionButton(
               key: toggleKey,
@@ -225,18 +256,29 @@ class _EntryRowState extends State<_EntryRow> {
       // Fires for taps on the button and on the label (the synthetic press
       // included). Long-presses open their sheet and collapse too.
       onPointerUp: (_) => widget.onTap(),
-      child: Material(
-        key: Key('map-menu-item-${widget.entry.id}'),
-        color: Colors.black87,
-        elevation: 4,
-        shadowColor: Colors.black54,
-        shape: const StadiumBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: widget.left ? [button, label] : [label, button],
+      // Transparent padding makes the row's touch target at least 48 pt
+      // tall; a tap there presses the entry's button.
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _pressButton,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            vertical: (kMapMenuMinTouchTarget - 44) / 2,
+          ),
+          child: Material(
+            key: Key('map-menu-item-${widget.entry.id}'),
+            color: Colors.black87,
+            elevation: 4,
+            shadowColor: Colors.black54,
+            shape: const StadiumBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: widget.left ? [button, label] : [label, button],
+              ),
+            ),
           ),
         ),
       ),

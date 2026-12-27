@@ -445,10 +445,6 @@ class HikeMenuSheet extends StatelessWidget {
   /// Opens offline named trail search (Pro); hidden when null.
   final VoidCallback? onSearchTrails;
 
-  /// Opens the offline Woodsman / Survival Field Manual (free); hidden when
-  /// null.
-  final VoidCallback? onFieldManual;
-
   const HikeMenuSheet({
     super.key,
     required this.isPro,
@@ -461,7 +457,6 @@ class HikeMenuSheet extends StatelessWidget {
     this.onTrails,
     this.trailsEnabled = false,
     this.onSearchTrails,
-    this.onFieldManual,
   });
 
   @override
@@ -536,14 +531,6 @@ class HikeMenuSheet extends StatelessWidget {
                 : 'Pro: find a named trail or woods track',
             locked: !isPro,
             onTap: isPro ? onSearchTrails! : onUpgrade,
-          ),
-        if (onFieldManual != null)
-          ToolbarSheetOption(
-            icon: Icons.menu_book,
-            color: Colors.lightGreenAccent,
-            label: 'Field Manual',
-            subtitle: 'Offline survival guides for your region & season',
-            onTap: onFieldManual!,
           ),
       ],
     );
