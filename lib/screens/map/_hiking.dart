@@ -413,11 +413,7 @@ extension _MapScreenHiking on _MapScreenState {
         tooltip: 'Field Manual',
         backgroundColor: Colors.black87,
         onPressed: _openFieldManual,
-        child: const Icon(
-          Icons.menu_book,
-          color: Colors.lightGreenAccent,
-          size: 20,
-        ),
+        child: const Icon(Icons.menu_book, color: Colors.white, size: 20),
       ),
     );
   }

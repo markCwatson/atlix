@@ -21,12 +21,8 @@ const Key kGpsHudSatRowKey = Key('gps-hud-sat-row');
 const Key kGpsHudSignalKey = Key('gps-hud-signal');
 
 /// Panel width (pt). It sits to the right of the top-left compass; on a
-/// narrow phone it shrinks (down to [kGpsHudMinWidth]) so it never runs
-/// into the top-right weather pill.
+/// narrow phone it shrinks so it never runs into the top-right weather pill.
 const double kGpsHudWidth = 166;
-
-/// Narrowest the panel gets on small screens.
-const double kGpsHudMinWidth = 140;
 
 /// Gap (pt) between the compass and the GPS panel beside it.
 const double kGpsHudSideGap = 6;
@@ -65,11 +61,13 @@ double gpsHudLeft(EdgeInsets padding) =>
 
 /// Width of the GPS panel on a screen of [size] with safe-area [padding]:
 /// [kGpsHudWidth], shrunk on narrow screens so the top-right weather pill
-/// still fits beside it.
+/// still fits beside it. There is no minimum: a floor would push the panel
+/// into the weather pill on screens narrower than about 344 pt.
 double gpsHudWidth(Size size, EdgeInsets padding) {
   final available =
       size.width - padding.right - gpsHudLeft(padding) - kGpsHudRightReserve;
-  return available.clamp(kGpsHudMinWidth, kGpsHudWidth).toDouble();
+  if (available >= kGpsHudWidth) return kGpsHudWidth;
+  return available < 0 ? 0 : available;
 }
 
 /// Extra space (pt) below the compass taken by a GPS panel of [height]
@@ -78,8 +76,7 @@ double gpsHudWidth(Size size, EdgeInsets padding) {
 /// extends below the zoom scale bar's normal top counts.
 double gpsHudBandBelowCompass(double height) {
   if (height <= 0) return 0;
-  final extra =
-      height + kGpsHudBottomGap - kMapCompassSize - kZoomScaleBarGap;
+  final extra = height + kGpsHudBottomGap - kMapCompassSize - kZoomScaleBarGap;
   return extra > 0 ? extra : 0;
 }
 
@@ -498,11 +495,16 @@ class _Header extends StatelessWidget {
             ),
             if (collapsed && fix != null) ...[
               const SizedBox(height: 3),
-              Text(
-                '${formatHudLatitude(fix!.latitude)}  ${formatHudLongitude(fix!.longitude)}',
-                maxLines: 1,
-                overflow: TextOverflow.clip,
-                style: _mono(size: 9, color: _label),
+              // Scales down instead of clipping when the panel is narrowed
+              // on a small phone.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${formatHudLatitude(fix!.latitude)}  ${formatHudLongitude(fix!.longitude)}',
+                  maxLines: 1,
+                  style: _mono(size: 9, color: _label),
+                ),
               ),
             ],
           ],
