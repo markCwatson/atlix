@@ -18,13 +18,43 @@ import io.flutter.plugin.common.EventChannel
  */
 class GnssStatusStreamHandler(private val context: Context) : EventChannel.StreamHandler {
     private var callback: GnssStatus.Callback? = null
+    private var sink: EventChannel.EventSink? = null
+
+    /** True while Dart listens but registration failed for lack of fine location. */
+    private var waitingForPermission = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val permissionRetry = object : Runnable {
+        override fun run() {
+            if (!waitingForPermission) return
+            val events = sink ?: return
+            if (hasFineLocation()) {
+                waitingForPermission = false
+                register(events)
+            } else {
+                mainHandler.postDelayed(this, PERMISSION_RETRY_MS)
+            }
+        }
+    }
+
+    private fun hasFineLocation(): Boolean =
+        context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
-        val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-        if (fine != PackageManager.PERMISSION_GRANTED) {
+        sink = events
+        if (!hasFineLocation()) {
+            // The map asks for location permission after this panel starts
+            // listening, so on a first launch the permission is usually not
+            // granted yet. Wait for it instead of giving up for good.
             events.success(null)
+            waitingForPermission = true
+            mainHandler.postDelayed(permissionRetry, PERMISSION_RETRY_MS)
             return
         }
+        register(events)
+    }
+
+    private fun register(events: EventChannel.EventSink) {
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
         val cb = object : GnssStatus.Callback() {
             override fun onSatelliteStatusChanged(status: GnssStatus) {
@@ -71,10 +101,15 @@ class GnssStatusStreamHandler(private val context: Context) : EventChannel.Strea
             if (ok) callback = cb
         } catch (e: SecurityException) {
             events.success(null)
+            waitingForPermission = true
+            mainHandler.postDelayed(permissionRetry, PERMISSION_RETRY_MS)
         }
     }
 
     override fun onCancel(arguments: Any?) {
+        waitingForPermission = false
+        mainHandler.removeCallbacks(permissionRetry)
+        sink = null
         val cb = callback ?: return
         callback = null
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
@@ -86,6 +121,7 @@ class GnssStatusStreamHandler(private val context: Context) : EventChannel.Strea
 
     companion object {
         const val CHANNEL = "dev.markcwatson.atlix/gnss_status"
+        private const val PERMISSION_RETRY_MS = 2000L
 
         fun attach(context: Context, messenger: BinaryMessenger) {
             EventChannel(messenger, CHANNEL).setStreamHandler(
