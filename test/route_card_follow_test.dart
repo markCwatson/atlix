@@ -60,7 +60,8 @@ void main() {
       final button = find.byKey(const ValueKey('route-card-follow'));
       expect(find.byType(ElevationProfileChart), findsNothing); // collapsed
       expect(button, findsOneWidget);
-      expect(find.text('Follow route'), findsOneWidget);
+      expect(find.text('Follow'), findsOneWidget);
+      expect(find.text('Follow route'), findsNothing);
 
       await tester.tap(find.text(_route.name));
       await tester.pump();
@@ -119,8 +120,8 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Follow route'), findsNothing);
-      expect(find.textContaining('Following'), findsOneWidget);
+      expect(find.text('Follow'), findsNothing);
+      expect(find.text('Stop'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('route-card-follow')));
       expect(stops, 1);
       expect(follows, 0);
@@ -147,7 +148,7 @@ void main() {
     });
 
     for (final width in [320.0, 375.0, 430.0]) {
-      testWidgets('fits a ${width.toInt()} pt wide phone, 48 pt target', (
+      testWidgets('fits a ${width.toInt()} pt wide phone, 44 pt target', (
         tester,
       ) async {
         tester.view.physicalSize = Size(width, 700);
@@ -169,21 +170,81 @@ void main() {
         );
         expect(tester.takeException(), isNull);
         final button = find.byKey(const ValueKey('route-card-follow'));
+        // Tap target is at least 44 pt; the visible pill is 32 pt tall.
         final size = tester.getSize(button);
-        expect(size.height, greaterThanOrEqualTo(48));
-        expect(size.width, greaterThanOrEqualTo(48));
+        expect(size.height, greaterThanOrEqualTo(44));
+        expect(size.width, greaterThanOrEqualTo(44));
+        final pill = find.descendant(
+          of: button,
+          matching: find.byType(Container),
+        );
+        expect(tester.getSize(pill.first).height, 32);
         final card = tester.getRect(find.byType(ActiveRouteCard));
         final b = tester.getRect(button);
         expect(b.left, greaterThanOrEqualTo(card.left));
         expect(b.right, lessThanOrEqualTo(card.right));
+        // The pill sits in the header row, left of the eye and close icons.
+        final eye = tester.getRect(find.byTooltip('Hide route'));
+        expect(b.right, lessThanOrEqualTo(eye.left + 0.5));
+        expect((b.center.dy - eye.center.dy).abs(), lessThan(1));
+        // Collapsed card is a single row again.
+        expect(card.height, lessThanOrEqualTo(50));
+        // The name stays readable.
+        final name = tester.getRect(find.text(_route.name));
+        expect(name.width, greaterThan(0));
+        if (width <= 375) {
+          // Narrow phones drop the header distance to keep the name.
+          expect(find.text('1.5 mi'), findsNothing);
+        }
 
         await tester.tap(find.text(_route.name));
         await tester.pump();
         expect(tester.takeException(), isNull);
-        expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+        expect(tester.getSize(button).height, greaterThanOrEqualTo(44));
         await tester.pumpWidget(const SizedBox());
       });
     }
+
+    testWidgets('wide card keeps the header distance', (tester) async {
+      await tester.pumpWidget(
+        _host(
+          ActiveRouteCard(
+            route: _route,
+            visible: true,
+            position: () => null,
+            onVisibleChanged: (_) {},
+            onClose: () {},
+            onDownload: () {},
+            onFollow: () {},
+          ),
+          screenWidth: 800,
+        ),
+      );
+      expect(find.text('1.5 mi'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('collapsed card is the original single-row height', (
+      tester,
+    ) async {
+      Widget card({VoidCallback? onFollow}) => _host(
+        ActiveRouteCard(
+          route: _route,
+          visible: true,
+          position: () => null,
+          onVisibleChanged: (_) {},
+          onClose: () {},
+          onDownload: () {},
+          onFollow: onFollow,
+        ),
+      );
+      await tester.pumpWidget(card());
+      final without = tester.getSize(find.byType(ActiveRouteCard)).height;
+      await tester.pumpWidget(card(onFollow: () {}));
+      final withFollow = tester.getSize(find.byType(ActiveRouteCard)).height;
+      expect(withFollow, without);
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 
   group('Follow route request', () {

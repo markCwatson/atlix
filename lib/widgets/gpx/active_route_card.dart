@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -14,7 +15,8 @@ typedef RoutePositionGetter = (double, double)? Function();
 
 /// Compact card for the active GPX route, shown over the map.
 ///
-/// Collapsed it is one line: name plus distance to go (or total distance).
+/// Collapsed it is one line: name plus distance to go (or total distance)
+/// and a compact Follow pill.
 /// Tapping expands the stats, elevation profile and the offline download.
 /// The eye hides the line on the map; the X clears the active route.
 class ActiveRouteCard extends StatefulWidget {
@@ -117,44 +119,14 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
         borderRadius: BorderRadius.circular(12),
         onTap: () => setState(() => _expanded = !_expanded),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 4, 4, 6),
+          padding: EdgeInsets.fromLTRB(10, 0, 4, _expanded ? 6 : 0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  const Icon(
-                    Icons.route,
-                    color: Colors.deepOrangeAccent,
-                    size: 16,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      widget.route.name,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                    ),
-                  ),
-                  Text(
-                    summary,
-                    style: const TextStyle(color: Colors.white70, fontSize: 12),
-                  ),
-                  _iconButton(
-                    widget.visible ? Icons.visibility : Icons.visibility_off,
-                    widget.visible ? 'Hide route' : 'Show route',
-                    () => widget.onVisibleChanged(!widget.visible),
-                  ),
-                  _iconButton(Icons.close, 'Clear route', widget.onClose),
-                ],
+              LayoutBuilder(
+                builder: (context, c) => _header(summary, c.maxWidth),
               ),
-              if (widget.onFollow != null || widget.following) _followRow(),
               if (_expanded) ..._details(p, units),
             ],
           ),
@@ -199,47 +171,166 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
     ];
   }
 
-  /// "Follow route" (or "Following" while this route is followed), shown in
-  /// both the collapsed and expanded card. At least 48 pt tall to tap.
-  Widget _followRow() {
+  static const _nameStyle = TextStyle(
+    color: Colors.white,
+    fontSize: 13,
+    fontWeight: FontWeight.w600,
+  );
+  static const _summaryStyle = TextStyle(color: Colors.white70, fontSize: 12);
+
+  /// Width kept for the route name before the distance text is dropped.
+  static const _minNameWidth = 56.0;
+
+  /// Header row: route icon, name, distance, the compact Follow pill, the
+  /// eye and the X. The distance is dropped when the name would otherwise
+  /// get less than [_minNameWidth].
+  Widget _header(String summary, double maxWidth) {
+    final showFollow = widget.onFollow != null || widget.following;
+    var iconButtonWidth = 40.0; // eye + close
+    const leading = 16.0 + 6.0;
+    final pillWidth = showFollow ? _followPillWidth(widget.following) : 0.0;
+    final summaryWidth = _textWidth(summary, _summaryStyle) + 4;
+    final forName =
+        maxWidth - leading - iconButtonWidth * 2 - pillWidth - summaryWidth;
+    // Without the Follow pill the header is unchanged from before.
+    var showSummary = !showFollow || forName >= _minNameWidth;
+    // Very narrow cards (320 pt phones): drop the small route icon too so
+    // the name keeps some room.
+    var showLeading = true;
+    if (!showSummary && showFollow) {
+      final withoutIcon = forName + leading;
+      if (withoutIcon < _minNameWidth && forName < 40) {
+        showLeading = false;
+      }
+    }
+    // Still too tight (very narrow phones): slim the eye / close buttons
+    // from 40 to 34 pt wide so the row does not overflow.
+    final leadW = showLeading ? leading : 0.0;
+    final fixed =
+        leadW +
+        iconButtonWidth * 2 +
+        pillWidth +
+        (showSummary ? summaryWidth : 0);
+    if (maxWidth - fixed < 24) {
+      iconButtonWidth = 34.0;
+    }
+    final row = Row(
+      children: [
+        if (showLeading) ...[
+          const Icon(Icons.route, color: Colors.deepOrangeAccent, size: 16),
+          const SizedBox(width: 6),
+        ],
+        Expanded(
+          child: Text(
+            widget.route.name,
+            style: _nameStyle,
+            overflow: TextOverflow.ellipsis,
+            maxLines: 1,
+          ),
+        ),
+        if (showSummary)
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Text(summary, style: _summaryStyle),
+          ),
+        if (showFollow) _followPill(),
+        _iconButton(
+          widget.visible ? Icons.visibility : Icons.visibility_off,
+          widget.visible ? 'Hide route' : 'Show route',
+          () => widget.onVisibleChanged(!widget.visible),
+          width: iconButtonWidth,
+        ),
+        _iconButton(
+          Icons.close,
+          'Clear route',
+          widget.onClose,
+          width: iconButtonWidth,
+        ),
+      ],
+    );
+    // Collapsed, the card keeps its original single-row height (50 pt):
+    // the 44 pt Follow tap target fits inside it without the old 4/6 pt
+    // vertical padding. Expanded keeps the original top padding.
+    if (_expanded) {
+      return Padding(padding: const EdgeInsets.only(top: 4), child: row);
+    }
+    return SizedBox(height: 50, child: row);
+  }
+
+  double _textWidth(String text, TextStyle style) {
+    final tp = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final w = tp.width;
+    tp.dispose();
+    return w;
+  }
+
+  /// Layout width of the Follow pill, including its 4 pt side margins.
+  double _followPillWidth(bool following) {
+    final w =
+        4 + 12 + 14 + 3 +
+        _textWidth(following ? 'Stop' : 'Follow', _pillTextStyle);
+    return math.max(44.0, w);
+  }
+
+  static const _pillTextStyle = TextStyle(
+    fontSize: 12,
+    fontWeight: FontWeight.w600,
+  );
+
+  /// Compact "Follow" pill (or "Stop" while this route is followed) in the
+  /// header row, shown in both the collapsed and expanded card. The pill is
+  /// 32 pt tall; the tap target around it is at least 44 pt.
+  Widget _followPill() {
     final following = widget.following;
-    return Padding(
-      padding: const EdgeInsets.only(right: 6, top: 2, bottom: 2),
-      child: SizedBox(
-        width: double.infinity,
-        child: following
-            ? OutlinedButton.icon(
-                key: const ValueKey('route-card-follow'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.tealAccent,
-                  side: const BorderSide(color: Colors.tealAccent),
-                  minimumSize: const Size(48, 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ),
-                onPressed: widget.onStopFollowing,
-                icon: const Icon(Icons.near_me, size: 18),
-                label: const Text(
-                  'Following  ·  Stop',
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-              )
-            : FilledButton.icon(
-                key: const ValueKey('route-card-follow'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.deepOrangeAccent,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(48, 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ),
-                onPressed: widget.onFollow,
-                icon: const Icon(Icons.near_me, size: 18),
-                label: const Text(
-                  'Follow route',
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+    final fg = following ? Colors.tealAccent : Colors.white;
+    return Semantics(
+      button: true,
+      label: following ? 'Following  ·  Stop' : 'Follow route',
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: const ValueKey('route-card-follow'),
+            borderRadius: BorderRadius.circular(22),
+            onTap: following ? widget.onStopFollowing : widget.onFollow,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Container(
+                  height: 32,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: BoxDecoration(
+                    color: following
+                        ? Colors.transparent
+                        : Colors.deepOrangeAccent,
+                    border: following
+                        ? Border.all(color: Colors.tealAccent)
+                        : null,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.near_me, size: 14, color: fg),
+                      const SizedBox(width: 3),
+                      Text(
+                        following ? 'Stop' : 'Follow',
+                        style: _pillTextStyle.copyWith(color: fg),
+                      ),
+                    ],
+                  ),
                 ),
               ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -297,13 +388,22 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
     overflow: TextOverflow.ellipsis,
   );
 
-  Widget _iconButton(IconData icon, String tooltip, VoidCallback onTap) =>
-      IconButton(
+  Widget _iconButton(
+    IconData icon,
+    String tooltip,
+    VoidCallback onTap, {
+    double width = 40,
+  }) =>
+      SizedBox(
+        width: width,
+        height: 40,
+        child: IconButton(
         tooltip: tooltip,
         icon: Icon(icon, size: 18, color: Colors.white70),
         visualDensity: VisualDensity.compact,
         constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
         padding: EdgeInsets.zero,
         onPressed: onTap,
+        ),
       );
 }
