@@ -42,6 +42,7 @@ import 'services/subscription_service.dart';
 import 'services/track_detector.dart';
 import 'services/track_service.dart';
 import 'services/trip_service.dart';
+import 'services/low_power_prefs.dart';
 import 'services/units_service.dart';
 import 'services/weather_service.dart';
 import 'widgets/app_notification.dart';
@@ -78,6 +79,9 @@ void main() async {
   //... stream immediately, before any UI exists.
   final subscriptionService = SubscriptionService();
   await subscriptionService.init();
+
+  // Low Power Mode: read the saved setting before any GPS stream starts.
+  await LowPowerPrefs.instance.load();
 
   MapboxOptions.setAccessToken(AppConfig.mapboxPublicToken);
   MapboxMapsOptions.setTileStoreUsageMode(TileStoreUsageMode.READ_AND_UPDATE);

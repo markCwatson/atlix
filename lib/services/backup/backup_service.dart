@@ -10,6 +10,7 @@ import 'package:hive/hive.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../gps_hud_prefs.dart';
+import '../low_power_prefs.dart';
 import '../saved_photo_store.dart';
 import '../sky/sky_layers.dart';
 import 'backup_container.dart';
@@ -1134,6 +1135,9 @@ class BackupService {
     StarFinderPrefsStore.clearMemoryCache();
     if (Hive.isBoxOpen(GpsHudPrefs.boxName)) {
       await GpsHudPrefs.instance.load();
+    }
+    if (Hive.isBoxOpen(LowPowerPrefs.boxName)) {
+      await LowPowerPrefs.instance.load();
     }
     return BackupImportResult(plan.added, plan.skipped, plan.photoCount);
   }

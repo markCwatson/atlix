@@ -224,7 +224,10 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
     _prefsSub = _caloriePrefs?.stream.listen((_) => _onCalorieProfileChanged());
     _lowPower = LowPowerPrefs.instance.enabled;
     LowPowerPrefs.instance.addListener(_onLowPowerChanged);
-    unawaited(LowPowerPrefs.instance.load());
+    // Don't start loading here: a constructor must not kick off async Hive
+    // disk I/O (tests delete their temp Hive dir before it finishes). The
+    // saved value is loaded once at app startup (main) and re-read by the
+    // map screen and Settings; the listener above picks up any change.
   }
 
   /// Low Power Mode as last seen, to tell real changes from reloads.
