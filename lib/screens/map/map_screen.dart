@@ -45,6 +45,9 @@ import '../../models/gpx_route.dart';
 import '../../models/hike_track.dart';
 import '../../services/gpx/route_fit.dart';
 import '../../services/gpx/route_math.dart';
+import '../../services/gpx/route_edit_controller.dart';
+import '../../services/gpx/route_edit_geometry.dart';
+import '../../widgets/gpx/route_edit_banner.dart';
 import '../../services/units.dart';
 import '../../widgets/calibrated_sigma_builder.dart';
 import '../../widgets/gpx/active_route_card.dart';
@@ -189,6 +192,7 @@ part '_directions.dart';
 part '_camping_overlay.dart';
 part '_night_sky.dart';
 part '_my_camp_pick.dart';
+part '_route_edit.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -876,6 +880,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final savedPlayback = _savedPlayback;
     if (savedPlayback != null) unawaited(_drawSavedArea(savedPlayback));
     if (_campingOverlayEnabled) unawaited(_refreshCampingLayer(fetchOnline: false));
+    // Style (re)loads drop the saved-route and route-edit layers too.
+    unawaited(_restoreRouteEditAfterStyleReload());
     await _applyStartupCamera();
     final applied = _startupCamera.appliedTarget;
     if (applied == null || !mounted) return;
@@ -1333,6 +1339,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
 
+    // Editing a saved route: taps pick a segment or place the new point.
+    if (_routeEditController.active) {
+      _lineTapped = false;
+      unawaited(_handleRouteEditTap(gesture));
+      return;
+    }
+
     // Skip POI picker if a line annotation was just tapped
     if (_lineTapped) {
       _lineTapped = false;
@@ -1390,6 +1403,25 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
 
+    // A tap on the shown route's line offers to split that segment.
+    final gpxState = context.read<GpxRouteCubit>().state;
+    if (gpxState.activeRoute != null && gpxState.visible && _gpx.ready) {
+      unawaited(() async {
+        if (await _handleRouteEditTap(gesture)) return;
+        if (mounted) _onMapTapAwayFromRoute(gesture, lat, lon);
+      }());
+      return;
+    }
+
+    _onMapTapAwayFromRoute(gesture, lat, lon);
+  }
+
+  /// The rest of a map tap when it did not land on the shown route.
+  void _onMapTapAwayFromRoute(
+    MapContentGestureContext gesture,
+    double lat,
+    double lon,
+  ) {
     if (_campingOverlayEnabled ||
         (_trailOverlayEnabled && _trailPackIds.isNotEmpty) ||
         (_parcelOverlayEnabled && _parcelPackIds.isNotEmpty) ||
@@ -1796,6 +1828,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _onHuntingUnitMapIdle();
                       _onTrailMapIdle();
                       _onCampingMapIdle();
+                      // Re-thin the edit vertices for the new zoom.
+                      if (_routeEditController.active) {
+                        unawaited(_drawRouteEdit());
+                      }
                       _scheduleFocusWeather();
                     },
                   ),
@@ -2049,6 +2085,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
                 // "Move waypoint" card (drag the pin or tap the map)
                 _poiMoveBanner(context),
+
+                // Route editing: step instructions, Undo / Cancel / Save
+                _routeEditBanner(context),
 
                 // Pick-a-spot banner for an AI identification waypoint
                 ..._aiPlacementOverlay(context),

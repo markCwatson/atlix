@@ -38,6 +38,9 @@ class ActiveRouteCard extends StatefulWidget {
   final bool following;
   final VoidCallback? onStopFollowing;
 
+  /// Starts editing this route (split segments). Null hides the edit button.
+  final VoidCallback? onEdit;
+
   /// How far from the line the user can be and still count as following.
   static const followRadiusMeters = 250.0;
 
@@ -54,6 +57,7 @@ class ActiveRouteCard extends StatefulWidget {
     this.onFollow,
     this.following = false,
     this.onStopFollowing,
+    this.onEdit,
   });
 
   @override
@@ -80,7 +84,9 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
   @override
   void didUpdateWidget(ActiveRouteCard old) {
     super.didUpdateWidget(old);
-    if (old.route.id != widget.route.id) {
+    // A new route, or the same route with edited points.
+    if (old.route.id != widget.route.id ||
+        !identical(old.route.segments, widget.route.segments)) {
       _profile = RouteProfile.fromRoute(widget.route);
       _updateProgress();
     }
@@ -125,9 +131,26 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               LayoutBuilder(
-                builder: (context, c) => _header(summary, c.maxWidth),
+                builder: (context, c) {
+                  // On a very narrow card the pencil does not fit in the
+                  // header next to Follow, the eye and the X: it moves into
+                  // the expanded card body instead.
+                  final editInBody =
+                      widget.onEdit != null &&
+                      !_headerFits(summary, c.maxWidth, withEdit: true);
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _header(summary, c.maxWidth, hideEdit: editInBody),
+                      if (_expanded) ...[
+                        if (editInBody) _editInBody(),
+                        ..._details(p, units),
+                      ],
+                    ],
+                  );
+                },
               ),
-              if (_expanded) ..._details(p, units),
             ],
           ),
         ),
@@ -182,16 +205,36 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
   static const _minNameWidth = 56.0;
 
   /// Header row: route icon, name, distance, the compact Follow pill, the
-  /// eye and the X. The distance is dropped when the name would otherwise
-  /// get less than [_minNameWidth].
-  Widget _header(String summary, double maxWidth) {
+  /// edit pencil, the eye and the X. The distance is dropped when the name
+  /// would otherwise get less than [_minNameWidth].
+  /// Whether the header row fits [maxWidth] with the edit pencil (when
+  /// [withEdit]) after shrinking the title, dropping the distance, the
+  /// route icon and slimming the icon buttons, while every icon button
+  /// keeps a 44 pt wide tap target.
+  bool _headerFits(String summary, double maxWidth, {required bool withEdit}) {
+    final l = _headerLayout(summary, maxWidth, withEdit: withEdit);
+    return maxWidth - l.fixed >= 0;
+  }
+
+  _HeaderLayout _headerLayout(
+    String summary,
+    double maxWidth, {
+    required bool withEdit,
+  }) {
     final showFollow = widget.onFollow != null || widget.following;
-    var iconButtonWidth = 40.0; // eye + close
+    final showEdit = withEdit && widget.onEdit != null;
+    // With the edit pencil, every icon button keeps a 44 pt tap target.
+    var iconButtonWidth = showEdit ? 44.0 : 40.0; // edit + eye + close
+    final iconCount = showEdit ? 3 : 2;
     const leading = 16.0 + 6.0;
     final pillWidth = showFollow ? _followPillWidth(widget.following) : 0.0;
     final summaryWidth = _textWidth(summary, _summaryStyle) + 4;
     final forName =
-        maxWidth - leading - iconButtonWidth * 2 - pillWidth - summaryWidth;
+        maxWidth -
+        leading -
+        iconButtonWidth * iconCount -
+        pillWidth -
+        summaryWidth;
     // Without the Follow pill the header is unchanged from before.
     var showSummary = !showFollow || forName >= _minNameWidth;
     // Very narrow cards (320 pt phones): drop the small route icon too so
@@ -203,17 +246,52 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
         showLeading = false;
       }
     }
-    // Still too tight (very narrow phones): slim the eye / close buttons
-    // from 40 to 34 pt wide so the row does not overflow.
+    // Still too tight (very narrow phones): slim the edit / eye / close
+    // buttons from 40 to 34 pt wide so the row does not overflow.
     final leadW = showLeading ? leading : 0.0;
-    final fixed =
+    var fixed =
         leadW +
-        iconButtonWidth * 2 +
+        iconButtonWidth * iconCount +
         pillWidth +
         (showSummary ? summaryWidth : 0);
-    if (maxWidth - fixed < 24) {
+    if (!showEdit && maxWidth - fixed < 24) {
       iconButtonWidth = 34.0;
+      fixed =
+          leadW +
+          iconButtonWidth * iconCount +
+          pillWidth +
+          (showSummary ? summaryWidth : 0);
     }
+    // With the edit button on a very narrow card, drop the distance and
+    // then the route icon so the row never overflows.
+    if (showEdit && maxWidth - fixed < 8 && showSummary) {
+      showSummary = false;
+      fixed -= summaryWidth;
+    }
+    if (showEdit && maxWidth - fixed < 8 && showLeading) {
+      showLeading = false;
+      fixed -= leading;
+    }
+    return _HeaderLayout(
+      showEdit: showEdit,
+      showSummary: showSummary,
+      showLeading: showLeading,
+      iconButtonWidth: iconButtonWidth,
+      fixed: fixed,
+    );
+  }
+
+  Widget _header(String summary, double maxWidth, {bool hideEdit = false}) {
+    final layout = _headerLayout(
+      summary,
+      maxWidth,
+      withEdit: widget.onEdit != null && !hideEdit,
+    );
+    final showEdit = layout.showEdit;
+    final showSummary = layout.showSummary;
+    final showLeading = layout.showLeading;
+    final iconButtonWidth = layout.iconButtonWidth;
+    final showFollow = widget.onFollow != null || widget.following;
     final row = Row(
       children: [
         if (showLeading) ...[
@@ -234,6 +312,15 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
             child: Text(summary, style: _summaryStyle),
           ),
         if (showFollow) _followPill(),
+        if (showEdit)
+          _iconButton(
+            Icons.edit_outlined,
+            'Edit route',
+            widget.onEdit!,
+            width: iconButtonWidth,
+            height: 44,
+            key: const ValueKey('route-card-edit'),
+          ),
         _iconButton(
           widget.visible ? Icons.visibility : Icons.visibility_off,
           widget.visible ? 'Hide route' : 'Show route',
@@ -335,6 +422,24 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
     );
   }
 
+  /// The edit pencil, shown in the expanded card body when the header is
+  /// too narrow for it.
+  Widget _editInBody() => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton.icon(
+      key: const ValueKey('route-card-edit'),
+      style: TextButton.styleFrom(
+        foregroundColor: Colors.white70,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        minimumSize: const Size(44, 44),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+      onPressed: widget.onEdit,
+      icon: const Icon(Icons.edit_outlined, size: 18),
+      label: const Text('Edit route', style: TextStyle(fontSize: 12)),
+    ),
+  );
+
   Widget _downloadRow() {
     final dl = widget.download?.routeId == widget.route.id
         ? widget.download
@@ -393,10 +498,13 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
     String tooltip,
     VoidCallback onTap, {
     double width = 40,
+    double height = 40,
+    Key? key,
   }) =>
       SizedBox(
+        key: key,
         width: width,
-        height: 40,
+        height: height,
         child: IconButton(
         tooltip: tooltip,
         icon: Icon(icon, size: 18, color: Colors.white70),
@@ -406,4 +514,23 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
         onPressed: onTap,
         ),
       );
+}
+
+/// Result of fitting the route card header into the available width.
+class _HeaderLayout {
+  final bool showEdit;
+  final bool showSummary;
+  final bool showLeading;
+  final double iconButtonWidth;
+
+  /// Width taken by everything except the route name.
+  final double fixed;
+
+  const _HeaderLayout({
+    required this.showEdit,
+    required this.showSummary,
+    required this.showLeading,
+    required this.iconButtonWidth,
+    required this.fixed,
+  });
 }
