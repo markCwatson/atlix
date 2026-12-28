@@ -108,22 +108,16 @@ extension _MapScreenTrip on _MapScreenState {
     );
   }
 
-  /// Plan Route taps: a tap near a vertex selects it, the next tap moves
-  /// it; anywhere else adds a point.
+  /// Plan Route taps: places a new point (even right next to existing ones),
+  /// moves the selected point, or picks a point when Edit point mode is on.
   void _handleRouteBuilderTap(double lat, double lon) {
-    final m = _hikerTools.measure;
-    final sel = m.selectedIndex;
-    if (sel != null) {
-      m.movePoint(sel, lat, lon);
-      return;
-    }
-    final tolerance = MeasureController.metersPerPixel(lat, _mapZoom) * 24;
-    final hit = m.nearestPointIndex(lat, lon, maxMeters: tolerance);
-    if (hit != null) {
-      m.select(hit);
-      return;
-    }
-    m.addPoint(lat, lon);
+    _hikerTools.measure.handlePlanTap(lat, lon, zoom: _mapZoom);
+  }
+
+  /// Plan Route long-press: selects an existing vertex to drag/move/delete
+  /// without stealing normal taps when placing close points.
+  void _handleRouteBuilderLongPress(double lat, double lon) {
+    _hikerTools.measure.handlePlanLongPress(lat, lon, zoom: _mapZoom);
   }
 
   Future<void> _saveBuiltRoute() async {

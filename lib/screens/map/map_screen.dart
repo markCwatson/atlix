@@ -296,6 +296,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   double _mapBearing = 0;
   double _mapZoom = 14;
   bool _lineTapped = false; // suppress POI picker when a line is tapped
+
+  /// Last pointer-down position on the map (map-local logical pixels).
+  /// Annotation tap callbacks carry no touch position, so route editing
+  /// uses this to recover where an annotation-consumed tap actually landed.
+  Offset? _lastMapPointer;
+
+  /// The map widget's box, used to convert overlay drag positions into
+  /// map-local logical pixels.
+  final GlobalKey _mapBoxKey = GlobalKey();
   bool _windPickLocation = false; // true while user is tapping a wind location
   DateTime? _windForecastTime; // non-null when "Later" flow is active
 
@@ -1136,6 +1145,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       onTap: (annotation) {
         // While a pin is being moved, taps place it instead of opening pins.
         if (!mounted || _poiMove.active) return;
+        // Mapbox consumes annotation taps when Dart listens to them, so
+        // while a route is being edited hand the tap to the route editor.
+        if (_routeEditController.active) {
+          unawaited(_forwardAnnotationTapToRouteEdit());
+          return;
+        }
         final poi = _poiAnnotations[annotation.id];
         if (poi == null) return;
         // While placing an identification, tapping a pin picks its spot.
@@ -1150,6 +1165,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _lineManager?.tapEvents(
       onTap: (annotation) {
         if (!mounted) return;
+        if (_routeEditController.active) {
+          unawaited(_forwardAnnotationTapToRouteEdit());
+          return;
+        }
         _lineTapped = true;
         final solution = _lineSolutions[annotation.id];
         if (solution != null) {
@@ -1179,6 +1198,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _labelManager?.tapEvents(
       onTap: (annotation) {
         if (!mounted) return;
+        if (_routeEditController.active) {
+          unawaited(_forwardAnnotationTapToRouteEdit());
+          return;
+        }
         final lineId = _labelToLine[annotation.id];
         if (lineId == null) return;
         _lineTapped = true;
@@ -1311,6 +1334,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final point = gesture.point;
     final lat = point.coordinates.lat.toDouble();
     final lon = point.coordinates.lng.toDouble();
+
+    // Editing a saved route: ignore long-presses so pins/shots do not trigger.
+    if (_routeEditController.active) return;
+
+    // Plan Route: long-press selects an existing vertex to drag/move/delete.
+    if (_hikerTools.measure.isPlanning) {
+      _handleRouteBuilderLongPress(lat, lon);
+      return;
+    }
 
     // Moving a waypoint: a long-press places it like a tap.
     if (_poiMove.active) {
@@ -1811,7 +1843,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 if (!_initialCameraResolved)
                   const Positioned.fill(child: ColoredBox(color: Colors.black))
                 else
-                  MapWidget(
+                  Listener(
+                    key: _mapBoxKey,
+                    onPointerDown: (e) => _lastMapPointer = e.localPosition,
+                    child: MapWidget(
                     key: const ValueKey('mapWidget'),
                     cameraOptions: _initialCameraOptions(),
                     styleUri: MapboxStyles.SATELLITE_STREETS,
@@ -1828,6 +1863,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     onLongTapListener: _onMapLongTap,
                     onCameraChangeListener: (e) {
                       _onScaleCameraChanged(e);
+                      // Keep the vertex drag handle over its vertex.
+                      if (_routeEditController.active) {
+                        _scheduleRouteEditHandleSync();
+                      }
                       if (_windEnabled ||
                           _is3DEnabled ||
                           _savedPlayback != null) {
@@ -1859,6 +1898,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _scheduleFocusWeather();
                     },
                   ),
+                  ),
+
+                // Route editing: drag handle over the selected vertex.
+                _routeEditVertexHandle(),
 
                 // Saved weather playback pill (name + 10 km area / return / exit)
                 if (_savedPlayback != null)

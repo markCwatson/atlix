@@ -49,6 +49,7 @@ class MeasureController extends ChangeNotifier {
   String? _tripId;
   String? _tripName;
   int? _selected;
+  bool _selectingPoint = false;
 
   bool get active => _active;
   MeasureMode get mode => _mode;
@@ -60,6 +61,10 @@ class MeasureController extends ChangeNotifier {
 
   /// Index of the vertex picked for moving / deleting, or null.
   int? get selectedIndex => _selected;
+
+  /// Whether Plan Route is waiting for the user to tap an existing vertex
+  /// to select it (so normal taps can always place points arbitrarily close).
+  bool get isSelectingPoint => _selectingPoint;
 
   List<MeasurePoint> get points =>
       List.unmodifiable(_entries.map((e) => e.point));
@@ -131,6 +136,7 @@ class MeasureController extends ChangeNotifier {
     _tripId = tripId;
     _tripName = tripName;
     _selected = null;
+    _selectingPoint = false;
     _notify();
   }
 
@@ -149,6 +155,7 @@ class MeasureController extends ChangeNotifier {
     _tripId = null;
     _tripName = null;
     _selected = null;
+    _selectingPoint = false;
     _notify();
   }
 
@@ -158,6 +165,7 @@ class MeasureController extends ChangeNotifier {
     final entry = _Entry(_nextId++, MeasurePoint(lat, lon));
     _entries.add(entry);
     _selected = null;
+    _selectingPoint = false;
     _notify();
     _fetchElevation(entry);
   }
@@ -167,6 +175,7 @@ class MeasureController extends ChangeNotifier {
     if (_entries.isEmpty) return;
     _entries.removeLast();
     _selected = null;
+    _selectingPoint = false;
     _notify();
   }
 
@@ -175,6 +184,7 @@ class MeasureController extends ChangeNotifier {
     if (_entries.isEmpty) return;
     _entries.clear();
     _selected = null;
+    _selectingPoint = false;
     _notify();
   }
 
@@ -183,9 +193,77 @@ class MeasureController extends ChangeNotifier {
     final next = (index != null && index >= 0 && index < _entries.length)
         ? index
         : null;
-    if (next == _selected) return;
+    if (next == _selected && !_selectingPoint) return;
     _selected = next;
+    _selectingPoint = false;
     _notify();
+  }
+
+  /// Enters or leaves "tap a point to select it" mode in Plan Route.
+  void setSelectingPoint(bool value) {
+    final next = value && _entries.isNotEmpty;
+    if (next == _selectingPoint && (next || _selected == null)) return;
+    _selectingPoint = next;
+    if (next || !value) _selected = null;
+    _notify();
+  }
+
+  /// Toggles "tap a point to select it" mode (or clears an active selection).
+  void toggleSelectingPoint() {
+    if (_selected != null || _selectingPoint) {
+      setSelectingPoint(false);
+    } else {
+      setSelectingPoint(true);
+    }
+  }
+
+  /// Handles a map tap while in Plan Route mode.
+  ///
+  /// - If a vertex is already selected, the tap moves it there.
+  /// - If [isSelectingPoint] is active, a tap near a vertex selects it (a tap
+  ///   away cancels selection mode without adding a point).
+  /// - Otherwise, the tap ALWAYS adds a new point, even directly next to an
+  ///   existing vertex.
+  void handlePlanTap(
+    double lat,
+    double lon, {
+    required double zoom,
+    double selectTolerancePx = 28.0,
+  }) {
+    if (!isPlanning) return;
+    final sel = _selected;
+    if (sel != null) {
+      movePoint(sel, lat, lon);
+      return;
+    }
+    if (_selectingPoint) {
+      final tol = metersPerPixel(lat, zoom) * selectTolerancePx;
+      final hit = nearestPointIndex(lat, lon, maxMeters: tol);
+      if (hit != null) {
+        select(hit);
+      } else {
+        setSelectingPoint(false);
+      }
+      return;
+    }
+    addPoint(lat, lon);
+  }
+
+  /// Handles a map long-press while in Plan Route mode: selects the nearest
+  /// vertex within [selectTolerancePx] logical pixels so the user can drag or
+  /// tap-to-move it without blocking close point placement on normal taps.
+  bool handlePlanLongPress(
+    double lat,
+    double lon, {
+    required double zoom,
+    double selectTolerancePx = 28.0,
+  }) {
+    if (!isPlanning) return false;
+    final tol = metersPerPixel(lat, zoom) * selectTolerancePx;
+    final hit = nearestPointIndex(lat, lon, maxMeters: tol);
+    if (hit == null) return false;
+    select(hit);
+    return true;
   }
 
   /// Moves vertex [index] and re-looks-up its elevation.
@@ -194,6 +272,7 @@ class MeasureController extends ChangeNotifier {
     final entry = _Entry(_nextId++, MeasurePoint(lat, lon));
     _entries[index] = entry;
     _selected = null;
+    _selectingPoint = false;
     _notify();
     _fetchElevation(entry);
   }
@@ -203,6 +282,7 @@ class MeasureController extends ChangeNotifier {
     if (index < 0 || index >= _entries.length) return;
     _entries.removeAt(index);
     _selected = null;
+    _selectingPoint = false;
     _notify();
   }
 
@@ -214,6 +294,7 @@ class MeasureController extends ChangeNotifier {
       ..clear()
       ..addAll(reversed);
     _selected = null;
+    _selectingPoint = false;
     _notify();
   }
 
@@ -223,6 +304,7 @@ class MeasureController extends ChangeNotifier {
     final back = [for (final e in _entries.reversed.skip(1)) e.copy(_nextId++)];
     _entries.addAll(back);
     _selected = null;
+    _selectingPoint = false;
     _notify();
     for (final e in back) {
       if (e.elevation == null && !e.failed) _fetchElevation(e);

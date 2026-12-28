@@ -435,4 +435,52 @@ void main() {
       expect(r.target, 'Camp · 0.2 mi · 90° E');
     });
   });
+  group('Plan Route close-vertex placement and selection', () {
+    test('normal tap places vertex B right next to vertex A instead of selecting A', () {
+      final c = MeasureController()..start(mode: MeasureMode.plan);
+      c.handlePlanTap(45.0, -63.0, zoom: 14);
+      expect(c.points.length, 1);
+      // 3 meters (~0.3 pixels at zoom 14) away from vertex A: previously stolen
+      // by the 24px selection tolerance. Must now place vertex B!
+      c.handlePlanTap(45.00003, -63.0, zoom: 14);
+      expect(c.points.length, 2);
+      expect(c.selectedIndex, isNull);
+    });
+
+    test('long-press selects an existing vertex and next tap moves it', () {
+      final c = MeasureController()..start(mode: MeasureMode.plan);
+      c.handlePlanTap(45.0, -63.0, zoom: 14);
+      c.handlePlanTap(45.00005, -63.0, zoom: 14);
+      // Long-press right on vertex 0 selects it.
+      expect(c.handlePlanLongPress(45.0, -63.0, zoom: 14), isTrue);
+      expect(c.selectedIndex, 0);
+      // Next tap moves vertex 0 instead of adding a third point.
+      c.handlePlanTap(45.001, -63.001, zoom: 14);
+      expect(c.points.length, 2);
+      expect(c.points[0].lat, 45.001);
+      expect(c.selectedIndex, isNull);
+    });
+
+    test('Edit point toggle selects a vertex by tap and cancels on empty tap', () {
+      final c = MeasureController()..start(mode: MeasureMode.plan);
+      c.handlePlanTap(45.0, -63.0, zoom: 14);
+      c.toggleSelectingPoint();
+      expect(c.isSelectingPoint, isTrue);
+
+      // Tap far away cancels selection mode without adding a point.
+      c.handlePlanTap(45.05, -63.05, zoom: 14);
+      expect(c.isSelectingPoint, isFalse);
+      expect(c.points.length, 1);
+
+      // Toggle again and tap near vertex 0 -> selects it, next tap moves it.
+      c.toggleSelectingPoint();
+      c.handlePlanTap(45.00001, -63.0, zoom: 14);
+      expect(c.selectedIndex, 0);
+      expect(c.isSelectingPoint, isFalse);
+      c.handlePlanTap(45.002, -63.002, zoom: 14);
+      expect(c.points.length, 1);
+      expect(c.points[0].lat, 45.002);
+    });
+  });
+
 }
