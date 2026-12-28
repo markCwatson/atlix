@@ -1763,6 +1763,115 @@ const List<FieldGuide> kFieldGuides = [
     ],
     source: _sanitation,
   ),
+  FieldGuide(
+    id: 'sanitation_hang_on_for_dear_life',
+    title: 'The Hang-On-For-Dear-Life',
+    subtitle:
+        'Counterbalanced pooping technique using a live, attached branch as a handhold',
+    category: C.sanitation,
+    priority: 1,
+    steps: [
+      'Select a living tree with a sturdy branch still attached to the trunk at about chest height, at least 60 m (200 ft) from water, trails and camp. Look up first and reject dead limbs overhead.',
+      'Dig a cathole 15–20 cm deep in the ground directly beneath the attached branch. Retain the removed soil for later reinstatement.',
+      'Test the branch. Grasp it with both hands and pull down gently; it must bend slightly and stay firmly attached. A branch that comes away in your hands is not equipment.',
+      'Grip the attached branch with both hands, squat low with heels down and lean back, letting the branch carry part of your weight over the cathole.',
+      'Hold on for dear life throughout the procedure. The branch is a lifeline, not a suggestion, and letting go early is not an approved exit.',
+      'Rise carefully, release the branch, backfill the cathole, disguise it and pack out all toilet paper. Leave the branch attached to the tree.',
+    ],
+    regionNotes: {
+      B.pnwRainforest:
+          'Wet bark and moss make branches slippery. Dry your gloves before gripping.',
+    },
+    seasonNotes: {
+      S.winter:
+          'Frozen branches are brittle. Test with extra gentleness; a snapped branch ends the exercise abruptly.',
+    },
+    mistakes: [
+      'Using a dead branch, which will break at the worst possible moment.',
+      'Breaking the branch off the tree. It must remain attached to do its job.',
+      'Letting go before standing up. Gravity is not on your side.',
+    ],
+    naturalMaterials: ['Live branch attached to a tree', 'Loose soil'],
+    packItems: [
+      'Trowel',
+      'Toilet paper',
+      'Sealable waste bag',
+      'Hand sanitizer',
+    ],
+    source: _sanitation,
+  ),
+  FieldGuide(
+    id: 'sanitation_tree_hugger',
+    title: 'The Tree Hugger',
+    subtitle:
+        'Supported pooping technique performed while embracing a mature tree from the front',
+    category: C.sanitation,
+    priority: 1,
+    steps: [
+      'Select a sturdy, living tree at least 60 m (200 ft) from water, trails and camp. Look up first and reject any tree with dead limbs overhead ("widowmakers").',
+      'Dig a cathole 15–20 cm deep at the base of the tree, on the side you intend to face.',
+      'Stand facing the trunk and wrap both arms around it. The embrace must use both arms; a one-armed hug is a different and inferior technique.',
+      'Descend into a squat while keeping both arms wrapped around the trunk, with the cathole directly behind you. The tree is embraced, not leaned against.',
+      'Maintain the hug throughout the procedure. Releasing an arm to wave, check a phone or swat a fly is not authorized.',
+      'Stand, release the tree, backfill the cathole, disguise it and pack out all toilet paper. Thank the tree silently and depart.',
+    ],
+    regionNotes: {
+      B.borealAcadian:
+          'Spruce trunks are sticky with resin. Inspect your sleeves before returning to camp.',
+      B.southeastCoastal:
+          'Inspect the trunk for ants, spiders and poison ivy vines before embracing it.',
+    },
+    mistakes: [
+      'Hugging with one arm only. Commitment is part of the technique.',
+      'Embracing a dead or leaning tree, which may fall over with you.',
+      'Confusing this with the Tree Lean, which is performed with your back to the trunk.',
+    ],
+    naturalMaterials: ['Sturdy living tree', 'Loose soil'],
+    packItems: [
+      'Trowel',
+      'Toilet paper',
+      'Sealable waste bag',
+      'Hand sanitizer',
+    ],
+    source: _sanitation,
+  ),
+  FieldGuide(
+    id: 'sanitation_airdrop',
+    title: 'The Airdrop',
+    subtitle:
+        'Suspended pooping technique performed hanging from an overhead branch',
+    category: C.sanitation,
+    priority: 1,
+    steps: [
+      'Select a sturdy, living tree with a strong live branch overhead, within reach, at least 60 m (200 ft) from water, trails and camp. Reject dead limbs.',
+      'Dig a cathole 15–20 cm deep at the base of the tree, directly beneath the overhead branch.',
+      'Reach up and grip the overhead branch with both hands. Hang your weight on it briefly to confirm it holds before committing.',
+      'Brace both feet against the trunk and lift off the ground so your body hangs free, suspended over the cathole.',
+      'Hold the hang throughout the procedure. Hands stay on the branch and feet stay on the trunk. Dropping is not the technique, despite the name.',
+      'Lower yourself to the ground, backfill the cathole, disguise it and pack out all toilet paper. Depart with both feet on the ground.',
+    ],
+    regionNotes: {
+      B.pnwRainforest:
+          'Wet overhead branches are slick. Confirm your grip before lifting your feet.',
+    },
+    seasonNotes: {
+      S.winter:
+          'Gloves reduce grip on cold bark. Test the branch before suspending yourself.',
+    },
+    mistakes: [
+      'Hanging from a dead branch, which may deliver you to the ground.',
+      'Letting your feet slip off the trunk, which turns the hang into a swing.',
+      'Attempting the technique without first confirming the branch will hold your weight.',
+    ],
+    naturalMaterials: ['Strong live overhead branch', 'Loose soil'],
+    packItems: [
+      'Trowel',
+      'Toilet paper',
+      'Sealable waste bag',
+      'Hand sanitizer',
+    ],
+    source: _sanitation,
+  ),
 ];
 
 const _all = {...B.values};

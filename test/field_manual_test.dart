@@ -99,8 +99,8 @@ void main() {
   });
 
   group('guides', () {
-    test('43 guides, unique ids, all 10 categories covered', () {
-      expect(kFieldGuides.length, 43);
+    test('46 guides, unique ids, all 10 categories covered', () {
+      expect(kFieldGuides.length, 46);
       expect(kFieldGuides.map((g) => g.id).toSet().length, kFieldGuides.length);
       for (final c in FieldCategory.values) {
         expect(
@@ -193,11 +193,11 @@ void main() {
       expect(kFieldGuides.every((g) => g.matches('')), isTrue);
     });
 
-    test('sanitation joke guides: 8 guides, searchable, never recommended', () {
+    test('sanitation joke guides: 11 guides, searchable, never recommended', () {
       final joke = kFieldGuides
           .where((g) => g.category == FieldCategory.sanitation)
           .toList();
-      expect(joke.length, 8);
+      expect(joke.length, 11);
       for (final q in ['poop', 'cathole', 'toilet paper']) {
         final hits = kFieldGuides.where((g) => g.matches(q)).map((g) => g.id);
         for (final g in joke) {
