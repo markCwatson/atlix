@@ -195,7 +195,12 @@ part '_my_camp_pick.dart';
 part '_route_edit.dart';
 
 class MapScreen extends StatefulWidget {
-  const MapScreen({super.key});
+  const MapScreen({super.key, this.debugBannerSlot});
+
+  /// Test-only stand-in for a loaded banner ad, shown in the banner slot
+  /// below the map. Always null in the app.
+  @visibleForTesting
+  final Widget? debugBannerSlot;
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -238,10 +243,29 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   late final MapBannerAdController _bannerAds = MapBannerAdController(
     adUnitId: () => AdService.bannerAdUnitId,
     onChanged: () {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {});
+      // Android places the Mapbox ornaments with the bottom inset added;
+      // re-apply them when the banner appears or goes away so they follow
+      // the map area's own bottom edge (see mapAreaPadding).
+      final map = _mapboxMap;
+      if (map != null) {
+        _applyMapOrnaments(map, context.read<UnitsCubit>().state);
+      }
     },
   );
   BannerAd? get _bannerAd => _bannerAds.visibleAd;
+
+  /// Whether the banner slot below the map is showing.
+  bool get _bannerVisible =>
+      _bannerAd != null || widget.debugBannerSlot != null;
+
+  /// Safe-area padding as it applies to the map area (bottom inset dropped
+  /// while the banner is shown below the map).
+  EdgeInsets _mapAreaPadding(BuildContext context) => mapAreaPadding(
+    MediaQuery.of(context).padding,
+    bannerVisible: _bannerVisible,
+  );
   StreamSubscription<SubscriptionState>? _subSub;
   bool _compassEnabled = false;
   double? _heading;
@@ -770,7 +794,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         math.max(kMapCompassSize, _gpsHudHeight) +
         kTopBannerGap;
     final maxHeight =
-        areaHeight - topHudBottom - sideButtonsBottom(mq.padding);
+        areaHeight - topHudBottom - sideButtonsBottom(_mapAreaPadding(context));
     return MapMenuHeightLimit(
       maxHeight: maxHeight > 0 ? maxHeight : 0,
       child: menu,
@@ -781,7 +805,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// left Tools button (and the bottom ornament strip) on short screens.
   double _gpsHudMaxHeight(BuildContext context) {
     final mq = MediaQuery.of(context);
-    final bottomReserved = sideButtonsBottom(mq.padding) + 44 + 12;
+    final bottomReserved = sideButtonsBottom(_mapAreaPadding(context)) + 44 + 12;
     final h =
         mq.size.height -
         gpsHudTop(mq.padding) -
@@ -1062,7 +1086,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// together with the position because the iOS plugin resets the scale bar to
   /// top-left whenever a settings update carries no position.
   Future<void> _applyMapOrnaments(MapboxMap map, Units units) async {
-    final pad = MediaQuery.of(context).padding;
+    final pad = _mapAreaPadding(context);
     final android = Platform.isAndroid;
     try {
       await map.logo.updateSettings(mapLogoSettings(pad, android: android));
@@ -1891,7 +1915,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   left: 12,
                   // Same elevation as the right-hand menu, above the
                   // bottom ornament strip (Mapbox wordmark and (i)).
-                  bottom: leftButtonsBottom(MediaQuery.of(context).padding),
+                  bottom: leftButtonsBottom(_mapAreaPadding(context)),
                   child: _menuHeightLimit(context, _toolsMenu()),
                 ),
 
@@ -1900,7 +1924,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 // the right-hand Map Controls button; ignores pointers.
                 Positioned(
                   right: kMapBrandMarkRightMargin,
-                  bottom: mapBrandMarkBottom(MediaQuery.of(context).padding),
+                  bottom: mapBrandMarkBottom(_mapAreaPadding(context)),
                   child: const MapBrandMark(),
                 ),
 
@@ -1908,7 +1932,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 // that expands upward into the labelled control buttons.
                 Positioned(
                   right: 12,
-                  bottom: rightButtonsBottom(MediaQuery.of(context).padding),
+                  bottom: rightButtonsBottom(_mapAreaPadding(context)),
                   child: _menuHeightLimit(context, _mapControlsMenu()),
                 ),
 
@@ -2357,7 +2381,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     // bottom-right (the right sidebar buttons were folded
                     // into that menu).
                     bottom: exaggerationSliderBottom(
-                      MediaQuery.of(context).padding,
+                      _mapAreaPadding(context),
                       _sideButtonsHeight,
                     ),
                     child: _exaggerationSlider(),
@@ -2536,16 +2560,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
             ),
           ),
           // Banner ad
-          if (_bannerAd != null)
+          if (_bannerVisible)
             SafeArea(
               top: false,
-              child: SizedBox(
-                width: _bannerAd!.size.width.toDouble(),
-                height: _bannerAd!.size.height.toDouble(),
-                // Keyed by ad so a replacement ad gets a fresh AdWidget
-                // instead of reusing the previous ad's element.
-                child: AdWidget(key: ObjectKey(_bannerAd), ad: _bannerAd!),
-              ),
+              child: widget.debugBannerSlot ??
+                  SizedBox(
+                    width: _bannerAd!.size.width.toDouble(),
+                    height: _bannerAd!.size.height.toDouble(),
+                    // Keyed by ad so a replacement ad gets a fresh AdWidget
+                    // instead of reusing the previous ad's element.
+                    child: AdWidget(key: ObjectKey(_bannerAd), ad: _bannerAd!),
+                  ),
             ),
         ],
       ),

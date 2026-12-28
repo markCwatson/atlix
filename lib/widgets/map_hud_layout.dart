@@ -40,6 +40,20 @@ const double kMapBottomStripHeight = kMapOrnamentMargin + kMapLogoHeight;
 /// Space (pt) kept between the side button columns and the ornament strip.
 const double kSideButtonsStripGap = 8;
 
+/// Padding of the map area itself, for anything anchored to the map's
+/// bottom edge (brand mark, side button columns, Android ornaments).
+///
+/// The banner ad sits below the map in the body Column, inside a SafeArea
+/// that already keeps it above the bottom system inset (home indicator /
+/// navigation bar). While the banner is shown the map's bottom edge is
+/// therefore above that inset, and the screen's bottom padding must not be
+/// added again: doing so lifted the Atlix brand mark and both side button
+/// columns above the Mapbox wordmark, which iOS places from the map view's
+/// own (now inset-free) bottom edge. Without the banner the map reaches the
+/// screen bottom and the padding is returned unchanged.
+EdgeInsets mapAreaPadding(EdgeInsets padding, {required bool bannerVisible}) =>
+    bannerVisible ? padding.copyWith(bottom: 0) : padding;
+
 /// Bottom of BOTH side button columns (left and right) so they sit at the
 /// same elevation, clear of the bottom ornament strip.
 double sideButtonsBottom(EdgeInsets padding) =>
