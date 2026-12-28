@@ -7,6 +7,12 @@ import '../blocs/units_cubit.dart';
 import '../models/hike_track.dart';
 import '../services/hike_calorie_calculator.dart';
 
+/// Colour of a saved hike drawn on the main map, and of its card accents.
+/// Orange, clearly different from the teal line and dots of a hike that is
+/// being recorded right now, so the two can't be confused when both are on
+/// the map.
+const Color shownHikeOverlayColor = Colors.orange;
+
 /// The stats shown on the saved-hike card on the main map, already
 /// formatted in the user's units. Pure so it is unit testable.
 class ShownHikeCardStats {
@@ -88,7 +94,7 @@ class ShownHikeCardLayer extends StatelessWidget {
                 elevation: 4,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
-                  side: const BorderSide(color: Colors.teal),
+                  side: const BorderSide(color: shownHikeOverlayColor),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: Column(
@@ -100,7 +106,7 @@ class ShownHikeCardLayer extends StatelessWidget {
                           key: const ValueKey('shown-hike-back'),
                           onPressed: onBack,
                           style: TextButton.styleFrom(
-                            foregroundColor: Colors.tealAccent,
+                            foregroundColor: Colors.orangeAccent,
                             visualDensity: VisualDensity.compact,
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                             minimumSize: const Size(0, 34),
@@ -123,7 +129,7 @@ class ShownHikeCardLayer extends StatelessWidget {
                                 children: [
                                   const Icon(
                                     Icons.directions_walk,
-                                    color: Colors.teal,
+                                    color: shownHikeOverlayColor,
                                     size: 15,
                                   ),
                                   const SizedBox(width: 5),

@@ -20,7 +20,7 @@ class _ShownHikeLayer {
 
 final _shownHikeLayers = Expando<_ShownHikeLayer>('shownHikeLayer');
 
-/// A saved hike drawn on the main map ("Show on Main Map"): teal line with
+/// A saved hike drawn on the main map ("Show on map"): orange line with
 /// a green start and red finish marker, a bottom card (Back, stats, X),
 /// camera fit.
 extension _MapScreenShownHike on _MapScreenState {
@@ -95,7 +95,7 @@ extension _MapScreenShownHike on _MapScreenState {
         LineLayer(
           id: _line,
           sourceId: _src,
-          lineColor: Colors.teal.toARGB32(),
+          lineColor: shownHikeOverlayColor.toARGB32(),
           lineWidth: 4.0,
           lineOpacity: 0.9,
           lineJoin: LineJoin.ROUND,

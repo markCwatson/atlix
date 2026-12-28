@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:atlix/blocs/hike_track_cubit.dart';
 import 'package:atlix/blocs/shown_hike_cubit.dart';
 import 'package:atlix/blocs/units_cubit.dart';
 import 'package:atlix/models/hike_track.dart';
@@ -5,6 +8,8 @@ import 'package:atlix/screens/hike_summary_screen.dart';
 import 'package:atlix/services/units.dart';
 import 'package:atlix/services/units_service.dart';
 import 'package:atlix/services/hike_calorie_calculator.dart';
+import 'package:atlix/services/hike_track_service.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:atlix/widgets/shown_hike_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -310,4 +315,47 @@ void main() {
       expect(_k('shown-hike-card'), findsNothing);
     });
   });
+
+  test('saved hike overlay colour differs from the live recording track', () {
+    // The live hike track line and dots are teal (_hiking.dart).
+    expect(shownHikeOverlayColor, isNot(Colors.teal));
+    expect(shownHikeOverlayColor, Colors.orange);
+  });
+
+  test('showing and closing a saved hike leaves a recording hike alone', () async {
+    final location = _FakeLocationSource();
+    final hikes = HikeTrackCubit(
+      service: HikeTrackService(),
+      location: location,
+    );
+    addTearDown(() async {
+      await hikes.close();
+      await location.close();
+    });
+    await hikes.start();
+    expect(hikes.state, isA<HikeTrackRecording>());
+
+    final shown = ShownHikeCubit();
+    addTearDown(shown.close);
+    shown.show(_hike());
+    expect(shown.isShown('h1'), isTrue);
+    expect(hikes.state, isA<HikeTrackRecording>());
+
+    // X on the card / Remove from Map.
+    shown.hide();
+    expect(shown.track, isNull);
+    expect(hikes.state, isA<HikeTrackRecording>());
+  });
+}
+
+class _FakeLocationSource implements HikeLocationSource {
+  final _ctrl = StreamController<Position>.broadcast();
+
+  Future<void> close() => _ctrl.close();
+
+  @override
+  Future<String?> ensureReady() async => null;
+
+  @override
+  Stream<Position> positions() => _ctrl.stream;
 }
