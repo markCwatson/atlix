@@ -5,7 +5,7 @@ import '../blocs/shown_hike_cubit.dart';
 import '../models/hike_track.dart';
 import 'app_notification.dart';
 
-/// Full-width "Show on Main Map" / "Remove from Map" button for a saved
+/// Full-width "Show on map" / "Remove from Map" button for a saved
 /// hike. Showing hands off to [onShown] (normally: go back to the map).
 class ShownHikeButton extends StatelessWidget {
   final HikeTrack track;
@@ -44,7 +44,7 @@ class ShownHikeButton extends StatelessWidget {
                   }
                 },
           icon: Icon(shown ? Icons.layers_clear_outlined : Icons.map_outlined),
-          label: Text(shown ? 'Remove from Map' : 'Show on Main Map'),
+          label: Text(shown ? 'Remove from Map' : 'Show on map'),
         );
       },
     );

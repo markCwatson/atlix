@@ -113,7 +113,7 @@ import '../../widgets/solution_card.dart';
 import '../../widgets/spread_cone_overlay.dart';
 import '../../widgets/hike_calorie_info_sheet.dart';
 import '../../widgets/settings_sheet.dart';
-import '../../widgets/shown_hike_pill.dart';
+import '../../widgets/shown_hike_card.dart';
 import '../../widgets/shooter_origin_sheet.dart';
 import '../../widgets/shot_pick_banner.dart';
 import '../../widgets/toolbar_sheets.dart';
@@ -955,6 +955,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (_campingOverlayEnabled) unawaited(_refreshCampingLayer(fetchOnline: false));
     // Style (re)loads drop the saved-route and route-edit layers too.
     unawaited(_restoreRouteEditAfterStyleReload());
+    // Style (re)loads drop the shown saved hike layers too.
+    unawaited(_restoreShownHikeAfterStyleLoad());
     await _applyStartupCamera();
     final applied = _startupCamera.appliedTarget;
     if (applied == null || !mounted) return;
@@ -983,6 +985,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   void _onUserMovedMap(MapContentGestureContext _) {
     _startupCamera.markUserMovedMap();
+    // Don't let a delayed saved-hike re-fit undo the user's own pan/zoom.
+    _shownHike.fitSeq++;
   }
 
   /// Initial camera: the live fix or last known location if already known,
@@ -2195,7 +2199,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 if (!_poiMove.active && !_aiPlacement.active)
                   ..._tripOverlayWidgets(context),
 
-                // Saved hike shown on the map: name · distance pill with ✕
+                // Saved hike shown on the map: bottom card with Back, stats and ✕
                 if (!_poiMove.active && !_aiPlacement.active)
                   ..._shownHikeOverlayWidgets(context),
 
