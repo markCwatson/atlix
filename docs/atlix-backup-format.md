@@ -80,7 +80,7 @@ media/<file name>
 | `camping_trips` | `camping_trips_v1` / `<tripId>` | multi-night camping trips, nightly camps and packing lists |
 | `settings` | see below | `{"box","key","value"}` entries (including file-backed preferences) |
 
-Settings entries: `settings` box (`units_system`, `units_temperature`, `activity_profile`, `back_to_camp_target`, `directions_maps_app`, `hike_calorie_body_weight_kg`, `hike_calorie_pack_weight_kg`, `hike_calorie_terrain`, `gps_hud_visible`, `gps_hud_collapsed`), `profiles/active_index`, `gpx_routes/active_route_id`, `waypoint_prefs/recent_types`, `pattern_prefs/hidden_circles`, and `file/star_finder_prefs_v1.json` (Night Sky / Star Finder preferences in Documents).
+Settings entries: `settings` box (`units_system`, `units_temperature`, `activity_profile`, `back_to_camp_target`, `directions_maps_app`, `hike_calorie_body_weight_kg`, `hike_calorie_pack_weight_kg`, `hike_calorie_terrain`, `gps_hud_visible`, `gps_hud_collapsed`, `low_power_mode`), `profiles/active_index`, `gpx_routes/active_route_id`, `waypoint_prefs/recent_types`, `pattern_prefs/hidden_circles`, and `file/star_finder_prefs_v1.json` (Night Sky / Star Finder preferences in Documents).
 
 The **field journal** has no store of its own: it is built from waypoints, plant and track results (by hike id or time window), so it comes back with them, photos included.
 
@@ -105,7 +105,7 @@ The **field journal** has no store of its own: it is built from waypoints, plant
 | `camping_my_camps_v1` + `waypoint_photos/` | Yes | private My Camps pins and photos |
 | `camping_trips_v1` | Yes | multi-night camping trips and packing lists |
 | `camping_offline_areas_v1`, `camping_offline_sites_v1`, `camping_cache_tiles_v1` | No | re-downloadable offline campsite caches |
-| `settings`: units, activity profile, back-to-camp target, directions app, hike calorie prefs, GPS HUD prefs | Yes | user preferences |
+| `settings`: units, activity profile, back-to-camp target, directions app, hike calorie prefs, GPS HUD prefs, Low Power Mode | Yes | user preferences |
 | `file/star_finder_prefs_v1.json` | Yes | Night Sky / Star Finder preferences |
 | `settings`: `setback_disclaimer_vintage` | No | legal acknowledgement; the user should see the disclaimer again on the new device |
 | `settings`: `on_device_data_notice_acknowledged_v1` | No | first-launch on-device data notice acknowledgement; each new installation shows the notice once, and restoring keeps the local acknowledgement |

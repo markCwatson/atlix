@@ -312,6 +312,7 @@ void main() {
       await settingsBox.put('hike_calorie_terrain', HikeTerrain.lightBrush.name);
       await settingsBox.put('gps_hud_visible', false);
       await settingsBox.put('gps_hud_collapsed', false);
+      await settingsBox.put('low_power_mode', true);
       // Deliberately excluded:
       await settingsBox.put('setback_disclaimer_vintage', '2026-06');
       await settingsBox.put(
@@ -444,6 +445,7 @@ void main() {
       expect(settingsB.get('hike_calorie_terrain'), HikeTerrain.lightBrush.name);
       expect(settingsB.get('gps_hud_visible'), false);
       expect(settingsB.get('gps_hud_collapsed'), false);
+      expect(settingsB.get('low_power_mode'), true);
       // Deliberately excluded keys were NOT restored
       expect(settingsB.containsKey('setback_disclaimer_vintage'), isFalse);
       expect(settingsB.containsKey('last_known_location'), isFalse);

@@ -106,6 +106,7 @@ bool isValidSettingValue(String box, String key, Object? value) {
         return inNames(HikeTerrain.values);
       case 'settings/gps_hud_visible':
       case 'settings/gps_hud_collapsed':
+      case 'settings/low_power_mode':
         return value is bool;
       case 'profiles/active_index':
         return value is String && (int.tryParse(value) ?? -1) >= 0;

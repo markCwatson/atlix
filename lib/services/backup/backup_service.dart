@@ -184,6 +184,7 @@ class BackupDomains {
     BackupSetting('settings', 'hike_calorie_terrain', BackupBoxType.untyped),
     BackupSetting('settings', 'gps_hud_visible', BackupBoxType.untyped),
     BackupSetting('settings', 'gps_hud_collapsed', BackupBoxType.untyped),
+    BackupSetting('settings', 'low_power_mode', BackupBoxType.untyped),
     BackupSetting('profiles', 'active_index', BackupBoxType.string),
     BackupSetting('gpx_routes', 'active_route_id', BackupBoxType.string),
     BackupSetting('waypoint_prefs', 'recent_types', BackupBoxType.string),
