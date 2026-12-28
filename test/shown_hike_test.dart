@@ -4,12 +4,17 @@ import 'package:atlix/models/hike_track.dart';
 import 'package:atlix/screens/hike_summary_screen.dart';
 import 'package:atlix/services/units.dart';
 import 'package:atlix/services/units_service.dart';
-import 'package:atlix/widgets/shown_hike_pill.dart';
+import 'package:atlix/services/hike_calorie_calculator.dart';
+import 'package:atlix/widgets/shown_hike_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-HikeTrack _hike({String id = 'h1', String name = 'Ridge Loop'}) => HikeTrack(
+HikeTrack _hike({
+  String id = 'h1',
+  String name = 'Ridge Loop',
+  double? kcal,
+}) => HikeTrack(
   id: id,
   name: name,
   points: [
@@ -32,6 +37,7 @@ HikeTrack _hike({String id = 'h1', String name = 'Ridge Loop'}) => HikeTrack(
   activeDurationSeconds: 3600,
   elevationGainMeters: 30,
   elevationLossMeters: 0,
+  caloriesKcal: kcal,
 );
 
 Finder _k(String key) => find.byKey(ValueKey(key));
@@ -139,7 +145,7 @@ void main() {
       tester,
     ) async {
       await pumpScreen(tester);
-      expect(find.text('Show on Main Map'), findsOneWidget);
+      expect(find.text('Show on map'), findsOneWidget);
       expect(find.text('Remove from Map'), findsNothing);
 
       await tester.tap(_k('shown-hike-button'));
@@ -157,7 +163,7 @@ void main() {
       shown.show(_hike());
       await pumpScreen(tester);
       expect(find.text('Remove from Map'), findsOneWidget);
-      expect(find.text('Show on Main Map'), findsNothing);
+      expect(find.text('Show on map'), findsNothing);
 
       await tester.tap(_k('shown-hike-button'));
       await tester.pump();
@@ -165,24 +171,33 @@ void main() {
       expect(shown.track, isNull);
       expect(find.byType(HikeSummaryScreen), findsOneWidget);
       await tester.pump();
-      expect(find.text('Show on Main Map'), findsOneWidget);
+      expect(find.text('Show on map'), findsOneWidget);
       expect(find.text('Hike removed from map'), findsOneWidget);
     });
   });
 
-  group('ShownHikePillLayer', () {
+  group('ShownHikeCardLayer', () {
     late ShownHikeCubit shown;
     var fits = 0;
+    var backs = 0;
     setUp(() {
       shown = ShownHikeCubit();
       fits = 0;
+      backs = 0;
     });
     tearDown(() => shown.close());
 
-    Future<void> pumpPill(WidgetTester tester, {Units? units}) async {
+    Future<void> pumpCard(
+      WidgetTester tester, {
+      Units? units,
+      Size size = const Size(390, 844),
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       final unitsCubit = UnitsCubit(
         UnitsService(),
-        countryCode: units == Units.metric ? 'CA' : 'US',
+        countryCode: units == Units.imperial ? 'US' : 'CA',
       );
       addTearDown(unitsCubit.close);
       await tester.pumpWidget(
@@ -194,7 +209,13 @@ void main() {
           child: MaterialApp(
             home: Scaffold(
               body: Stack(
-                children: [ShownHikePillLayer(top: 82, onFit: () => fits++)],
+                children: [
+                  ShownHikeCardLayer(
+                    bottom: 90,
+                    onFit: () => fits++,
+                    onBack: () => backs++,
+                  ),
+                ],
               ),
             ),
           ),
@@ -202,31 +223,82 @@ void main() {
       );
     }
 
-    testWidgets('nothing shown: no pill', (tester) async {
-      await pumpPill(tester);
-      expect(_k('shown-hike-pill'), findsNothing);
+    testWidgets('nothing shown: no card', (tester) async {
+      await pumpCard(tester);
+      expect(_k('shown-hike-card'), findsNothing);
     });
 
-    testWidgets('shows name and distance in the user units', (tester) async {
-      shown.show(_hike());
-      await pumpPill(tester, units: Units.metric);
-      expect(find.textContaining('Ridge Loop · '), findsOneWidget);
-      expect(find.textContaining('5.0 km'), findsOneWidget);
+    testWidgets('shows name, Back, X and the four stats (metric)', (
+      tester,
+    ) async {
+      shown.show(_hike(kcal: 412.4));
+      await pumpCard(tester);
+      expect(_k('shown-hike-card'), findsOneWidget);
+      expect(find.text('Ridge Loop'), findsOneWidget);
+      expect(find.text('Back'), findsOneWidget);
+      expect(_k('shown-hike-close'), findsOneWidget);
+      expect(tester.widget<Text>(_k('shown-hike-duration')).data, '1:00:00');
+      expect(tester.widget<Text>(_k('shown-hike-distance')).data, '5.00 km');
+      expect(
+        tester.widget<Text>(_k('shown-hike-elevation')).data,
+        '↑30 m ↓0 m',
+      );
+      expect(tester.widget<Text>(_k('shown-hike-calories')).data, '412 kcal');
+      expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a rename updates the pill', (tester) async {
-      shown.show(_hike());
-      await pumpPill(tester);
-      shown.refresh(_hike().withName('Summit'));
+    testWidgets('stats follow imperial units', (tester) async {
+      shown.show(_hike(kcal: 412.4));
+      await pumpCard(tester, units: Units.imperial);
+      expect(tester.widget<Text>(_k('shown-hike-distance')).data, '3.11 mi');
+      expect(
+        tester.widget<Text>(_k('shown-hike-elevation')).data,
+        '↑98 ft ↓0 ft',
+      );
+    });
+
+    testWidgets('legacy hike without stored calories shows an estimate', (
+      tester,
+    ) async {
+      final legacy = _hike();
+      expect(legacy.caloriesKcal, isNull);
+      shown.show(legacy);
+      await pumpCard(tester);
+      final text = tester.widget<Text>(_k('shown-hike-calories')).data!;
+      expect(text, endsWith(' kcal'));
+      expect(text, isNot('-- kcal'));
+      expect(
+        HikeCalorieCalculator.formatKcal(null),
+        '-- kcal',
+      );
+    });
+
+    testWidgets('small phone width does not overflow', (tester) async {
+      shown.show(_hike(name: 'A very long saved hike name for overflow'));
+      await pumpCard(tester, size: const Size(320, 640));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a rename or calorie recalculation updates the card', (
+      tester,
+    ) async {
+      shown.show(_hike(kcal: 400));
+      await pumpCard(tester);
+      shown.refresh(_hike(kcal: 455).withName('Summit'));
       await tester.pump();
-      expect(find.textContaining('Summit · '), findsOneWidget);
+      expect(find.text('Summit'), findsOneWidget);
+      expect(tester.widget<Text>(_k('shown-hike-calories')).data, '455 kcal');
     });
 
-    testWidgets('tapping the body re-fits, the X removes the hike', (
+    testWidgets('Back opens the hike page, body re-fits, X removes the hike', (
       tester,
     ) async {
       shown.show(_hike());
-      await pumpPill(tester);
+      await pumpCard(tester);
+
+      await tester.tap(_k('shown-hike-back'));
+      expect(backs, 1);
+      expect(shown.isShown('h1'), isTrue);
 
       await tester.tap(_k('shown-hike-fit'));
       expect(fits, 1);
@@ -235,7 +307,7 @@ void main() {
       await tester.tap(_k('shown-hike-close'));
       await tester.pump();
       expect(shown.track, isNull);
-      expect(_k('shown-hike-pill'), findsNothing);
+      expect(_k('shown-hike-card'), findsNothing);
     });
   });
 }

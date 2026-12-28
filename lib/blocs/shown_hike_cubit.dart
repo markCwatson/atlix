@@ -12,7 +12,12 @@ class ShownHikeState extends Equatable {
   const ShownHikeState([this.track]);
 
   @override
-  List<Object?> get props => [track?.id, track?.name, track?.points.length];
+  List<Object?> get props => [
+    track?.id,
+    track?.name,
+    track?.points.length,
+    track?.caloriesKcal,
+  ];
 }
 
 /// Which saved hike is shown on the main map. One at a time, and separate
