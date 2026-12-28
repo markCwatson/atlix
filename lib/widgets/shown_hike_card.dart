@@ -173,31 +173,42 @@ class ShownHikeCardLayer extends StatelessWidget {
                       onTap: onFit,
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [
-                            _stat(
-                              'shown-hike-duration',
-                              Icons.timer_outlined,
-                              stats.duration,
+                        child: LayoutBuilder(
+                          builder: (context, constraints) => FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minWidth: constraints.maxWidth,
+                              ),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceEvenly,
+                                children: [
+                                  _stat(
+                                    'shown-hike-duration',
+                                    Icons.timer_outlined,
+                                    stats.duration,
+                                  ),
+                                  _stat(
+                                    'shown-hike-distance',
+                                    Icons.straighten,
+                                    stats.distance,
+                                  ),
+                                  _stat(
+                                    'shown-hike-elevation',
+                                    Icons.terrain,
+                                    '↑${stats.elevGain} ↓${stats.elevLoss}',
+                                  ),
+                                  _stat(
+                                    'shown-hike-calories',
+                                    Icons.local_fire_department,
+                                    stats.calories,
+                                    color: Colors.orangeAccent,
+                                  ),
+                                ],
+                              ),
                             ),
-                            _stat(
-                              'shown-hike-distance',
-                              Icons.straighten,
-                              stats.distance,
-                            ),
-                            _stat(
-                              'shown-hike-elevation',
-                              Icons.terrain,
-                              '↑${stats.elevGain} ↓${stats.elevLoss}',
-                            ),
-                            _stat(
-                              'shown-hike-calories',
-                              Icons.local_fire_department,
-                              stats.calories,
-                              color: Colors.orangeAccent,
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -212,20 +223,18 @@ class ShownHikeCardLayer extends StatelessWidget {
   }
 
   Widget _stat(String key, IconData icon, String text, {Color? color}) {
-    return Flexible(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 13, color: color ?? Colors.white54),
           const SizedBox(width: 3),
-          Flexible(
-            child: Text(
-              text,
-              key: ValueKey(key),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 12),
-            ),
+          Text(
+            text,
+            key: ValueKey(key),
+            maxLines: 1,
+            style: const TextStyle(color: Colors.white, fontSize: 12),
           ),
         ],
       ),
