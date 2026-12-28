@@ -108,6 +108,7 @@ The **field journal** has no store of its own: it is built from waypoints, plant
 | `settings`: units, activity profile, back-to-camp target, directions app, hike calorie prefs, GPS HUD prefs | Yes | user preferences |
 | `file/star_finder_prefs_v1.json` | Yes | Night Sky / Star Finder preferences |
 | `settings`: `setback_disclaimer_vintage` | No | legal acknowledgement; the user should see the disclaimer again on the new device |
+| `settings`: `on_device_data_notice_acknowledged_v1` | No | first-launch on-device data notice acknowledgement; each new installation shows the notice once, and restoring keeps the local acknowledgement |
 | `settings`: `last_known_location`, `last_map_viewport` | No | ephemeral last GPS fix / camera viewport |
 | Offline map regions / Mapbox tile store | No | large; downloaded again |
 | `land_packs/`, `setback_packs/` (app support dir) | No | large; downloaded again |

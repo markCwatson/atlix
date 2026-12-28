@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../screens/backup_screen.dart';
 import '../services/backup/backup_intake.dart';
+import 'on_device_data_notice.dart';
 
 /// Rebuilds the whole app (fresh cubits, Navigator and screens) after a
 /// restore, and opens the import screen when the OS hands Atlix a backup.
@@ -11,7 +12,14 @@ import '../services/backup/backup_intake.dart';
 /// State alive under the new cubits.
 class AppRestarter extends StatefulWidget {
   final Widget Function(GlobalKey<NavigatorState> navigatorKey) builder;
-  const AppRestarter({super.key, required this.builder});
+
+  /// Hold incoming backup files until the first-launch notice is acknowledged.
+  final bool waitForDataNotice;
+  const AppRestarter({
+    super.key,
+    required this.builder,
+    this.waitForDataNotice = false,
+  });
 
   static GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
@@ -35,6 +43,7 @@ class _AppRestarterState extends State<AppRestarter> {
     AppRestarter._navigatorKey = GlobalKey<NavigatorState>();
     _intake.pending.addListener(_onIncoming);
     _intake.errors.addListener(_onIntakeError);
+    OnDeviceDataNotice.acknowledgements.addListener(_onAcknowledged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onIncoming());
   }
 
@@ -42,6 +51,7 @@ class _AppRestarterState extends State<AppRestarter> {
   void dispose() {
     _intake.pending.removeListener(_onIncoming);
     _intake.errors.removeListener(_onIntakeError);
+    OnDeviceDataNotice.acknowledgements.removeListener(_onAcknowledged);
     super.dispose();
   }
 
@@ -50,9 +60,17 @@ class _AppRestarterState extends State<AppRestarter> {
     AppRestarter._navigatorKey = GlobalKey<NavigatorState>();
   });
 
+  void _onAcknowledged() {
+    if (!widget.waitForDataNotice) return;
+    // Let the home screen mount before pushing the import screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onIncoming());
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   void _onIncoming() {
     final f = _intake.pending.value;
     if (f == null || !mounted) return;
+    if (widget.waitForDataNotice && !OnDeviceDataNotice.isAcknowledged) return;
     final nav = AppRestarter.navigatorKey.currentState;
     if (nav == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _onIncoming());

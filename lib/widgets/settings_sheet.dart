@@ -11,6 +11,7 @@ import '../services/units.dart';
 import '../screens/backup_screen.dart';
 import '../services/gps_hud_prefs.dart';
 import 'hike_calorie_info_sheet.dart';
+import 'on_device_data_notice.dart';
 import 'toolbar_sheets.dart';
 
 /// Settings sheet opened from the map's settings button. It holds the
@@ -289,6 +290,15 @@ class BackupSettingsSection extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     children: [
       const _SectionHeader('BACKUP & RESTORE'),
+      ListTile(
+        key: const Key('settings-on-device-notice'),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+        leading: const Icon(Icons.phonelink_lock, color: Colors.white70),
+        title: const Text('Your data stays on this device'),
+        subtitle: const Text('Why and how to back up your data'),
+        trailing: const Icon(Icons.chevron_right, color: Colors.white54),
+        onTap: () => showOnDeviceDataNotice(context),
+      ),
       ListTile(
         key: const Key('settings-export-backup'),
         contentPadding: const EdgeInsets.symmetric(horizontal: 4),

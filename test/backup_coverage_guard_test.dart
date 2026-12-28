@@ -19,6 +19,8 @@ const _excludedBoxes = <String, String>{
 const _excludedSettingsKeys = <String, String>{
   'setback_disclaimer_vintage':
       'Safety/legal disclaimer acknowledgement per local pack vintage',
+  'on_device_data_notice_acknowledged_v1':
+      'First-launch on-device data notice acknowledgement, per installation',
   'last_known_location': 'Ephemeral last GPS fix',
   'last_map_viewport': 'Ephemeral last map camera viewport',
 };

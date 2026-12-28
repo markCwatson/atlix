@@ -46,6 +46,7 @@ import 'services/units_service.dart';
 import 'services/weather_service.dart';
 import 'widgets/app_notification.dart';
 import 'widgets/app_restarter.dart';
+import 'widgets/on_device_data_notice.dart';
 
 void main() async {
   // required whenever you call native platform code before runApp()
@@ -81,11 +82,14 @@ void main() async {
   MapboxOptions.setAccessToken(AppConfig.mapboxPublicToken);
   MapboxMapsOptions.setTileStoreUsageMode(TileStoreUsageMode.READ_AND_UPDATE);
 
+  await OnDeviceDataNotice.prepare();
+
   // Opening an .atlix file from Files, Mail or Drive starts an import.
   BackupIntake.instance.start();
 
   runApp(
     AppRestarter(
+      waitForDataNotice: true,
       builder: (navigatorKey) => AtlixApp(
         subscriptionService: subscriptionService,
         navigatorKey: navigatorKey,
@@ -178,7 +182,7 @@ class AtlixApp extends StatelessWidget {
             ),
             snackBarTheme: AppNotification.theme(),
           ),
-          home: const MapScreen(),
+          home: const OnDeviceDataGate(child: MapScreen()),
         ),
       ),
     );
