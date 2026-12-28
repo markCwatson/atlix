@@ -150,6 +150,7 @@ extension _MapScreenHiking on _MapScreenState {
       _showHikeControlSheet(
         context,
         isRecording: true,
+        caloriesKcal: hikeState.caloriesKcal,
         onPause: cubit.pause,
         onStop: cubit.stop,
       );
@@ -160,6 +161,7 @@ extension _MapScreenHiking on _MapScreenState {
       _showHikeControlSheet(
         context,
         isRecording: false,
+        caloriesKcal: hikeState.caloriesKcal,
         onResume: () {
           _stopPositionStream();
           cubit.resume();
@@ -269,6 +271,7 @@ extension _MapScreenHiking on _MapScreenState {
   void _showHikeControlSheet(
     BuildContext context, {
     required bool isRecording,
+    required double caloriesKcal,
     VoidCallback? onPause,
     VoidCallback? onResume,
     required VoidCallback onStop,
@@ -294,7 +297,50 @@ extension _MapScreenHiking on _MapScreenState {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 8),
+              InkWell(
+                key: const ValueKey('hike-control-calories-info'),
+                borderRadius: BorderRadius.circular(16),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  showHikeCalorieInfoSheet(
+                    context,
+                    liveCaloriesKcal: caloriesKcal,
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.local_fire_department,
+                        color: Colors.orangeAccent,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${caloriesKcal.round()} kcal burned',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.info_outline,
+                        color: Colors.tealAccent,
+                        size: 15,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
               if (isRecording && onPause != null)
                 _hikeActionTile(
                   icon: Icons.pause,

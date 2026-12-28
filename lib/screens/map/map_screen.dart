@@ -109,6 +109,7 @@ import '../../widgets/pattern_card.dart';
 import '../../widgets/pellet_spray_overlay.dart';
 import '../../widgets/solution_card.dart';
 import '../../widgets/spread_cone_overlay.dart';
+import '../../widgets/hike_calorie_info_sheet.dart';
 import '../../widgets/settings_sheet.dart';
 import '../../widgets/shown_hike_pill.dart';
 import '../../widgets/shooter_origin_sheet.dart';
@@ -2299,13 +2300,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                                     hikeState is HikeTrackRecording;
                                 final double dist;
                                 final int secs;
+                                final double kcal;
                                 if (hikeState is HikeTrackRecording) {
                                   dist = hikeState.distanceMeters;
                                   secs = hikeState.activeDurationSeconds;
+                                  kcal = hikeState.caloriesKcal;
                                 } else {
                                   final p = hikeState as HikeTrackPaused;
                                   dist = p.distanceMeters;
                                   secs = p.activeDurationSeconds;
+                                  kcal = p.caloriesKcal;
                                 }
                                 final h = secs ~/ 3600;
                                 final m = (secs % 3600) ~/ 60;
@@ -2313,6 +2317,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                                 final timeStr =
                                     '$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
                                 final distStr = context.units.distance(dist);
+                                final calStr = '${kcal.round()} kcal';
                                 return GestureDetector(
                                   // Badge only shows during an active hike;
                                   // it never had a Pro check, so keep that.
@@ -2322,6 +2327,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                                     isPro: true,
                                   ),
                                   child: Container(
+                                    key: const ValueKey('hike-tracking-card'),
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 10,
                                       vertical: 6,
@@ -2345,14 +2351,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                                           size: 12,
                                         ),
                                         const SizedBox(width: 6),
-                                        Text(
-                                          '$distStr  •  $timeStr',
-                                          style: TextStyle(
-                                            color: isRecording
-                                                ? Colors.white
-                                                : Colors.black87,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
+                                        Flexible(
+                                          child: Text(
+                                            '$distStr  •  $timeStr  •  $calStr',
+                                            overflow: TextOverflow.ellipsis,
+                                            maxLines: 1,
+                                            style: TextStyle(
+                                              color: isRecording
+                                                  ? Colors.white
+                                                  : Colors.black87,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                           ),
                                         ),
                                       ],

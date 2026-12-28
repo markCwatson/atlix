@@ -9,10 +9,13 @@ import 'package:permission_handler/permission_handler.dart' as perm;
 import 'package:uuid/uuid.dart';
 
 import '../ballistics/conversions.dart';
+import '../models/hike_calorie_profile.dart';
 import '../models/hike_track.dart';
 import '../services/gps_fix_store.dart';
+import '../services/hike_calorie_calculator.dart';
 import '../services/hike_track_service.dart';
 import '../services/trip_service.dart';
+import 'hike_calorie_prefs_cubit.dart';
 
 /// Where [HikeTrackCubit] gets GPS fixes (swappable in tests).
 abstract class HikeLocationSource {
@@ -99,6 +102,7 @@ class HikeTrackRecording extends HikeTrackState {
   final int activeDurationSeconds;
   final double elevGainMeters;
   final double elevLossMeters;
+  final double caloriesKcal;
 
   const HikeTrackRecording({
     required this.points,
@@ -106,6 +110,7 @@ class HikeTrackRecording extends HikeTrackState {
     required this.activeDurationSeconds,
     required this.elevGainMeters,
     required this.elevLossMeters,
+    this.caloriesKcal = 0,
   });
 
   @override
@@ -115,6 +120,7 @@ class HikeTrackRecording extends HikeTrackState {
     activeDurationSeconds,
     elevGainMeters,
     elevLossMeters,
+    caloriesKcal.round(),
   ];
 }
 
@@ -124,6 +130,7 @@ class HikeTrackPaused extends HikeTrackState {
   final int activeDurationSeconds;
   final double elevGainMeters;
   final double elevLossMeters;
+  final double caloriesKcal;
 
   const HikeTrackPaused({
     required this.points,
@@ -131,6 +138,7 @@ class HikeTrackPaused extends HikeTrackState {
     required this.activeDurationSeconds,
     required this.elevGainMeters,
     required this.elevLossMeters,
+    this.caloriesKcal = 0,
   });
 
   @override
@@ -140,6 +148,7 @@ class HikeTrackPaused extends HikeTrackState {
     activeDurationSeconds,
     elevGainMeters,
     elevLossMeters,
+    caloriesKcal.round(),
   ];
 }
 
@@ -176,10 +185,17 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
   // ── Recording state ─────────────────────────────────────────────────
 
   StreamSubscription<Position>? _positionSub;
+  StreamSubscription<HikeCalorieProfile>? _prefsSub;
   final List<HikePoint> _points = [];
   double _distanceMeters = 0;
   double _elevGainMeters = 0;
   double _elevLossMeters = 0;
+
+  /// Cached track-level calorie base computed on the most recent GPS fix
+  /// (or profile change), plus the active-seconds timestamp at which it was
+  /// computed so 1-second timer ticks only add O(1) standing cost.
+  double _baseCaloriesKcal = 0;
+  int _baseCaloriesSeconds = 0;
 
   /// Wall-clock time when the current active segment started.
   DateTime? _segmentStart;
@@ -203,15 +219,23 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
 
   final TripService? _tripService;
   final HikeLocationSource _location;
+  final HikeCaloriePrefsCubit? _caloriePrefs;
 
   HikeTrackCubit({
     required HikeTrackService service,
     TripService? tripService,
     HikeLocationSource location = const GeolocatorHikeLocationSource(),
+    HikeCaloriePrefsCubit? caloriePrefs,
   }) : _service = service,
        _tripService = tripService,
        _location = location,
-       super(const HikeTrackIdle());
+       _caloriePrefs = caloriePrefs,
+       super(const HikeTrackIdle()) {
+    _prefsSub = _caloriePrefs?.stream.listen((_) => _onCalorieProfileChanged());
+  }
+
+  HikeCalorieProfile get _calorieProfile =>
+      _caloriePrefs?.state ?? HikeCalorieProfile.defaults;
 
   /// Trip linked to the current recording, else null.
   String? get linkedTripId => _tripId;
@@ -242,6 +266,8 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
       _distanceMeters = 0;
       _elevGainMeters = 0;
       _elevLossMeters = 0;
+      _baseCaloriesKcal = 0;
+      _baseCaloriesSeconds = 0;
       _accumulatedSeconds = 0;
       _hikeStartTime = DateTime.now();
       _segmentStart = DateTime.now();
@@ -271,6 +297,8 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
       _segmentStart = null;
     }
 
+    _recomputeCalorieBase(_accumulatedSeconds);
+
     emit(
       HikeTrackPaused(
         points: List.unmodifiable(_points),
@@ -278,6 +306,7 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
         activeDurationSeconds: _accumulatedSeconds,
         elevGainMeters: _elevGainMeters,
         elevLossMeters: _elevLossMeters,
+        caloriesKcal: _baseCaloriesKcal,
       ),
     );
   }
@@ -305,6 +334,14 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
     }
 
     final now = DateTime.now();
+    final estimate = HikeCalorieCalculator.estimateTrack(
+      points: _points,
+      activeDurationSeconds: _accumulatedSeconds,
+      profile: _calorieProfile,
+      fallbackDistanceMeters: _distanceMeters,
+      fallbackElevGainMeters: _elevGainMeters,
+      fallbackElevLossMeters: _elevLossMeters,
+    );
     final track = HikeTrack(
       id: _activeHikeId ?? _uuid.v4(),
       name: _defaultName(now),
@@ -315,6 +352,11 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
       activeDurationSeconds: _accumulatedSeconds,
       elevationGainMeters: _elevGainMeters,
       elevationLossMeters: _elevLossMeters,
+      caloriesKcal: estimate.totalKcal,
+      bodyWeightKg: estimate.bodyWeightKg,
+      packWeightKg: estimate.packWeightKg,
+      terrainFactor: estimate.terrainFactor,
+      usedDefaultBodyWeight: estimate.usedDefaultBodyWeight,
     );
 
     emit(HikeTrackStopped(track, tripId: _tripId));
@@ -325,16 +367,8 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
     final current = state;
     if (current is! HikeTrackStopped) return;
 
-    final track = HikeTrack(
-      id: current.track.id,
+    final track = current.track.copyWith(
       name: name.trim().isEmpty ? current.track.name : name.trim(),
-      points: current.track.points,
-      startTime: current.track.startTime,
-      endTime: current.track.endTime,
-      totalDistanceMeters: current.track.totalDistanceMeters,
-      activeDurationSeconds: current.track.activeDurationSeconds,
-      elevationGainMeters: current.track.elevationGainMeters,
-      elevationLossMeters: current.track.elevationLossMeters,
     );
 
     await _service.clearInProgress();
@@ -353,12 +387,80 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
     _durationTimer?.cancel();
     _durationTimer = null;
     _points.clear();
+    _baseCaloriesKcal = 0;
+    _baseCaloriesSeconds = 0;
     _tripId = null;
     emit(const HikeTrackIdle());
   }
 
-  /// Load all saved hike tracks.
-  Future<List<HikeTrack>> loadSaved() => _service.loadAll();
+  /// Load all saved hike tracks, retroactively backfilling calorie estimates
+  /// for legacy hikes (and refreshing default-weight estimates once the user
+  /// sets their own body weight).
+  Future<List<HikeTrack>> loadSaved() async {
+    final all = await _service.loadAll();
+    final profile = _calorieProfile;
+    var changed = false;
+    final updated = <HikeTrack>[];
+
+    for (final track in all) {
+      final needsBackfill = track.caloriesKcal == null;
+      final canRefreshDefault =
+          track.usedDefaultBodyWeight == true && profile.hasCustomBodyWeight;
+      if (needsBackfill || canRefreshDefault) {
+        final effectiveProfile = canRefreshDefault
+            ? HikeCalorieProfile(
+                bodyWeightKg: profile.bodyWeightKg,
+                packWeightKg: track.packWeightKg ?? profile.packWeightKg,
+                terrain: track.terrainFactor != null
+                    ? HikeTerrain.fromFactor(track.terrainFactor)
+                    : profile.terrain,
+              )
+            : profile;
+        final est = HikeCalorieCalculator.estimateSavedTrack(
+          track,
+          effectiveProfile,
+        );
+        final next = track.copyWith(
+          caloriesKcal: est.totalKcal,
+          bodyWeightKg: est.bodyWeightKg,
+          packWeightKg: est.packWeightKg,
+          terrainFactor: est.terrainFactor,
+          usedDefaultBodyWeight: est.usedDefaultBodyWeight,
+        );
+        updated.add(next);
+        await _service.update(next);
+        changed = true;
+      } else {
+        updated.add(track);
+      }
+    }
+
+    if (changed) {
+      debugPrint('[HikeTrackCubit] Backfilled calorie estimates for saved hikes');
+    }
+    return updated;
+  }
+
+  /// Recalculate and persist a saved hike's calories using [profile].
+  Future<HikeTrack?> recalculateSaved(
+    String id,
+    HikeCalorieProfile profile,
+  ) async {
+    final all = await _service.loadAll();
+    final idx = all.indexWhere((t) => t.id == id);
+    if (idx < 0) return null;
+    final old = all[idx];
+    final est = HikeCalorieCalculator.estimateSavedTrack(old, profile);
+    final next = old.copyWith(
+      caloriesKcal: est.totalKcal,
+      bodyWeightKg: est.bodyWeightKg,
+      packWeightKg: est.packWeightKg,
+      terrainFactor: est.terrainFactor,
+      usedDefaultBodyWeight: est.usedDefaultBodyWeight,
+    );
+    await _service.update(next);
+    return next;
+  }
 
   /// Delete a saved hike track by ID.
   Future<void> deleteSaved(String id) => _service.delete(id);
@@ -377,6 +479,78 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
   }
 
   // ── Private ─────────────────────────────────────────────────────────
+
+  int _currentActiveSeconds() =>
+      _accumulatedSeconds +
+      (_segmentStart != null
+          ? DateTime.now().difference(_segmentStart!).inSeconds
+          : 0);
+
+  void _recomputeCalorieBase(int activeSeconds) {
+    final est = HikeCalorieCalculator.estimateTrack(
+      points: _points,
+      activeDurationSeconds: activeSeconds,
+      profile: _calorieProfile,
+      fallbackDistanceMeters: _distanceMeters,
+      fallbackElevGainMeters: _elevGainMeters,
+      fallbackElevLossMeters: _elevLossMeters,
+    );
+    _baseCaloriesKcal = est.totalKcal;
+    _baseCaloriesSeconds = activeSeconds;
+  }
+
+  double _liveCaloriesFor(int activeSeconds) {
+    if (activeSeconds <= 0) return 0.0;
+    if (activeSeconds < _baseCaloriesSeconds) {
+      _recomputeCalorieBase(activeSeconds);
+      return _baseCaloriesKcal;
+    }
+    final extraSec = (activeSeconds - _baseCaloriesSeconds).toDouble();
+    if (extraSec <= 0) return _baseCaloriesKcal;
+    return _baseCaloriesKcal +
+        HikeCalorieCalculator.standingKcal(
+          profile: _calorieProfile,
+          durationSeconds: extraSec,
+        );
+  }
+
+  void _onCalorieProfileChanged() {
+    if (state is HikeTrackRecording) {
+      final activeSec = _currentActiveSeconds();
+      _recomputeCalorieBase(activeSec);
+      _emitRecording();
+    } else if (state is HikeTrackPaused) {
+      _recomputeCalorieBase(_accumulatedSeconds);
+      emit(
+        HikeTrackPaused(
+          points: List.unmodifiable(_points),
+          distanceMeters: _distanceMeters,
+          activeDurationSeconds: _accumulatedSeconds,
+          elevGainMeters: _elevGainMeters,
+          elevLossMeters: _elevLossMeters,
+          caloriesKcal: _baseCaloriesKcal,
+        ),
+      );
+    } else if (state is HikeTrackStopped) {
+      final stopped = state as HikeTrackStopped;
+      final est = HikeCalorieCalculator.estimateSavedTrack(
+        stopped.track,
+        _calorieProfile,
+      );
+      emit(
+        HikeTrackStopped(
+          stopped.track.copyWith(
+            caloriesKcal: est.totalKcal,
+            bodyWeightKg: est.bodyWeightKg,
+            packWeightKg: est.packWeightKg,
+            terrainFactor: est.terrainFactor,
+            usedDefaultBodyWeight: est.usedDefaultBodyWeight,
+          ),
+          tripId: stopped.tripId,
+        ),
+      );
+    }
+  }
 
   Future<void> _subscribeToPosition() async {
     await _positionSub?.cancel();
@@ -403,6 +577,7 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
 
     if (_points.isEmpty) {
       _points.add(point);
+      _recomputeCalorieBase(_currentActiveSeconds());
       _emitRecording();
       return;
     }
@@ -426,10 +601,13 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
     }
 
     _points.add(point);
+    final activeSec = _currentActiveSeconds();
+    _recomputeCalorieBase(activeSec);
     _emitRecording();
 
     if (_points.length % 5 == 0) {
       final now = DateTime.now();
+      final prof = _calorieProfile;
       _service.saveInProgress(
         HikeTrack(
           id: _activeHikeId ?? _uuid.v4(),
@@ -438,24 +616,22 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
           startTime: _hikeStartTime ?? now,
           endTime: now,
           totalDistanceMeters: _distanceMeters,
-          activeDurationSeconds:
-              _accumulatedSeconds +
-              (_segmentStart != null
-                  ? now.difference(_segmentStart!).inSeconds
-                  : 0),
+          activeDurationSeconds: activeSec,
           elevationGainMeters: _elevGainMeters,
           elevationLossMeters: _elevLossMeters,
+          caloriesKcal: _baseCaloriesKcal,
+          bodyWeightKg: prof.effectiveBodyWeightKg,
+          packWeightKg: prof.effectivePackWeightKg,
+          terrainFactor: prof.terrain.factor,
+          usedDefaultBodyWeight: !prof.hasCustomBodyWeight,
         ),
       );
     }
   }
 
   void _emitRecording() {
-    final activeSeconds =
-        _accumulatedSeconds +
-        (_segmentStart != null
-            ? DateTime.now().difference(_segmentStart!).inSeconds
-            : 0);
+    final activeSeconds = _currentActiveSeconds();
+    final kcal = _liveCaloriesFor(activeSeconds);
 
     emit(
       HikeTrackRecording(
@@ -464,6 +640,7 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
         activeDurationSeconds: activeSeconds,
         elevGainMeters: _elevGainMeters,
         elevLossMeters: _elevLossMeters,
+        caloriesKcal: kcal,
       ),
     );
   }
@@ -489,6 +666,7 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
   @override
   Future<void> close() {
     _positionSub?.cancel();
+    _prefsSub?.cancel();
     _durationTimer?.cancel();
     return super.close();
   }

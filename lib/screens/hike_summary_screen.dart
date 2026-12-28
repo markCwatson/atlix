@@ -3,9 +3,13 @@ import 'dart:math' show max, min;
 import 'package:flutter/material.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' hide Size;
 
+import '../blocs/hike_calorie_prefs_cubit.dart';
 import '../blocs/units_cubit.dart';
+import '../models/hike_calorie_profile.dart';
 import '../models/hike_track.dart';
+import '../services/hike_calorie_calculator.dart';
 import '../services/scale_bar_units.dart';
+import '../widgets/hike_calorie_info_sheet.dart';
 import '../widgets/hike_journal_timeline.dart';
 import '../widgets/app_notification.dart';
 import '../widgets/shown_hike_button.dart';
@@ -17,6 +21,8 @@ class HikeSummaryScreen extends StatefulWidget {
   final Future<void> Function(String name)? onSave;
   final VoidCallback? onDiscard;
   final Future<void> Function(String name)? onRename;
+  final Future<HikeTrack?> Function(HikeCalorieProfile profile)?
+  onRecalculateCalories;
 
   /// Replaces the Mapbox map (widget tests have no platform view).
   @visibleForTesting
@@ -33,6 +39,7 @@ class HikeSummaryScreen extends StatefulWidget {
     this.onSave,
     this.onDiscard,
     this.onRename,
+    this.onRecalculateCalories,
     this.mapOverride,
     this.journalLoader,
   });
@@ -279,6 +286,8 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
                       _stat('Points', '${track.points.length}', ''),
                     ],
                   ),
+                  const SizedBox(height: 10),
+                  _buildCaloriesCard(context),
                   const SizedBox(height: 20),
                   HikeJournalTimeline(
                     track: track,
@@ -419,6 +428,136 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
       widget.onDiscard?.call();
       Navigator.pop(context, false);
     }
+  }
+
+  Future<void> _applyUpdatedProfile(HikeCalorieProfile profile) async {
+    if (widget.onRecalculateCalories != null) {
+      final updated = await widget.onRecalculateCalories!(profile);
+      if (updated != null && mounted) {
+        setState(() => _track = updated);
+        return;
+      }
+    }
+    final est = HikeCalorieCalculator.estimateSavedTrack(_track, profile);
+    if (mounted) {
+      setState(() {
+        _track = _track.copyWith(
+          caloriesKcal: est.totalKcal,
+          bodyWeightKg: est.bodyWeightKg,
+          packWeightKg: est.packWeightKg,
+          terrainFactor: est.terrainFactor,
+          usedDefaultBodyWeight: est.usedDefaultBodyWeight,
+        );
+      });
+    }
+  }
+
+  Widget _buildCaloriesCard(BuildContext context) {
+    final profile = context.hikeCalorieProfile;
+    final units = context.units;
+    final effectiveKcal =
+        _track.caloriesKcal ??
+        HikeCalorieCalculator.estimateSavedTrack(_track, profile).totalKcal;
+    final usedDefault =
+        _track.usedDefaultBodyWeight ?? !profile.hasCustomBodyWeight;
+    final packKg = _track.packWeightKg ?? profile.effectivePackWeightKg;
+    final terrain = _track.terrainFactor != null
+        ? HikeTerrain.fromFactor(_track.terrainFactor)
+        : profile.terrain;
+
+    return Container(
+      key: const ValueKey('hike-summary-calories-card'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+      margin: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: Colors.grey[800],
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.local_fire_department,
+                color: Colors.orangeAccent,
+                size: 16,
+              ),
+              const SizedBox(width: 4),
+              const Text(
+                'Est. Calories (Gross)',
+                style: TextStyle(color: Colors.white54, fontSize: 11),
+              ),
+              const SizedBox(width: 4),
+              InkWell(
+                key: const ValueKey('hike-summary-calories-info'),
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => showHikeCalorieInfoSheet(
+                  context,
+                  track: _track.caloriesKcal != null
+                      ? _track
+                      : _track.copyWith(caloriesKcal: effectiveKcal),
+                  onProfileUpdated: _applyUpdatedProfile,
+                ),
+                child: const Padding(
+                  padding: EdgeInsets.all(2),
+                  child: Icon(
+                    Icons.info_outline,
+                    color: Colors.tealAccent,
+                    size: 16,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            HikeCalorieCalculator.formatKcal(effectiveKcal),
+            key: const ValueKey('hike-summary-calories-value'),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            packKg > 0
+                ? '${terrain.label} · ${units.weightFromKg(packKg, decimals: 1)} pack'
+                : terrain.label,
+            style: const TextStyle(color: Colors.white38, fontSize: 11),
+          ),
+          if (usedDefault) ...[
+            const SizedBox(height: 6),
+            GestureDetector(
+              key: const ValueKey('hike-summary-set-weight-hint'),
+              onTap: () async {
+                final updated = await showHikeCalorieProfileDialog(
+                  context,
+                  initial: profile,
+                );
+                if (updated == null) return;
+                if (context.mounted) {
+                  await context.maybeHikeCaloriePrefsCubit?.update(updated);
+                }
+                await _applyUpdatedProfile(updated);
+              },
+              child: const Text(
+                'Using default weight — tap to set your weight for accuracy',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.amberAccent,
+                  fontSize: 11,
+                  decoration: TextDecoration.underline,
+                  decorationColor: Colors.amberAccent,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   Widget _stat(String label, String value, String secondary) {

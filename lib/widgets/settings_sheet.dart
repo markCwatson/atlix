@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../blocs/hike_calorie_prefs_cubit.dart';
 import '../blocs/units_cubit.dart';
+import '../models/hike_calorie_profile.dart';
 import '../models/activity_profile.dart';
 import '../models/campsite.dart';
 import '../models/unit_system.dart';
 import '../services/units.dart';
 import '../screens/backup_screen.dart';
 import '../services/gps_hud_prefs.dart';
+import 'hike_calorie_info_sheet.dart';
 import 'toolbar_sheets.dart';
 
 /// Settings sheet opened from the map's settings button. It holds the
@@ -43,6 +46,8 @@ class SettingsSheet extends StatelessWidget {
           ),
         const SizedBox(height: 8),
         const UnitsSettingsSection(),
+        const SizedBox(height: 8),
+        const HikeCalorieSettingsSection(),
         const SizedBox(height: 8),
         const GpsHudSettingsSection(),
         const SizedBox(height: 8),
@@ -448,6 +453,124 @@ class _GpsHudSettingsSectionState extends State<GpsHudSettingsSection> {
               value: _prefs.visible,
               onChanged: (v) => _prefs.setVisible(v),
             ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+
+/// Hike calorie profile settings: body weight, default pack weight, and
+/// default terrain factor, formatted in the user's [Units].
+class HikeCalorieSettingsSection extends StatelessWidget {
+  const HikeCalorieSettingsSection({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final units = context.units;
+    final profile = context.hikeCalorieProfile;
+    final cubit = context.maybeHikeCaloriePrefsCubit;
+
+    final bodyLabel = profile.hasCustomBodyWeight
+        ? units.weightFromKg(profile.effectiveBodyWeightKg)
+        : 'Default (${units.weightFromKg(HikeCalorieProfile.defaultBodyWeightKg)})';
+    final packLabel = units.weightFromKg(
+      profile.effectivePackWeightKg,
+      decimals: 1,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionHeader('HIKE CALORIES'),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          decoration: BoxDecoration(
+            color: Colors.grey[800],
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Body & Pack Weight',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    key: const ValueKey('settings-hike-calories-edit'),
+                    onPressed: cubit == null
+                        ? null
+                        : () async {
+                            final updated =
+                                await showHikeCalorieProfileDialog(
+                                  context,
+                                  initial: profile,
+                                );
+                            if (updated != null) {
+                              await cubit.update(updated);
+                            }
+                          },
+                    child: const Text(
+                      'Edit',
+                      style: TextStyle(color: Colors.orangeAccent),
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                'Body: $bodyLabel  •  Pack: $packLabel',
+                key: const ValueKey('settings-hike-calories-summary'),
+                style: TextStyle(
+                  color: profile.hasCustomBodyWeight
+                      ? Colors.white70
+                      : Colors.amberAccent,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Terrain: ${profile.terrain.label} (η = ${profile.terrain.factor.toStringAsFixed(1)})',
+                style: const TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+              if (!profile.hasCustomBodyWeight) ...[
+                const SizedBox(height: 6),
+                const Text(
+                  'Set your weight for better calorie accuracy.',
+                  style: TextStyle(color: Colors.amberAccent, fontSize: 12),
+                ),
+              ],
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const ValueKey('settings-hike-calories-info'),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: const Icon(
+                    Icons.info_outline,
+                    size: 16,
+                    color: Colors.tealAccent,
+                  ),
+                  label: const Text(
+                    'How calories are calculated',
+                    style: TextStyle(color: Colors.tealAccent, fontSize: 12.5),
+                  ),
+                  onPressed: () => showHikeCalorieInfoSheet(context),
+                ),
+              ),
+            ],
           ),
         ),
       ],

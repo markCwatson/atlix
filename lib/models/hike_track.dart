@@ -52,6 +52,23 @@ class HikeTrack extends Equatable {
   /// Cumulative downhill elevation change in meters (stored as positive).
   final double elevationLossMeters;
 
+  /// Estimated gross calories burned (kcal), or null on legacy records before
+  /// retroactive backfill.
+  final double? caloriesKcal;
+
+  /// Body weight (kg) used for [caloriesKcal], if recorded.
+  final double? bodyWeightKg;
+
+  /// Pack weight (kg) used for [caloriesKcal], if recorded.
+  final double? packWeightKg;
+
+  /// Terrain factor (eta) used for [caloriesKcal], if recorded.
+  final double? terrainFactor;
+
+  /// True when [caloriesKcal] was computed with the fallback default body
+  /// weight because the user had not entered their own weight yet.
+  final bool? usedDefaultBodyWeight;
+
   const HikeTrack({
     required this.id,
     required this.name,
@@ -62,6 +79,11 @@ class HikeTrack extends Equatable {
     required this.activeDurationSeconds,
     required this.elevationGainMeters,
     required this.elevationLossMeters,
+    this.caloriesKcal,
+    this.bodyWeightKg,
+    this.packWeightKg,
+    this.terrainFactor,
+    this.usedDefaultBodyWeight,
   });
 
   /// Total distance in miles.
@@ -95,9 +117,19 @@ class HikeTrack extends Equatable {
   }
 
   /// This hike under a new [name].
-  HikeTrack withName(String name) => HikeTrack(
+  HikeTrack withName(String name) => copyWith(name: name);
+
+  /// Copy this hike with updated fields.
+  HikeTrack copyWith({
+    String? name,
+    double? caloriesKcal,
+    double? bodyWeightKg,
+    double? packWeightKg,
+    double? terrainFactor,
+    bool? usedDefaultBodyWeight,
+  }) => HikeTrack(
     id: id,
-    name: name,
+    name: name ?? this.name,
     points: points,
     startTime: startTime,
     endTime: endTime,
@@ -105,6 +137,12 @@ class HikeTrack extends Equatable {
     activeDurationSeconds: activeDurationSeconds,
     elevationGainMeters: elevationGainMeters,
     elevationLossMeters: elevationLossMeters,
+    caloriesKcal: caloriesKcal ?? this.caloriesKcal,
+    bodyWeightKg: bodyWeightKg ?? this.bodyWeightKg,
+    packWeightKg: packWeightKg ?? this.packWeightKg,
+    terrainFactor: terrainFactor ?? this.terrainFactor,
+    usedDefaultBodyWeight:
+        usedDefaultBodyWeight ?? this.usedDefaultBodyWeight,
   );
 
   Map<String, dynamic> toJson() => {
@@ -117,6 +155,12 @@ class HikeTrack extends Equatable {
     'activeDurationSeconds': activeDurationSeconds,
     'elevationGainMeters': elevationGainMeters,
     'elevationLossMeters': elevationLossMeters,
+    if (caloriesKcal != null) 'caloriesKcal': caloriesKcal,
+    if (bodyWeightKg != null) 'bodyWeightKg': bodyWeightKg,
+    if (packWeightKg != null) 'packWeightKg': packWeightKg,
+    if (terrainFactor != null) 'terrainFactor': terrainFactor,
+    if (usedDefaultBodyWeight != null)
+      'usedDefaultBodyWeight': usedDefaultBodyWeight,
   };
 
   factory HikeTrack.fromJson(Map<String, dynamic> json) => HikeTrack(
@@ -133,6 +177,11 @@ class HikeTrack extends Equatable {
     activeDurationSeconds: json['activeDurationSeconds'] as int,
     elevationGainMeters: (json['elevationGainMeters'] as num).toDouble(),
     elevationLossMeters: (json['elevationLossMeters'] as num).toDouble(),
+    caloriesKcal: (json['caloriesKcal'] as num?)?.toDouble(),
+    bodyWeightKg: (json['bodyWeightKg'] as num?)?.toDouble(),
+    packWeightKg: (json['packWeightKg'] as num?)?.toDouble(),
+    terrainFactor: (json['terrainFactor'] as num?)?.toDouble(),
+    usedDefaultBodyWeight: json['usedDefaultBodyWeight'] as bool?,
   );
 
   @override

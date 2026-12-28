@@ -7,6 +7,7 @@ import '../blocs/shown_hike_cubit.dart';
 import '../blocs/units_cubit.dart';
 import '../models/hike_track.dart';
 import '../services/gpx/gpx_files.dart';
+import '../services/hike_calorie_calculator.dart';
 import '../services/trail_pack_service.dart';
 import '../widgets/app_notification.dart';
 import 'hike_summary_screen.dart';
@@ -147,6 +148,11 @@ class _SavedHikeTracksScreenState extends State<SavedHikeTracksScreen> {
             final updated = await hikes.renameSaved(track.id, name);
             if (updated != null) shown.refresh(updated);
           },
+          onRecalculateCalories: (profile) async {
+            final updated = await hikes.recalculateSaved(track.id, profile);
+            if (updated != null) shown.refresh(updated);
+            return updated;
+          },
         ),
       ),
     );
@@ -264,7 +270,9 @@ class _HikeTile extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
       ),
       subtitle: Text(
-        '$distance  •  ${track.formattedDuration}  •  $elev\n$time',
+        track.caloriesKcal != null
+            ? '$distance  •  ${track.formattedDuration}  •  ${HikeCalorieCalculator.formatKcal(track.caloriesKcal)}\n$elev  •  $time'
+            : '$distance  •  ${track.formattedDuration}  •  $elev\n$time',
         style: const TextStyle(color: Colors.white54, fontSize: 12),
       ),
       isThreeLine: true,
