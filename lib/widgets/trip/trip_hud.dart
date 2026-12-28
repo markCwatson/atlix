@@ -16,6 +16,7 @@ class TripHudReadout {
   final String gain;
   final String? gainLeft;
   final String? target;
+  final String? calories;
 
   const TripHudReadout({
     required this.elapsed,
@@ -24,6 +25,7 @@ class TripHudReadout {
     this.toGo,
     this.gainLeft,
     this.target,
+    this.calories,
   });
 
   factory TripHudReadout.from(
@@ -35,14 +37,17 @@ class TripHudReadout {
     var seconds = 0;
     var distance = 0.0;
     var gain = 0.0;
+    double? kcal;
     if (hike is HikeTrackRecording) {
       seconds = hike.activeDurationSeconds;
       distance = hike.distanceMeters;
       gain = hike.elevGainMeters;
+      kcal = hike.caloriesKcal;
     } else if (hike is HikeTrackPaused) {
       seconds = hike.activeDurationSeconds;
       distance = hike.distanceMeters;
       gain = hike.elevGainMeters;
+      kcal = hike.caloriesKcal;
     } else {
       seconds = (now ?? DateTime.now()).difference(session.startedAt).inSeconds;
     }
@@ -64,6 +69,7 @@ class TripHudReadout {
           ? null
           : '${t.label} · ${units.distance(t.distanceMeters)} · '
                 '${PinDirectionsMath.formatBearing(t.bearingDegrees)}',
+      calories: kcal == null ? null : '${kcal.round()} kcal',
     );
   }
 
@@ -198,6 +204,7 @@ class TripHud extends StatelessWidget {
                 k: 'hud-gain',
                 sub: r.gainLeft == null ? null : '${r.gainLeft} left',
               ),
+              if (r.calories != null) stat('CAL', r.calories!, k: 'hud-cal'),
             ],
           ),
           if (r.target != null) ...[

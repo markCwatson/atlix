@@ -9,6 +9,7 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
 import 'blocs/activity_profile_cubit.dart';
 import 'blocs/gpx_route_cubit.dart';
+import 'blocs/hike_calorie_prefs_cubit.dart';
 import 'blocs/hike_track_cubit.dart';
 import 'blocs/shown_hike_cubit.dart';
 import 'blocs/plant_cubit.dart';
@@ -28,6 +29,7 @@ import 'services/backup/backup_service.dart';
 import 'services/car/car_bridge.dart';
 import 'services/elevation_service.dart';
 import 'services/gpx/gpx_route_service.dart';
+import 'services/hike_calorie_prefs_service.dart';
 import 'services/hike_track_service.dart';
 import 'ballistics/pattern_engine.dart';
 import 'services/photo_cleanup.dart';
@@ -136,9 +138,14 @@ class AtlixApp extends StatelessWidget {
           ),
         ),
         BlocProvider(
-          create: (_) => HikeTrackCubit(
+          create: (_) =>
+              HikeCaloriePrefsCubit(HikeCaloriePrefsService())..load(),
+        ),
+        BlocProvider(
+          create: (ctx) => HikeTrackCubit(
             service: HikeTrackService(),
             tripService: TripService(),
+            caloriePrefs: ctx.read<HikeCaloriePrefsCubit>(),
           ),
         ),
         BlocProvider(create: (_) => ShownHikeCubit()),

@@ -75,6 +75,9 @@ class Units extends Equatable {
   // (hpaToInHg, kmhToMph), so a value round-trips to the number the API sent.
   static double inHgToHpa(double inHg) => inHg / conv.hpaToInHg(1);
   static double mphToKmh(double mph) => mph / conv.kmhToMph(1);
+  static const double lbPerKg = 2.20462262185;
+  static double kgToLb(double kg) => kg * lbPerKg;
+  static double lbToKg(double lb) => lb / lbPerKg;
 
   // --- Numeric values in the chosen units -------------------------------
 
@@ -105,6 +108,13 @@ class Units extends Equatable {
   String get precipitationUnit => isMetric ? 'mm' : 'in';
   String get pressureUnit => isMetric ? 'hPa' : 'inHg';
   String get paceUnit => isMetric ? '/km' : '/mi';
+  String get weightUnit => isMetric ? 'kg' : 'lb';
+
+  /// Body or pack weight value in the user's unit (kg or lb).
+  double weightValueFromKg(double kg) => isMetric ? kg : kgToLb(kg);
+
+  /// Convert a user-entered weight in the current unit back to kg.
+  double weightToKg(double value) => isMetric ? value : lbToKg(value);
 
   // --- Formatters --------------------------------------------------------
 
@@ -186,6 +196,14 @@ class Units extends Equatable {
       secs = 0;
     }
     return '$mins:${secs.toString().padLeft(2, '0')} $paceUnit';
+  }
+
+  /// Body or pack weight from kilograms: "176 lb" / "80 kg" (or 1 decimal if
+  /// [decimals] > 0).
+  String weightFromKg(double kg, {int decimals = 0}) {
+    if (kg.isNaN || kg.isInfinite) return '-- $weightUnit';
+    final v = weightValueFromKg(kg < 0 ? 0 : kg);
+    return '${v.toStringAsFixed(decimals)} $weightUnit';
   }
 
   static int _longDecimals(double value, bool precise) =>
