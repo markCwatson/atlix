@@ -1331,7 +1331,7 @@ const List<FieldGuide> kFieldGuides = [
     ],
     regionNotes: {
       B.borealAcadian:
-          'Nova Scotia: keep the head attached to at least one front quarter until you have reported the harvest, and submit your Deer Hunting Report within 24 hours of the kill (or of leaving camp).',
+          'Nova Scotia: keep the head attached to at least one front quarter until you have reported your harvest and processed the deer for storage or consumption, and submit your Deer Hunting Report within 24 hours of the kill (or of leaving camp).',
     },
     seasonNotes: {
       S.fall:
