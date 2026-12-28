@@ -99,8 +99,8 @@ void main() {
   });
 
   group('guides', () {
-    test('36 guides, unique ids, all 8 categories covered', () {
-      expect(kFieldGuides.length, 36);
+    test('43 guides, unique ids, all 10 categories covered', () {
+      expect(kFieldGuides.length, 43);
       expect(kFieldGuides.map((g) => g.id).toSet().length, kFieldGuides.length);
       for (final c in FieldCategory.values) {
         expect(
@@ -216,6 +216,85 @@ void main() {
       }
     });
 
+
+    test('fish and game sections load with sourced content', () {
+      final fish = kFieldGuides
+          .where((g) => g.category == FieldCategory.fishing)
+          .map((g) => g.id)
+          .toList();
+      final game = kFieldGuides
+          .where((g) => g.category == FieldCategory.game)
+          .map((g) => g.id)
+          .toList();
+      expect(fish, ['fishing_basics', 'cleaning_fish', 'cooking_fish_safely']);
+      expect(game, [
+        'field_dressing_deer',
+        'skinning_quartering_deer',
+        'small_game_and_birds',
+        'game_meat_safety',
+      ]);
+      for (final g in kFieldGuides.where(
+        (g) =>
+            g.category == FieldCategory.fishing ||
+            g.category == FieldCategory.game,
+      )) {
+        expect(g.steps.length, 6, reason: g.id);
+        expect(g.source, isNotEmpty, reason: g.id);
+        expect(g.mistakes, isNotEmpty, reason: g.id);
+        expect(g.packItems, isNotEmpty, reason: g.id);
+      }
+      String all(String id) {
+        final g = kFieldGuides.firstWhere((g) => g.id == id);
+        return [...g.steps, ...g.mistakes].join('\n');
+      }
+
+      final basics = all('fishing_basics');
+      expect(basics, contains('Palomar'));
+      expect(basics, contains('Improved clinch'));
+      expect(basics, contains('licence'));
+      final cook = all('cooking_fish_safely');
+      expect(cook, contains('145 °F (63 °C)'));
+      expect(cook, contains('70 °C (158 °F)'));
+      expect(cook, contains('advisory'));
+      expect(cook, contains('−20 °C'));
+      final deer = all('field_dressing_deer').toLowerCase();
+      expect(deer, contains('tag'));
+      expect(deer, contains('urethra'));
+      final safety = all('game_meat_safety');
+      expect(safety, contains('160 °F (71 °C)'));
+      expect(safety, contains('145 °F (63 °C)'));
+      expect(safety, contains('3-minute rest'));
+      expect(safety, contains('165 °F (74 °C)'));
+      expect(safety, contains('74 °C (165 °F)'));
+      expect(safety, contains('positive'));
+      expect(all('small_game_and_birds').toLowerCase(), contains('tularemia'));
+      // New sections sit before the joke Sanitation chapter.
+      final cats = FieldCategory.values;
+      expect(
+        cats.indexOf(FieldCategory.game),
+        lessThan(cats.indexOf(FieldCategory.sanitation)),
+      );
+    });
+
+    test('fish and game guides are searchable', () {
+      expect(
+        kFieldGuides.where((g) => g.matches('fillet')).map((g) => g.id),
+        contains('cleaning_fish'),
+      );
+      expect(
+        kFieldGuides.where((g) => g.matches('palomar')).map((g) => g.id),
+        contains('fishing_basics'),
+      );
+      expect(
+        kFieldGuides.where((g) => g.matches('chronic wasting')).map((g) => g.id),
+        contains('game_meat_safety'),
+      );
+      expect(
+        kFieldGuides.where((g) => g.matches('squirrel')).map((g) => g.id),
+        contains('small_game_and_birds'),
+      );
+    });
+
     test(
       'edible plants exist for most region/season pairs and all carry warnings',
       () {
@@ -241,7 +320,7 @@ void main() {
 
   group('widgets', () {
     testWidgets(
-      'home shows detected region + season, recommendations and 8 categories',
+      'home shows detected region + season, recommendations and 10 categories',
       (tester) async {
         bigScreen(tester);
         await tester.pumpWidget(
