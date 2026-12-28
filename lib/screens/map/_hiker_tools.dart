@@ -139,6 +139,14 @@ extension _MapScreenHikerTools on _MapScreenState {
 
   /// Plan Route: the selected point was dragged and dropped, so move it
   /// there (distance and elevation are recalculated by the controller).
+  /// Plan Route: long-pressing a vertex dot selects it for moving/deleting.
+  void _onRouteDotLongPress(CircleAnnotation dot) {
+    final m = _hikerTools.measure;
+    if (!m.isPlanning) return;
+    final c = dot.geometry.coordinates;
+    m.handlePlanLongPress(c.lat.toDouble(), c.lng.toDouble(), zoom: _mapZoom);
+  }
+
   void _onRouteDotDragEnd(CircleAnnotation dot) {
     final m = _hikerTools.measure;
     final sel = m.selectedIndex;
@@ -174,6 +182,7 @@ extension _MapScreenHikerTools on _MapScreenState {
             .createPolylineAnnotationManager();
         if (tools.dotManager == null) {
           final dots = await map.annotations.createCircleAnnotationManager();
+          dots.longPressEvents(onLongPress: _onRouteDotLongPress);
           dots.dragEvents(onEnd: _onRouteDotDragEnd);
           tools.dotManager = dots;
         }

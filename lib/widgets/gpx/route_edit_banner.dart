@@ -27,6 +27,8 @@ class RouteEditBanner extends StatelessWidget {
         final c = controller;
         if (!c.active) return const SizedBox.shrink();
         final placing = c.step == RouteEditStep.placePoint;
+        final moving = c.step == RouteEditStep.moveVertex;
+        final stepTwo = placing || moving;
         return Material(
           key: const ValueKey('route-edit-banner'),
           color: Colors.black87,
@@ -54,11 +56,15 @@ class RouteEditBanner extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (c.splits > 0)
+                    if (c.changes > 0)
                       Padding(
                         padding: const EdgeInsets.only(right: 6),
                         child: Text(
-                          '${c.splits} added',
+                          c.moves == 0
+                              ? '${c.splits} added'
+                              : c.splits == 0
+                              ? '${c.moves} moved'
+                              : '${c.changes} edits',
                           style: const TextStyle(
                             color: Colors.white54,
                             fontSize: 12,
@@ -80,7 +86,7 @@ class RouteEditBanner extends StatelessWidget {
                         shape: BoxShape.circle,
                       ),
                       child: Text(
-                        placing ? '2' : '1',
+                        stepTwo ? '2' : '1',
                         style: const TextStyle(
                           color: Colors.black,
                           fontSize: 11,
@@ -107,13 +113,16 @@ class RouteEditBanner extends StatelessWidget {
                   placing
                       ? 'Segment A-B is highlighted. The new point C splits '
                             'it into A-C and C-B.'
+                      : moving
+                      ? 'Drag the highlighted dot or tap the map. Connected '
+                            'segments move with it.'
                       : RouteEditController.hint,
                   key: const ValueKey('route-edit-hint'),
                   style: const TextStyle(color: Colors.white70, fontSize: 12),
                 ),
                 Row(
                   children: [
-                    if (placing)
+                    if (stepTwo)
                       TextButton(
                         key: const ValueKey('route-edit-reselect'),
                         style: TextButton.styleFrom(
@@ -122,9 +131,9 @@ class RouteEditBanner extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 6),
                         ),
                         onPressed: c.clearSelection,
-                        child: const Text(
-                          'Other segment',
-                          style: TextStyle(fontSize: 12),
+                        child: Text(
+                          moving ? 'Pick other' : 'Other segment',
+                          style: const TextStyle(fontSize: 12),
                         ),
                       ),
                     const Spacer(),

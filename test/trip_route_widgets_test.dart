@@ -276,4 +276,33 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('hud-collapse')));
     expect([paused, finished, ended, collapsed], [1, 1, 0, 1]);
   });
+  testWidgets('route builder panel Edit point chip toggles selection mode', (
+    tester,
+  ) async {
+    final c = MeasureController()..start(mode: MeasureMode.plan);
+    await tester.pumpWidget(
+      _wrap(
+        RouteBuilderPanel(controller: c, onSave: () {}, onClose: () {}),
+      ),
+    );
+    // No Edit point chip before any points are placed.
+    expect(find.byKey(const ValueKey('route-edit-point')), findsNothing);
+
+    c.addPoint(45.0, -63.0);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('route-edit-point')), findsOneWidget);
+    expect(find.text('Edit point'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('route-edit-point')));
+    await tester.pump();
+    expect(c.isSelectingPoint, isTrue);
+    expect(find.text('Tap a point on the map to select it'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('route-edit-point')));
+    await tester.pump();
+    expect(c.isSelectingPoint, isFalse);
+    c.dispose();
+  });
+
 }

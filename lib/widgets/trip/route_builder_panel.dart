@@ -30,6 +30,7 @@ class RouteBuilderPanel extends StatelessWidget {
         final c = controller;
         final count = c.points.length;
         final sel = c.selectedIndex;
+        final picking = c.isSelectingPoint;
         return Container(
           padding: const EdgeInsets.fromLTRB(12, 8, 4, 6),
           decoration: BoxDecoration(
@@ -76,7 +77,7 @@ class RouteBuilderPanel extends StatelessWidget {
                   _btn('route-close', Icons.close, 'Close Plan Route', onClose),
                 ],
               ),
-              _readout(count, sel, units),
+              _readout(count, sel, picking, units),
               if (count >= 2) ...[
                 const SizedBox(height: 4),
                 Padding(
@@ -88,6 +89,14 @@ class RouteBuilderPanel extends StatelessWidget {
               Wrap(
                 spacing: 4,
                 children: [
+                  if (count > 0)
+                    _chip(
+                      'route-edit-point',
+                      sel != null || picking ? Icons.close : Icons.open_with,
+                      sel != null || picking ? 'Done' : 'Edit point',
+                      c.toggleSelectingPoint,
+                      color: sel != null || picking ? Colors.amberAccent : Colors.white,
+                    ),
                   if (sel != null)
                     _chip(
                       'route-delete-point',
@@ -123,7 +132,7 @@ class RouteBuilderPanel extends StatelessWidget {
     );
   }
 
-  Widget _readout(int count, int? sel, Units units) {
+  Widget _readout(int count, int? sel, bool picking, Units units) {
     const secondary = TextStyle(color: Colors.white70, fontSize: 12);
     if (sel != null) {
       return Text(
@@ -131,11 +140,17 @@ class RouteBuilderPanel extends StatelessWidget {
         style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
       );
     }
+    if (picking) {
+      return const Text(
+        'Tap a point on the map to select it',
+        style: TextStyle(color: Colors.amberAccent, fontSize: 12),
+      );
+    }
     if (count < 2) {
       return Text(
         count == 0
             ? 'Tap the map to add route points'
-            : 'Tap the next point · tap a point to move it',
+            : 'Tap the next point · long-press a point to move it',
         style: secondary,
       );
     }

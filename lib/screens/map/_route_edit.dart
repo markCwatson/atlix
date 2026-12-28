@@ -12,6 +12,15 @@ class _RouteEditMapState {
   bool sheetOpen = false;
   bool handlingTap = false;
 
+  /// Draggable handle for moving the currently selected vertex.
+  CircleAnnotationManager? dragManager;
+  String? dragDotId;
+  bool draggingVertex = false;
+
+  /// Vertices currently drawn as dots (after zoom-based thinning), so dense
+  /// tracks only hit-test visible dots and do not steal segment taps.
+  List<RouteVertex> drawnVertices = const [];
+
   /// Last [GpxRouteState.editSeq] handled.
   int editSeq = 0;
 
@@ -21,9 +30,9 @@ class _RouteEditMapState {
 
 final _routeEditStates = Expando<_RouteEditMapState>('routeEdit');
 
-/// Editing a saved route by splitting segments: entry points (Routes list
-/// "Edit", the route card pencil, tapping a segment), the step banner and
-/// the edit-mode map layers.
+/// Editing a saved route by splitting segments or moving vertices: entry
+/// points (Routes list "Edit", the route card pencil, tapping a segment),
+/// the step banner, the edit-mode map layers, and live vertex dragging.
 extension _MapScreenRouteEdit on _MapScreenState {
   static const _editVtxSrc = 'gpx-route-edit-vertices';
   static const _editVtx = 'gpx-route-edit-vertices-circles';
@@ -35,13 +44,20 @@ extension _MapScreenRouteEdit on _MapScreenState {
   static const _editEmpty = '{"type":"FeatureCollection","features":[]}';
 
   /// Screen-pixel tolerance for tapping a route segment.
-  static const _segmentTapTolerancePx = 22.0;
+  static const _segmentTapTolerancePx = 34.0;
+
+  /// Screen-pixel tolerance for tapping a drawn vertex dot to move it.
+  static const _vertexTapTolerancePx = 16.0;
+
+  /// Minimum spacing between drawn vertex dots so there is always room to tap
+  /// a segment between neighbouring dots on dense tracks.
+  static const _vertexMinSpacingPx = 32.0;
 
   _RouteEditMapState get _routeEdit {
     final existing = _routeEditStates[this];
     if (existing != null) return existing;
     final created = _RouteEditMapState();
-    // Undo and "Other segment" change the controller from the banner;
+    // Undo, Clear selection, and live drag previews change the controller;
     // redraw the draft line and highlights whenever it changes.
     created.controller.addListener(() {
       if (!mounted) return;
@@ -137,84 +153,191 @@ extension _MapScreenRouteEdit on _MapScreenState {
   Future<bool> _handleRouteEditTap(MapContentGestureContext gesture) async {
     final map = _mapboxMap;
     if (map == null) return false;
+    final e = _routeEdit;
     final c = _routeEditController;
     final lat = gesture.point.coordinates.lat.toDouble();
     final lon = gesture.point.coordinates.lng.toDouble();
     if (c.active) {
-      if (c.step == RouteEditStep.placePoint) {
-        c.placePoint(lat, lon);
-        unawaited(_drawRouteEdit());
+      if (e.handlingTap || e.draggingVertex) return true;
+      e.handlingTap = true;
+      try {
+        if (c.step == RouteEditStep.placePoint) {
+          c.placePoint(lat, lon);
+          return true;
+        }
+        if (c.step == RouteEditStep.moveVertex) {
+          c.moveVertex(lat, lon);
+          return true;
+        }
+        final draft = c.draft;
+        if (draft == null) return true;
+        final proj = await _projectRouteForHitTest(draft);
+        if (!mounted || !c.active) return true;
+        final tapScreen = (x: gesture.touchPosition.x, y: gesture.touchPosition.y);
+        final tapGeo = GpxPoint(lat: lat, lon: lon);
+
+        // Check visible vertex dots first so tapping a vertex selects it to move.
+        final vHit = RouteEditGeometry.nearestVertexHybrid(
+          draft,
+          tapScreen: tapScreen,
+          tapGeo: tapGeo,
+          zoom: proj.zoom,
+          screenProject: proj.screenProject,
+          candidates: e.drawnVertices.isNotEmpty ? e.drawnVertices : null,
+          tolerance: _vertexTapTolerancePx,
+        );
+        if (vHit != null) {
+          c.selectVertex(vHit.vertex);
+          return true;
+        }
+
+        // Otherwise check segments (with Mercator fallback for off-screen ends).
+        final hit = RouteEditGeometry.nearestLegHybrid(
+          draft,
+          tapScreen: tapScreen,
+          tapGeo: tapGeo,
+          zoom: proj.zoom,
+          screenProject: proj.screenProject,
+          tolerance: _segmentTapTolerancePx,
+        );
+        if (hit != null) {
+          c.selectLeg(hit.leg);
+        }
         return true;
+      } finally {
+        e.handlingTap = false;
       }
-      final draft = c.draft;
-      if (draft == null) return true;
-      final hit = await _nearestRouteLeg(draft, gesture);
-      if (hit != null) {
-        c.selectLeg(hit.leg);
-        unawaited(_drawRouteEdit());
-      }
-      return true;
     }
 
     final state = context.read<GpxRouteCubit>().state;
     final route = state.activeRoute;
     if (route == null || !state.visible || !_gpx.ready) return false;
-    if (_routeEdit.sheetOpen) return true;
+    if (e.sheetOpen) return true;
     final hit = await _nearestRouteLeg(route, gesture);
     if (hit == null || !mounted) return false;
-    _routeEdit.sheetOpen = true;
+    e.sheetOpen = true;
     try {
       final split = await showSplitSegmentSheet(context, route.name);
       if (!mounted || split == null) return true;
       _startRouteEdit(segment: split ? hit.leg : null);
     } finally {
-      _routeEdit.sheetOpen = false;
+      e.sheetOpen = false;
     }
     return true;
   }
 
-  /// Nearest leg of [route] to the tap, in screen pixels.
-  Future<RouteLegHit?> _nearestRouteLeg(
-    GpxRoute route,
-    MapContentGestureContext gesture,
-  ) async {
+  /// Projects all points of [route] once in O(N) with an exact camera zoom
+  /// and safe fallback when Mapbox projection fails or returns off-screen
+  /// sentinels `(-1, -1)`.
+  Future<({double zoom, FlatPoint? Function(int s, int i) screenProject})>
+  _projectRouteForHitTest(GpxRoute route) async {
     final map = _mapboxMap;
-    if (map == null) return null;
+    var zoom = _mapZoom;
+    if (map != null) {
+      try {
+        zoom = (await map.getCameraState()).zoom;
+      } catch (_) {}
+    }
     final pts = route.points;
-    if (pts.length < 2) return null;
+    if (map == null || pts.isEmpty) {
+      return (zoom: zoom, screenProject: (_, _) => null);
+    }
     try {
       final px = await map.pixelsForCoordinates([
         for (final p in pts) Point(coordinates: Position(p.lon, p.lat)),
       ]);
-      if (px.length != pts.length) return null;
-      // Screen position of each point, keyed by segment and index (points
-      // can repeat, e.g. out-and-back routes).
-      final screen = <(int, int), FlatPoint>{};
-      var k = 0;
-      for (var s = 0; s < route.segments.length; s++) {
-        for (var i = 0; i < route.segments[s].length; i++, k++) {
-          final q = px[k];
-          if (q != null) screen[(s, i)] = (x: q.x, y: q.y);
-        }
+      if (px.length != pts.length) {
+        return (zoom: zoom, screenProject: (_, _) => null);
       }
-      FlatPoint lookup(GpxPoint p) {
-        for (var s = 0; s < route.segments.length; s++) {
-          final i = route.segments[s].indexWhere((q) => identical(q, p));
-          if (i >= 0) return screen[(s, i)] ?? (x: -1e9, y: -1e9);
-        }
-        return (x: -1e9, y: -1e9);
+      final offsets = <int>[];
+      var total = 0;
+      for (final seg in route.segments) {
+        offsets.add(total);
+        total += seg.length;
       }
-      final t = gesture.touchPosition;
-      return RouteEditGeometry.nearestLeg(
-        route,
-        (x: t.x, y: t.y),
-        lookup,
-        tolerance: _segmentTapTolerancePx,
-      );
+      FlatPoint? lookup(int s, int i) {
+        if (s < 0 || s >= offsets.length) return null;
+        final k = offsets[s] + i;
+        if (k < 0 || k >= px.length) return null;
+        final q = px[k];
+        return q == null ? null : (x: q.x, y: q.y);
+      }
+      return (zoom: zoom, screenProject: lookup);
     } catch (e) {
-      debugPrint('[RouteEdit] hit test failed: $e');
-      return null;
+      debugPrint('[RouteEdit] screen projection failed, using Mercator: $e');
+      return (zoom: zoom, screenProject: (_, _) => null);
     }
+  }
+
+  /// Nearest leg of [route] to the tap, in logical pixels (hybrid screen +
+  /// Web Mercator fallback for off-screen endpoints).
+  Future<RouteLegHit?> _nearestRouteLeg(
+    GpxRoute route,
+    MapContentGestureContext gesture,
+  ) async {
+    if (route.points.length < 2) return null;
+    final proj = await _projectRouteForHitTest(route);
+    final t = gesture.touchPosition;
+    final geo = GpxPoint(
+      lat: gesture.point.coordinates.lat.toDouble(),
+      lon: gesture.point.coordinates.lng.toDouble(),
+    );
+    return RouteEditGeometry.nearestLegHybrid(
+      route,
+      tapScreen: (x: t.x, y: t.y),
+      tapGeo: geo,
+      zoom: proj.zoom,
+      screenProject: proj.screenProject,
+      tolerance: _segmentTapTolerancePx,
+    );
+  }
+
+  Future<CircleAnnotationManager?> _ensureRouteEditDragManager() async {
+    final map = _mapboxMap;
+    final e = _routeEdit;
+    if (map == null) return null;
+    if (e.dragManager != null) return e.dragManager;
+    final mgr = await map.annotations.createCircleAnnotationManager();
+    mgr.dragEvents(
+      onBegin: _onEditVertexDragBegin,
+      onChanged: _onEditVertexDragChanged,
+      onEnd: _onEditVertexDragEnd,
+    );
+    e.dragManager = mgr;
+    return mgr;
+  }
+
+  void _onEditVertexDragBegin(CircleAnnotation dot) {
+    final e = _routeEdit;
+    if (!_routeEditController.active || dot.id != e.dragDotId) return;
+    e.draggingVertex = true;
+  }
+
+  void _onEditVertexDragChanged(CircleAnnotation dot) {
+    final e = _routeEdit;
+    final c = _routeEditController;
+    if (!c.active ||
+        c.step != RouteEditStep.moveVertex ||
+        dot.id != e.dragDotId) {
+      return;
+    }
+    e.draggingVertex = true;
+    final pos = dot.geometry.coordinates;
+    c.previewMoveVertex(pos.lat.toDouble(), pos.lng.toDouble());
+  }
+
+  void _onEditVertexDragEnd(CircleAnnotation dot) {
+    final e = _routeEdit;
+    final c = _routeEditController;
+    if (!c.active ||
+        c.step != RouteEditStep.moveVertex ||
+        dot.id != e.dragDotId) {
+      e.draggingVertex = false;
+      return;
+    }
+    e.draggingVertex = false;
+    final pos = dot.geometry.coordinates;
+    c.commitMoveVertex(pos.lat.toDouble(), pos.lng.toDouble());
   }
 
   String _editFeature(double lon, double lat, String label) =>
@@ -241,9 +364,9 @@ extension _MapScreenRouteEdit on _MapScreenState {
       CircleLayer(
         id: _editVtx,
         sourceId: _editVtxSrc,
-        circleRadius: 3.5,
+        circleRadius: 5.0,
         circleColor: Colors.white.toARGB32(),
-        circleStrokeWidth: 1.5,
+        circleStrokeWidth: 2.0,
         circleStrokeColor: Colors.deepOrange.shade900.toARGB32(),
       ),
     );
@@ -277,6 +400,14 @@ extension _MapScreenRouteEdit on _MapScreenState {
   Future<void> _clearRouteEditLayers() async {
     final e = _routeEdit;
     final map = _mapboxMap;
+    e.draggingVertex = false;
+    e.dragDotId = null;
+    e.drawnVertices = const [];
+    if (e.dragManager != null) {
+      try {
+        await e.dragManager!.deleteAll();
+      } catch (_) {}
+    }
     if (!e.layersReady || map == null) return;
     for (final id in [_editEndsLabel, _editEnds, _editVtx, _editSel]) {
       try {
@@ -291,7 +422,8 @@ extension _MapScreenRouteEdit on _MapScreenState {
     e.layersReady = false;
   }
 
-  /// Draws the draft line, the edit vertices and the selected segment.
+  /// Draws the draft line, the edit vertices, selection highlight, and
+  /// draggable vertex handle.
   Future<void> _drawRouteEdit() async {
     final e = _routeEdit;
     if (e.drawing) {
@@ -313,6 +445,7 @@ extension _MapScreenRouteEdit on _MapScreenState {
 
   Future<void> _drawRouteEditOnce() async {
     final map = _mapboxMap;
+    final e = _routeEdit;
     final c = _routeEditController;
     final draft = c.draft;
     if (map == null || !c.active || draft == null) return;
@@ -335,51 +468,50 @@ extension _MapScreenRouteEdit on _MapScreenState {
     } catch (_) {}
     await _setGpxRouteEnds(draft.segments);
 
-    // Project every vertex once for thinning.
-    final all = draft.points;
-    final px = await map.pixelsForCoordinates([
-      for (final p in all) Point(coordinates: Position(p.lon, p.lat)),
-    ]);
-    final projected = <FlatPoint>[
-      for (final s in px) s == null ? (x: -1e9, y: -1e9) : (x: s.x, y: s.y),
-    ];
     final sel = c.selected;
     final ends = sel == null ? null : RouteEditGeometry.legEnds(draft, sel);
+    final selVtx = c.selectedVertex;
 
-    final vertices = <String>[];
-    var offset = 0;
-    for (var s = 0; s < draft.segments.length; s++) {
-      final seg = draft.segments[s];
-      final base = offset;
-      offset += seg.length;
-      final keep = <int>{};
-      if (sel != null && sel.segment == s) {
-        keep
-          ..add(sel.index)
-          ..add(sel.index + 1);
+    // While live-dragging a vertex, skip expensive vertex-dot re-projection
+    // and only update the route line + highlighted adjoining segments so the
+    // drag stays smooth and the native drag handle is never interrupted.
+    if (!e.draggingVertex) {
+      final proj = await _projectRouteForHitTest(draft);
+      final vertices = <String>[];
+      final drawn = <RouteVertex>[];
+      for (var s = 0; s < draft.segments.length; s++) {
+        final seg = draft.segments[s];
+        final keep = <int>{};
+        if (sel != null && sel.segment == s) {
+          keep
+            ..add(sel.index)
+            ..add(sel.index + 1);
+        }
+        if (selVtx != null && selVtx.segment == s) {
+          keep.add(selVtx.index);
+          if (selVtx.index > 0) keep.add(selVtx.index - 1);
+          if (selVtx.index + 1 < seg.length) keep.add(selVtx.index + 1);
+        }
+        // Use Mercator pixels for consistent thinning even for off-screen pts.
+        final idx = RouteEditGeometry.thinnedVertices(
+          seg,
+          (p) => RouteEditGeometry.mercatorPixel(p, proj.zoom),
+          minSpacing: _vertexMinSpacingPx,
+          keep: keep,
+        );
+        for (final i in idx) {
+          drawn.add(RouteVertex(s, i));
+          vertices.add(_editFeature(seg[i].lon, seg[i].lat, ''));
+        }
       }
-      final idx = RouteEditGeometry.thinnedVertices(
-        seg,
-        (p) {
-          // Index of p within this segment (points can repeat).
-          var i = 0;
-          while (i < seg.length && !identical(seg[i], p)) {
-            i++;
-          }
-          return projected[base + (i < seg.length ? i : 0)];
-        },
-        keep: keep,
-      );
-      for (final i in idx) {
-        vertices.add(_editFeature(seg[i].lon, seg[i].lat, ''));
-      }
+      e.drawnVertices = drawn;
+      try {
+        final src = await style.getSource(_editVtxSrc) as GeoJsonSource;
+        await src.updateGeoJSON(
+          '{"type":"FeatureCollection","features":[${vertices.join(',')}]}',
+        );
+      } catch (_) {}
     }
-    try {
-      final src = await style.getSource(_editVtxSrc) as GeoJsonSource;
-      await src.updateGeoJSON(
-        '{"type":"FeatureCollection","features":[${vertices.join(',')}]}',
-      );
-    } catch (_) {}
 
     var selJson = _editEmpty;
     final endFeatures = <String>[];
@@ -390,6 +522,13 @@ extension _MapScreenRouteEdit on _MapScreenState {
       endFeatures
         ..add(_editFeature(a.lon, a.lat, 'A'))
         ..add(_editFeature(b.lon, b.lat, 'B'));
+    } else if (selVtx != null) {
+      final adj = RouteEditGeometry.adjacentPoints(draft, selVtx);
+      if (adj.length >= 2) {
+        final coords = adj.map((p) => '[${p.lon},${p.lat}]').join(',');
+        selJson =
+            '{"type":"Feature","geometry":{"type":"LineString","coordinates":[$coords]},"properties":{}}';
+      }
     }
     try {
       final src = await style.getSource(_editSelSrc) as GeoJsonSource;
@@ -399,6 +538,36 @@ extension _MapScreenRouteEdit on _MapScreenState {
         '{"type":"FeatureCollection","features":[${endFeatures.join(',')}]}',
       );
     } catch (_) {}
+
+    // Sync the draggable handle for a selected vertex (never replace it while
+    // a drag gesture is active).
+    if (!e.draggingVertex) {
+      if (selVtx != null) {
+        final pt = RouteEditGeometry.vertexPoint(draft, selVtx);
+        final mgr = await _ensureRouteEditDragManager();
+        if (mgr != null && pt != null) {
+          try {
+            await mgr.deleteAll();
+            final dot = await mgr.create(
+              CircleAnnotationOptions(
+                geometry: Point(coordinates: Position(pt.lon, pt.lat)),
+                circleRadius: 11.0,
+                circleColor: Colors.amberAccent.toARGB32(),
+                circleStrokeColor: Colors.cyan.shade700.toARGB32(),
+                circleStrokeWidth: 3.0,
+                isDraggable: true,
+              ),
+            );
+            e.dragDotId = dot.id;
+          } catch (_) {}
+        }
+      } else if (e.dragManager != null && e.dragDotId != null) {
+        try {
+          await e.dragManager!.deleteAll();
+        } catch (_) {}
+        e.dragDotId = null;
+      }
+    }
   }
 
   /// A style (re)load drops custom sources and layers. Called from
@@ -426,7 +595,12 @@ extension _MapScreenRouteEdit on _MapScreenState {
       try {
         exists = await map.style.styleSourceExists(_editVtxSrc);
       } catch (_) {}
-      if (!exists) e.layersReady = false;
+      if (!exists) {
+        e.layersReady = false;
+        e.dragManager = null;
+        e.dragDotId = null;
+        e.draggingVertex = false;
+      }
     }
     if (e.controller.active) await _drawRouteEdit();
   }

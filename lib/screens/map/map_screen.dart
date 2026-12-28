@@ -1110,8 +1110,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _poiManager = await map.annotations.createPointAnnotationManager();
     _poiManager?.tapEvents(
       onTap: (annotation) {
-        // While a pin is being moved, taps place it instead of opening pins.
-        if (!mounted || _poiMove.active) return;
+        // While a pin or route is being edited, taps go to the editor.
+        if (!mounted || _poiMove.active || _routeEditController.active) return;
         final poi = _poiAnnotations[annotation.id];
         if (poi == null) return;
         // While placing an identification, tapping a pin picks its spot.
@@ -1125,7 +1125,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _attachPoiMoveDrag();
     _lineManager?.tapEvents(
       onTap: (annotation) {
-        if (!mounted) return;
+        if (!mounted || _routeEditController.active) return;
         _lineTapped = true;
         final solution = _lineSolutions[annotation.id];
         if (solution != null) {
@@ -1154,7 +1154,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     );
     _labelManager?.tapEvents(
       onTap: (annotation) {
-        if (!mounted) return;
+        if (!mounted || _routeEditController.active) return;
         final lineId = _labelToLine[annotation.id];
         if (lineId == null) return;
         _lineTapped = true;
@@ -1287,6 +1287,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final point = gesture.point;
     final lat = point.coordinates.lat.toDouble();
     final lon = point.coordinates.lng.toDouble();
+
+    // Editing a saved route: ignore long-presses so pins/shots do not trigger.
+    if (_routeEditController.active) return;
+
+    // Plan Route: long-press selects an existing vertex to drag/move/delete.
+    if (_hikerTools.measure.isPlanning) {
+      _handleRouteBuilderLongPress(lat, lon);
+      return;
+    }
 
     // Moving a waypoint: a long-press places it like a tap.
     if (_poiMove.active) {
