@@ -149,7 +149,7 @@ Future<bool> importGpxRoute(BuildContext context) async {
   return false;
 }
 
-enum _RouteAction { follow, show, export, download, rename, delete }
+enum _RouteAction { follow, show, edit, export, download, rename, delete }
 
 class _RouteTile extends StatelessWidget {
   final GpxRoute route;
@@ -215,6 +215,10 @@ class _RouteTile extends StatelessWidget {
               child: Text('Show on map'),
             ),
             const PopupMenuItem(
+              value: _RouteAction.edit,
+              child: Text('Edit'),
+            ),
+            const PopupMenuItem(
               value: _RouteAction.export,
               child: Text('Export GPX'),
             ),
@@ -243,6 +247,11 @@ class _RouteTile extends StatelessWidget {
         _followRoute(context, route.id);
       case _RouteAction.show:
         onTap();
+      case _RouteAction.edit:
+        // Show the route on the map with editing turned on.
+        final edit = cubit.requestEdit(route.id);
+        Navigator.of(context).popUntil((r) => r.isFirst);
+        await edit;
       case _RouteAction.export:
         await GpxFiles.shareRoute(context, route);
       case _RouteAction.download:

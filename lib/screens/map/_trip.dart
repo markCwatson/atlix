@@ -16,6 +16,9 @@ class _TripMapLayer {
   int lastBuzz = 0;
   int lastHikePoints = -1;
   String? profileRouteId;
+
+  /// Segments the cached [profile] was built from.
+  List<List<GpxPoint>>? profileSegments;
   RouteProfile? profile;
 }
 
@@ -212,9 +215,13 @@ extension _MapScreenTrip on _MapScreenState {
               .routes
               .where((r) => r.id == s.routeId)
               .firstOrNull;
-    if (route != null && l.profileRouteId != route.id) {
+    // Rebuild when the followed route's points were edited (same id).
+    if (route != null &&
+        (l.profileRouteId != route.id ||
+            !identical(l.profileSegments, route.segments))) {
       l.profile = RouteProfile.fromRoute(route);
       l.profileRouteId = route.id;
+      l.profileSegments = route.segments;
     }
     final shown = session.state.shownTrip;
     final trip = shown != null && shown.id == s.tripId ? shown : null;

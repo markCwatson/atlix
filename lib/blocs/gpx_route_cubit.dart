@@ -86,12 +86,26 @@ class GpxRouteState extends Equatable {
   /// one, so the map frames it again.
   final int showSeq;
 
+  /// Bumped every time a saved route's geometry changes (route editing), so
+  /// the map and the route card redraw it. Route equality ignores the
+  /// points, so this is what tells listeners the line changed.
+  final int geometryRev;
+
+  /// Bumped when the Routes list asks to edit a route ("Edit").
+  final int editSeq;
+
+  /// Route the last edit request was for.
+  final String? editRouteId;
+
   const GpxRouteState({
     this.routes = const [],
     this.activeRouteId,
     this.visible = true,
     this.download,
     this.showSeq = 0,
+    this.geometryRev = 0,
+    this.editSeq = 0,
+    this.editRouteId,
   });
 
   GpxRoute? get activeRoute {
@@ -109,12 +123,18 @@ class GpxRouteState extends Equatable {
     bool? visible,
     RouteDownload? Function()? download,
     int? showSeq,
+    int? geometryRev,
+    int? editSeq,
+    String? editRouteId,
   }) => GpxRouteState(
     routes: routes ?? this.routes,
     activeRouteId: activeRouteId != null ? activeRouteId() : this.activeRouteId,
     visible: visible ?? this.visible,
     download: download != null ? download() : this.download,
     showSeq: showSeq ?? this.showSeq,
+    geometryRev: geometryRev ?? this.geometryRev,
+    editSeq: editSeq ?? this.editSeq,
+    editRouteId: editRouteId ?? this.editRouteId,
   );
 
   @override
@@ -124,6 +144,8 @@ class GpxRouteState extends Equatable {
     visible,
     download,
     showSeq,
+    geometryRev,
+    editSeq,
   ];
 }
 
@@ -212,6 +234,38 @@ class GpxRouteCubit extends Cubit<GpxRouteState> {
         activeRouteId: () => id,
         visible: true,
         showSeq: state.showSeq + 1,
+      ),
+    );
+  }
+
+  /// Replace a saved route's geometry with an edited copy (same id, name
+  /// and waypoints), keeping it active and visible. Used by route editing.
+  Future<void> updateGeometry(GpxRoute edited) async {
+    final current = state.routes.where((r) => r.id == edited.id).firstOrNull;
+    if (current == null) return;
+    final saved = current.copyWith(segments: edited.segments);
+    await _service.save(saved);
+    if (isClosed) return;
+    emit(
+      state.copyWith(
+        routes: [for (final r in state.routes) r.id == saved.id ? saved : r],
+        geometryRev: state.geometryRev + 1,
+      ),
+    );
+  }
+
+  /// Show [id] on the map and ask the map to start editing it.
+  Future<void> requestEdit(String id) async {
+    if (!state.routes.any((r) => r.id == id)) return;
+    await _service.saveActiveId(id);
+    if (isClosed) return;
+    emit(
+      state.copyWith(
+        activeRouteId: () => id,
+        visible: true,
+        showSeq: state.showSeq + 1,
+        editSeq: state.editSeq + 1,
+        editRouteId: id,
       ),
     );
   }

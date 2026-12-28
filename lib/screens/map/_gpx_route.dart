@@ -16,6 +16,9 @@ class _GpxMapLayer {
 
   /// Last announced download (route id, status).
   (String, RouteDownloadStatus)? lastDownloadKey;
+
+  /// Draft line drawn over the saved route while it is edited.
+  List<List<GpxPoint>>? drawnDraft;
 }
 
 final _gpxMapLayers = Expando<_GpxMapLayer>('gpxMapLayer');
@@ -85,7 +88,15 @@ extension _MapScreenGpxRoute on _MapScreenState {
     }
     final showRequested = state.showSeq != g.framedShowSeq;
     g.framedShowSeq = state.showSeq;
+    final edit = _routeEditController;
+    final draft = edit.active && edit.routeId == route.id
+        ? edit.draft?.segments
+        : null;
     if (g.ready && g.routeId == route.id) {
+      if (!identical(draft, g.drawnDraft)) {
+        g.drawnDraft = draft;
+        await _setGpxRouteLine(draft ?? route.segments);
+      }
       // Already drawn. Showing it again from the Routes list still frames it.
       if (showRequested) {
         _noteStartupExplicitTarget();
@@ -96,12 +107,8 @@ extension _MapScreenGpxRoute on _MapScreenState {
     }
     final isNew = g.routeId != route.id;
     await _removeGpxLayers();
-    final lines = [
-      for (final s in route.segments)
-        if (s.length > 1) '[${s.map((p) => '[${p.lon},${p.lat}]').join(',')}]',
-    ];
-    final lineJson =
-        '{"type":"Feature","geometry":{"type":"MultiLineString","coordinates":[${lines.join(',')}]},"properties":{}}';
+    final lineJson = _gpxLineJson(draft ?? route.segments);
+    g.drawnDraft = draft;
 
     final all = route.points;
     final features = <String>[
@@ -174,6 +181,44 @@ extension _MapScreenGpxRoute on _MapScreenState {
       _startupCamera.markUserMovedMap();
       await _flyToGpxRoute(route);
     }
+  }
+
+  static String _gpxLineJson(List<List<GpxPoint>> segments) {
+    final lines = [
+      for (final s in segments)
+        if (s.length > 1) '[${s.map((p) => '[${p.lon},${p.lat}]').join(',')}]',
+    ];
+    return '{"type":"Feature","geometry":{"type":"MultiLineString","coordinates":[${lines.join(',')}]},"properties":{}}';
+  }
+
+  Future<void> _setGpxRouteLine(List<List<GpxPoint>> segments) async {
+    final map = _mapboxMap;
+    if (map == null || !_gpx.ready) return;
+    try {
+      final src = await map.style.getSource(_src) as GeoJsonSource;
+      await src.updateGeoJSON(_gpxLineJson(segments));
+    } catch (_) {}
+  }
+
+  /// Moves the start / end markers (and waypoints) to match [segments].
+  Future<void> _setGpxRouteEnds(List<List<GpxPoint>> segments) async {
+    final map = _mapboxMap;
+    if (map == null || !_gpx.ready) return;
+    final all = [for (final s in segments) ...s];
+    if (all.isEmpty) return;
+    final route = context.read<GpxRouteCubit>().state.activeRoute;
+    final features = <String>[
+      _ptFeature(all.first.lon, all.first.lat, 'start'),
+      if (all.length > 1) _ptFeature(all.last.lon, all.last.lat, 'end'),
+      if (route != null)
+        for (final w in route.waypoints) _ptFeature(w.lon, w.lat, 'wpt'),
+    ];
+    try {
+      final src = await map.style.getSource(_ptsSrc) as GeoJsonSource;
+      await src.updateGeoJSON(
+        '{"type":"FeatureCollection","features":[${features.join(',')}]}',
+      );
+    } catch (_) {}
   }
 
   String _ptFeature(double lon, double lat, String kind) =>
@@ -271,8 +316,11 @@ extension _MapScreenGpxRoute on _MapScreenState {
           a.visible != b.visible ||
           a.routes != b.routes ||
           a.showSeq != b.showSeq ||
+          a.geometryRev != b.geometryRev ||
+          a.editSeq != b.editSeq ||
           a.download?.status != b.download?.status,
       listener: (context, state) {
+        _onGpxStateForEdit(state);
         _syncGpxRoute(state);
         final dl = state.download;
         // Only announce a download that just finished; re-showing a route
@@ -327,6 +375,9 @@ extension _MapScreenGpxRoute on _MapScreenState {
               onClose: cubit.clearActive,
               onDownload: () => cubit.downloadOffline(route.id),
               onScrub: _showGpxScrub,
+              onEdit: _routeEditController.active
+                  ? null
+                  : () => _startRouteEdit(),
               // Same Follow Route request as the Routes list.
               onFollow: session == null
                   ? null

@@ -110,12 +110,16 @@ class GpxRoute extends Equatable {
 
   int get pointCount => segments.fold(0, (n, s) => n + s.length);
 
-  GpxRoute copyWith({String? id, String? name, DateTime? importedAt}) =>
-      GpxRoute(
-        id: id ?? this.id,
-        name: name ?? this.name,
-        description: description,
-        segments: segments,
+  GpxRoute copyWith({
+    String? id,
+    String? name,
+    DateTime? importedAt,
+    List<List<GpxPoint>>? segments,
+  }) => GpxRoute(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    description: description,
+    segments: segments ?? this.segments,
         waypoints: waypoints,
         importedAt: importedAt ?? this.importedAt,
       );
