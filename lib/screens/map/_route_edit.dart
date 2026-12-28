@@ -12,10 +12,19 @@ class _RouteEditMapState {
   bool sheetOpen = false;
   bool handlingTap = false;
 
-  /// Draggable handle for moving the currently selected vertex.
-  CircleAnnotationManager? dragManager;
-  String? dragDotId;
+  /// Flutter overlay handle over the selected vertex. A Flutter pan
+  /// starts immediately (iOS Mapbox draggable annotations need a long
+  /// press), and the handle is a widget, so redraws cannot delete it.
+  Offset? handleScreen;
+
+  /// Serializes handle position lookups so an older projection cannot
+  /// overwrite a newer one.
+  Future<void> handleSync = Future<void>.value();
+  bool handleSyncScheduled = false;
   bool draggingVertex = false;
+
+  /// Last finger position of the overlay drag, in map-local logical pixels.
+  Offset? dragFinger;
 
   /// Vertices currently drawn as dots (after zoom-based thinning), so dense
   /// tracks only hit-test visible dots and do not steal segment taps.
@@ -173,7 +182,10 @@ extension _MapScreenRouteEdit on _MapScreenState {
         if (draft == null) return true;
         final proj = await _projectRouteForHitTest(draft);
         if (!mounted || !c.active) return true;
-        final tapScreen = (x: gesture.touchPosition.x, y: gesture.touchPosition.y);
+        final tapScreen = (
+          x: gesture.touchPosition.x,
+          y: gesture.touchPosition.y,
+        );
         final tapGeo = GpxPoint(lat: lat, lon: lon);
 
         // Check visible vertex dots first so tapping a vertex selects it to move.
@@ -262,6 +274,7 @@ extension _MapScreenRouteEdit on _MapScreenState {
         final q = px[k];
         return q == null ? null : (x: q.x, y: q.y);
       }
+
       return (zoom: zoom, screenProject: lookup);
     } catch (e) {
       debugPrint('[RouteEdit] screen projection failed, using Mercator: $e');
@@ -292,52 +305,197 @@ extension _MapScreenRouteEdit on _MapScreenState {
     );
   }
 
-  Future<CircleAnnotationManager?> _ensureRouteEditDragManager() async {
+  /// Sends an annotation tap that Mapbox did not pass to [_onMapTap] to the
+  /// route editor, using the last pointer-down position on the map.
+  Future<void> _forwardAnnotationTapToRouteEdit() async {
     final map = _mapboxMap;
-    final e = _routeEdit;
-    if (map == null) return null;
-    if (e.dragManager != null) return e.dragManager;
-    final mgr = await map.annotations.createCircleAnnotationManager();
-    mgr.dragEvents(
-      onBegin: _onEditVertexDragBegin,
-      onChanged: _onEditVertexDragChanged,
-      onEnd: _onEditVertexDragEnd,
-    );
-    e.dragManager = mgr;
-    return mgr;
+    final touch = _lastMapPointer;
+    if (map == null || touch == null || !_routeEditController.active) return;
+    try {
+      final point = await map.coordinateForPixel(
+        ScreenCoordinate(x: touch.dx, y: touch.dy),
+      );
+      if (!mounted || !_routeEditController.active) return;
+      await _handleRouteEditTap(
+        MapContentGestureContext(
+          touchPosition: ScreenCoordinate(x: touch.dx, y: touch.dy),
+          point: point,
+          gestureState: GestureState.ended,
+        ),
+      );
+    } catch (err) {
+      debugPrint('[RouteEdit] annotation tap forward failed: $err');
+    }
   }
 
-  void _onEditVertexDragBegin(CircleAnnotation dot) {
+  /// Coalesces camera-change updates of the overlay handle position.
+  void _scheduleRouteEditHandleSync() {
     final e = _routeEdit;
-    if (!_routeEditController.active || dot.id != e.dragDotId) return;
-    e.draggingVertex = true;
+    if (e.handleSyncScheduled) return;
+    e.handleSyncScheduled = true;
+    scheduleMicrotask(() {
+      e.handleSyncScheduled = false;
+      if (!mounted) return;
+      e.handleSync = e.handleSync.then((_) => _syncRouteEditDragHandle());
+    });
   }
 
-  void _onEditVertexDragChanged(CircleAnnotation dot) {
+  Future<void> _syncRouteEditDragHandle() async {
     final e = _routeEdit;
     final c = _routeEditController;
-    if (!c.active ||
-        c.step != RouteEditStep.moveVertex ||
-        dot.id != e.dragDotId) {
-      return;
+    final map = _mapboxMap;
+    if (e.draggingVertex) return;
+    final draft = c.draft;
+    final selVtx = c.active && draft != null ? c.selectedVertex : null;
+    final pt = selVtx == null
+        ? null
+        : RouteEditGeometry.vertexPoint(draft!, selVtx);
+    Offset? next;
+    if (pt != null && map != null) {
+      try {
+        final px = await map.pixelForCoordinate(
+          Point(coordinates: Position(pt.lon, pt.lat)),
+        );
+        next = Offset(px.x, px.y);
+      } catch (_) {
+        return;
+      }
     }
-    e.draggingVertex = true;
-    final pos = dot.geometry.coordinates;
-    c.previewMoveVertex(pos.lat.toDouble(), pos.lng.toDouble());
+    if (!mounted || e.draggingVertex) return;
+    // Selection may have changed while projecting.
+    final still = c.active && c.selectedVertex != null;
+    if (pt != null && !still) return;
+    if (pt == null) next = null;
+    if (e.handleScreen != next) {
+      e.handleScreen = next;
+      setState(() {});
+    }
   }
 
-  void _onEditVertexDragEnd(CircleAnnotation dot) {
+  Offset? _mapLocalOf(Offset global) {
+    final box = _mapBoxKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return null;
+    return box.globalToLocal(global);
+  }
+
+  void _onOverlayVertexDragStart(DragStartDetails details) {
     final e = _routeEdit;
     final c = _routeEditController;
-    if (!c.active ||
-        c.step != RouteEditStep.moveVertex ||
-        dot.id != e.dragDotId) {
-      e.draggingVertex = false;
+    if (!c.active || c.step != RouteEditStep.moveVertex) return;
+    e.draggingVertex = true;
+    e.dragFinger = _mapLocalOf(details.globalPosition) ?? e.handleScreen;
+  }
+
+  void _onOverlayVertexDragUpdate(DragUpdateDetails details) {
+    final e = _routeEdit;
+    final c = _routeEditController;
+    if (!e.draggingVertex || !c.active || c.step != RouteEditStep.moveVertex) {
       return;
     }
+    final local = _mapLocalOf(details.globalPosition);
+    if (local == null) return;
+    e.dragFinger = local;
+    e.handleScreen = local;
+    setState(() {});
+    unawaited(_previewOverlayVertexDrag(local));
+  }
+
+  Future<void> _previewOverlayVertexDrag(Offset local) async {
+    final map = _mapboxMap;
+    final c = _routeEditController;
+    if (map == null) return;
+    try {
+      final point = await map.coordinateForPixel(
+        ScreenCoordinate(x: local.dx, y: local.dy),
+      );
+      if (!mounted || !_routeEdit.draggingVertex) return;
+      // Ignore stale previews that finished after the finger moved on.
+      if (_routeEdit.dragFinger != local) return;
+      c.previewMoveVertex(
+        point.coordinates.lat.toDouble(),
+        point.coordinates.lng.toDouble(),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _onOverlayVertexDragEnd() async {
+    final e = _routeEdit;
+    final c = _routeEditController;
+    final map = _mapboxMap;
+    final local = e.dragFinger;
+    if (!e.draggingVertex) return;
     e.draggingVertex = false;
-    final pos = dot.geometry.coordinates;
-    c.commitMoveVertex(pos.lat.toDouble(), pos.lng.toDouble());
+    e.dragFinger = null;
+    if (!c.active ||
+        c.step != RouteEditStep.moveVertex ||
+        map == null ||
+        local == null) {
+      c.cancelVertexPreview();
+      await _drawRouteEdit();
+      return;
+    }
+    try {
+      final point = await map.coordinateForPixel(
+        ScreenCoordinate(x: local.dx, y: local.dy),
+      );
+      if (!mounted) return;
+      c.commitMoveVertex(
+        point.coordinates.lat.toDouble(),
+        point.coordinates.lng.toDouble(),
+      );
+    } catch (_) {
+      c.cancelVertexPreview();
+    }
+    if (mounted) await _drawRouteEdit();
+  }
+
+  void _onOverlayVertexDragCancel() {
+    final e = _routeEdit;
+    if (!e.draggingVertex) return;
+    e.draggingVertex = false;
+    e.dragFinger = null;
+    _routeEditController.cancelVertexPreview();
+    unawaited(_drawRouteEdit());
+  }
+
+  /// Overlay handle centred on the selected vertex. Only this small area
+  /// captures pans, so panning the map elsewhere is unchanged.
+  Widget _routeEditVertexHandle() {
+    final e = _routeEdit;
+    final c = _routeEditController;
+    final pos = e.handleScreen;
+    if (!c.active ||
+        c.step != RouteEditStep.moveVertex ||
+        c.selectedVertex == null ||
+        pos == null) {
+      return const SizedBox.shrink();
+    }
+    const size = 44.0;
+    return Positioned(
+      left: pos.dx - size / 2,
+      top: pos.dy - size / 2,
+      width: size,
+      height: size,
+      child: GestureDetector(
+        key: const ValueKey('route-edit-vertex-handle'),
+        behavior: HitTestBehavior.opaque,
+        onPanStart: _onOverlayVertexDragStart,
+        onPanUpdate: _onOverlayVertexDragUpdate,
+        onPanEnd: (_) => unawaited(_onOverlayVertexDragEnd()),
+        onPanCancel: _onOverlayVertexDragCancel,
+        child: Center(
+          child: Container(
+            width: 22,
+            height: 22,
+            decoration: BoxDecoration(
+              color: Colors.amberAccent,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.cyan.shade700, width: 3),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   String _editFeature(double lon, double lat, String label) =>
@@ -377,7 +535,11 @@ extension _MapScreenRouteEdit on _MapScreenState {
         sourceId: _editEndsSrc,
         circleRadius: 9.0,
         circleColorExpression: [
-          'match', ['get', 'label'], 'C', '#00E5FF', '#FFFFFF',
+          'match',
+          ['get', 'label'],
+          'C',
+          '#00E5FF',
+          '#FFFFFF',
         ],
         circleStrokeWidth: 3.0,
         circleStrokeColor: Colors.cyan.shade700.toARGB32(),
@@ -401,13 +563,9 @@ extension _MapScreenRouteEdit on _MapScreenState {
     final e = _routeEdit;
     final map = _mapboxMap;
     e.draggingVertex = false;
-    e.dragDotId = null;
+    e.dragFinger = null;
+    e.handleScreen = null;
     e.drawnVertices = const [];
-    if (e.dragManager != null) {
-      try {
-        await e.dragManager!.deleteAll();
-      } catch (_) {}
-    }
     if (!e.layersReady || map == null) return;
     for (final id in [_editEndsLabel, _editEnds, _editVtx, _editSel]) {
       try {
@@ -461,7 +619,8 @@ extension _MapScreenRouteEdit on _MapScreenState {
         if (s.length > 1) '[${s.map((p) => '[${p.lon},${p.lat}]').join(',')}]',
     ];
     try {
-      final src = await style.getSource(_MapScreenGpxRoute._src) as GeoJsonSource;
+      final src =
+          await style.getSource(_MapScreenGpxRoute._src) as GeoJsonSource;
       await src.updateGeoJSON(
         '{"type":"Feature","geometry":{"type":"MultiLineString","coordinates":[${lines.join(',')}]},"properties":{}}',
       );
@@ -539,35 +698,12 @@ extension _MapScreenRouteEdit on _MapScreenState {
       );
     } catch (_) {}
 
-    // Sync the draggable handle for a selected vertex (never replace it while
-    // a drag gesture is active).
-    if (!e.draggingVertex) {
-      if (selVtx != null) {
-        final pt = RouteEditGeometry.vertexPoint(draft, selVtx);
-        final mgr = await _ensureRouteEditDragManager();
-        if (mgr != null && pt != null) {
-          try {
-            await mgr.deleteAll();
-            final dot = await mgr.create(
-              CircleAnnotationOptions(
-                geometry: Point(coordinates: Position(pt.lon, pt.lat)),
-                circleRadius: 11.0,
-                circleColor: Colors.amberAccent.toARGB32(),
-                circleStrokeColor: Colors.cyan.shade700.toARGB32(),
-                circleStrokeWidth: 3.0,
-                isDraggable: true,
-              ),
-            );
-            e.dragDotId = dot.id;
-          } catch (_) {}
-        }
-      } else if (e.dragManager != null && e.dragDotId != null) {
-        try {
-          await e.dragManager!.deleteAll();
-        } catch (_) {}
-        e.dragDotId = null;
-      }
-    }
+    // Sync the draggable handle for a selected vertex (never touch it while
+    // a drag gesture is active). The existing handle is moved in place
+    // instead of deleted and recreated, so its id stays stable and a drag
+    // that starts during a redraw is not lost.
+    e.handleSync = e.handleSync.then((_) => _syncRouteEditDragHandle());
+    await e.handleSync;
   }
 
   /// A style (re)load drops custom sources and layers. Called from
@@ -597,8 +733,6 @@ extension _MapScreenRouteEdit on _MapScreenState {
       } catch (_) {}
       if (!exists) {
         e.layersReady = false;
-        e.dragManager = null;
-        e.dragDotId = null;
         e.draggingVertex = false;
       }
     }

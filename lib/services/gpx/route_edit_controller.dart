@@ -81,7 +81,8 @@ class RouteEditController extends ChangeNotifier {
     _selected = null;
     _selectedVertex = null;
     _step = RouteEditStep.pickSegment;
-    if (vertex != null && RouteEditGeometry.vertexPoint(route, vertex) != null) {
+    if (vertex != null &&
+        RouteEditGeometry.vertexPoint(route, vertex) != null) {
       _selectedVertex = vertex;
       _step = RouteEditStep.moveVertex;
     } else if (segment != null &&
@@ -197,8 +198,21 @@ class RouteEditController extends ChangeNotifier {
       lon: lon,
       elevationMeters: elevationMeters,
     );
-    if (identical(next, origin)) {
+    final before = RouteEditGeometry.vertexPoint(origin, v);
+    final after = RouteEditGeometry.vertexPoint(next, v);
+    final unchanged =
+        identical(next, origin) ||
+        (before != null &&
+            after != null &&
+            before.lat == after.lat &&
+            before.lon == after.lon);
+    if (unchanged) {
+      // Dropped back where the drag started: discard the live preview so the
+      // draft does not keep an uncommitted position, and record no edit.
+      final changed = !identical(_draft, origin);
+      _draft = origin;
       _dragOrigin = null;
+      if (changed) notifyListeners();
       return false;
     }
     _undo.add((draft: origin, splits: _splits, moves: _moves));

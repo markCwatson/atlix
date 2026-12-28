@@ -103,8 +103,7 @@ class RouteEditGeometry {
     final x = (p.lon + 180.0) / 360.0 * world;
     final latRad = p.lat.clamp(-85.05112878, 85.05112878) * math.pi / 180.0;
     final y =
-        (1.0 -
-            math.log(math.tan(latRad) + 1.0 / math.cos(latRad)) / math.pi) /
+        (1.0 - math.log(math.tan(latRad) + 1.0 / math.cos(latRad)) / math.pi) /
         2.0 *
         world;
     return (x: x, y: y);
@@ -199,6 +198,9 @@ class RouteEditGeometry {
   /// When [candidates] is provided (e.g. the currently drawn/unthinned dots),
   /// only those vertices are tested so invisible points on dense tracks do not
   /// steal segment taps.
+  ///
+  /// A vertex never claims a tap beyond halfway to its nearest neighbouring
+  /// candidate, so the middle of a short segment stays selectable.
   static RouteVertexHit? nearestVertexHybrid(
     GpxRoute route, {
     required FlatPoint tapScreen,
@@ -209,31 +211,62 @@ class RouteEditGeometry {
     double tolerance = 16,
   }) {
     final tapMerc = mercatorPixel(tapGeo, zoom);
-    RouteVertexHit? best;
 
-    void testVertex(int s, int i) {
+    // Resolve the candidate list and each candidate's position once.
+    final verts = <RouteVertex>[];
+    final pos = <FlatPoint>[];
+    final onScreen = <bool>[];
+    void addVertex(int s, int i) {
       if (s < 0 || s >= route.segments.length) return;
       final seg = route.segments[s];
       if (i < 0 || i >= seg.length) return;
       final sp = screenProject(s, i);
-      final d = isValidScreenPoint(sp)
-          ? distanceBetween(tapScreen, sp!)
-          : distanceBetween(tapMerc, mercatorPixel(seg[i], zoom));
-      if (d <= tolerance && (best == null || d < best!.distance)) {
-        best = RouteVertexHit(RouteVertex(s, i), d);
-      }
+      final valid = isValidScreenPoint(sp);
+      verts.add(RouteVertex(s, i));
+      pos.add(valid ? sp! : mercatorPixel(seg[i], zoom));
+      onScreen.add(valid);
     }
 
     if (candidates != null) {
       for (final v in candidates) {
-        testVertex(v.segment, v.index);
+        addVertex(v.segment, v.index);
       }
     } else {
       for (var s = 0; s < route.segments.length; s++) {
         final seg = route.segments[s];
         for (var i = 0; i < seg.length; i++) {
-          testVertex(s, i);
+          addVertex(s, i);
         }
+      }
+    }
+
+    RouteVertexHit? best;
+    for (var k = 0; k < verts.length; k++) {
+      final d = distanceBetween(onScreen[k] ? tapScreen : tapMerc, pos[k]);
+      if (d > tolerance) continue;
+      // Keep a gap in the middle of short segments: a vertex only claims a
+      // tap that is closer to it than to the halfway point towards the
+      // nearest other drawn vertex (and never more than [tolerance]).
+      var nearestOther = double.infinity;
+      for (var j = 0; j < verts.length; j++) {
+        if (j == k || verts[j] == verts[k]) continue;
+        final n = onScreen[j] == onScreen[k]
+            ? distanceBetween(pos[j], pos[k])
+            : distanceBetween(
+                mercatorPixel(
+                  route.segments[verts[j].segment][verts[j].index],
+                  zoom,
+                ),
+                mercatorPixel(
+                  route.segments[verts[k].segment][verts[k].index],
+                  zoom,
+                ),
+              );
+        if (n < nearestOther) nearestOther = n;
+      }
+      final allowed = math.min(tolerance, nearestOther / 2 - 0.5);
+      if (d <= allowed && (best == null || d < best.distance)) {
+        best = RouteVertexHit(verts[k], d);
       }
     }
     return best;

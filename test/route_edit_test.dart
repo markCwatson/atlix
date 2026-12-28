@@ -27,7 +27,8 @@ GpxRoute _route({List<List<GpxPoint>>? segments}) => GpxRoute(
 );
 
 /// Flat projection: 1 degree = 1000 px, north up.
-FlatPoint _px(GpxPoint p) => (x: (p.lon + 63.0) * 1000, y: (45.01 - p.lat) * 1000);
+FlatPoint _px(GpxPoint p) =>
+    (x: (p.lon + 63.0) * 1000, y: (45.01 - p.lat) * 1000);
 
 void main() {
   group('splitLeg', () {
@@ -147,7 +148,10 @@ void main() {
       final after = RouteProfile.fromRoute(out).totalDistanceMeters;
       expect(after, greaterThan(before + 500));
       final gpx = GpxWriter.route(out);
-      expect('<trkpt'.allMatches(gpx).length + '<rtept'.allMatches(gpx).length, 4);
+      expect(
+        '<trkpt'.allMatches(gpx).length + '<rtept'.allMatches(gpx).length,
+        4,
+      );
     });
   });
 
@@ -217,7 +221,8 @@ void main() {
   group('thinnedVertices', () {
     test('keeps ends and forced vertices, drops crowded ones', () {
       final seg = [
-        for (var i = 0; i < 11; i++) GpxPoint(lat: 45.0, lon: -63.0 + i * 0.002),
+        for (var i = 0; i < 11; i++)
+          GpxPoint(lat: 45.0, lon: -63.0 + i * 0.002),
       ];
       // 2 px apart.
       final kept = RouteEditGeometry.thinnedVertices(
@@ -264,7 +269,8 @@ void main() {
     });
 
     test('starting from a tapped segment selects it', () {
-      final c = RouteEditController()..start(_route(), segment: const RouteLeg(0, 1));
+      final c = RouteEditController()
+        ..start(_route(), segment: const RouteLeg(0, 1));
       expect(c.step, RouteEditStep.placePoint);
       expect(c.selected, const RouteLeg(0, 1));
     });
@@ -312,7 +318,8 @@ void main() {
     });
 
     test('other segment clears the selection', () {
-      final c = RouteEditController()..start(_route(), segment: const RouteLeg(0, 0));
+      final c = RouteEditController()
+        ..start(_route(), segment: const RouteLeg(0, 0));
       c.clearSelection();
       expect(c.step, RouteEditStep.pickSegment);
       expect(c.selected, isNull);
@@ -414,7 +421,10 @@ void main() {
           expect(e.height, greaterThanOrEqualTo(44));
           expect(e.width, greaterThanOrEqualTo(44));
           card = tester.getRect(find.byType(ActiveRouteCard));
-          expect(e.top, greaterThanOrEqualTo(tester.getRect(eyeFinder).bottom - 0.5));
+          expect(
+            e.top,
+            greaterThanOrEqualTo(tester.getRect(eyeFinder).bottom - 0.5),
+          );
           expect(e.right, lessThanOrEqualTo(card.right + 0.5));
         } else {
           final follow = tester.getRect(followFinder);
@@ -498,20 +508,23 @@ void main() {
     });
   });
   group('nearestLegHybrid (reliable segment selection)', () {
-    test('isValidScreenPoint rejects null, (-1,-1) sentinel, and non-finite', () {
-      expect(RouteEditGeometry.isValidScreenPoint(null), isFalse);
-      expect(RouteEditGeometry.isValidScreenPoint((x: -1, y: -1)), isFalse);
-      expect(
-        RouteEditGeometry.isValidScreenPoint((x: double.nan, y: 10)),
-        isFalse,
-      );
-      expect(
-        RouteEditGeometry.isValidScreenPoint((x: double.infinity, y: 0)),
-        isFalse,
-      );
-      expect(RouteEditGeometry.isValidScreenPoint((x: 0, y: 0)), isTrue);
-      expect(RouteEditGeometry.isValidScreenPoint((x: -50, y: 120)), isTrue);
-    });
+    test(
+      'isValidScreenPoint rejects null, (-1,-1) sentinel, and non-finite',
+      () {
+        expect(RouteEditGeometry.isValidScreenPoint(null), isFalse);
+        expect(RouteEditGeometry.isValidScreenPoint((x: -1, y: -1)), isFalse);
+        expect(
+          RouteEditGeometry.isValidScreenPoint((x: double.nan, y: 10)),
+          isFalse,
+        );
+        expect(
+          RouteEditGeometry.isValidScreenPoint((x: double.infinity, y: 0)),
+          isFalse,
+        );
+        expect(RouteEditGeometry.isValidScreenPoint((x: 0, y: 0)), isTrue);
+        expect(RouteEditGeometry.isValidScreenPoint((x: -50, y: 120)), isTrue);
+      },
+    );
 
     test('selects segment when one endpoint returns off-screen (-1, -1)', () {
       final r = _route();
@@ -546,18 +559,21 @@ void main() {
       expect(hit!.distance, lessThan(1));
     });
 
-    test('returns null when tap is far from all segments even with fallback', () {
-      final r = _route();
-      final hit = RouteEditGeometry.nearestLegHybrid(
-        r,
-        tapScreen: (x: 500, y: 500),
-        tapGeo: const GpxPoint(lat: 45.05, lon: -62.90),
-        zoom: 15.0,
-        screenProject: (s, i) => null,
-        tolerance: 34,
-      );
-      expect(hit, isNull);
-    });
+    test(
+      'returns null when tap is far from all segments even with fallback',
+      () {
+        final r = _route();
+        final hit = RouteEditGeometry.nearestLegHybrid(
+          r,
+          tapScreen: (x: 500, y: 500),
+          tapGeo: const GpxPoint(lat: 45.05, lon: -62.90),
+          zoom: 15.0,
+          screenProject: (s, i) => null,
+          tolerance: 34,
+        );
+        expect(hit, isNull);
+      },
+    );
   });
 
   group('moveVertex and nearestVertexHybrid', () {
@@ -579,7 +595,10 @@ void main() {
       // Original route untouched.
       expect(r.segments[0][1].lat, 45.01);
       // Adjacent polyline is [A, B', C].
-      final adj = RouteEditGeometry.adjacentPoints(out, const RouteVertex(0, 1));
+      final adj = RouteEditGeometry.adjacentPoints(
+        out,
+        const RouteVertex(0, 1),
+      );
       expect(adj.length, 3);
       expect(adj[0], seg[0]);
       expect(adj[1], seg[1]);
@@ -596,7 +615,10 @@ void main() {
       );
       expect(movedStart.segments[0][0].lat, 44.998);
       expect(
-        RouteEditGeometry.adjacentPoints(movedStart, const RouteVertex(0, 0)).length,
+        RouteEditGeometry.adjacentPoints(
+          movedStart,
+          const RouteVertex(0, 0),
+        ).length,
         2,
       );
 
@@ -608,7 +630,10 @@ void main() {
       );
       expect(movedEnd.segments[0][2].lon, -62.985);
       expect(
-        RouteEditGeometry.adjacentPoints(movedEnd, const RouteVertex(0, 2)).length,
+        RouteEditGeometry.adjacentPoints(
+          movedEnd,
+          const RouteVertex(0, 2),
+        ).length,
         2,
       );
     });
@@ -617,125 +642,207 @@ void main() {
       final r = _route();
       expect(
         identical(
-          RouteEditGeometry.moveVertex(r, const RouteVertex(0, 9), lat: 0, lon: 0),
+          RouteEditGeometry.moveVertex(
+            r,
+            const RouteVertex(0, 9),
+            lat: 0,
+            lon: 0,
+          ),
           r,
         ),
         isTrue,
       );
       expect(
         identical(
-          RouteEditGeometry.moveVertex(r, const RouteVertex(2, 0), lat: 0, lon: 0),
+          RouteEditGeometry.moveVertex(
+            r,
+            const RouteVertex(2, 0),
+            lat: 0,
+            lon: 0,
+          ),
           r,
         ),
         isTrue,
       );
     });
 
-    test('nearestVertexHybrid respects visible candidates and Mercator fallback', () {
-      final r = _route();
-      // Only vertices 0 and 2 are visible candidates; tapping right on vertex 1
-      // should not hit vertex 1.
-      final miss = RouteEditGeometry.nearestVertexHybrid(
-        r,
-        tapScreen: (x: 0, y: 0),
-        tapGeo: r.segments[0][1],
-        zoom: 14,
-        screenProject: (s, i) => _px(r.segments[s][i]),
-        candidates: const [RouteVertex(0, 0), RouteVertex(0, 2)],
-        tolerance: 5,
+    test('middle of a short segment is not stolen by a vertex', () {
+      // Two vertices 20 px apart: tolerance 16 would otherwise let either
+      // end claim the midpoint.
+      final r = _route(
+        segments: const [
+          [GpxPoint(lat: 45.0, lon: -63.0), GpxPoint(lat: 45.0, lon: -62.98)],
+        ],
       );
-      expect(miss, isNull);
-
-      // With (-1, -1) screen sentinel, Mercator fallback still hits vertex 1.
-      final hit = RouteEditGeometry.nearestVertexHybrid(
+      FlatPoint px(int s, int i) =>
+          i == 0 ? (x: 100, y: 100) : (x: 120, y: 100);
+      final mid = RouteEditGeometry.nearestVertexHybrid(
         r,
-        tapScreen: (x: 100, y: 100),
-        tapGeo: r.segments[0][1],
+        tapScreen: (x: 110, y: 100),
+        tapGeo: const GpxPoint(lat: 45.0, lon: -62.99),
         zoom: 14,
-        screenProject: (s, i) => (x: -1, y: -1),
+        screenProject: px,
         tolerance: 16,
       );
-      expect(hit?.vertex, const RouteVertex(0, 1));
+      expect(mid, isNull);
+
+      final leg = RouteEditGeometry.nearestLegHybrid(
+        r,
+        tapScreen: (x: 110, y: 100),
+        tapGeo: const GpxPoint(lat: 45.0, lon: -62.99),
+        zoom: 14,
+        screenProject: px,
+        tolerance: 34,
+      );
+      expect(leg?.leg, const RouteLeg(0, 0));
+
+      // A tap clearly on the left vertex still selects it.
+      final onVertex = RouteEditGeometry.nearestVertexHybrid(
+        r,
+        tapScreen: (x: 103, y: 100),
+        tapGeo: const GpxPoint(lat: 45.0, lon: -63.0),
+        zoom: 14,
+        screenProject: px,
+        tolerance: 16,
+      );
+      expect(onVertex?.vertex, const RouteVertex(0, 0));
     });
+
+    test(
+      'nearestVertexHybrid respects visible candidates and Mercator fallback',
+      () {
+        final r = _route();
+        // Only vertices 0 and 2 are visible candidates; tapping right on vertex 1
+        // should not hit vertex 1.
+        final miss = RouteEditGeometry.nearestVertexHybrid(
+          r,
+          tapScreen: (x: 0, y: 0),
+          tapGeo: r.segments[0][1],
+          zoom: 14,
+          screenProject: (s, i) => _px(r.segments[s][i]),
+          candidates: const [RouteVertex(0, 0), RouteVertex(0, 2)],
+          tolerance: 5,
+        );
+        expect(miss, isNull);
+
+        // With (-1, -1) screen sentinel, Mercator fallback still hits vertex 1.
+        final hit = RouteEditGeometry.nearestVertexHybrid(
+          r,
+          tapScreen: (x: 100, y: 100),
+          tapGeo: r.segments[0][1],
+          zoom: 14,
+          screenProject: (s, i) => (x: -1, y: -1),
+          tolerance: 16,
+        );
+        expect(hit?.vertex, const RouteVertex(0, 1));
+      },
+    );
   });
 
   group('RouteEditController vertex moving', () {
-    test('live drag preview updates draft and commits as one undoable edit', () {
+    test(
+      'live drag preview updates draft and commits as one undoable edit',
+      () {
+        final c = RouteEditController()..start(_route());
+        expect(c.selectVertex(const RouteVertex(0, 1)), isTrue);
+        expect(c.step, RouteEditStep.moveVertex);
+        expect(c.selectedVertex, const RouteVertex(0, 1));
+        expect(c.instruction, 'Drag the point or tap the map to move it');
+
+        // Live drag updates draft without pushing undo entries yet.
+        expect(c.previewMoveVertex(45.012, -62.998), isTrue);
+        expect(c.isDraggingVertex, isTrue);
+        expect(c.draft!.segments[0][1].lat, 45.012);
+        expect(c.canUndo, isFalse);
+
+        expect(c.previewMoveVertex(45.014, -62.996), isTrue);
+        expect(c.draft!.segments[0][1].lat, 45.014);
+        expect(c.canUndo, isFalse);
+
+        // Commit records exactly one undo entry.
+        expect(c.commitMoveVertex(45.015, -62.995), isTrue);
+        expect(c.isDraggingVertex, isFalse);
+        expect(c.step, RouteEditStep.pickSegment);
+        expect(c.selectedVertex, isNull);
+        expect(c.moves, 1);
+        expect(c.hasChanges, isTrue);
+        expect(c.canUndo, isTrue);
+        expect(c.draft!.segments[0][1].lat, 45.015);
+
+        // Undo restores the pre-drag position in a single step.
+        expect(c.undo(), isTrue);
+        expect(c.draft!.segments[0][1].lat, 45.01);
+        expect(c.moves, 0);
+        expect(c.hasChanges, isFalse);
+      },
+    );
+
+    test('drag that ends where it started restores the draft', () {
       final c = RouteEditController()..start(_route());
       expect(c.selectVertex(const RouteVertex(0, 1)), isTrue);
+      final origin = c.draft;
+      expect(c.previewMoveVertex(45.02, -62.98), isTrue);
+      expect(c.draft!.segments[0][1].lat, 45.02);
+      expect(c.isDraggingVertex, isTrue);
+
+      // Dropped back on the original position.
+      expect(c.commitMoveVertex(45.01, -63.0), isFalse);
+      expect(identical(c.draft, origin), isTrue);
+      expect(c.draft!.segments[0][1].lat, 45.01);
+      expect(c.draft!.segments[0][1].lon, -63.0);
+      expect(c.isDraggingVertex, isFalse);
+      expect(c.moves, 0);
+      expect(c.canUndo, isFalse);
+      expect(c.hasChanges, isFalse);
       expect(c.step, RouteEditStep.moveVertex);
       expect(c.selectedVertex, const RouteVertex(0, 1));
-      expect(c.instruction, 'Drag the point or tap the map to move it');
-
-      // Live drag updates draft without pushing undo entries yet.
-      expect(c.previewMoveVertex(45.012, -62.998), isTrue);
-      expect(c.isDraggingVertex, isTrue);
-      expect(c.draft!.segments[0][1].lat, 45.012);
-      expect(c.canUndo, isFalse);
-
-      expect(c.previewMoveVertex(45.014, -62.996), isTrue);
-      expect(c.draft!.segments[0][1].lat, 45.014);
-      expect(c.canUndo, isFalse);
-
-      // Commit records exactly one undo entry.
-      expect(c.commitMoveVertex(45.015, -62.995), isTrue);
-      expect(c.isDraggingVertex, isFalse);
-      expect(c.step, RouteEditStep.pickSegment);
-      expect(c.selectedVertex, isNull);
-      expect(c.moves, 1);
-      expect(c.hasChanges, isTrue);
-      expect(c.canUndo, isTrue);
-      expect(c.draft!.segments[0][1].lat, 45.015);
-
-      // Undo restores the pre-drag position in a single step.
-      expect(c.undo(), isTrue);
-      expect(c.draft!.segments[0][1].lat, 45.01);
-      expect(c.moves, 0);
-      expect(c.hasChanges, isFalse);
     });
 
-    test('interleaved split and move undo, save, and cancel work consistently', () {
-      final c = RouteEditController()..start(_route());
-      // Split leg 0, then move the new vertex, then save.
-      c.selectLeg(const RouteLeg(0, 0));
-      c.placePoint(45.005, -63.0);
-      c.selectVertex(const RouteVertex(0, 1));
-      c.moveVertex(45.006, -62.995);
-      expect(c.splits, 1);
-      expect(c.moves, 1);
-      expect(c.changes, 2);
+    test(
+      'interleaved split and move undo, save, and cancel work consistently',
+      () {
+        final c = RouteEditController()..start(_route());
+        // Split leg 0, then move the new vertex, then save.
+        c.selectLeg(const RouteLeg(0, 0));
+        c.placePoint(45.005, -63.0);
+        c.selectVertex(const RouteVertex(0, 1));
+        c.moveVertex(45.006, -62.995);
+        expect(c.splits, 1);
+        expect(c.moves, 1);
+        expect(c.changes, 2);
 
-      // Undo move only.
-      expect(c.undo(), isTrue);
-      expect(c.splits, 1);
-      expect(c.moves, 0);
-      expect(c.draft!.segments[0][1].lon, -63.0);
+        // Undo move only.
+        expect(c.undo(), isTrue);
+        expect(c.splits, 1);
+        expect(c.moves, 0);
+        expect(c.draft!.segments[0][1].lon, -63.0);
 
-      // Move endpoint and save.
-      c.selectVertex(const RouteVertex(0, 0));
-      c.moveVertex(44.999, -63.001);
-      final saved = c.takeSave();
-      expect(saved, isNotNull);
-      expect(saved!.segments[0][0].lat, 44.999);
-      expect(saved.segments[0].length, 4);
+        // Move endpoint and save.
+        c.selectVertex(const RouteVertex(0, 0));
+        c.moveVertex(44.999, -63.001);
+        final saved = c.takeSave();
+        expect(saved, isNotNull);
+        expect(saved!.segments[0][0].lat, 44.999);
+        expect(saved.segments[0].length, 4);
 
-      // Move only (0 splits) still saves when takeSave() is called.
-      c.start(_route());
-      c.selectVertex(const RouteVertex(0, 2));
-      c.moveVertex(45.02, -62.98);
-      final moveOnly = c.takeSave();
-      expect(moveOnly, isNotNull);
-      expect(moveOnly!.segments[0][2].lat, 45.02);
+        // Move only (0 splits) still saves when takeSave() is called.
+        c.start(_route());
+        c.selectVertex(const RouteVertex(0, 2));
+        c.moveVertex(45.02, -62.98);
+        final moveOnly = c.takeSave();
+        expect(moveOnly, isNotNull);
+        expect(moveOnly!.segments[0][2].lat, 45.02);
 
-      // Cancel discards preview and committed moves.
-      c.start(_route());
-      c.selectVertex(const RouteVertex(0, 1));
-      c.previewMoveVertex(45.02, -62.98);
-      c.clearSelection();
-      expect(c.draft!.segments[0][1].lat, 45.01);
-      c.cancel();
-      expect(c.active, isFalse);
-    });
+        // Cancel discards preview and committed moves.
+        c.start(_route());
+        c.selectVertex(const RouteVertex(0, 1));
+        c.previewMoveVertex(45.02, -62.98);
+        c.clearSelection();
+        expect(c.draft!.segments[0][1].lat, 45.01);
+        c.cancel();
+        expect(c.active, isFalse);
+      },
+    );
 
     testWidgets('edit banner shows moveVertex state and edit count', (
       tester,
@@ -765,7 +872,6 @@ void main() {
     });
   });
 }
-
 
 class _MemoryRouteService extends GpxRouteService {
   final Map<String, GpxRoute> _routes = {};
