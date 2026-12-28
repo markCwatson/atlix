@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../models/wind_data.dart';
+import '../services/low_power_prefs.dart';
 import '../services/wind_particle.dart';
 import '../services/wind_particle_system.dart';
 import 'wind_trail_geometry.dart';
@@ -84,6 +85,13 @@ class _WindOverlayState extends State<WindOverlay>
   }
 
   void _onTick(Duration elapsed) {
+    // Low Power Mode: advance and repaint at most ~15 times a second. The
+    // particles move by real elapsed time, so the wind speed is unchanged.
+    if (LowPowerPrefs.instance.enabled &&
+        _lastTick != Duration.zero &&
+        elapsed - _lastTick < LowPowerTuning.windFrameIntervalLowPower) {
+      return;
+    }
     final dt = _lastTick == Duration.zero
         ? 0.0
         : (elapsed - _lastTick).inMicroseconds / 1e6;

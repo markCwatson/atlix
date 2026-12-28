@@ -10,6 +10,7 @@ import 'package:hive/hive.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../gps_hud_prefs.dart';
+import '../low_power_prefs.dart';
 import '../saved_photo_store.dart';
 import '../sky/sky_layers.dart';
 import 'backup_container.dart';
@@ -184,6 +185,7 @@ class BackupDomains {
     BackupSetting('settings', 'hike_calorie_terrain', BackupBoxType.untyped),
     BackupSetting('settings', 'gps_hud_visible', BackupBoxType.untyped),
     BackupSetting('settings', 'gps_hud_collapsed', BackupBoxType.untyped),
+    BackupSetting('settings', 'low_power_mode', BackupBoxType.untyped),
     BackupSetting('profiles', 'active_index', BackupBoxType.string),
     BackupSetting('gpx_routes', 'active_route_id', BackupBoxType.string),
     BackupSetting('waypoint_prefs', 'recent_types', BackupBoxType.string),
@@ -1133,6 +1135,9 @@ class BackupService {
     StarFinderPrefsStore.clearMemoryCache();
     if (Hive.isBoxOpen(GpsHudPrefs.boxName)) {
       await GpsHudPrefs.instance.load();
+    }
+    if (Hive.isBoxOpen(LowPowerPrefs.boxName)) {
+      await LowPowerPrefs.instance.load();
     }
     return BackupImportResult(plan.added, plan.skipped, plan.photoCount);
   }

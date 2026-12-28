@@ -100,6 +100,8 @@ import '../../widgets/bullet_arc_overlay.dart';
 import '../../widgets/compass_overlay.dart';
 import '../../widgets/zoom_scale_bar.dart';
 import '../../widgets/gps_hud.dart';
+import '../../services/low_power_prefs.dart';
+import '../../widgets/low_power_indicator.dart';
 import '../../services/gps_fix_store.dart';
 import '../../widgets/map_expandable_menu.dart';
 import '../../widgets/lethal_range_overlay.dart';
@@ -274,6 +276,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   double? _gpsHeading;
   double _speed = 0;
   StreamSubscription<CompassEvent>? _compassSub;
+  DateTime? _lastCompassAppliedAt;
+  double? _lastCompassApplied;
+  bool _lowPower = LowPowerPrefs.instance.enabled;
   StreamSubscription<geo.Position>? _positionSub;
   PointAnnotationManager? _poiManager;
   final PoiService _poiService = PoiService();
@@ -459,6 +464,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    LowPowerPrefs.instance.addListener(_onLowPowerChanged);
+    unawaited(LowPowerPrefs.instance.load());
     _resolveInitialCamera();
     _initLocation();
     _initSharedWaypointLinks();
@@ -473,6 +480,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     });
     _compassSub = FlutterCompass.events?.listen((event) {
       if (mounted && event.heading != null) {
+        final now = DateTime.now();
+        if (!LowPowerTuning.shouldApplyCompass(
+          lowPower: LowPowerPrefs.instance.enabled,
+          now: now,
+          lastAppliedAt: _lastCompassAppliedAt,
+          heading: event.heading!,
+          lastHeading: _lastCompassApplied,
+        )) {
+          return;
+        }
+        _lastCompassAppliedAt = now;
+        _lastCompassApplied = event.heading;
         _magnetHeading = event.heading;
         // Use magnetometer when stationary (speed < 2 m/s)
         if (_speed < 2) {
@@ -600,6 +619,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    LowPowerPrefs.instance.removeListener(_onLowPowerChanged);
     _viewportSaveTimer?.cancel();
     _zoomScale.dispose();
     // The map view may already be gone; persist the last camera we saw.
@@ -658,20 +678,39 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     });
   }
 
+  /// Low Power Mode toggled: show/hide the indicator and, unless a hike is
+  /// recording (its own stream feeds the map then), restart the live
+  /// position stream with the new distance filter.
+  void _onLowPowerChanged() {
+    if (!mounted) return;
+    final now = LowPowerPrefs.instance.enabled;
+    if (now == _lowPower) return;
+    _lowPower = now;
+    final hikeState = context.read<HikeTrackCubit>().state;
+    if (hikeState is! HikeTrackRecording && _positionSub != null) {
+      _startPositionStream();
+    }
+    setState(() {});
+  }
+
   void _stopPositionStream() {
     _positionSub?.cancel();
     _positionSub = null;
   }
 
   void _startPositionStream() {
+    final lowPower = LowPowerPrefs.instance.enabled;
+    debugPrint(
+      '[LowPower] map stream lowPower=$lowPower accuracy=high '
+      'distanceFilter=${LowPowerTuning.mapDistanceFilter(lowPower)}',
+    );
     final hikeState = context.read<HikeTrackCubit>().state;
     if (hikeState is HikeTrackRecording) return;
     _stopPositionStream();
     _positionSub =
         geo.Geolocator.getPositionStream(
-          locationSettings: const geo.LocationSettings(
-            accuracy: geo.LocationAccuracy.high,
-            distanceFilter: 5,
+          locationSettings: LowPowerTuning.mapLocationSettings(
+            LowPowerPrefs.instance.enabled,
           ),
         ).listen(
           (pos) {
@@ -1945,9 +1984,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       width: gpsHudWidth(
                         MediaQuery.of(context).size,
                         MediaQuery.of(context).padding,
+                        // Leave room for the Low Power Mode badge beside it.
+                        reserveRight: LowPowerPrefs.instance.enabled
+                            ? kLowPowerIndicatorBand
+                            : 0,
                       ),
                     ),
                   ),
+                ),
+
+                // Low Power Mode badge, just right of the GPS panel.
+                LowPowerMapIndicatorSlot(
+                  onOpenSettings: _openSettings,
                 ),
 
                 // Tap outside an open Tools / Map Controls menu closes it.

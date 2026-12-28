@@ -8,6 +8,7 @@ import '../blocs/units_cubit.dart';
 import '../services/gnss_status_service.dart';
 import '../services/gps_fix_store.dart';
 import '../services/gps_hud_prefs.dart';
+import '../services/low_power_prefs.dart';
 import '../services/units.dart';
 import 'app_notification.dart';
 import 'weather/wind_pill.dart';
@@ -63,9 +64,13 @@ double gpsHudLeft(EdgeInsets padding) =>
 /// [kGpsHudWidth], shrunk on narrow screens so the top-right weather pill
 /// still fits beside it. There is no minimum: a floor would push the panel
 /// into the weather pill on screens narrower than about 344 pt.
-double gpsHudWidth(Size size, EdgeInsets padding) {
+double gpsHudWidth(Size size, EdgeInsets padding, {double reserveRight = 0}) {
   final available =
-      size.width - padding.right - gpsHudLeft(padding) - kGpsHudRightReserve;
+      size.width -
+      padding.right -
+      gpsHudLeft(padding) -
+      kGpsHudRightReserve -
+      reserveRight;
   if (available >= kGpsHudWidth) return kGpsHudWidth;
   return available < 0 ? 0 : available;
 }
@@ -143,6 +148,7 @@ class GpsHud extends StatefulWidget {
 class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
   late final GpsFixStore _store = widget.store ?? GpsFixStore.instance;
   late final GpsHudPrefs _prefs = widget.prefs ?? GpsHudPrefs.instance;
+  final LowPowerPrefs _lowPower = LowPowerPrefs.instance;
   late final GnssStatusService _gnss =
       widget.gnss ?? GnssStatusService.instance;
   Timer? _ageTimer;
@@ -162,6 +168,8 @@ class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _prefs.load();
     _prefs.addListener(_onPrefs);
+    _lowPower.addListener(_onLowPower);
+    _lowPower.load();
     _wasCollapsed = _prefs.collapsed;
     _syncGnss();
     _syncTimer();
@@ -172,6 +180,7 @@ class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _prefs.removeListener(_onPrefs);
+    _lowPower.removeListener(_onLowPower);
     _ageTimer?.cancel();
     _refreshTimer?.cancel();
     _refreshTimer = null;
@@ -190,6 +199,15 @@ class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
     // Coming back to the foreground: refresh right away rather than
     // showing a fix that aged while the app was in the background.
     if (fg) unawaited(_refreshFix());
+  }
+
+  /// Low Power Mode changed: restart the standing-still refresh timer at
+  /// the new interval (20 s instead of 5 s while on).
+  void _onLowPower() {
+    if (!mounted) return;
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+    _syncRefreshTimer();
   }
 
   void _onPrefs() {
@@ -212,9 +230,12 @@ class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
   void _syncRefreshTimer() {
     final want = _prefs.visible && !_prefs.collapsed && _foreground;
     if (want && _refreshTimer == null) {
-      _refreshTimer = Timer.periodic(kGpsHudRefreshInterval, (_) {
-        unawaited(_refreshFix());
-      });
+      _refreshTimer = Timer.periodic(
+        LowPowerTuning.gpsHudRefreshInterval(_lowPower.enabled),
+        (_) {
+          unawaited(_refreshFix());
+        },
+      );
     } else if (!want && _refreshTimer != null) {
       _refreshTimer!.cancel();
       _refreshTimer = null;

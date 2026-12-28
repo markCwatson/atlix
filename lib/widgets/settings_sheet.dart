@@ -10,6 +10,7 @@ import '../models/unit_system.dart';
 import '../services/units.dart';
 import '../screens/backup_screen.dart';
 import '../services/gps_hud_prefs.dart';
+import '../services/low_power_prefs.dart';
 import 'hike_calorie_info_sheet.dart';
 import 'on_device_data_notice.dart';
 import 'toolbar_sheets.dart';
@@ -51,6 +52,8 @@ class SettingsSheet extends StatelessWidget {
         const HikeCalorieSettingsSection(),
         const SizedBox(height: 8),
         const GpsHudSettingsSection(),
+        const SizedBox(height: 8),
+        const LowPowerSettingsSection(),
         const SizedBox(height: 8),
         const BackupSettingsSection(),
         const SizedBox(height: 8),
@@ -581,6 +584,165 @@ class HikeCalorieSettingsSection extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+
+/// Exact wording of the Low Power Mode confirmation dialog.
+const String kLowPowerDialogTitle = 'Turn on Low Power Mode?';
+const String kLowPowerDialogIntro =
+    'Low Power Mode trades some performance for longer battery life. '
+    'Here is what changes:';
+const List<String> kLowPowerDialogEffects = [
+  'GPS updates less often (every 20 m instead of 5 m on the map, and every '
+      '15 m instead of 2 m while recording a hike), so your position and '
+      'hike track are less precise. Hike distance and calories may be '
+      'slightly less accurate.',
+  'The compass responds more slowly (about once a second).',
+  'The GPS panel refreshes every 20 seconds instead of every 5 while you '
+      'stand still.',
+  'The wind animation runs at a lower frame rate.',
+];
+const String kLowPowerDialogBenefit =
+    'In return, your phone uses less battery, which helps on long days '
+    'outdoors.';
+const String kLowPowerToggleSubtitle =
+    'Saves battery: GPS updates less often, so tracking is less precise and '
+    'hike distance and calories are slightly less accurate.';
+
+/// Asks the user to confirm turning Low Power Mode on. Returns true only
+/// when "Turn on" is tapped.
+Future<bool> confirmLowPowerMode(BuildContext context) async {
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      key: const Key('low-power-confirm-dialog'),
+      backgroundColor: Colors.grey[850],
+      title: const Text(
+        kLowPowerDialogTitle,
+        style: TextStyle(color: Colors.white),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              kLowPowerDialogIntro,
+              style: TextStyle(color: Colors.white70),
+            ),
+            const SizedBox(height: 10),
+            for (final e in kLowPowerDialogEffects)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('•  ', style: TextStyle(color: Colors.white70)),
+                    Expanded(
+                      child: Text(
+                        e,
+                        style: const TextStyle(color: Colors.white70),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 4),
+            const Text(
+              kLowPowerDialogBenefit,
+              style: TextStyle(
+                color: Colors.lightGreenAccent,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('low-power-confirm-cancel'),
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text('Cancel', style: TextStyle(color: Colors.white70)),
+        ),
+        FilledButton(
+          key: const Key('low-power-confirm-turn-on'),
+          style: FilledButton.styleFrom(
+            backgroundColor: Colors.orangeAccent,
+            foregroundColor: Colors.black,
+          ),
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: const Text('Turn on'),
+        ),
+      ],
+    ),
+  );
+  return result ?? false;
+}
+
+/// Low Power Mode toggle. Turning it on asks for confirmation first;
+/// turning it off applies immediately. Applies live and is remembered.
+class LowPowerSettingsSection extends StatefulWidget {
+  const LowPowerSettingsSection({super.key});
+
+  @override
+  State<LowPowerSettingsSection> createState() =>
+      _LowPowerSettingsSectionState();
+}
+
+class _LowPowerSettingsSectionState extends State<LowPowerSettingsSection> {
+  final LowPowerPrefs _prefs = LowPowerPrefs.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    _prefs.load();
+  }
+
+  Future<void> _onChanged(bool value) async {
+    if (!value) {
+      await _prefs.setEnabled(false);
+      return;
+    }
+    final ok = await confirmLowPowerMode(context);
+    if (ok) await _prefs.setEnabled(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionHeader('BATTERY'),
+        Material(
+          color: Colors.grey[800],
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: ListenableBuilder(
+            listenable: _prefs,
+            builder: (context, _) => SwitchListTile(
+              key: const Key('settings-low-power-toggle'),
+              secondary: const Icon(Icons.eco, color: Colors.lightGreenAccent),
+              title: const Text(
+                'Low Power Mode',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: const Text(
+                kLowPowerToggleSubtitle,
+                style: TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+              activeThumbColor: Colors.orangeAccent,
+              value: _prefs.enabled,
+              onChanged: _onChanged,
+            ),
           ),
         ),
       ],

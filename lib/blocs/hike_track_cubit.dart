@@ -14,6 +14,7 @@ import '../models/hike_track.dart';
 import '../services/gps_fix_store.dart';
 import '../services/hike_calorie_calculator.dart';
 import '../services/hike_track_service.dart';
+import '../services/low_power_prefs.dart';
 import '../services/trip_service.dart';
 import 'hike_calorie_prefs_cubit.dart';
 
@@ -58,28 +59,17 @@ class GeolocatorHikeLocationSource implements HikeLocationSource {
 
   @override
   Stream<Position> positions() {
-    final LocationSettings settings;
-    if (Platform.isAndroid) {
-      settings = AndroidSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 2,
-        forceLocationManager: false,
-        foregroundNotificationConfig: const ForegroundNotificationConfig(
-          notificationTitle: 'Atlix Outdoors — Tracking Hike',
-          notificationText: 'Recording your path in the background',
-          enableWakeLock: true,
-        ),
-      );
-    } else {
-      settings = AppleSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 2,
-        activityType: ActivityType.fitness,
-        allowBackgroundLocationUpdates: true,
-        showBackgroundLocationIndicator: true,
-        pauseLocationUpdatesAutomatically: false,
-      );
-    }
+    final lowPower = LowPowerPrefs.instance.enabled;
+    final settings = LowPowerTuning.hikeLocationSettings(
+      lowPower: lowPower,
+      android: Platform.isAndroid,
+    );
+    debugPrint(
+      '[LowPower] hike stream lowPower=$lowPower '
+      'accuracy=${settings.accuracy.name} '
+      'distanceFilter=${settings.distanceFilter}'
+      '${settings is AndroidSettings ? ' interval=${settings.intervalDuration}' : ''}',
+    );
     return Geolocator.getPositionStream(locationSettings: settings);
   }
 }
@@ -232,6 +222,27 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
        _caloriePrefs = caloriePrefs,
        super(const HikeTrackIdle()) {
     _prefsSub = _caloriePrefs?.stream.listen((_) => _onCalorieProfileChanged());
+    _lowPower = LowPowerPrefs.instance.enabled;
+    LowPowerPrefs.instance.addListener(_onLowPowerChanged);
+    // Don't start loading here: a constructor must not kick off async Hive
+    // disk I/O (tests delete their temp Hive dir before it finishes). The
+    // saved value is loaded once at app startup (main) and re-read by the
+    // map screen and Settings; the listener above picks up any change.
+  }
+
+  /// Low Power Mode as last seen, to tell real changes from reloads.
+  bool _lowPower = false;
+
+  /// Low Power Mode was toggled. A recording hike keeps its points, distance
+  /// and timer; only its GPS stream is restarted with the new settings.
+  void _onLowPowerChanged() {
+    final now = LowPowerPrefs.instance.enabled;
+    if (now == _lowPower) return;
+    _lowPower = now;
+    if (state is HikeTrackRecording) {
+      debugPrint('[LowPower] restarting hike stream (lowPower=$now)');
+      unawaited(_subscribeToPosition());
+    }
   }
 
   HikeCalorieProfile get _calorieProfile =>
@@ -667,6 +678,7 @@ class HikeTrackCubit extends Cubit<HikeTrackState> {
   Future<void> close() {
     _positionSub?.cancel();
     _prefsSub?.cancel();
+    LowPowerPrefs.instance.removeListener(_onLowPowerChanged);
     _durationTimer?.cancel();
     return super.close();
   }
