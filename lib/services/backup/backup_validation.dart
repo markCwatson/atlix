@@ -1,9 +1,13 @@
 import 'dart:convert';
 
+import '../../models/activity_profile.dart';
 import '../../models/calibration_record.dart';
 import '../../models/calibration_session.dart';
 import '../../models/camp_target.dart';
+import '../../models/camping_trip.dart';
+import '../../models/campsite.dart';
 import '../../models/gpx_route.dart';
+import '../../models/hike_calorie_profile.dart';
 import '../../models/hike_track.dart';
 import '../../models/plant_result.dart';
 import '../../models/poi.dart';
@@ -11,10 +15,10 @@ import '../../models/saved_line.dart';
 import '../../models/track_result.dart';
 import '../../models/trip.dart';
 import '../../models/unit_system.dart';
-import '../../models/activity_profile.dart';
 import '../../models/weapon_profile.dart';
 import '../../models/weather_profile.dart';
 import '../navigation_launcher.dart';
+import '../sky/sky_layers.dart';
 
 /// Decodes a list-domain record through the app's own model, the same way
 /// the app reads it from Hive. Throws when the record can't be read.
@@ -42,17 +46,29 @@ void decodeListRecord(String domain, Map<String, dynamic> r) {
 }
 
 /// Decodes a keyed-domain value. Throws when it can't be read.
-void decodeKeyedValue(String key, Object? value) {
-  if (key.startsWith('route:')) {
-    GpxRoute.fromJson((value as Map).cast<String, dynamic>());
-  } else if (key.startsWith('cal_')) {
-    CalibrationRecord.fromJson((value as Map).cast<String, dynamic>());
-  } else if (key.startsWith('sessions_')) {
-    for (final s in value as List) {
-      CalibrationSession.fromJson((s as Map).cast<String, dynamic>());
-    }
-  } else {
-    throw ArgumentError('unknown key $key');
+void decodeKeyedValue(String domainId, String key, Object? value) {
+  switch (domainId) {
+    case 'gpx_routes':
+      if (!key.startsWith('route:')) throw ArgumentError('unknown key $key');
+      GpxRoute.fromJson((value as Map).cast<String, dynamic>());
+    case 'shotgun_calibrations':
+      if (key.startsWith('cal_')) {
+        CalibrationRecord.fromJson((value as Map).cast<String, dynamic>());
+      } else if (key.startsWith('sessions_')) {
+        for (final s in value as List) {
+          CalibrationSession.fromJson((s as Map).cast<String, dynamic>());
+        }
+      } else {
+        throw ArgumentError('unknown key $key');
+      }
+    case 'my_camps':
+      if (key.isEmpty) throw ArgumentError('empty key');
+      Campsite.fromJson((value as Map).cast<String, dynamic>());
+    case 'camping_trips':
+      if (key.isEmpty) throw ArgumentError('empty key');
+      CampingTrip.fromJson((value as Map).cast<String, dynamic>());
+    default:
+      throw ArgumentError('unknown keyed domain $domainId');
   }
 }
 
@@ -76,6 +92,21 @@ bool isValidSettingValue(String box, String key, Object? value) {
                   (jsonDecode(value) as Map).cast<String, dynamic>(),
                 ) !=
                 null;
+      case 'settings/hike_calorie_body_weight_kg':
+        return value is num &&
+            value.isFinite &&
+            value >= HikeCalorieProfile.minBodyWeightKg &&
+            value <= HikeCalorieProfile.maxBodyWeightKg;
+      case 'settings/hike_calorie_pack_weight_kg':
+        return value is num &&
+            value.isFinite &&
+            value >= 0.0 &&
+            value <= HikeCalorieProfile.maxPackWeightKg;
+      case 'settings/hike_calorie_terrain':
+        return inNames(HikeTerrain.values);
+      case 'settings/gps_hud_visible':
+      case 'settings/gps_hud_collapsed':
+        return value is bool;
       case 'profiles/active_index':
         return value is String && (int.tryParse(value) ?? -1) >= 0;
       case 'gpx_routes/active_route_id':
@@ -85,6 +116,31 @@ bool isValidSettingValue(String box, String key, Object? value) {
             (jsonDecode(value) as List).every((e) => e is String);
       case 'pattern_prefs/hidden_circles':
         return value is List && value.every((e) => e is String);
+      case 'file/${StarFinderPrefsStore.fileName}':
+        if (value is! Map) return false;
+        final m = value.cast<String, dynamic>();
+        final detail = m['detail'];
+        if (detail is! String ||
+            !SkyDetailLevel.values.any((d) => d.name == detail)) {
+          return false;
+        }
+        final custom = m['customMagnitudeLimit'];
+        if (custom != null &&
+            (custom is! num ||
+                !custom.isFinite ||
+                custom < StarFinderPrefs.minMagnitudeLimit ||
+                custom > StarFinderPrefs.maxMagnitudeLimit)) {
+          return false;
+        }
+        final layers = m['layers'];
+        if (layers is! Map || !layers.values.every((v) => v is bool)) {
+          return false;
+        }
+        final cameraOn = m['cameraOn'];
+        if (cameraOn != null && cameraOn is! bool) return false;
+        if (m['nightMode'] is! bool) return false;
+        StarFinderPrefs.fromJson(m);
+        return true;
     }
   } catch (_) {
     return false;
