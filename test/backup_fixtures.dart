@@ -174,3 +174,69 @@ String sessionsJson() => jsonEncode([
     ],
   },
 ]);
+
+Map<String, dynamic> myCampJson(
+  String id, {
+  String name = 'Spruce Ridge Camp',
+  String? photoPath,
+  String? notes = 'Flat tent pad by the brook',
+}) => {
+  'id': id,
+  'name': name,
+  'lat': 44.82,
+  'lon': -63.55,
+  'source': 'user',
+  'type': 'userCamp',
+  'fee': 'free',
+  'access': 'hikeIn',
+  'amenities': ['water', 'firePit'],
+  'notes': ?notes,
+  'photoPath': ?photoPath,
+  'createdAt': '2026-11-12T18:30:00.000',
+};
+
+Map<String, dynamic> campingTripJson(
+  String id, {
+  String name = 'Keji 3-Night Loop',
+}) => {
+  'id': id,
+  'name': name,
+  'startDate': '2026-10-10T00:00:00.000',
+  'notes': 'Bring bear hang rope',
+  'nights': [
+    {
+      'id': 'night-1',
+      'nightNumber': 1,
+      'campName': 'Spruce Ridge Camp',
+      'lat': 44.82,
+      'lon': -63.55,
+      'campsiteId': 'camp-1',
+      'sourceLabel': 'My Camp',
+      'notes': 'Arrive before dusk',
+    },
+  ],
+  'packingList': [
+    {'id': 'pack-1', 'name': 'Tarp', 'category': 'Shelter', 'isChecked': true},
+  ],
+  'createdAt': '2026-10-01T12:00:00.000',
+  'updatedAt': '2026-10-05T14:00:00.000',
+};
+
+Map<String, dynamic> starFinderPrefsJson() => {
+  'detail': 'lots',
+  'customMagnitudeLimit': 4.8,
+  'layers': {
+    'stars': true,
+    'constellationLines': true,
+    'constellationNames': true,
+    'constellationBoundaries': true,
+    'planets': true,
+    'sunMoon': true,
+    'satellites': false,
+    'labels': true,
+    'grid': true,
+    'belowHorizon': false,
+  },
+  'cameraOn': false,
+  'nightMode': true,
+};

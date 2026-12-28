@@ -112,6 +112,14 @@ void main() {
     final cal = await Hive.openBox<String>('shotgun_calibrations');
     await cal.put('cal_sg-1', calJson());
     await cal.put('sessions_sg-1', sessionsJson());
+    final myCamps = await Hive.openBox<String>('camping_my_camps_v1');
+    await myCamps.put(
+      'camp-1',
+      jsonEncode(myCampJson('camp-1', photoPath: 'camp-1.jpg')),
+    );
+    await photo(wps, 'camp-1.jpg', 6000);
+    final campTrips = await Hive.openBox<String>('camping_trips_v1');
+    await campTrips.put('ctrip-1', jsonEncode(campingTripJson('ctrip-1')));
     final settings = await Hive.openBox('settings');
     await settings.put('units_system', 'metric');
     await settings.put('units_temperature', 'celsius');
@@ -121,6 +129,11 @@ void main() {
       jsonEncode({'latitude': 45.0, 'longitude': -63.0, 'name': 'Truck'}),
     );
     await settings.put('directions_maps_app', 'google');
+    await settings.put('hike_calorie_body_weight_kg', 82.5);
+    await settings.put('hike_calorie_pack_weight_kg', 12.0);
+    await settings.put('hike_calorie_terrain', 'lightBrush');
+    await settings.put('gps_hud_visible', false);
+    await settings.put('gps_hud_collapsed', false);
     // Excluded on purpose: never exported.
     await settings.put('setback_disclaimer_vintage', '2026-01');
     final profiles = await Hive.openBox<String>('profiles');
@@ -129,6 +142,9 @@ void main() {
     await wp.put('recent_types', jsonEncode(['tree_stand', 'camp']));
     final pp = await Hive.openBox<List<String>>('pattern_prefs');
     await pp.put('hidden_circles', ['10', '20']);
+    File(
+      '${docs.path}/star_finder_prefs_v1.json',
+    ).writeAsStringSync(jsonEncode(starFinderPrefsJson()));
   }
 
   Future<Map<String, String>> photoFiles() async {
@@ -161,6 +177,8 @@ void main() {
       final dir = await s.photosDir();
       if (dir.existsSync()) dir.deleteSync(recursive: true);
     }
+    final starPrefs = File('${docs.path}/star_finder_prefs_v1.json');
+    if (starPrefs.existsSync()) starPrefs.deleteSync();
     Hive.init('${root.path}/hive');
   }
 
@@ -227,7 +245,7 @@ void main() {
     for (final id in BackupDomains.allIds) {
       expect(before[id], isNotEmpty, reason: 'seed covers $id');
     }
-    expect(photosBefore, hasLength(4));
+    expect(photosBefore, hasLength(5));
 
     final file = await service.export(passphrase: _pass, app: _app);
     expect(file.path, endsWith('.atlix'));
@@ -247,10 +265,10 @@ void main() {
     final session = await service.open(file, _pass);
     expect(session.counts['waypoints'], 2);
     expect(session.counts['shotgun_calibrations'], 2);
-    expect(session.photoCount, 4);
+    expect(session.photoCount, 5);
     final result = await service.apply(session, BackupImportMode.replace);
     await session.dispose();
-    expect(result.photosRestored, 4);
+    expect(result.photosRestored, 5);
 
     expect(await service.readAll(), before);
     expect(await photoFiles(), photosBefore);
@@ -260,7 +278,7 @@ void main() {
     expect(Directory('${support.path}/backup_restore').existsSync(), isFalse);
     expect(
       docs.listSync().map((e) => SavedPhotoStore.fileName(e.path)).toSet(),
-      {'identification_photos', 'waypoint_photos'},
+      {'identification_photos', 'star_finder_prefs_v1.json', 'waypoint_photos'},
     );
   });
 
@@ -539,8 +557,8 @@ void main() {
   test('estimate reports data and photo sizes', () async {
     await seed();
     final e = await service.estimate();
-    expect(e.photoCount, 4);
-    expect(e.photoBytes, 9000 + 5000 + 12000 + 7000);
+    expect(e.photoCount, 5);
+    expect(e.photoBytes, 9000 + 5000 + 6000 + 12000 + 7000);
     expect(e.total(false), e.dataBytes);
   });
 
@@ -665,9 +683,10 @@ void main() {
         photos['identification_photos/tr-1.jpg'],
         photosBefore['identification_photos/tr-1.jpg'],
       );
+      // My Camps (missing from the backup) keeps its photo in waypoint_photos/.
       expect(
-        photos.keys.where((k) => k.startsWith('waypoint_photos/')),
-        isEmpty,
+        photos.keys.where((k) => k.startsWith('waypoint_photos/')).toList(),
+        ['waypoint_photos/camp-1.jpg'],
       );
     });
 
@@ -962,7 +981,11 @@ void main() {
         );
         expect(err2, isNull);
         // The photo folders come back from *.rollback and nothing is left over.
-        expect(docNames(), ['identification_photos', 'waypoint_photos']);
+        expect(docNames(), [
+          'identification_photos',
+          'star_finder_prefs_v1.json',
+          'waypoint_photos',
+        ]);
         final photos = await photoFiles();
         expect(photos.keys, contains('waypoint_photos/local_1.jpg'));
         expect(photos.keys, contains('identification_photos/tr-1.jpg'));
@@ -1203,7 +1226,7 @@ void main() {
       final s = await service.open(file, _pass);
       final r = await service.apply(s, BackupImportMode.replace);
       await s.dispose();
-      expect(r.photosRestored, 4);
+      expect(r.photosRestored, 5);
       expect(await service.readAll(), expected);
       // The committed journal is left for the next launch to clean up.
       final next = await relaunch();

@@ -9,13 +9,15 @@ import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../gps_hud_prefs.dart';
 import '../saved_photo_store.dart';
+import '../sky/sky_layers.dart';
 import 'backup_container.dart';
 import 'backup_validation.dart';
 
 /// How a Hive box was opened by the service that owns it. A box must always
 /// be reopened with the same type or Hive throws.
-enum BackupBoxType { string, stringList, untyped }
+enum BackupBoxType { string, stringList, untyped, jsonFile }
 
 /// One photo-bearing field in a record.
 class BackupPhotoField {
@@ -45,17 +47,25 @@ class BackupListDomain {
   });
 }
 
-/// A keyed domain: one Hive key per record, under one of [prefixes].
+/// A keyed domain: one Hive key per record, under one of [prefixes] (or all
+/// string keys in [box] when [prefixes] is empty).
 class BackupKeyedDomain {
   final String id;
   final String label;
   final String box;
   final List<String> prefixes;
+  final List<BackupPhotoField> photoFields;
+
+  /// Which photo store the record photos live in.
+  final bool waypointPhotos;
+
   const BackupKeyedDomain({
     required this.id,
     required this.label,
     required this.box,
     required this.prefixes,
+    this.photoFields = const [],
+    this.waypointPhotos = false,
   });
 }
 
@@ -139,6 +149,20 @@ class BackupDomains {
       box: 'shotgun_calibrations',
       prefixes: ['cal_', 'sessions_'],
     ),
+    BackupKeyedDomain(
+      id: 'my_camps',
+      label: 'My Camps',
+      box: 'camping_my_camps_v1',
+      prefixes: [],
+      photoFields: [BackupPhotoField('photoPath')],
+      waypointPhotos: true,
+    ),
+    BackupKeyedDomain(
+      id: 'camping_trips',
+      label: 'Camping trips',
+      box: 'camping_trips_v1',
+      prefixes: [],
+    ),
   ];
 
   static const settings = <BackupSetting>[
@@ -147,10 +171,28 @@ class BackupDomains {
     BackupSetting('settings', 'activity_profile', BackupBoxType.untyped),
     BackupSetting('settings', 'back_to_camp_target', BackupBoxType.untyped),
     BackupSetting('settings', 'directions_maps_app', BackupBoxType.untyped),
+    BackupSetting(
+      'settings',
+      'hike_calorie_body_weight_kg',
+      BackupBoxType.untyped,
+    ),
+    BackupSetting(
+      'settings',
+      'hike_calorie_pack_weight_kg',
+      BackupBoxType.untyped,
+    ),
+    BackupSetting('settings', 'hike_calorie_terrain', BackupBoxType.untyped),
+    BackupSetting('settings', 'gps_hud_visible', BackupBoxType.untyped),
+    BackupSetting('settings', 'gps_hud_collapsed', BackupBoxType.untyped),
     BackupSetting('profiles', 'active_index', BackupBoxType.string),
     BackupSetting('gpx_routes', 'active_route_id', BackupBoxType.string),
     BackupSetting('waypoint_prefs', 'recent_types', BackupBoxType.string),
     BackupSetting('pattern_prefs', 'hidden_circles', BackupBoxType.stringList),
+    BackupSetting(
+      'file',
+      StarFinderPrefsStore.fileName,
+      BackupBoxType.jsonFile,
+    ),
   ];
 
   static const settingsId = 'settings';
@@ -201,6 +243,8 @@ Future<Box<dynamic>> _openBox(String name) async {
       return await Hive.openBox<List<String>>(name);
     case BackupBoxType.untyped:
       return await Hive.openBox(name);
+    case BackupBoxType.jsonFile:
+      throw ArgumentError('jsonFile setting is not a Hive box: $name');
   }
 }
 
@@ -368,9 +412,19 @@ class _Write {
   const _Write.remove(this.box, this.key) : value = null, delete = true;
 }
 
+/// One precomputed JSON file change inside the app Documents directory.
+class _FileWrite {
+  final String fileName;
+  final String? content;
+  final bool delete;
+  const _FileWrite.put(this.fileName, this.content) : delete = false;
+  const _FileWrite.remove(this.fileName) : content = null, delete = true;
+}
+
 /// Everything [BackupService.apply] will do, worked out before any change.
 class _Plan {
   final List<_Write> writes = [];
+  final List<_FileWrite> fileWrites = [];
   final Map<String, int> added = {};
   final Map<String, int> skipped = {};
 
@@ -427,6 +481,9 @@ class BackupService {
   SavedPhotoStore _storeFor(BackupListDomain d) =>
       d.waypointPhotos ? _waypointPhotos : _photos;
 
+  SavedPhotoStore _storeForKeyed(BackupKeyedDomain d) =>
+      d.waypointPhotos ? _waypointPhotos : _photos;
+
   List<SavedPhotoStore> get _stores => [_photos, _waypointPhotos];
 
   static const _platform = MethodChannel('dev.markcwatson.atlix/backup_files');
@@ -473,7 +530,20 @@ class BackupService {
       ];
     }
     final settings = <dynamic>[];
+    final docs = await _docsDir();
     for (final s in BackupDomains.settings) {
+      if (s.type == BackupBoxType.jsonFile) {
+        final f = File('${docs.path}/${s.key}');
+        if (!await f.exists()) continue;
+        try {
+          settings.add({
+            'box': s.box,
+            'key': s.key,
+            'value': jsonDecode(await f.readAsString()),
+          });
+        } catch (_) {}
+        continue;
+      }
       final box = await _openBox(s.box);
       if (!box.containsKey(s.key)) continue;
       settings.add({
@@ -495,13 +565,16 @@ class BackupService {
   static List<String> _prefixedKeys(Box<dynamic> box, BackupKeyedDomain d) =>
       box.keys
           .whereType<String>()
-          .where((k) => d.prefixes.any(k.startsWith))
+          .where((k) => d.prefixes.isEmpty || d.prefixes.any(k.startsWith))
           .toList();
 
-  /// Photo file names referenced by [record] for list domain [d].
-  static List<String> photoNames(BackupListDomain d, Map record) {
+  /// Photo file names referenced by [record] for [fields].
+  static List<String> photoNamesForFields(
+    List<BackupPhotoField> fields,
+    Map record,
+  ) {
     final names = <String>[];
-    for (final f in d.photoFields) {
+    for (final f in fields) {
       final v = record[f.name];
       if (f.isList && v is List) {
         names.addAll(v.whereType<String>().map(SavedPhotoStore.fileName));
@@ -512,9 +585,16 @@ class BackupService {
     return names.where((n) => n.isNotEmpty).toSet().toList();
   }
 
-  static List<String> _rawPhotoValues(BackupListDomain d, Map record) {
+  /// Photo file names referenced by [record] for list domain [d].
+  static List<String> photoNames(BackupListDomain d, Map record) =>
+      photoNamesForFields(d.photoFields, record);
+
+  static List<String> _rawPhotoValuesForFields(
+    List<BackupPhotoField> fields,
+    Map record,
+  ) {
     final out = <String>[];
-    for (final f in d.photoFields) {
+    for (final f in fields) {
       final v = record[f.name];
       if (f.isList && v is List) {
         out.addAll(v.whereType<String>());
@@ -527,15 +607,16 @@ class BackupService {
 
   /// Rewrites photo fields to bare file names (or drops waypoint photos when
   /// photos are excluded).
-  static Map<String, dynamic> _normalisePhotos(
-    BackupListDomain d,
+  static Map<String, dynamic> _normalisePhotosForFields(
+    List<BackupPhotoField> fields,
+    bool waypointPhotos,
     Map<String, dynamic> r, {
     required bool includePhotos,
   }) {
-    if (d.photoFields.isEmpty) return r;
+    if (fields.isEmpty) return r;
     final out = Map<String, dynamic>.from(r);
-    final keep = includePhotos || !d.waypointPhotos;
-    for (final f in d.photoFields) {
+    final keep = includePhotos || !waypointPhotos;
+    for (final f in fields) {
       final v = out[f.name];
       if (f.isList && v is List) {
         out[f.name] = keep
@@ -551,23 +632,54 @@ class BackupService {
     return out;
   }
 
+  static Map<String, dynamic> _normalisePhotos(
+    BackupListDomain d,
+    Map<String, dynamic> r, {
+    required bool includePhotos,
+  }) => _normalisePhotosForFields(
+    d.photoFields,
+    d.waypointPhotos,
+    r,
+    includePhotos: includePhotos,
+  );
+
   /// Photos the records reference, found wherever they are (store, legacy
   /// folders, old absolute paths, temp: the same search the services use).
   Future<Map<String, File>> _collectPhotos(
     Map<String, List<dynamic>> raw,
   ) async {
     final files = <String, File>{};
+    Future<void> collect(
+      SavedPhotoStore store,
+      List<BackupPhotoField> fields,
+      Map record,
+      String id,
+    ) async {
+      for (final value in _rawPhotoValuesForFields(fields, record)) {
+        final name = SavedPhotoStore.fileName(value);
+        if (name.isEmpty || files.containsKey(name)) continue;
+        final adopted = await store.adopt(value, id);
+        final f = await store.find(adopted ?? name);
+        if (f != null) files[name] = f;
+      }
+    }
+
     for (final d in BackupDomains.lists) {
       if (d.photoFields.isEmpty) continue;
       final store = _storeFor(d);
       for (final r in raw[d.id] ?? const []) {
         final m = r as Map;
-        for (final value in _rawPhotoValues(d, m)) {
-          final name = SavedPhotoStore.fileName(value);
-          if (name.isEmpty || files.containsKey(name)) continue;
-          final adopted = await store.adopt(value, '${m['id']}');
-          final f = await store.find(adopted ?? name);
-          if (f != null) files[name] = f;
+        await collect(store, d.photoFields, m, '${m['id']}');
+      }
+    }
+    for (final d in BackupDomains.keyed) {
+      if (d.photoFields.isEmpty) continue;
+      final store = _storeForKeyed(d);
+      for (final r in raw[d.id] ?? const []) {
+        final m = r as Map;
+        final val = m['value'];
+        if (val is Map) {
+          await collect(store, d.photoFields, val, '${m['key']}');
         }
       }
     }
@@ -622,7 +734,34 @@ class BackupService {
       }
     }
     for (final d in BackupDomains.keyed) {
-      data[d.id] = raw[d.id]!;
+      if (d.photoFields.isEmpty) {
+        data[d.id] = raw[d.id]!;
+        continue;
+      }
+      data[d.id] = [
+        for (final r in raw[d.id]!)
+          {
+            'key': (r as Map)['key'],
+            'value': r['value'] is Map
+                ? _normalisePhotosForFields(
+                    d.photoFields,
+                    d.waypointPhotos,
+                    (r['value'] as Map).cast<String, dynamic>(),
+                    includePhotos: includePhotos,
+                  )
+                : r['value'],
+          },
+      ];
+      if (includePhotos) {
+        for (final r in data[d.id]!) {
+          final val = (r as Map)['value'];
+          if (val is Map) {
+            for (final n in photoNamesForFields(d.photoFields, val)) {
+              if (!photos.containsKey(n)) missing.add(n);
+            }
+          }
+        }
+      }
     }
     data[BackupDomains.settingsId] = raw[BackupDomains.settingsId]!;
 
@@ -817,10 +956,22 @@ class BackupService {
         for (final r in domains[d.id] ?? const []) {
           if (r is! Map) throw _unreadable;
           final key = r['key'];
-          if (key is! String || !d.prefixes.any(key.startsWith)) {
+          if (key is! String ||
+              key.isEmpty ||
+              (d.prefixes.isNotEmpty && !d.prefixes.any(key.startsWith))) {
             throw _unreadable;
           }
-          decodeKeyedValue(key, r['value']);
+          decodeKeyedValue(d.id, key, r['value']);
+          if (includesPhotos && d.photoFields.isNotEmpty && r['value'] is Map) {
+            for (final n in photoNamesForFields(
+              d.photoFields,
+              r['value'] as Map,
+            )) {
+              if (!media.containsKey(n) && !missing.contains(n)) {
+                throw const BackupCorruptException();
+              }
+            }
+          }
         }
       }
       final seen = <String>{};
@@ -905,10 +1056,21 @@ class BackupService {
         addedFiles.add('${dir.path}/$n');
       }
     }
+    final fileSnapshots = <Map<String, dynamic>>[];
+    for (final fw in plan.fileWrites) {
+      final f = File('${docs.path}/${fw.fileName}');
+      final exists = await f.exists();
+      fileSnapshots.add({
+        'path': f.path,
+        'exists': exists,
+        if (exists) 'content': await f.readAsString(),
+      });
+    }
     await _writeFlushed(
       rollbackFile,
       jsonEncode({
         'entries': entries,
+        'files': fileSnapshots,
         'photoDirs': photoDirs,
         'addedFiles': addedFiles,
         'newDirs': newDirs,
@@ -942,6 +1104,14 @@ class BackupService {
       for (final b in boxes.values) {
         await b.flush();
       }
+      for (final fw in plan.fileWrites) {
+        final f = File('${docs.path}/${fw.fileName}');
+        if (fw.delete) {
+          if (await f.exists()) await f.delete();
+        } else {
+          await _writeFlushed(f, fw.content!);
+        }
+      }
       await debugStageHook?.call('before-commit');
       await _writeFlushed(journal, jsonEncode({'state': 'committed'}));
     } on BackupSimulatedCrash {
@@ -959,6 +1129,10 @@ class BackupService {
       await _finishCommitted();
     } catch (e) {
       debugPrint('[BackupService] cleanup after commit failed: $e');
+    }
+    StarFinderPrefsStore.clearMemoryCache();
+    if (Hive.isBoxOpen(GpsHudPrefs.boxName)) {
+      await GpsHudPrefs.instance.load();
     }
     return BackupImportResult(plan.added, plan.skipped, plan.photoCount);
   }
@@ -1064,6 +1238,17 @@ class BackupService {
       for (final e in boxes.entries) {
         await step('flushing ${e.key}', () => e.value.flush());
       }
+      for (final r in ((j['files'] as List?) ?? const []).whereType<Map>()) {
+        await step('restoring file ${r['path']}', () async {
+          final f = File(r['path'] as String);
+          if (r['exists'] == true) {
+            await _writeFlushed(f, r['content'] as String);
+          } else if (await f.exists()) {
+            await f.delete();
+          }
+        });
+      }
+      StarFinderPrefsStore.clearMemoryCache();
     }
 
     // Photo folders. Without a readable snapshot, fall back to every known
@@ -1216,6 +1401,10 @@ class BackupService {
         for (final d in BackupDomains.lists)
           if (d.photoFields.isNotEmpty && present.containsKey(d.id))
             _storeFor(d),
+      if (replace)
+        for (final d in BackupDomains.keyed)
+          if (d.photoFields.isNotEmpty && present.containsKey(d.id))
+            _storeForKeyed(d),
     };
     for (final s in stageNeeded) {
       plan.stagedFolders[s] = {};
@@ -1313,11 +1502,36 @@ class BackupService {
     }
 
     for (final d in BackupDomains.keyed) {
-      if (!present.containsKey(d.id)) continue;
       final box = await _openBox(d.box);
-      final incoming = {
+      final store = d.photoFields.isEmpty ? null : _storeForKeyed(d);
+      final stage = store == null ? null : plan.stagedFolders[store];
+
+      if (!present.containsKey(d.id)) {
+        // Domain not in the backup: untouched. Its photos must survive a
+        // folder swap of their store.
+        if (stage != null) {
+          for (final k in _prefixedKeys(box, d)) {
+            final rawVal = box.get(k);
+            if (rawVal is! String) continue;
+            try {
+              final decoded = jsonDecode(rawVal);
+              if (decoded is Map) {
+                for (final n in photoNamesForFields(d.photoFields, decoded)) {
+                  final f = await store!.find(n);
+                  if (f != null) stage[n] = f;
+                }
+              }
+            } catch (_) {}
+          }
+        }
+        continue;
+      }
+      final incomingRecords = <String, Object?>{
         for (final r in present[d.id]!)
-          (r as Map)['key'] as String: jsonEncode(r['value']),
+          (r as Map)['key'] as String: r['value'],
+      };
+      final incoming = {
+        for (final e in incomingRecords.entries) e.key: jsonEncode(e.value),
       };
       var add = 0, skip = 0;
       if (replace) {
@@ -1327,16 +1541,41 @@ class BackupService {
           }
         }
         incoming.forEach((k, v) => plan.writes.add(_Write.put(d.box, k, v)));
+        if (stage != null) {
+          for (final val in incomingRecords.values) {
+            if (val is! Map) continue;
+            for (final n in photoNamesForFields(d.photoFields, val)) {
+              final f = session.media[n] ?? await store!.find(n);
+              if (f != null) {
+                stage[n] = f;
+                if (session.media.containsKey(n)) plan.photoCount++;
+              }
+            }
+          }
+        }
         add = incoming.length;
       } else {
-        incoming.forEach((k, v) {
-          if (box.containsKey(k)) {
+        final adds = store == null
+            ? null
+            : plan.addedPhotos.putIfAbsent(store, () => {});
+        final dir = store == null ? null : (await store.photosDir()).path;
+        for (final e in incoming.entries) {
+          if (box.containsKey(e.key)) {
             skip++;
           } else {
-            plan.writes.add(_Write.put(d.box, k, v));
+            plan.writes.add(_Write.put(d.box, e.key, e.value));
             add++;
+            final val = incomingRecords[e.key];
+            if (adds != null && dir != null && val is Map) {
+              for (final n in photoNamesForFields(d.photoFields, val)) {
+                final src = session.media[n];
+                if (src == null || File('$dir/$n').existsSync()) continue;
+                adds[n] = src;
+                plan.photoCount++;
+              }
+            }
           }
-        });
+        }
       }
       plan.added[d.id] = add;
       plan.skipped[d.id] = skip;
@@ -1351,13 +1590,37 @@ class BackupService {
           '${(r as Map)['box']}/${r['key']}': r['value'],
       };
       var add = 0, skip = 0;
+      final docs = await _docsDir();
       for (final s in BackupDomains.settings) {
         final owner = BackupDomains.settingOwners[s.id];
         if (owner != null ? !present.containsKey(owner) : !settingsPresent) {
           continue;
         }
-        final box = await _openBox(s.box);
         final has = incoming.containsKey(s.id);
+        if (s.type == BackupBoxType.jsonFile) {
+          final exists = await File('${docs.path}/${s.key}').exists();
+          if (replace) {
+            if (has) {
+              plan.fileWrites.add(
+                _FileWrite.put(s.key, jsonEncode(incoming[s.id])),
+              );
+              add++;
+            } else if (exists) {
+              plan.fileWrites.add(_FileWrite.remove(s.key));
+            }
+          } else if (has) {
+            if (exists) {
+              skip++;
+            } else {
+              plan.fileWrites.add(
+                _FileWrite.put(s.key, jsonEncode(incoming[s.id])),
+              );
+              add++;
+            }
+          }
+          continue;
+        }
+        final box = await _openBox(s.box);
         if (!replace && s.id == BackupDomains.activeProfileSetting) {
           continue; // handled with the merged profile list below
         }

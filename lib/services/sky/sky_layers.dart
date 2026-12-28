@@ -340,6 +340,12 @@ class StarFinderPrefsStore {
     } catch (_) {}
   }
 
+  /// Clears the in-memory cache so the next [load] reads from disk (e.g.
+  /// after restoring a backup).
+  static void clearMemoryCache() {
+    _memory = null;
+  }
+
   @visibleForTesting
   static void debugReset() {
     _memory = null;
