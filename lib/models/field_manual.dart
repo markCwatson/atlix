@@ -55,7 +55,7 @@ enum Season {
   const Season(this.label);
 }
 
-/// The eight categories, in survival-priority order. The last one,
+/// The ten categories, in survival-priority order. The last one,
 /// Sanitation Protocols, is a tongue-in-cheek chapter.
 enum FieldCategory {
   priorities('Priorities & First Aid'),
@@ -65,6 +65,8 @@ enum FieldCategory {
   knots('Knots & Campcraft'),
   navigation('Navigation & Signaling'),
   hazards('Regional Hazards & Foraging'),
+  fishing('Fishing, Cleaning & Cooking Fish'),
+  game('Field Dressing & Butchering Game'),
   sanitation('Sanitation Protocols');
 
   final String label;

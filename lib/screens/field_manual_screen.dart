@@ -12,6 +12,8 @@ IconData fieldCategoryIcon(FieldCategory c) => switch (c) {
   FieldCategory.knots => Icons.cable,
   FieldCategory.navigation => Icons.explore_outlined,
   FieldCategory.hazards => Icons.warning_amber_rounded,
+  FieldCategory.fishing => Icons.phishing,
+  FieldCategory.game => Icons.outdoor_grill,
   FieldCategory.sanitation => Icons.wc,
 };
 
@@ -23,6 +25,8 @@ Color fieldCategoryColor(FieldCategory c) => switch (c) {
   FieldCategory.knots => Colors.amberAccent,
   FieldCategory.navigation => Colors.tealAccent,
   FieldCategory.hazards => Colors.lightGreenAccent,
+  FieldCategory.fishing => Colors.cyanAccent,
+  FieldCategory.game => Colors.orangeAccent,
   FieldCategory.sanitation => Colors.purpleAccent,
 };
 

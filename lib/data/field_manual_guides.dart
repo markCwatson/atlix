@@ -1127,7 +1127,351 @@ const List<FieldGuide> kFieldGuides = [
     source: 'FM 21-76 edible plants, regional extension service guides',
   ),
 
-  // ───────────── 8. Sanitation Protocols (tongue-in-cheek) ─────────────
+  // ───────────── 8. Fishing, Cleaning & Cooking Fish ─────────────
+  // Sources (read 2026-12-27):
+  //  - Texas Parks & Wildlife, Learn to Fish: A Basic Guide for the Beginning
+  //    Angler (licence, tackle, Palomar & improved clinch knots, bait, lures,
+  //    structure, cleaning fish):
+  //    https://tpwd.texas.gov/publications/pwdpubs/media/pwd_bk_k0700_0639d.pdf
+  //  - NYS Dept. of Environmental Conservation, Where To Fish: Lakes and Ponds:
+  //    https://dec.ny.gov/things-to-do/freshwater-fishing/learn-to-fish/tips-skills/where-to-fish-lakes-ponds
+  //  - NDSU Extension FN535, Care and Handling of Fish from Stream to Table:
+  //    https://www.ndsu.edu/agriculture/extension/publications/pocket-guide-care-and-handling-fish-stream-table
+  //  - Minnesota DNR, Filleting Your Catch:
+  //    https://www.dnr.state.mn.us/minnaqua/et/filleting.html
+  //  - NC Sea Grant, Market Forms of Fresh Fish and Cleaning Methods:
+  //    https://ncseagrant.ncsu.edu/mariners-menu/market-forms-of-fresh-fish-and-cleaning-methods/
+  //  - NSW Dept. of Primary Industries, Humane harvest and responsible fish
+  //    utilisation (percussive stunning, bleeding, ice slurry):
+  //    https://www.dpi.nsw.gov.au/dpi/fishing/recreational-fishing/responsible-fishing/fishing-ethical-and-respectfully/humane-harvesting
+  //  - USDA FSIS Safe Minimum Internal Temperature Chart (fish 145 °F):
+  //    https://www.fsis.usda.gov/food-safety/safe-food-handling-and-preparation/food-safety-basics/safe-temperature-chart
+  //  - Health Canada, Safe cooking temperatures (fish 70 °C / 158 °F):
+  //    https://www.canada.ca/en/health-canada/services/general-food-safety-tips/safe-internal-cooking-temperatures.html
+  //  - FDA, Selecting and Serving Fresh and Frozen Seafood Safely:
+  //    https://www.fda.gov/food/buy-store-serve-safe-food/selecting-and-serving-fresh-and-frozen-seafood-safely
+  //  - CDC, About Anisakiasis (FDA freezing parameters for parasites):
+  //    https://www.cdc.gov/anisakiasis/about/
+  //  - BC Centre for Disease Control, Sushi Safety (parasite freezing):
+  //    https://www.bccdc.ca/resource-gallery/Documents/Educational%20Materials/EH/FPS/Fish/SushiSafety.pdf
+  //  - US EPA, How Do I Know if a Fish I Caught is Contaminated?:
+  //    https://www.epa.gov/choose-fish-and-shellfish-wisely/how-do-i-know-if-fish-i-caught-contaminated
+  //  - Health Canada, Mercury in Fish:
+  //    https://www.canada.ca/en/health-canada/services/food-nutrition/food-safety/chemical-contaminants/environmental-contaminants/mercury/mercury-fish.html
+  FieldGuide(
+    id: 'fishing_basics',
+    title: 'Fishing Basics: Gear, Knots & Where Fish Hold',
+    subtitle: 'Licence first, simple tackle, two strong knots, fish the structure',
+    category: C.fishing,
+    priority: 2,
+    steps: [
+      'Before you fish, buy the fishing licence your province or state requires and read the current regulations: seasons, catch and size limits, and which baits are legal.',
+      'Basic tackle: a rod and reel, fishing line, hooks, sinkers and a bobber. A spincast outfit is the easiest for beginners. Look behind you and to the side before you cast, and keep a rod\'s length from other anglers.',
+      'Palomar knot: double about 4 in (10 cm) of line into a loop and pass the loop through the hook eye. Tie a loose overhand knot in the doubled line, pass the loop over the whole hook, wet the line and pull the standing line and tag end slowly to tighten.',
+      'Improved clinch knot: pass the line through the hook eye and wrap the tag end 5 times around the standing line. Push the tag end through the small loop next to the eye, then back through the big loop just formed. Wet the line and tighten slowly.',
+      'Bait and lures: worms, crickets, grasshoppers and minnows catch many freshwater fish; cover the hook point for small fish. Lures such as plugs, crankbaits and spoons imitate baitfish. Match the bait or lure to where your target fish feeds.',
+      'Where fish hold: structure gives fish shelter, shade and food. Fish weed-bed edges, lily pads, docks, sunken trees, rocks, overhanging trees, points and inlets. In flowing water, try just downstream of rocks, stumps or piers.',
+    ],
+    regionNotes: {
+      B.borealAcadian:
+          'Check your provincial or state fishing regulations for local seasons, limits and bait rules before you go.',
+      B.subarcticTundra:
+          'Short open-water season and cold water — dress warmly and watch the weather on big lakes.',
+      B.southeastCoastal:
+          'Warm water: fish hold in shade under docks, lily pads and overhanging trees, especially in the heat of the day.',
+    },
+    seasonNotes: {
+      S.spring:
+          'Fish can gather near lake inlets before moving upstream to spawn; check closed seasons before fishing.',
+      S.summer:
+          'Fish seek cooler, shaded or deeper water in the heat of the day; fish shaded structure such as docks and overhanging trees.',
+      S.winter:
+          'Ice fishing: check local ice-thickness advice before going out (see Thin Ice & Cold-Water Immersion).',
+    },
+    mistakes: [
+      'Fishing without a licence or ignoring limits, seasons or bait rules.',
+      'Tightening a knot dry — friction heat weakens the line. Wet it first.',
+      'Casting without looking behind you.',
+      'Releasing fish you kept out of the water too long while deciding — decide right away and release unwanted fish immediately.',
+    ],
+    packItems: [
+      'Fishing licence',
+      'Rod & reel',
+      'Hooks, sinkers & bobbers',
+      'Bait or lures',
+      'Pliers',
+      'Cooler with ice',
+    ],
+    source:
+        'Texas Parks & Wildlife Learn to Fish guide; NYS Dept. of Environmental Conservation; NDSU Extension FN535',
+  ),
+  FieldGuide(
+    id: 'cleaning_fish',
+    title: 'Keeping, Dispatching & Cleaning Fish',
+    subtitle: 'Kill quickly, keep cold, then gut, scale or fillet',
+    category: C.fishing,
+    priority: 2,
+    steps: [
+      'Keep the catch fresh: keep fish alive in a live basket (a stringer can damage the flesh), or put them on ice in a cooler. Keep them out of sunlight and direct heat, and never leave them in the bottom of a hot boat.',
+      'Dispatch a fish you will keep promptly and humanely: a sharp, accurate blow to the head just above the eyes stuns it. Check it is unconscious and repeat if needed, then bleed it. An ice slurry (equal parts crushed ice and water) also dispatches small to medium warm-water fish.',
+      'Gutting: cut along the belly from the vent to the head, remove the entrails, gills and black lining, and scrape out the dark blood streak along the backbone. Rinse the cavity with cold water. Always cut away from yourself.',
+      'Scaling: hold the fish by the tail and scrape from the tail toward the head with a fish scaler, the dull side of a knife or a large spoon. Catfish have no scales — skin them instead.',
+      'Filleting: lay the fish on its side and cut just behind the gill cover and pectoral fin down to the backbone. Turn the blade and follow the backbone to the tail, keeping it flat against the bones. Flip the fish and repeat.',
+      'Skin the fillet skin-side down: hold the tail end and slide the flat blade between flesh and skin. Trim the dark fatty strip along the fillet, rinse in cold water, and keep cleaned fish cold.',
+    ],
+    regionNotes: {
+      B.southeastCoastal:
+          'Saltwater fish are hard to keep alive — dispatch and chill them quickly. Use salt water, not fresh, when cleaning saltwater fish.',
+    },
+    seasonNotes: {
+      S.summer:
+          'Warm water and air spoil fish fast: get them onto ice right away and clean them promptly.',
+      S.winter:
+          'Ice fishing: keep fish covered so they do not freeze and dry out on the ice; clean them before freezing.',
+    },
+    mistakes: [
+      'Letting fish sit warm in the sun or in the bottom of the boat.',
+      'Puncturing the guts, which can spill digestive juices onto the flesh.',
+      'Cutting toward yourself, or filleting with a dull knife.',
+      'Throwing fish remains back into the water — dispose of them properly.',
+    ],
+    packItems: [
+      'Sharp fillet knife',
+      'Fish scaler or spoon',
+      'Cutting board',
+      'Cooler with ice',
+      'Plastic bags',
+      'Paper towels',
+    ],
+    source:
+        'NDSU Extension FN535; Minnesota DNR filleting guide; NC Sea Grant; Texas Parks & Wildlife; NSW Dept. of Primary Industries',
+  ),
+  FieldGuide(
+    id: 'cooking_fish_safely',
+    title: 'Storing & Cooking Fish Safely',
+    subtitle: 'Keep it cold, cook it through, check local advisories',
+    category: C.fishing,
+    priority: 2,
+    steps: [
+      'Clean and cool fish as soon as possible. Store cleaned fish in a covered container in the refrigerator at 40 °F (4 °C) or below and use within two days.',
+      'To freeze, clean the fish first. Wrap portions tightly in moisture-proof freezer wrap, press out the air, label and date, and freeze at 0 °F (−18 °C) or lower.',
+      'Cook fish to 145 °F (63 °C) internal temperature (USDA); Health Canada advises 70 °C (158 °F). Without a thermometer, the flesh should be opaque and separate easily with a fork.',
+      'Baking, broiling and frying suit fish. Keep raw fish away from cooked food, and wash hands, knives and boards with warm soapy water after handling raw fish.',
+      'Contaminants collect in the skin, fat and organs. Check your state, provincial or local fish consumption advisory before eating fish you catch, and remove the skin and fatty areas, including the dark strip along the fillet.',
+      'Parasites: cook fish thoroughly. If you eat fish raw, use fish frozen to kill parasites: −4 °F (−20 °C) or below for 7 days. Freezing does not kill all harmful germs, and pregnant women, young children, older adults and people with weakened immune systems should avoid raw fish.',
+    ],
+    regionNotes: {
+      B.borealAcadian:
+          'Provinces and states post consumption advisories for fish caught in local waters — check the advisory for the water you fish, and look for warning signs at the shore.',
+    },
+    seasonNotes: {
+      S.summer:
+          'Never leave fish or other perishable food out for more than 2 hours, or 1 hour above 90 °F (32 °C).',
+    },
+    mistakes: [
+      'Eating fish from waters under an advisory without checking it.',
+      'Freezing whole, uncleaned fish — clean fish before freezing.',
+      'Using bread bags or waxed paper as freezer wrap — they let in air and cause freezer burn.',
+      'Assuming a home freezer is cold enough to kill parasites — check it with a freezer thermometer.',
+    ],
+    packItems: [
+      'Food thermometer',
+      'Freezer wrap & bags',
+      'Cooler with ice',
+    ],
+    source:
+        'USDA FSIS; Health Canada; FDA seafood safety; CDC (anisakiasis); BC Centre for Disease Control; US EPA; NDSU Extension FN535; Minnesota DNR',
+  ),
+
+  // ───────────── 9. Field Dressing & Butchering Game ─────────────
+  // Sources (read 2026-12-27):
+  //  - Penn State Extension, Field Dressing Deer Pocket Guide:
+  //    https://extension.psu.edu/field-dressing-deer-pocket-guide
+  //  - NDSU Extension FN536, Care and Handling of Deer and Elk:
+  //    https://www.ndsu.edu/agriculture/extension/publications/pocket-guide-care-and-handling-deer-and-elk
+  //  - NDSU Extension FN125, Wild Side of the Menu No. 2: Field to Freezer
+  //    (skinning, muscle boning):
+  //    https://www.ndsu.edu/agriculture/extension/publications/wild-side-menu-no-2-field-freezer
+  //  - Montana State University Extension, Field Care of Harvested Big Game:
+  //    https://animalrangeextension.montana.edu/wildlife/hunting/field-care-of-big-game.html
+  //  - Missouri Dept. of Conservation, Field Dressing Your Deer:
+  //    https://mdc.mo.gov/hunting-trapping/species/deer/deer-hunting-getting-started/field-dressing-your-deer
+  //  - Missouri Dept. of Conservation, How to Clean a Squirrel:
+  //    https://mdc.mo.gov/hunting-trapping/species/squirrel/how-clean-squirrel
+  //  - NC State Extension / 4-H, Wild Game: From Field to Table:
+  //    https://content.ces.ncsu.edu/pdf/wild-game-from-field-to-table/2014-09-29/wild-game-from-field-to-table.pdf
+  //  - Oregon Dept. of Fish & Wildlife, How to hunt rabbit (dressing, tularemia):
+  //    https://myodfw.com/articles/how-hunt-rabbit
+  //  - NDSU Extension FN537, Care and Handling of Game Birds:
+  //    https://www.ndsu.edu/agriculture/extension/publications/pocket-guide-care-and-handling-game-birds-field-table
+  //  - Clemson Extension HGIC 3515, Safe Handling of Wild Game Birds:
+  //    https://hgic.clemson.edu/factsheet/safe-handling-of-wild-game-birds/
+  //  - CDC, About Chronic Wasting Disease:
+  //    https://www.cdc.gov/chronic-wasting/about/
+  //  - CDC, Preventing Tularemia: https://www.cdc.gov/tularemia/prevention/
+  //  - Nova Scotia DNR, Hunting and Furharvesting Summary of Regulations
+  //    (deer tagging):
+  //    https://novascotia.ca/natr/hunt/pdf/Hunting-and-Furharvesting-Summary-of-Regulations.pdf
+  //  - USDA FSIS Safe Minimum Internal Temperature Chart; Health Canada Safe
+  //    cooking temperatures (URLs above).
+  FieldGuide(
+    id: 'field_dressing_deer',
+    title: 'Field Dressing a Deer',
+    subtitle: 'Tag it, glove up, remove the entrails cleanly, cool the cavity',
+    category: C.game,
+    seasons: {S.fall, S.winter},
+    priority: 2,
+    steps: [
+      'Make sure the deer is dead: watch from a short distance, approach from behind its head, and touch the eye with a stick — no blink means it is dead. Tag it as your local law requires before moving it (in Nova Scotia, cut out the deer tag as soon as you kill it and keep the tag with the deer).',
+      'Put on disposable or rubber gloves and use a sharp knife. Prop the deer on its back, front end higher if you can, and spread the hind legs.',
+      'Start at the breastbone and open the belly along the midline toward the pelvis. Lift the skin and muscle, keep the blade facing up, and push the entrails away from the blade with two fingers so you do not pierce the stomach or intestines.',
+      'Split the breastbone to open the chest. Cut around the anus to free it, tie it off with string, and carefully cut around the urethra without severing it, so urine does not spill.',
+      'Reach into the chest and cut the windpipe and esophagus free, then cut the diaphragm away from the rib cage. Roll the deer onto its side and pull the entrails out. Save the heart and liver in bags and chill them if you eat them.',
+      'Clean, air and dry the cavity: remove dirt, hair and blood, wipe it dry, and prop it open with a clean stick. In warm weather put bags of ice or snow in the cavity. Do not eat the meat if the organs smell bad, are discoloured or look abnormal.',
+    ],
+    regionNotes: {
+      B.borealAcadian:
+          'Nova Scotia: keep the head attached to at least one front quarter until you have reported the harvest, and submit your Deer Hunting Report within 24 hours of the kill (or of leaving camp).',
+    },
+    seasonNotes: {
+      S.fall:
+          'Early-season hunts can be warm: dress the deer right away and cool it quickly.',
+      S.winter:
+          'Cold weather helps cooling, but do not let the carcass freeze solid, which can toughen the meat.',
+    },
+    mistakes: [
+      'Puncturing the stomach, intestines or bladder — gut contents and urine taint the meat.',
+      'Waiting hours to dress the deer — body heat speeds spoilage.',
+      'Carrying the deer on your shoulders out of the woods — another hunter could mistake it for game. Drag or cart it.',
+      'Using kitchen knives for field dressing in CWD areas.',
+    ],
+    packItems: [
+      'Deer tag & licence',
+      'Sharp knife',
+      'Disposable gloves',
+      'Small saw',
+      'Rope or cord',
+      'Clean cloths or paper towels',
+      'Plastic bags',
+    ],
+    source:
+        'Penn State Extension; NDSU Extension FN536 & FN125; Montana State University Extension; Missouri Dept. of Conservation; Nova Scotia DNR hunting regulations',
+  ),
+  FieldGuide(
+    id: 'skinning_quartering_deer',
+    title: 'Skinning & Quartering a Deer',
+    subtitle: 'Pull the hide, then take off shoulders, hind legs and loins',
+    category: C.game,
+    seasons: {S.fall, S.winter},
+    priority: 2,
+    steps: [
+      'In cool weather leave the hide on while transporting and cooling — it keeps the carcass clean and stops it drying out. In hot weather skin sooner so the carcass cools, and protect it from flies.',
+      'Hang the carcass or lay it on a clean surface. Remove the lower legs: the forelegs at the knee joint and the hind legs at the joint below the hock.',
+      'Open the hide from the hind end down each leg and along the midline. Use the knife as little as possible: pull and fist the hide off over the hindquarters, back, shoulders and neck. Keep hair off the meat.',
+      'Shoulders: cut between the chest and each front leg, follow under the shoulder blade and remove the shoulder.',
+      'Hind legs: cut behind and along the hip (pelvic) bone and free the leg bone from the hip joint. Loins (backstraps): cut along the ribs and peel each loin from the groove beside the backbone. Strip the tenderloins from inside the cavity.',
+      'Trim off the rest of the usable meat from the neck, ribs and shanks for grinding. Trim away fat, bloodshot or damaged meat, bone chips and hair. Wrap tightly, label, date and freeze.',
+    ],
+    regionNotes: {
+      B.borealAcadian:
+          'In cool weather (about 28 to 35 °F / −2 to 2 °C), wrap the carcass or quarters in a sheet and hang them in a ventilated shed.',
+    },
+    seasonNotes: {
+      S.fall: 'Warm spells: get the meat into a cooler or refrigerator quickly.',
+    },
+    mistakes: [
+      'Cutting into the meat while skinning instead of pulling the hide.',
+      'Leaving hair on the meat — it can taint the flavour.',
+      'Aging meat without a proper cooler — it spoils or dries out.',
+      'Poor wrapping — air causes freezer burn.',
+    ],
+    packItems: [
+      'Skinning knife & boning knife',
+      'Gambrel & rope',
+      'Game bags',
+      'Freezer wrap & labels',
+    ],
+    source:
+        'NDSU Extension FN125 (Wild Side of the Menu No. 2: Field to Freezer); Montana State University Extension; NDSU Extension FN536',
+  ),
+  FieldGuide(
+    id: 'small_game_and_birds',
+    title: 'Small Game, Upland Birds & Waterfowl',
+    subtitle: 'Rabbits, squirrels, grouse, pheasant and ducks: clean, cool, cook',
+    category: C.game,
+    seasons: {S.fall, S.winter},
+    priority: 2,
+    steps: [
+      'Wear latex or rubber gloves when handling rabbits, hares, squirrels and other rodents — tularemia ("rabbit fever") spreads through contact with infected animals. Do not eat animals that look sick.',
+      'Rabbits and squirrels: field dress promptly. Open the belly from the pelvis to the ribs without puncturing the entrails or gall bladder, and pull the entrails out. On a rabbit, check the liver for spots; if you see any, do not eat it.',
+      'Skinning small game: remove the head, feet and tail, make a small cut across the back, and pull the hide off in both directions with your fingers. Keep hair off the meat, then rinse and chill.',
+      'Game birds: remove the entrails and the crop as soon as possible, because grain in the crop can ferment. Leave any identification mark the regulations require, and wipe the cavity with a clean cloth — not grass or snow.',
+      'Upland birds such as grouse, pheasant and quail can be plucked or skinned. Ducks and geese are usually plucked: remove the wings at the joints and the head, and scald in hot water (145 °F / 63 °C) to loosen feathers.',
+      'Cool birds quickly: do not pile warm birds together, and keep them in a cooler on ice, never in a closed trunk. Refrigerate at 40 °F (4 °C) or below and cook game birds to 165 °F (74 °C).',
+    ],
+    regionNotes: {
+      B.plainsPrairie:
+          'Carry a cooler with ice for birds on warm early-season hunts.',
+    },
+    seasonNotes: {
+      S.fall: 'Early seasons can be warm — dress and cool small game and birds right away.',
+    },
+    mistakes: [
+      'Handling rabbits or squirrels with bare hands.',
+      'Leaving the crop or entrails in a bird.',
+      'Stacking warm birds in a pile or leaving them in a hot trunk.',
+      'Eating a rabbit whose liver has spots.',
+    ],
+    packItems: [
+      'Sharp knife',
+      'Disposable gloves',
+      'Game bag',
+      'Cooler with ice',
+      'Plastic bags',
+    ],
+    source:
+        'Missouri Dept. of Conservation (squirrel); Oregon Dept. of Fish & Wildlife (rabbit); NC State Extension 4-H; NDSU Extension FN537; Clemson Extension; CDC (tularemia)',
+  ),
+  FieldGuide(
+    id: 'game_meat_safety',
+    title: 'Game Meat Safety: CWD, Handling & Cooking',
+    subtitle: 'Test where advised, handle cleanly, cook to safe temperatures',
+    category: C.game,
+    seasons: {S.fall, S.winter},
+    priority: 2,
+    steps: [
+      'Chronic wasting disease (CWD) affects deer, elk, moose and similar animals. Do not shoot, handle or eat animals that look sick or act strangely, and do not touch or eat animals found dead.',
+      'Check your state or provincial wildlife agency\'s CWD rules before you hunt, and follow its testing guidance. Strongly consider having deer or elk tested before eating the meat; if it tests positive, do not eat it.',
+      'When field dressing, wear latex or rubber gloves, avoid the brain, spinal cord, eyes, spleen and lymph nodes, and do not use knives or tools from your kitchen. Ask processors to handle your animal separately.',
+      'Cool meat quickly and keep it cold: refrigerate at 40 °F (4 °C) or below. Wash hands, knives and cutting boards with warm soapy water, and keep raw meat away from other foods.',
+      'USDA safe minimum internal temperatures: ground meat 160 °F (71 °C); steaks, chops and roasts 145 °F (63 °C) with at least a 3-minute rest; poultry 165 °F (74 °C). Use a food thermometer.',
+      'Health Canada advises 74 °C (165 °F) for game meats, including ground venison and sausage, and for game bird and waterfowl pieces; whole game birds 82 °C (180 °F). Cook game thoroughly.',
+    ],
+    regionNotes: {
+      B.plainsPrairie:
+          'CWD rules differ between states and provinces, including rules on moving carcasses — check the agency where you hunt and any you travel through.',
+      B.mountainAlpine:
+          'Follow your local wildlife agency\'s guidance on CWD testing and on moving carcasses.',
+    },
+    seasonNotes: {
+      S.fall: 'Warm early seasons: cool carcasses quickly and keep them out of the sun.',
+    },
+    mistakes: [
+      'Eating meat from an animal that tested positive for CWD.',
+      'Sawing through the spine or handling the brain without need.',
+      'Judging doneness by colour instead of a thermometer.',
+      'Thawing meat on the counter — thaw in the refrigerator.',
+    ],
+    packItems: [
+      'Disposable gloves',
+      'Food thermometer',
+      'Soap & water or wipes',
+    ],
+    source:
+        'CDC (chronic wasting disease, tularemia); NDSU Extension FN536; USDA FSIS; Health Canada',
+  ),
+
+  // ───────────── 10. Sanitation Protocols (tongue-in-cheek) ─────────────
   // Joke chapter: deadpan tone, but the Leave No Trace facts are real
   // (cathole 15–20 cm deep, 60 m / 200 ft from water, trails and camps,
   // pack out toilet paper).
