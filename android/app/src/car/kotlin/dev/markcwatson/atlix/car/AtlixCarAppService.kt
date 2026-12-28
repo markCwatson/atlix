@@ -108,8 +108,9 @@ class CarMapRenderer(private val metricProvider: () -> Boolean) : MapboxCarMapOb
         circles?.let { m ->
             m.deleteAll()
             m.create(snap.waypoints.map {
+                val circleColor = if (runCatching { Color.parseColor(it.color) }.isSuccess) it.color else "#FF9800"
                 CircleAnnotationOptions().withPoint(Point.fromLngLat(it.pos.lon, it.pos.lat))
-                    .withCircleColor(it.color).withCircleRadius(8.0)
+                    .withCircleColor(circleColor).withCircleRadius(8.0)
                     .withCircleStrokeColor("#FFFFFF").withCircleStrokeWidth(2.0)
             })
             snap.camp?.let {
@@ -275,11 +276,14 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
 
     private fun metric() = CarBridge.snapshot.metric
 
-    private fun dist(m: Double): Distance = if (metric()) {
-        if (m >= 1000) Distance.create(m / 1000, Distance.UNIT_KILOMETERS) else Distance.create(m, Distance.UNIT_METERS)
-    } else {
-        val mi = m / 1609.344
-        if (mi >= 0.2) Distance.create(mi, Distance.UNIT_MILES) else Distance.create(m * 3.28084, Distance.UNIT_FEET)
+    private fun dist(raw: Double): Distance {
+        val m = if (raw.isFinite() && raw >= 0.0) raw else 0.0
+        return if (metric()) {
+            if (m >= 1000) Distance.create(m / 1000, Distance.UNIT_KILOMETERS) else Distance.create(m, Distance.UNIT_METERS)
+        } else {
+            val mi = m / 1609.344
+            if (mi >= 0.2) Distance.create(mi, Distance.UNIT_MILES) else Distance.create(m * 3.28084, Distance.UNIT_FEET)
+        }
     }
 
     fun startNavigation(t: CarTarget) {
@@ -448,9 +452,10 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
         val s = step
         if (target != null && s != null) {
             b.setNavigationInfo(RoutingInfo.Builder().setCurrentStep(s, dist(stepDistance)).build())
-            val arrive = DateTimeWithZone.create(System.currentTimeMillis() + (seconds * 1000).toLong(), TimeZone.getDefault())
+            val remSecs = if (seconds.isFinite() && seconds >= 0.0) seconds.toLong() else 0L
+            val arrive = DateTimeWithZone.create(System.currentTimeMillis() + remSecs * 1000L, TimeZone.getDefault())
             b.setDestinationTravelEstimate(
-                TravelEstimate.Builder(dist(total), arrive).setRemainingTimeSeconds(seconds.toLong()).build())
+                TravelEstimate.Builder(dist(total), arrive).setRemainingTimeSeconds(remSecs).build())
         }
         b.setPanModeListener { }
         return b.build()
@@ -475,10 +480,12 @@ class WaypointListScreen(
             .sortedBy { it.second }
             .forEach { (w, _) -> targets.add(CarTarget(w.id, w.name, w.pos) to w.type) }
         val items = ItemList.Builder()
-        targets.take(limit).forEach { (t, label) ->
+        targets.take(limit.coerceAtLeast(1)).forEach { (t, label) ->
             val d = here?.let { CarGeo.format(CarGeo.distance(it, t.pos), snap.metric) }
-            items.addItem(Row.Builder().setTitle(t.name.ifEmpty { label })
-                .addText(listOfNotNull(d, label).joinToString(" · "))
+            val sub = listOfNotNull(d, label.ifBlank { null }).joinToString(" · ")
+            val row = Row.Builder().setTitle(t.name.ifBlank { label.ifBlank { "Waypoint" } })
+            if (sub.isNotBlank()) row.addText(sub)
+            items.addItem(row
                 .setMetadata(Metadata.Builder().setPlace(
                     Place.Builder(CarLocation.create(t.pos.lat, t.pos.lon)).setMarker(PlaceMarker.Builder().build()).build()
                 ).build())
