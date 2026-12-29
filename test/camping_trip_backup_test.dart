@@ -149,9 +149,29 @@ void main() {
 
   Object roundJson(Object? v) => jsonDecode(jsonEncode(v)) as Object;
 
+  File photoIn(Directory root, String name) => File(
+    '${root.path}/Documents/${SavedPhotoStore.waypointFolderName}/$name',
+  );
+  List<int> photoBytes(String name) =>
+      List<int>.generate(6000, (i) => (i * 7 + name.length) % 256);
+
+  CampingTrip completedTrip() => fullTrip().copyWith(
+    status: CampingTripStatus.completed,
+    startedAt: DateTime(2026, 12, 30, 11, 5),
+    endedAt: DateTime(2027, 1, 1, 13, 40),
+    photoPaths: const ['ctrip-one.jpg', 'ctrip-second.jpg'],
+    offlineRegionId: 'keji-weekend',
+    updatedAt: DateTime(2027, 1, 1, 13, 40),
+  );
+
   Future<File> exportFromA(CampingTrip trip) async {
     Hive.init('${deviceA.path}/hive');
     final service = makeService(deviceA);
+    for (final p in trip.photoPaths) {
+      photoIn(deviceA, p)
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(photoBytes(p));
+    }
     StarFinderPrefsStore.debugDirectoryPath = '${deviceA.path}/Documents';
     for (final r in routes) {
       await GpxRouteService().save(r);
@@ -225,6 +245,9 @@ void main() {
       );
     }
     expect(links.summary, '2 camps · 3 routes · 3 waypoints');
+    for (final p in back.photoPaths) {
+      expect(photoIn(deviceB, p).readAsBytesSync(), photoBytes(p));
+    }
   }
 
   test(
@@ -238,6 +261,22 @@ void main() {
       await expectRestored(trip);
     },
   );
+
+  for (final mode in [BackupImportMode.replace, BackupImportMode.merge]) {
+    test('a completed trip with photos round-trips on ${mode.name}', () async {
+      final trip = completedTrip();
+      final file = await exportFromA(trip);
+      final b = await startB();
+      expect(photoIn(deviceB, 'ctrip-one.jpg').existsSync(), isFalse);
+      await importInto(b, file, mode);
+      await expectRestored(trip);
+      final back = (await CampingStorageService().loadTrip(trip.id))!;
+      expect(back.isCompleted, isTrue);
+      expect(back.startedAt!.isAtSameMomentAs(trip.startedAt!), isTrue);
+      expect(back.endedAt!.isAtSameMomentAs(trip.endedAt!), isTrue);
+      expect(back.photoPaths, trip.photoPaths);
+    });
+  }
 
   test('merge keeps ids so trip links still resolve', () async {
     final trip = fullTrip();

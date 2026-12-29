@@ -116,6 +116,8 @@ void main() {
         'waypoint_photos/wp-2_legacy.jpg': _fakePhotoBytes('wp2leg', 6543),
         'waypoint_photos/camp-1_view.jpg': _fakePhotoBytes('camp1', 11223),
         'waypoint_photos/camp-2_legacy.jpg': _fakePhotoBytes('camp2leg', 7777),
+        'waypoint_photos/ctrip-a.jpg': _fakePhotoBytes('tripa', 5000),
+        'waypoint_photos/ctrip-b.jpg': _fakePhotoBytes('tripb', 3000),
         'identification_photos/tr-deer.jpg': _fakePhotoBytes('tr1', 15000),
         'identification_photos/tr-bear.jpg': _fakePhotoBytes('tr2', 9500),
         'identification_photos/pl-spruce.jpg': _fakePhotoBytes('pl1', 10240),
@@ -131,6 +133,11 @@ void main() {
         ..writeAsBytesSync(
           expectedPhotoBytes['waypoint_photos/wp-2_legacy.jpg']!,
         );
+      for (final n in ['ctrip-a.jpg', 'ctrip-b.jpg']) {
+        File('${wpDirA.path}/$n').writeAsBytesSync(
+          expectedPhotoBytes['waypoint_photos/$n']!,
+        );
+      }
       File('${wpDirA.path}/camp-1_view.jpg').writeAsBytesSync(
         expectedPhotoBytes['waypoint_photos/camp-1_view.jpg']!,
       );
@@ -302,6 +309,11 @@ void main() {
           'routeIds': ['r-1'],
           'hikeIds': ['hike-1'],
           'waypointIds': ['wp-1', 'gone-poi'],
+          'status': 'completed',
+          'startedAt': '2026-10-10T14:00:00.000Z',
+          'endedAt': '2026-10-11T18:30:00.000Z',
+          'photoPaths': ['ctrip-a.jpg', 'ctrip-b.jpg'],
+          'offlineRegionId': 'keji',
           'days': [
             {
               'dayNumber': 1,
@@ -475,6 +487,11 @@ void main() {
       expect(campTripB.partyDogs, 1);
       expect(campTripB.savedWeather(0)!.overnightLowF, 39.0);
       expect(campTripB.savedWeather(0)!.fetchedAt, DateTime(2026, 10, 8, 9, 30));
+      expect(campTripB.status, CampingTripStatus.completed);
+      expect(campTripB.startedAt, DateTime.utc(2026, 10, 10, 14));
+      expect(campTripB.endedAt, DateTime.utc(2026, 10, 11, 18, 30));
+      expect(campTripB.photoPaths, ['ctrip-a.jpg', 'ctrip-b.jpg']);
+      expect(campTripB.offlineRegionId, 'keji');
       expect(campTripB.routeIds, ['r-1']);
       expect(campTripB.hikeIds, ['hike-1']);
       expect(campTripB.waypointIds, ['wp-1', 'gone-poi']);
@@ -532,6 +549,15 @@ void main() {
       await (await Hive.openBox<String>('camping_my_camps_v1')).put(
         'local-camp',
         jsonEncode(myCampJson('local-camp', photoPath: 'local-camp.jpg')),
+      );
+      final tripBytes = _fakePhotoBytes('local-trip', 2048);
+      File('${wpDirA.path}/local-trip.jpg').writeAsBytesSync(tripBytes);
+      await (await Hive.openBox<String>('camping_trips_v1')).put(
+        'local-trip',
+        jsonEncode({
+          ...campingTripJson('local-trip'),
+          'photoPaths': ['local-trip.jpg'],
+        }),
       );
 
       // Craft an older v1 backup containing only waypoints (no my_camps domain)
@@ -596,6 +622,7 @@ void main() {
       expect(myCampsBox.containsKey('local-camp'), isTrue);
       final photos = await snapshotPhotos(deviceA);
       expect(photos['waypoint_photos/local-camp.jpg'], campBytes);
+      expect(photos['waypoint_photos/local-trip.jpg'], tripBytes);
       expect(photos['waypoint_photos/old-wp.jpg'], wpBytes);
     },
   );

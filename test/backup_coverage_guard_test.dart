@@ -234,14 +234,34 @@ void main() {
           hikeIds: ['h1'],
         ),
       ],
+      status: CampingTripStatus.completed,
+      startedAt: DateTime(2026, 12, 30, 10),
+      endedAt: DateTime(2026, 12, 31, 15),
+      photoPaths: const ['ctrip-a.jpg', 'ctrip-b.jpg'],
+      offlineRegionId: 'plan',
       createdAt: at,
       updatedAt: at,
     );
     final decoded = jsonDecode(jsonEncode(trip.toJson())) as Map<String, dynamic>;
     decodeKeyedValue('camping_trips', 't1', decoded);
-    for (final field in ['routeIds', 'hikeIds', 'waypointIds', 'days']) {
+    for (final field in [
+      'routeIds',
+      'hikeIds',
+      'waypointIds',
+      'days',
+      'status',
+      'startedAt',
+      'endedAt',
+      'photoPaths',
+      'offlineRegionId',
+    ]) {
       expect(decoded[field], isNotEmpty, reason: field);
     }
     expect(CampingTrip.fromJson(decoded), trip);
+    expect(domain.waypointPhotos, isTrue);
+    expect(
+      BackupService.photoNamesForFields(domain.photoFields, decoded),
+      trip.photoPaths,
+    );
   });
 }
