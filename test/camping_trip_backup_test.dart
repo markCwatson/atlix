@@ -95,7 +95,10 @@ void main() {
   CampingTrip fullTrip() {
     final start = DateTime(2026, 12, 30);
     final nights = [
-      campingNight('b', 1).copyWith(notes: 'Lakeside'),
+      campingNight(
+        'b',
+        1,
+      ).copyWith(notes: 'Lakeside').withSite('14', 'RSV-8891'),
       campingNight('a', 2),
     ];
     final forecast = campingForecast(start, hourly: true);
@@ -117,6 +120,9 @@ void main() {
       partyAdults: 2,
       partyKids: 1,
       partyDogs: 1,
+      sleepingBagF: 14,
+      checkFireRestrictions: true,
+      fireNote: 'No fires after 2 PM',
       weatherByNight: [
         for (var i = 0; i < nights.length; i++)
           CampingForecast.snapshot(
@@ -202,6 +208,11 @@ void main() {
 
   Future<void> expectRestored(CampingTrip trip) async {
     final back = (await CampingStorageService().loadTrip(trip.id))!;
+    expect(back.sleepingBagF, 14);
+    expect(back.checkFireRestrictions, isTrue);
+    expect(back.fireNote, 'No fires after 2 PM');
+    expect(back.nights.first.siteNumber, '14');
+    expect(back.nights.first.permitNumber, 'RSV-8891');
     expect(back, trip);
     expect(roundJson(back.toJson()), roundJson(trip.toJson()));
     expect(back.startDate, trip.startDate);

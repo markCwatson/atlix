@@ -2,6 +2,13 @@ import 'package:equatable/equatable.dart';
 
 import 'trip.dart';
 
+/// Trimmed text, or null when blank or not text.
+String? _text(Object? v) {
+  if (v is! String) return null;
+  final t = v.trim();
+  return t.isEmpty ? null : t;
+}
+
 /// One night's camp stop in a multi-night [CampingTrip].
 class CampingTripNight extends Equatable {
   final String id;
@@ -13,6 +20,12 @@ class CampingTripNight extends Equatable {
   final String? sourceLabel;
   final String? notes;
 
+  /// Permit or reservation number for this night.
+  final String? permitNumber;
+
+  /// Campsite number at this camp.
+  final String? siteNumber;
+
   const CampingTripNight({
     required this.id,
     required this.nightNumber,
@@ -22,7 +35,23 @@ class CampingTripNight extends Equatable {
     this.campsiteId,
     this.sourceLabel,
     this.notes,
+    this.permitNumber,
+    this.siteNumber,
   });
+
+  /// This night with its site and permit numbers replaced; blank clears.
+  CampingTripNight withSite(String? site, String? permit) => CampingTripNight(
+    id: id,
+    nightNumber: nightNumber,
+    campName: campName,
+    lat: lat,
+    lon: lon,
+    campsiteId: campsiteId,
+    sourceLabel: sourceLabel,
+    notes: notes,
+    permitNumber: _text(permit),
+    siteNumber: _text(site),
+  );
 
   CampingTripNight copyWith({
     int? nightNumber,
@@ -41,6 +70,8 @@ class CampingTripNight extends Equatable {
     campsiteId: campsiteId ?? this.campsiteId,
     sourceLabel: sourceLabel ?? this.sourceLabel,
     notes: notes ?? this.notes,
+    permitNumber: permitNumber,
+    siteNumber: siteNumber,
   );
 
   Map<String, dynamic> toJson() => {
@@ -52,6 +83,8 @@ class CampingTripNight extends Equatable {
     if (campsiteId != null) 'campsiteId': campsiteId,
     if (sourceLabel != null) 'sourceLabel': sourceLabel,
     if (notes != null) 'notes': notes,
+    if (permitNumber != null) 'permitNumber': permitNumber,
+    if (siteNumber != null) 'siteNumber': siteNumber,
   };
 
   factory CampingTripNight.fromJson(Map<String, dynamic> json) =>
@@ -64,6 +97,8 @@ class CampingTripNight extends Equatable {
         campsiteId: json['campsiteId'] as String?,
         sourceLabel: json['sourceLabel'] as String?,
         notes: json['notes'] as String?,
+        permitNumber: _text(json['permitNumber']),
+        siteNumber: _text(json['siteNumber']),
       );
 
   @override
@@ -76,6 +111,8 @@ class CampingTripNight extends Equatable {
     campsiteId,
     sourceLabel,
     notes,
+    permitNumber,
+    siteNumber,
   ];
 }
 
@@ -289,6 +326,14 @@ class CampingTrip extends Equatable {
 
   /// Offline map region downloaded for this trip, by id.
   final String? offlineRegionId;
+
+  /// Sleeping bag temperature rating in °F, when given.
+  final double? sleepingBagF;
+
+  /// Reminder to check local fire restrictions, and the user's own note.
+  final bool checkFireRestrictions;
+  final String? fireNote;
+
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -315,6 +360,9 @@ class CampingTrip extends Equatable {
     this.endedAt,
     this.photoPaths = const [],
     this.offlineRegionId,
+    this.sleepingBagF,
+    this.checkFireRestrictions = false,
+    this.fireNote,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -484,6 +532,10 @@ class CampingTrip extends Equatable {
     DateTime? endedAt,
     List<String>? photoPaths,
     String? offlineRegionId,
+    double? sleepingBagF,
+    bool clearSleepingBag = false,
+    bool? checkFireRestrictions,
+    String? fireNote,
     DateTime? updatedAt,
   }) => CampingTrip(
     id: id,
@@ -505,6 +557,9 @@ class CampingTrip extends Equatable {
     endedAt: endedAt ?? this.endedAt,
     photoPaths: photoPaths ?? this.photoPaths,
     offlineRegionId: offlineRegionId ?? this.offlineRegionId,
+    sleepingBagF: clearSleepingBag ? null : (sleepingBagF ?? this.sleepingBagF),
+    checkFireRestrictions: checkFireRestrictions ?? this.checkFireRestrictions,
+    fireNote: fireNote == null ? this.fireNote : _text(fireNote),
     createdAt: createdAt,
     updatedAt: updatedAt ?? DateTime.now(),
   );
@@ -530,6 +585,9 @@ class CampingTrip extends Equatable {
     if (endedAt != null) 'endedAt': endedAt!.toUtc().toIso8601String(),
     if (photoPaths.isNotEmpty) 'photoPaths': photoPaths,
     if (offlineRegionId != null) 'offlineRegionId': offlineRegionId,
+    if (sleepingBagF != null) 'sleepingBagF': sleepingBagF,
+    if (checkFireRestrictions) 'checkFireRestrictions': true,
+    if (fireNote != null) 'fireNote': fireNote,
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
   };
@@ -566,6 +624,7 @@ class CampingTrip extends Equatable {
       status = CampingTripStatus.planned;
     }
     final region = json['offlineRegionId'];
+    final bag = json['sleepingBagF'];
     return CampingTrip(
       id: json['id'] as String,
       status: status,
@@ -573,6 +632,9 @@ class CampingTrip extends Equatable {
       endedAt: status == CampingTripStatus.completed ? endedAt : null,
       photoPaths: campingIdList(json['photoPaths']),
       offlineRegionId: region is String && region.isNotEmpty ? region : null,
+      sleepingBagF: bag is num && bag.isFinite ? bag.toDouble() : null,
+      checkFireRestrictions: json['checkFireRestrictions'] == true,
+      fireNote: _text(json['fireNote']),
       routeIds: campingIdList(json['routeIds']),
       hikeIds: campingIdList(json['hikeIds']),
       waypointIds: campingIdList(json['waypointIds']),
@@ -626,6 +688,9 @@ class CampingTrip extends Equatable {
     endedAt?.microsecondsSinceEpoch,
     photoPaths,
     offlineRegionId,
+    sleepingBagF,
+    checkFireRestrictions,
+    fireNote,
     createdAt,
     updatedAt,
   ];

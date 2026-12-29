@@ -77,7 +77,7 @@ media/<file name>
 | `gpx_routes` | `gpx_routes` / `route:<id>` | imported GPX routes, one record per key: `{"key","value"}` |
 | `shotgun_calibrations` | `shotgun_calibrations` / `cal_<id>`, `sessions_<id>` | pattern calibration records and session history |
 | `my_camps` | `camping_my_camps_v1` / `<campId>` | private My Camps pins with `photoPath` → media (`waypoint_photos/`) |
-| `camping_trips` | `camping_trips_v1` / `<tripId>` | multi-night camping trips, start date, party size, nightly camps, saved night forecasts, linked route, hike and waypoint ids, day plans, packing lists, status, start and end times, offline region id, and trip `photoPaths` → media (`waypoint_photos/`) |
+| `camping_trips` | `camping_trips_v1` / `<tripId>` | multi-night camping trips, start date, party size, nightly camps, saved night forecasts, linked route, hike and waypoint ids, day plans, packing lists, status, start and end times, offline region id, sleeping bag rating, fire restriction reminder, nightly site and permit numbers, and trip `photoPaths` → media (`waypoint_photos/`) |
 | `settings` | see below | `{"box","key","value"}` entries (including file-backed preferences) |
 
 Settings entries: `settings` box (`units_system`, `units_temperature`, `activity_profile`, `back_to_camp_target`, `directions_maps_app`, `hike_calorie_body_weight_kg`, `hike_calorie_pack_weight_kg`, `hike_calorie_terrain`, `gps_hud_visible`, `gps_hud_collapsed`, `low_power_mode`), `profiles/active_index`, `gpx_routes/active_route_id`, `waypoint_prefs/recent_types`, `pattern_prefs/hidden_circles`, and `file/star_finder_prefs_v1.json` (Night Sky / Star Finder preferences in Documents).
