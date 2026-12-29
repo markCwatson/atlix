@@ -311,14 +311,23 @@ extension _MapScreenGpxRoute on _MapScreenState {
   /// The compact active-route card, positioned between the two toolbars.
   Widget _gpxRouteCard() {
     return BlocConsumer<GpxRouteCubit, GpxRouteState>(
-      listenWhen: (a, b) =>
-          a.activeRouteId != b.activeRouteId ||
+      listenWhen: (a, b) {
+        // A route was just put on the map: clear the menu off it.
+        if (b.activeRouteId != null &&
+            b.visible &&
+            (a.showSeq != b.showSeq ||
+                a.activeRouteId != b.activeRouteId ||
+                !a.visible)) {
+          _closeMapMenu();
+        }
+        return a.activeRouteId != b.activeRouteId ||
           a.visible != b.visible ||
           a.routes != b.routes ||
           a.showSeq != b.showSeq ||
           a.geometryRev != b.geometryRev ||
           a.editSeq != b.editSeq ||
-          a.download?.status != b.download?.status,
+          a.download?.status != b.download?.status;
+      },
       listener: (context, state) {
         _onGpxStateForEdit(state);
         _syncGpxRoute(state);

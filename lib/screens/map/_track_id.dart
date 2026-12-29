@@ -10,6 +10,7 @@ extension _MapScreenTrackId on _MapScreenState {
     ImageSource source,
   ) {
     Navigator.pop(sheetContext);
+    _closeMapMenu();
     context.read<TrackCubit>().capture(
       traceType,
       source: source,

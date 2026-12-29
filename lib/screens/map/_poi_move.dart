@@ -26,6 +26,7 @@ extension _MapScreenPoiMove on _MapScreenState {
     final pin = _poiPinById[poi.id];
     final manager = _poiManager;
     if (pin == null || manager == null) return;
+    _closeMapMenu();
     _cancelPoiMove();
     // One map mode at a time: drop any other pick / measure mode first.
     if (_hikerTools.measure.active) _stopMeasureMode();

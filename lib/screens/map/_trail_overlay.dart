@@ -468,6 +468,7 @@ extension _MapScreenTrailOverlay on _MapScreenState {
         savedHikes: savedHikes,
         onSelectTrail: (entry) async {
           Navigator.of(ctx).pop();
+          _closeMapMenu();
           if (!_trailOverlayEnabled) {
             await _toggleTrailOverlay();
           }
@@ -482,6 +483,7 @@ extension _MapScreenTrailOverlay on _MapScreenState {
         },
         onFollowSavedHike: (track) async {
           Navigator.of(ctx).pop();
+          _closeMapMenu();
           final route = hikeTrackToPersonalTrail(track);
           await context.read<GpxRouteCubit>().saveRoute(route, activate: true);
           if (mounted) {

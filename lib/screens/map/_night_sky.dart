@@ -129,6 +129,7 @@ extension _MapScreenNightSky on _MapScreenState {
         compassEnabled: _compassEnabled,
         onMapHeading: () {
           Navigator.pop(ctx);
+          _closeMapMenu();
           if (_heading == null) {
             AppNotification.warning(
               context,

@@ -8,11 +8,27 @@ import '../models/track_result.dart';
 /// They are plain widgets driven by callbacks so the map screen only wires
 /// the actions and the layout can be widget-tested without Mapbox.
 
+/// Gap left between the top safe area and the top of a tall toolbar sheet.
+const double kToolbarSheetTopGap = 12;
+
 /// Shows a toolbar sheet with the app's standard dark rounded styling.
+///
+/// The sheet never grows past the top safe area (status bar, notch or
+/// Dynamic Island), so a tall sheet such as Settings keeps its header and
+/// close button on screen and scrolls its content instead.
 Future<T?> showToolbarSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
 }) {
+  final media = MediaQueryData.fromView(View.of(context));
+  final maxHeight =
+      media.size.height - media.viewPadding.top - kToolbarSheetTopGap;
+  final theme = Theme.of(context);
+  final base =
+      theme.bottomSheetTheme.constraints ??
+      (theme.useMaterial3
+          ? const BoxConstraints(maxWidth: 640)
+          : const BoxConstraints());
   return showModalBottomSheet<T>(
     context: context,
     backgroundColor: Colors.grey[900],
@@ -20,6 +36,12 @@ Future<T?> showToolbarSheet<T>(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     isScrollControlled: true,
+    useSafeArea: true,
+    constraints: maxHeight > 0
+        ? base.copyWith(
+            maxHeight: base.maxHeight < maxHeight ? base.maxHeight : maxHeight,
+          )
+        : null,
     builder: builder,
   );
 }
@@ -32,11 +54,15 @@ class ToolbarSheetScaffold extends StatelessWidget {
   /// When set, a close (X) button is shown at the right of the title bar.
   final VoidCallback? onClose;
 
+  /// Shown pinned under the title, above the scrolling [children].
+  final Widget? pinnedTop;
+
   const ToolbarSheetScaffold({
     super.key,
     required this.title,
     required this.children,
     this.onClose,
+    this.pinnedTop,
   });
 
   static const _titleStyle = TextStyle(
@@ -53,7 +79,7 @@ class ToolbarSheetScaffold extends StatelessWidget {
       // tall and the Stack doesn't clip, so the X keeps its full tap target.
       return SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -83,7 +109,31 @@ class ToolbarSheetScaffold extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(height: 8),
+              if (pinnedTop != null) pinnedTop!,
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: children,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (pinnedTop != null) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title, style: _titleStyle),
               const SizedBox(height: 16),
+              pinnedTop!,
               Flexible(
                 child: SingleChildScrollView(
                   child: Column(
@@ -560,6 +610,10 @@ class LayersMenuSheet extends StatelessWidget {
   final VoidCallback onCampsites;
   final VoidCallback onUpgrade;
 
+  /// Turns off every overlay that is on. The button is disabled when none
+  /// are on.
+  final VoidCallback? onRemoveAll;
+
   const LayersMenuSheet({
     super.key,
     required this.isPro,
@@ -577,12 +631,46 @@ class LayersMenuSheet extends StatelessWidget {
     required this.onTrails,
     required this.onCampsites,
     required this.onUpgrade,
+    this.onRemoveAll,
   });
+
+  /// How many overlays are on, including any hidden by the activity profile.
+  int get activeCount => [
+    landOverlayEnabled,
+    setbackOverlayEnabled,
+    parcelOverlayEnabled,
+    huntingUnitOverlayEnabled,
+    trailsEnabled,
+    campsitesEnabled,
+  ].where((on) => on).length;
 
   @override
   Widget build(BuildContext context) {
+    final count = activeCount;
     return ToolbarSheetScaffold(
       title: 'Layers',
+      pinnedTop: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            key: const Key('layers-remove-all'),
+            onPressed: count > 0 ? onRemoveAll : null,
+            icon: const Icon(Icons.layers_clear, size: 20),
+            label: Text(
+              count > 0 ? 'Remove all overlays ($count)' : 'Remove all overlays',
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.orangeAccent,
+              disabledForegroundColor: Colors.white30,
+              minimumSize: const Size.fromHeight(48),
+              side: BorderSide(
+                color: count > 0 ? Colors.orangeAccent : Colors.white24,
+              ),
+            ),
+          ),
+        ),
+      ),
       children: [
         ToolbarSheetOption(
           key: const Key('layers-option-land'),

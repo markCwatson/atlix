@@ -41,6 +41,7 @@ extension _MapScreenShownHike on _MapScreenState {
       // A rename keeps the same hike: only the pill changes, not the map.
       if (id == _shownHike.drawnId) return;
       if (id != null) {
+        _closeMapMenu();
         // The newest overlay wins: never two pills at the same spot.
         final trips = _tripSession;
         if (trips.state.shownTrip != null && trips.state.session == null) {

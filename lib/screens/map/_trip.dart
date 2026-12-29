@@ -60,6 +60,7 @@ extension _MapScreenTrip on _MapScreenState {
 
   Future<void> _handleTripRequest(TripMapRequest r) async {
     _tripSession.consumeRequest(r.seq);
+    _closeMapMenu();
     switch (r.action) {
       case TripMapAction.placeWaypoint:
         _cancelPoiMove();
@@ -93,6 +94,7 @@ extension _MapScreenTrip on _MapScreenState {
   // ── Plan Route ───────────────────────────────────────────────────────
 
   void _startPlanRoute({String? tripId, String? tripName}) {
+    _closeMapMenu();
     _cancelPoiMove();
     if (_locationPickMode || _windPickLocation || _tripLayer.pickWaypoint) {
       setState(() {
