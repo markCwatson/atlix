@@ -44,13 +44,20 @@ class CampingOfflineMaps {
       name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
 
   /// Whether a finished region already covers the trip.
-  static bool covers(CampingTrip trip, Iterable<CampingOfflineRegion> regions) {
+  static bool covers(
+    CampingTrip trip,
+    Iterable<CampingOfflineRegion> regions, {
+    List<(double, double)> coords = const [],
+  }) {
     final named = regionIdFor(trip.name);
     for (final r in regions) {
       if (!r.complete) continue;
       if (r.id == trip.offlineRegionId) return true;
       if (r.bounds == null && r.id == named) return true;
       if (trip.nights.any((n) => r.covers(n.lat, n.lon))) return true;
+      if (trip.nights.isEmpty && coords.any((c) => r.covers(c.$1, c.$2))) {
+        return true;
+      }
     }
     return false;
   }
@@ -74,6 +81,7 @@ class CampingOfflineMaps {
       if ((hi - lo) > 0.2) mid = anchor;
       return (mid - half, mid + half);
     }
+
     final (s, n) = span(south, north, coords.first.$1);
     final (w, e) = span(west, east, coords.first.$2);
     return [s, w, n, e];

@@ -87,7 +87,9 @@ class _CampingPhotoThumbState extends State<CampingPhotoThumb> {
   Widget build(BuildContext context) {
     const missing = ColoredBox(
       color: Color(0xFF303030),
-      child: Center(child: Icon(Icons.broken_image_outlined, color: Colors.white38)),
+      child: Center(
+        child: Icon(Icons.broken_image_outlined, color: Colors.white38),
+      ),
     );
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
@@ -176,7 +178,10 @@ class _CampingPhotoGalleryScreenState extends State<CampingPhotoGalleryScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Remove photo?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             key: const Key('camping-photo-remove-confirm'),
             onPressed: () => Navigator.pop(ctx, true),
@@ -209,7 +214,10 @@ class _CampingPhotoGalleryScreenState extends State<CampingPhotoGalleryScreen> {
             ),
       body: photos.isEmpty
           ? const Center(
-              child: Text('No photos yet', style: TextStyle(color: Colors.white54)),
+              child: Text(
+                'No photos yet',
+                style: TextStyle(color: Colors.white54),
+              ),
             )
           : GridView.builder(
               key: const Key('camping-photo-grid'),

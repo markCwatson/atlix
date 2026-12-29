@@ -200,7 +200,10 @@ extension _MapScreenCampingTrip on _MapScreenState {
 
   /// Reopens a trip on its itinerary. A trip shown on the map stays there
   /// and is refreshed when the page closes.
-  Future<void> _openCampingTripDetail(String tripId) async {
+  Future<void> _openCampingTripDetail(
+    String tripId, {
+    int tab = CampingTripDetailScreen.planTab,
+  }) async {
     final trip = await _campingStore.loadTrip(tripId);
     if (trip == null || !mounted) return;
     final sites = deduplicateCampsites([
@@ -216,7 +219,7 @@ extension _MapScreenCampingTrip on _MapScreenState {
           availableSites: sites,
           units: units,
           mapHooks: _campingTripHooks,
-          initialTab: CampingTripDetailScreen.planTab,
+          initialTab: tab,
           onDirections: (s) =>
               _startInAppDirections(s.lat, s.lon, name: s.name),
         ),
@@ -283,10 +286,14 @@ extension _MapScreenCampingTrip on _MapScreenState {
         _tripSession.state.session == null) {
       _tripSession.hideFromMap();
     }
+    final was = l.shown?.trip.waypointIds;
     setState(() {
       l.shown = content;
       l.preview = preview;
     });
+    if (was == null || was.join('\n') != content.trip.waypointIds.join('\n')) {
+      unawaited(_redrawPoiPins());
+    }
     await _drawCampingTrip(content);
     if (!mounted || seq != l.drawSeq) return;
     if (fit) await _fitCampingTrip();
@@ -297,10 +304,12 @@ extension _MapScreenCampingTrip on _MapScreenState {
     l.drawSeq++;
     l.fitSeq++;
     if (mounted) {
+      final wasShown = l.shown != null;
       setState(() {
         l.shown = null;
         l.preview = false;
       });
+      if (wasShown) unawaited(_redrawPoiPins());
     }
     await _removeCampingTripLayers();
   }
@@ -348,7 +357,8 @@ extension _MapScreenCampingTrip on _MapScreenState {
           ),
     ];
     final pts = <Object>[];
-    for (final w in c.waypoints) {
+    final labels = campingMapLabels(c);
+    for (final (i, w) in c.waypoints.indexed) {
       final icon = await _pinImageFor(w.typeId, w.colorHex);
       pts.add(
         feature(
@@ -357,15 +367,14 @@ extension _MapScreenCampingTrip on _MapScreenState {
           {
             'kind': 'wp',
             'icon': icon,
-            'label': w.displayName == w.waypointType.label
-                ? w.displayName
-                : '${w.displayName} (${w.waypointType.label})',
+            'label': labels.waypoints[i],
+            'order': 1000 + i,
             'number': '',
           },
         ),
       );
     }
-    for (final camp in c.camps) {
+    for (final (i, camp) in c.camps.indexed) {
       pts.add(
         feature(
           'Point',
@@ -373,9 +382,8 @@ extension _MapScreenCampingTrip on _MapScreenState {
           {
             'kind': 'camp',
             'icon': '',
-            'label': camp.nights.length > 1
-                ? '${camp.name} · N${camp.nights.join(',')}'
-                : camp.name,
+            'label': labels.camps[i],
+            'order': i,
             'number': '${camp.nights.first}',
           },
         ),
@@ -409,6 +417,32 @@ extension _MapScreenCampingTrip on _MapScreenState {
           lineCap: LineCap.ROUND,
         ),
       );
+      // Layers added later place first, so labels go underneath the markers
+      // and try each side of their own before hiding for lack of room.
+      await style.addLayer(
+        SymbolLayer(
+          id: _labels,
+          sourceId: _ptSrc,
+          filter: [
+            '!=',
+            ['get', 'label'],
+            '',
+          ],
+          symbolSortKeyExpression: ['get', 'order'],
+          textFieldExpression: ['get', 'label'],
+          textSize: 12.0,
+          textMaxWidth: 9.0,
+          textVariableAnchor: ['top', 'left', 'right', 'bottom'],
+          textJustify: TextJustify.AUTO,
+          textRadialOffset: 1.4,
+          textPadding: 4.0,
+          textColor: Colors.white.toARGB32(),
+          textHaloColor: 0xF2000000,
+          textHaloWidth: 1.8,
+          textAllowOverlap: false,
+          textOptional: true,
+        ),
+      );
       await style.addLayer(
         CircleLayer(
           id: _wpRing,
@@ -430,7 +464,8 @@ extension _MapScreenCampingTrip on _MapScreenState {
           iconSize: _MapScreenPoi._waypointIconSize,
           iconAnchor: IconAnchor.BOTTOM,
           iconAllowOverlap: true,
-          iconIgnorePlacement: true,
+          iconIgnorePlacement: false,
+          iconPadding: 2.0,
         ),
       );
       await style.addLayer(
@@ -453,21 +488,8 @@ extension _MapScreenCampingTrip on _MapScreenState {
           textSize: 12.0,
           textColor: Colors.white.toARGB32(),
           textAllowOverlap: true,
-          textIgnorePlacement: true,
-        ),
-      );
-      await style.addLayer(
-        SymbolLayer(
-          id: _labels,
-          sourceId: _ptSrc,
-          textFieldExpression: ['get', 'label'],
-          textSize: 12.0,
-          textAnchor: TextAnchor.TOP,
-          textOffset: [0.0, 1.2],
-          textColor: Colors.white.toARGB32(),
-          textHaloColor: 0xE6000000,
-          textHaloWidth: 1.5,
-          textOptional: true,
+          textIgnorePlacement: false,
+          textPadding: 10.0,
         ),
       );
     } catch (e) {
@@ -580,6 +602,30 @@ extension _MapScreenCampingTrip on _MapScreenState {
           }
         } catch (_) {}
       }),
+    );
+  }
+
+  /// Chip for the trip underway, in the spot the overlay cards use.
+  Widget _activeCampingTripChip(BuildContext context) {
+    final l = _campingTrip;
+    final busy =
+        l.shown != null ||
+        l.preview ||
+        l.busy ||
+        l.planTripId != null ||
+        l.pickTripId != null ||
+        _poiMove.active ||
+        _aiPlacement.active ||
+        _myCampPick.request != null ||
+        _routeEditController.active ||
+        _openMapMenu != _MapMenu.none;
+    return BlocBuilder<ShownHikeCubit, ShownHikeState>(
+      builder: (context, hike) => ActiveCampingTripLayer(
+        storage: _campingStore,
+        bottom: sideButtonsBottom(_mapAreaPadding(context)) + 44 + 10,
+        hidden: busy || hike.track != null,
+        onOpen: (t) => unawaited(_openCampingTripDetail(t.id, tab: 0)),
+      ),
     );
   }
 

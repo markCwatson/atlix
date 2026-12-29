@@ -89,7 +89,9 @@ class CampingStorageService {
   SavedPhotoStore get tripPhotos => _photoStore ?? SavedPhotoStore.waypoints;
 
   /// Ticks whenever a trip is saved or deleted.
-  final ValueNotifier<int> tripsRevision = ValueNotifier<int>(0);
+  static final Map<String, ValueNotifier<int>> _revisions = {};
+  ValueNotifier<int> get tripsRevision =>
+      _revisions[_prefix] ??= ValueNotifier<int>(0);
 
   void _tripsChanged() => tripsRevision.value++;
 

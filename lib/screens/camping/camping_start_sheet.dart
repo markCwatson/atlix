@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/camping_trip.dart';
 import '../../models/trip.dart';
 import '../../services/camping/camping_forecast.dart';
+import '../../services/camping/camping_trip_lifecycle.dart';
 import '../../services/units.dart';
 import '../../widgets/camping/camping_trip_status.dart';
 
@@ -10,7 +11,8 @@ import '../../widgets/camping/camping_trip_status.dart';
 /// the food and water estimate. Pops true to start the trip.
 class CampingStartSheet extends StatefulWidget {
   final CampingTrip Function() trip;
-  final Future<void> Function(CampingTrip Function(CampingTrip) change) onUpdate;
+  final Future<void> Function(CampingTrip Function(CampingTrip) change)
+  onUpdate;
   final Future<void> weatherRefresh;
   final DateTime now;
   final Units units;
@@ -46,7 +48,9 @@ class _CampingStartSheetState extends State<CampingStartSheet> {
 
   String _weatherText(CampingTrip t) {
     if (!_weatherDone) return 'Updating weather for each night…';
-    if (t.nights.isEmpty) return 'No nights planned, so there is no weather to load.';
+    if (t.nights.isEmpty) {
+      return 'No nights planned, so there is no weather to load.';
+    }
     if (t.startDate == null) {
       return "Today becomes the start date. Weather loads once the trip starts.";
     }
@@ -54,7 +58,8 @@ class _CampingStartSheetState extends State<CampingStartSheet> {
     DateTime? latest;
     for (var i = 0; i < t.nights.length; i++) {
       final date = t.nightDate(i);
-      if (CampingForecast.windowFor(date, widget.now) != CampingForecastWindow.inRange) {
+      if (CampingForecast.windowFor(date, widget.now) !=
+          CampingForecastWindow.inRange) {
         continue;
       }
       inRange++;
@@ -92,7 +97,10 @@ class _CampingStartSheetState extends State<CampingStartSheet> {
                   children: [
                     const Text(
                       'Before you go',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     Text(
                       t.packingList.isEmpty
@@ -102,7 +110,9 @@ class _CampingStartSheetState extends State<CampingStartSheet> {
                           : '$left item${left == 1 ? '' : 's'} still to pack',
                       key: const Key('camping-start-left'),
                       style: TextStyle(
-                        color: left == 0 ? Colors.greenAccent : Colors.orangeAccent,
+                        color: left == 0
+                            ? Colors.greenAccent
+                            : Colors.orangeAccent,
                         fontSize: 13,
                       ),
                     ),
@@ -125,7 +135,11 @@ class _CampingStartSheetState extends State<CampingStartSheet> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.wb_cloudy_outlined, size: 18, color: Colors.lightBlueAccent),
+                    const Icon(
+                      Icons.wb_cloudy_outlined,
+                      size: 18,
+                      color: Colors.lightBlueAccent,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -136,6 +150,10 @@ class _CampingStartSheetState extends State<CampingStartSheet> {
                     ),
                   ],
                 ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: _suppliesNotice(t),
               ),
               if (left > 0)
                 Align(
@@ -183,16 +201,48 @@ class _CampingStartSheetState extends State<CampingStartSheet> {
     );
   }
 
+  /// Always-visible summary of the estimate spelled out under the list.
+  Widget _suppliesNotice(CampingTrip t) {
+    final s = CampingSupplies.of(t);
+    final u = widget.units;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.amber.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.local_drink_outlined, size: 18, color: Colors.amber),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Estimate for ${s.days} day${s.days == 1 ? '' : 's'}: '
+              '${s.waterTotal(u)} water and ${s.foodTotal(u)} dry food'
+              "${s.dogs > 0 ? ', plus dog food' : ''}. Details below the list.",
+              key: const Key('camping-start-supplies'),
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _item(PackingItem item) {
     final open = !item.isChecked;
     return Container(
       key: Key('camping-check-${item.id}'),
       margin: const EdgeInsets.only(top: 4),
       decoration: BoxDecoration(
-        color: open ? Colors.orangeAccent.withValues(alpha: 0.14) : Colors.transparent,
+        color: open
+            ? Colors.orangeAccent.withValues(alpha: 0.14)
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: open ? Colors.orangeAccent.withValues(alpha: 0.6) : Colors.white10,
+          color: open
+              ? Colors.orangeAccent.withValues(alpha: 0.6)
+              : Colors.white10,
         ),
       ),
       child: Material(
