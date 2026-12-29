@@ -19,6 +19,9 @@ class TonightsSkyCard extends StatefulWidget {
   final VoidCallback? onOpenStarFinder;
   final bool compact;
 
+  /// Heading; defaults to "Tonight's Sky".
+  final String? title;
+
   const TonightsSkyCard({
     super.key,
     required this.lat,
@@ -29,6 +32,7 @@ class TonightsSkyCard extends StatefulWidget {
     this.fetchIssTle,
     this.onOpenStarFinder,
     this.compact = false,
+    this.title,
   });
 
   @override
@@ -137,10 +141,10 @@ class _TonightsSkyCardState extends State<TonightsSkyCard> {
             children: [
               const Icon(Icons.nights_stay, color: Colors.white, size: 18),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  "Tonight's Sky",
-                  style: TextStyle(
+                  widget.title ?? "Tonight's Sky",
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -174,7 +178,9 @@ class _TonightsSkyCardState extends State<TonightsSkyCard> {
             'True Darkness',
             tw.astroDusk != null && tw.astroDawn != null
                 ? '${_fmtTime(tw.astroDusk)} – ${_fmtTime(tw.astroDawn)} (${_fmtDuration(darkDur)})'
-                : 'No full astronomical darkness tonight',
+                : widget.title == null
+                      ? 'No full astronomical darkness tonight'
+                      : 'No full astronomical darkness this night',
           ),
 
           // Moon phase, illumination, rise/set
@@ -196,9 +202,11 @@ class _TonightsSkyCardState extends State<TonightsSkyCard> {
           // Visible planets
           if (s.visiblePlanets.isNotEmpty) ...[
             const SizedBox(height: 8),
-            const Text(
-              'VISIBLE PLANETS TONIGHT',
-              style: TextStyle(
+            Text(
+              widget.title == null
+                  ? 'VISIBLE PLANETS TONIGHT'
+                  : 'VISIBLE PLANETS THIS NIGHT',
+              style: const TextStyle(
                 color: Colors.white54,
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
@@ -278,6 +286,14 @@ class _TonightsSkyCardState extends State<TonightsSkyCard> {
   }
 
   String _peakDeltaLabel(int days) {
+    if (widget.title != null) {
+      if (days == 0) return 'peaks this night';
+      final n = days.abs();
+      final unit = n == 1 ? 'day' : 'days';
+      return days > 0
+          ? 'peaks $n $unit after this night'
+          : 'peaked $n $unit before this night';
+    }
     if (days == 0) return 'peaks tonight';
     if (days == 1) return 'peaks tomorrow';
     if (days == -1) return 'peaked yesterday';

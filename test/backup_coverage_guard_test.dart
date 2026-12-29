@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:atlix/models/camping_trip.dart';
 import 'package:atlix/services/backup/backup_service.dart';
+import 'package:atlix/services/backup/backup_validation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Deliberately excluded Hive boxes, each with a documented reason.
@@ -184,4 +187,46 @@ void main() {
       );
     },
   );
+
+  test('camping trip plan fields ride along in the camping_trips domain', () {
+    final domain = BackupDomains.keyed.firstWhere((d) => d.id == 'camping_trips');
+    expect(domain.box, 'camping_trips_v1');
+    final at = DateTime(2026, 12, 28, 9);
+    final trip = CampingTrip(
+      id: 't1',
+      name: 'Plan',
+      startDate: DateTime(2026, 12, 30),
+      nights: const [
+        CampingTripNight(
+          id: 'n1',
+          nightNumber: 1,
+          campName: 'Lake',
+          lat: 44.5,
+          lon: -63.5,
+        ),
+      ],
+      partyAdults: 2,
+      partyKids: 2,
+      partyDogs: 1,
+      weatherByNight: [
+        CampingNightWeather(
+          nightId: 'n1',
+          fetchedAt: at,
+          dateKey: '2026-12-30',
+          highF: 40,
+          lowF: 25,
+          weatherCode: 71,
+          precipitationIn: 0.2,
+          overnightLowF: 22,
+          lat: 44.5,
+          lon: -63.5,
+        ),
+      ],
+      createdAt: at,
+      updatedAt: at,
+    );
+    final decoded = jsonDecode(jsonEncode(trip.toJson())) as Map<String, dynamic>;
+    decodeKeyedValue('camping_trips', 't1', decoded);
+    expect(CampingTrip.fromJson(decoded), trip);
+  });
 }

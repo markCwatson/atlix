@@ -294,7 +294,26 @@ void main() {
       final campTripsBox = await Hive.openBox<String>('camping_trips_v1');
       await campTripsBox.put(
         'ctrip-1',
-        jsonEncode(campingTripJson('ctrip-1', name: 'Keji Backcountry 3N')),
+        jsonEncode({
+          ...campingTripJson('ctrip-1', name: 'Keji Backcountry 3N'),
+          'partyAdults': 2,
+          'partyKids': 1,
+          'partyDogs': 1,
+          'weatherByNight': [
+            {
+              'nightId': 'night-1',
+              'fetchedAt': '2026-10-08T09:30:00.000',
+              'dateKey': '2026-10-10',
+              'highF': 61.0,
+              'lowF': 42.0,
+              'weatherCode': 2,
+              'precipitationIn': 0.05,
+              'overnightLowF': 39.0,
+              'lat': 44.82,
+              'lon': -63.55,
+            },
+          ],
+        }),
       );
 
       // All user settings in 'settings' box + excluded keys
@@ -437,6 +456,13 @@ void main() {
       };
       expect(campTripsB['ctrip-1']!.name, 'Keji Backcountry 3N');
       expect(campTripsB['ctrip-1']!.nights.single.campsiteId, 'camp-1');
+      final campTripB = campTripsB['ctrip-1']!;
+      expect(campTripB.nightDate(0), DateTime(2026, 10, 10));
+      expect(campTripB.partyAdults, 2);
+      expect(campTripB.partyKids, 1);
+      expect(campTripB.partyDogs, 1);
+      expect(campTripB.savedWeather(0)!.overnightLowF, 39.0);
+      expect(campTripB.savedWeather(0)!.fetchedAt, DateTime(2026, 10, 8, 9, 30));
 
       // Settings (every single one, including hike calorie prefs, GPS HUD, Star Finder)
       final settingsB = await Hive.openBox('settings');
