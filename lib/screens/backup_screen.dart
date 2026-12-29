@@ -74,14 +74,28 @@ Future<BackupAppInfo> currentBackupAppInfo() async {
 /// Hands an exported file to the system share sheet. Replaceable in tests.
 typedef AtlixFileSharer = Future<void> Function(File file, Rect? origin);
 
+/// The subject of a shared .atlix file. No body text is attached, so the
+/// recipient gets the file itself.
+const atlixShareSubject = 'Open in Atlix';
+
+/// The share sheet request for an .atlix file: the file alone, typed as
+/// [BackupService.fileMimeType]. iOS reads the type from the .atlix extension.
+ShareParams atlixShareParams(File file, Rect? origin, {String? subject}) {
+  final name = file.uri.pathSegments.last;
+  final hasExtension = name.toLowerCase().endsWith(BackupService.extension);
+  final fileName = hasExtension ? name : '$name${BackupService.extension}';
+  return ShareParams(
+    files: [
+      XFile(file.path, mimeType: BackupService.fileMimeType, name: fileName),
+    ],
+    fileNameOverrides: hasExtension ? null : [fileName],
+    subject: subject ?? atlixShareSubject,
+    sharePositionOrigin: origin,
+  );
+}
+
 Future<void> shareAtlixFile(File file, Rect? origin, {String? subject}) =>
-    SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(file.path, mimeType: BackupService.fileMimeType)],
-        subject: subject,
-        sharePositionOrigin: origin,
-      ),
-    );
+    SharePlus.instance.share(atlixShareParams(file, origin, subject: subject));
 
 /// Whether an optional passphrase and its confirmation can be used.
 bool optionalPassphraseValid(String pass, String confirm) =>
@@ -291,7 +305,11 @@ class _BackupExportScreenState extends State<BackupExportScreen> {
         includePhotos: _includePhotos,
         onProgress: _onProgress,
       );
-      await shareAtlixFile(file, origin, subject: 'Atlix backup');
+      await shareAtlixFile(
+        file,
+        origin,
+        subject: 'Atlix backup (Open in Atlix)',
+      );
       if (mounted) {
         setState(() => _busy = false);
         Navigator.of(context).maybePop();

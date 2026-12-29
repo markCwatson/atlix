@@ -44,7 +44,10 @@ class _AppRestarterState extends State<AppRestarter> {
     _intake.pending.addListener(_onIncoming);
     _intake.errors.addListener(_onIntakeError);
     OnDeviceDataNotice.acknowledgements.addListener(_onAcknowledged);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _onIncoming());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _onIncoming();
+      _onIntakeError();
+    });
   }
 
   @override

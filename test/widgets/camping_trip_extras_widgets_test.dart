@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:atlix/models/camping_trip.dart';
 import 'package:atlix/models/trip.dart';
 import 'package:atlix/screens/camping/camping_trip_detail_screen.dart';
+import 'package:atlix/screens/share_items_screen.dart';
+import 'package:atlix/services/backup/backup_service.dart';
+import 'package:atlix/services/backup/share_data.dart';
 import 'package:atlix/screens/field_manual_detail_screen.dart';
 import 'package:atlix/services/camping/camping_offline_maps.dart';
 import 'package:atlix/services/camping/camping_storage_service.dart';
@@ -28,6 +31,16 @@ class _Store extends CampingStorageService {
   Future<void> saveTrip(CampingTrip trip) async {
     data = jsonEncode(trip.toJson());
     tripsRevision.value++;
+  }
+}
+
+class _ShareService extends BackupService {
+  ShareSelection? selection;
+
+  @override
+  Future<Map<String, int>> shareCounts(ShareSelection selection) async {
+    this.selection = selection;
+    return {'camping_trips': 1, 'my_camps': 1};
   }
 }
 
@@ -178,9 +191,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('share sends the itinerary text', (tester) async {
-    await open(tester, plan().copyWith(waypointIds: ['w1']));
-    await tap(tester, 'camping-share');
+  testWidgets('one share button shares the trip file first, text second', (
+    tester,
+  ) async {
+    final service = _ShareService();
+    debugShareService = service;
+    addTearDown(() => debugShareService = null);
+    final trip = plan().copyWith(waypointIds: ['w1']);
+    await open(tester, trip);
+
+    final bar = find.byType(AppBar);
+    expect(
+      find.descendant(of: bar, matching: find.byIcon(Icons.ios_share)),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.share_outlined), findsNothing);
+
+    await tap(tester, 'share-item-camping_trips');
+    expect(shared, isEmpty);
+    expect(find.byType(ShareItemsScreen), findsOneWidget);
+    expect(service.selection!.items, {
+      'camping_trips': {trip.id},
+    });
+    expect(find.text('Share trip file (opens in Atlix)'), findsOneWidget);
+    expect(find.text('Share itinerary as text'), findsOneWidget);
+    expect(key('share-photos'), findsOneWidget);
+    expect(key('backup-pass'), findsOneWidget);
+    expect(
+      tester.getTopLeft(key('share-send')).dy,
+      lessThan(tester.getTopLeft(key('camping-share-text')).dy),
+    );
+
+    await tap(tester, 'camping-share-text');
     expect(shared.single, contains('Spring ('));
   });
 

@@ -64,19 +64,22 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="atlix" android:host="pin" />
             </intent-filter>
-            <!-- Atlix backup files (.atlix) opened from Files, Gmail, Drive.
-                 Mail and Drive usually report application/octet-stream, so
-                 that type is accepted too; the app checks the file's magic
-                 bytes before anything else. -->
-            <intent-filter>
+            <!-- Atlix files (.atlix backups and shares) opened from Files,
+                 Gmail, Drive or Messages. Gmail and Drive usually report
+                 application/octet-stream on content URIs without an extension,
+                 so that type is accepted too. MainActivity reads the display
+                 name and checks the file's magic bytes before anything else. -->
+            <intent-filter android:label="@string/open_in_atlix">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />
                 <data android:scheme="file" />
+                <data android:mimeType="application/x-atlix" />
                 <data android:mimeType="application/vnd.markcwatson.atlix-backup" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
-            <intent-filter>
+            <!-- Any type, when the URI path ends in .atlix -->
+            <intent-filter android:label="@string/open_in_atlix">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />
@@ -86,6 +89,35 @@
                 <data android:pathPattern=".*\\.atlix" />
                 <data android:pathPattern=".*\\..*\\.atlix" />
                 <data android:pathPattern=".*\\..*\\..*\\.atlix" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.atlix" />
+                <data android:pathPattern=".*\\.ATLIX" />
+                <data android:pathPattern=".*\\..*\\.ATLIX" />
+                <data android:pathPattern=".*\\..*\\..*\\.ATLIX" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.ATLIX" />
+            </intent-filter>
+            <!-- No type at all, when the URI path ends in .atlix -->
+            <intent-filter android:label="@string/open_in_atlix">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\\.atlix" />
+                <data android:pathPattern=".*\\..*\\.atlix" />
+                <data android:pathPattern=".*\\..*\\..*\\.atlix" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.atlix" />
+                <data android:pathPattern=".*\\.ATLIX" />
+                <data android:pathPattern=".*\\..*\\.ATLIX" />
+                <data android:pathPattern=".*\\..*\\..*\\.ATLIX" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.ATLIX" />
+            </intent-filter>
+            <!-- .atlix files sent to Atlix from another app's share sheet.
+                 Only the Atlix types, so Atlix isn't offered for every file. -->
+            <intent-filter android:label="@string/open_in_atlix">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/x-atlix" />
+                <data android:mimeType="application/vnd.markcwatson.atlix-backup" />
             </intent-filter>
         </activity>
         <!-- AdMob App ID (real) — always the real one; only ad unit IDs switch (see AdService) -->

@@ -13,12 +13,30 @@ BackupService? debugShareService;
 @visibleForTesting
 AtlixFileSharer? debugShareSharer;
 
+/// A secondary way to share (plain text, GPX), offered below the .atlix file.
+class ShareAlternative {
+  final String key;
+  final String label;
+  final String description;
+  final IconData icon;
+  final Future<void> Function(BuildContext anchor) onShare;
+
+  const ShareAlternative({
+    required this.key,
+    required this.label,
+    required this.description,
+    required this.icon,
+    required this.onShare,
+  });
+}
+
 /// Opens the share screen for [selection]. Returns true once shared.
 Future<bool> openShareItems(
   BuildContext context,
   ShareSelection selection, {
   BackupService? service,
   AtlixFileSharer? sharer,
+  ShareAlternative? alternative,
 }) async {
   final done = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
@@ -26,6 +44,7 @@ Future<bool> openShareItems(
         selection: selection,
         service: service ?? debugShareService,
         sharer: sharer ?? debugShareSharer,
+        alternative: alternative,
       ),
     ),
   );
@@ -37,12 +56,14 @@ class ShareItemsScreen extends StatefulWidget {
   final ShareSelection selection;
   final BackupService? service;
   final AtlixFileSharer? sharer;
+  final ShareAlternative? alternative;
 
   const ShareItemsScreen({
     super.key,
     required this.selection,
     this.service,
     this.sharer,
+    this.alternative,
   });
 
   @override
@@ -128,7 +149,7 @@ class _ShareItemsScreenState extends State<ShareItemsScreen> {
       if (sharer != null) {
         await sharer(file, origin);
       } else {
-        await shareAtlixFile(file, origin, subject: 'Shared from Atlix');
+        await shareAtlixFile(file, origin, subject: atlixShareSubject);
       }
       if (mounted) {
         setState(() => _busy = false);
@@ -149,9 +170,18 @@ class _ShareItemsScreenState extends State<ShareItemsScreen> {
     }
   }
 
+  String get _sendLabel {
+    final domains = widget.selection.items.keys;
+    if (domains.length == 1 && domains.single == 'camping_trips') {
+      return 'Share trip file (opens in Atlix)';
+    }
+    return 'Share file (opens in Atlix)';
+  }
+
   @override
   Widget build(BuildContext context) {
     final counts = _counts;
+    final alternative = widget.alternative;
     final selected = widget.selection.items.values.fold<int>(
       0,
       (a, s) => a + s.length,
@@ -214,9 +244,23 @@ class _ShareItemsScreenState extends State<ShareItemsScreen> {
                 key: const Key('share-send'),
                 onPressed: _valid && !_busy ? _share : null,
                 icon: const Icon(Icons.ios_share),
-                label: const Text('Share'),
+                label: Text(_sendLabel),
               ),
               if (_busy) BackupProgressLine(_stage, _fraction),
+              if (alternative != null) ...[
+                const SizedBox(height: 24),
+                const Divider(),
+                Builder(
+                  builder: (anchor) => ListTile(
+                    key: Key(alternative.key),
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(alternative.icon, color: Colors.white70),
+                    title: Text(alternative.label),
+                    subtitle: Text(alternative.description),
+                    onTap: () => alternative.onShare(anchor),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

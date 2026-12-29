@@ -46,25 +46,35 @@ class BackupIntake {
       (u.scheme == 'file' && u.path.toLowerCase().endsWith('.atlix')) ||
       u.scheme == 'content';
 
-  void start() {
+  /// Starts listening for opened files. Completes once the file that
+  /// launched the app (cold start), if any, is in [pending].
+  Future<void> start({
+    Stream<Uri>? stream,
+    Future<Uri?> Function()? initial,
+  }) async {
     if (_sub != null) return;
     try {
-      final links = AppLinks();
-      _sub = links.uriLinkStream.listen(
+      final links = stream == null || initial == null ? AppLinks() : null;
+      _sub = (stream ?? links!.uriLinkStream).listen(
         handle,
         onError: (Object e) {
           debugPrint('[BackupIntake] link error: $e');
         },
       );
-      links
-          .getInitialLink()
-          .then((u) {
-            if (u != null) handle(u);
-          })
-          .catchError((Object _) {});
+      final u = await (initial ?? links!.getInitialLink)();
+      if (u != null) await handle(u);
     } catch (e) {
       debugPrint('[BackupIntake] app links unavailable: $e');
     }
+  }
+
+  @visibleForTesting
+  Future<void> stop() async {
+    await _sub?.cancel();
+    _sub = null;
+    _recent.clear();
+    pending.value = null;
+    errors.value = null;
   }
 
   Future<void> handle(Uri u) async {

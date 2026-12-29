@@ -199,6 +199,9 @@ class ShareItemButton extends StatelessWidget {
   final String id;
   final String tooltip;
   final Future<void> Function()? beforeShare;
+  final ShareAlternative? alternative;
+  final Key? buttonKey;
+  final Color? color;
 
   const ShareItemButton({
     super.key,
@@ -206,17 +209,24 @@ class ShareItemButton extends StatelessWidget {
     required this.id,
     this.tooltip = 'Share with a friend',
     this.beforeShare,
+    this.alternative,
+    this.buttonKey,
+    this.color,
   });
 
   @override
   Widget build(BuildContext context) => IconButton(
-    key: Key('share-item-$domain'),
+    key: buttonKey ?? Key('share-item-$domain'),
     tooltip: tooltip,
-    icon: const Icon(Icons.share_outlined),
+    icon: Icon(Icons.ios_share, color: color),
     onPressed: () async {
       await beforeShare?.call();
       if (!context.mounted) return;
-      await openShareItems(context, ShareSelection.of(domain, [id]));
+      await openShareItems(
+        context,
+        ShareSelection.of(domain, [id]),
+        alternative: alternative,
+      );
     },
   );
 }

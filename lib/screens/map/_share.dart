@@ -127,7 +127,7 @@ extension _MapScreenShare on _MapScreenState {
                 Icons.share_outlined,
                 color: Colors.tealAccent,
               ),
-              title: const Text('Share with a friend'),
+              title: const Text('Share waypoint file (opens in Atlix)'),
               subtitle: const Text('Atlix file with photos and notes'),
               onTap: () => Navigator.pop(c, 'file'),
             ),
