@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 
 import '../../models/camping_trip.dart';
@@ -78,7 +79,21 @@ class CampingStorageService {
 
   final String _prefix;
 
-  CampingStorageService({String boxPrefix = ''}) : _prefix = boxPrefix;
+  final SavedPhotoStore? _photoStore;
+
+  CampingStorageService({String boxPrefix = '', SavedPhotoStore? tripPhotos})
+    : _prefix = boxPrefix,
+      _photoStore = tripPhotos;
+
+  /// Where camping trip photos are kept, beside waypoint photos.
+  SavedPhotoStore get tripPhotos => _photoStore ?? SavedPhotoStore.waypoints;
+
+  /// Ticks whenever a trip is saved or deleted.
+  static final Map<String, ValueNotifier<int>> _revisions = {};
+  ValueNotifier<int> get tripsRevision =>
+      _revisions[_prefix] ??= ValueNotifier<int>(0);
+
+  void _tripsChanged() => tripsRevision.value++;
 
   Future<Box<String>> _open(String name) async {
     final full = '$_prefix$name';
@@ -206,6 +221,16 @@ class CampingStorageService {
         names.add(SavedPhotoStore.fileName(p));
       }
     }
+    // Read trips directly: an unreadable trip throws, so cleanup stops
+    // rather than deleting photos it could not see.
+    final trips = await _open(tripsBoxName);
+    for (final raw in trips.values) {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) continue;
+      for (final p in campingIdList(decoded['photoPaths'])) {
+        names.add(SavedPhotoStore.fileName(p));
+      }
+    }
     return names;
   }
 
@@ -247,11 +272,38 @@ class CampingStorageService {
   Future<void> saveTrip(CampingTrip trip) async {
     final box = await _open(tripsBoxName);
     await box.put(trip.id, jsonEncode(trip.toJson()));
+    _tripsChanged();
   }
 
+  /// Deletes a trip and its photos.
   Future<void> deleteTrip(String tripId) async {
     final box = await _open(tripsBoxName);
+    final trip = await loadTrip(tripId);
     await box.delete(tripId);
+    _tripsChanged();
+    await deleteUnusedTripPhotos(trip?.photoPaths ?? const []);
+  }
+
+  /// Removes photo files that no saved camp or trip still uses.
+  Future<void> deleteUnusedTripPhotos(Iterable<String> photos) async {
+    if (photos.isEmpty) return;
+    try {
+      final used = await referencedPhotoNames();
+      for (final p in photos) {
+        final name = SavedPhotoStore.fileName(p);
+        if (!used.contains(name)) await tripPhotos.delete(name);
+      }
+    } catch (e) {
+      debugPrint('[Camping] photo cleanup skipped: $e');
+    }
+  }
+
+  /// The trip that is underway, or null.
+  Future<CampingTrip?> activeTrip() async {
+    for (final t in await loadTrips()) {
+      if (t.isActive) return t;
+    }
+    return null;
   }
 
   // ---------------------------------------------------------------------

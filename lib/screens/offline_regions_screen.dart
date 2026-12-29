@@ -23,9 +23,13 @@ class OfflineRegionsScreen extends StatefulWidget {
   /// exercise the release layout, which always runs in debug mode.
   final bool showForceOffline;
 
+  /// Name filled in for the next download.
+  final String? initialName;
+
   const OfflineRegionsScreen({
     super.key,
     this.currentBounds,
+    this.initialName,
     this.showForceOffline = kDebugMode,
   });
 
@@ -56,6 +60,7 @@ class _OfflineRegionsScreenState extends State<OfflineRegionsScreen> {
     _downloadBounds = widget.currentBounds != null
         ? List<double>.from(widget.currentBounds!)
         : null;
+    _nameController.text = widget.initialName ?? '';
     _loadRegions();
     if (widget.showForceOffline) _loadOfflineSwitch();
   }

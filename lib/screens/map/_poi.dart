@@ -307,8 +307,11 @@ extension _MapScreenPoi on _MapScreenState {
     return poi;
   }
 
-  Future<void> _addPoiAnnotation(Poi poi) async {
+  Future<void> _addPoiAnnotation(Poi poi, {int? gen}) async {
+    bool stale() => gen != null && (_poiPinGen[this] ?? 0) != gen;
+    if (_poiPinHidden(poi)) return;
     final iconImage = await _pinImageFor(poi.typeId, poi.colorHex);
+    if (_poiPinHidden(poi) || stale()) return;
     // Icon only: waypoint names are not drawn on the map (labels overlap).
     final annotation = await _poiManager?.create(
       waypointMapAnnotationOptions(
@@ -318,6 +321,10 @@ extension _MapScreenPoi on _MapScreenState {
         iconSize: _waypointIconSize,
       ),
     );
+    if (annotation != null && (stale() || _poiPinHidden(poi))) {
+      await _poiManager?.delete(annotation);
+      return;
+    }
     if (annotation != null) {
       _poiAnnotations[annotation.id] = poi;
       _poiPinById[poi.id] = annotation;
@@ -325,9 +332,28 @@ extension _MapScreenPoi on _MapScreenState {
   }
 
   Future<void> _loadSavedPois() async {
+    final gen = _poiPinGen[this] ?? 0;
     final pois = await _poiService.loadAll();
     for (final poi in pois) {
-      await _addPoiAnnotation(poi);
+      // A later redraw superseded this load.
+      if ((_poiPinGen[this] ?? 0) != gen) return;
+      await _addPoiAnnotation(poi, gen: gen);
+    }
+  }
+
+  /// Redraws the base waypoint pins and waits for them.
+  Future<void> _redrawPoiPins() async {
+    final manager = _poiManager;
+    if (manager == null) return;
+    final gen = _poiPinGen[this] = (_poiPinGen[this] ?? 0) + 1;
+    _poiAnnotations.clear();
+    _poiPinById.clear();
+    try {
+      await manager.deleteAll();
+      if (_poiPinGen[this] != gen) return;
+      await _loadSavedPois();
+    } catch (e) {
+      debugPrint('[Waypoints] redraw failed: $e');
     }
   }
 
@@ -454,6 +480,11 @@ extension _MapScreenPoi on _MapScreenState {
     _loadSavedPois();
   }
 
+  bool _poiPinHidden(Poi poi) {
+    final shown = _campingTrip.shown;
+    return shown != null && !shown.trip.waypointIds.contains(poi.id);
+  }
+
   String _formatTimestamp(DateTime dt) {
     final now = DateTime.now();
     final diff = now.difference(dt);
@@ -465,3 +496,5 @@ extension _MapScreenPoi on _MapScreenState {
     return '${dt.month}/${dt.day}/${dt.year}';
   }
 }
+
+final _poiPinGen = Expando<int>('poiPinGen');

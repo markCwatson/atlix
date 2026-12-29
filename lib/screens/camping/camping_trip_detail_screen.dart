@@ -1,19 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../models/camping_trip.dart';
 import '../../models/campsite.dart';
+import '../../models/hike_track.dart';
 import '../../models/location_weather.dart';
 import '../../models/trip.dart';
+import '../../services/async_guard.dart';
 import '../../services/camping/camping_forecast.dart';
+import '../../services/camping/camping_offline_maps.dart';
 import '../../services/camping/camping_storage_service.dart';
+import '../../services/camping/camping_trip_lifecycle.dart';
 import '../../services/camping/camping_trip_links.dart';
 import '../../services/location_weather_service.dart';
 import '../../services/units.dart';
 import '../../services/waypoint_directions_service.dart';
+import '../../widgets/app_notification.dart';
+import '../../widgets/camping/camping_trip_photos.dart';
+import '../../widgets/camping/camping_trip_status.dart';
 import '../../widgets/sky/tonights_sky_card.dart';
+import '../offline_regions_screen.dart';
 import '../sky/star_finder_screen.dart';
 import '../trip_detail_screen.dart' show TripLinkSources;
+import 'camping_start_sheet.dart';
 import 'camping_trip_plan_tab.dart';
 
 /// Date picker for the first night of a camping trip.
@@ -72,6 +83,16 @@ class CampingTripDetailScreen extends StatefulWidget {
   final int initialTab;
   static const int planTab = 1;
 
+  /// Offline map regions; the device store by default.
+  final CampingOfflineMaps? offlineMaps;
+
+  /// Opens the offline map download for [bounds]; Offline Maps by default.
+  final Future<void> Function(List<double> bounds, String name)?
+  openOfflineMaps;
+
+  /// Photo picker override for tests.
+  final CampingPhotoPicker? pickPhoto;
+
   const CampingTripDetailScreen({
     super.key,
     required this.trip,
@@ -85,6 +106,9 @@ class CampingTripDetailScreen extends StatefulWidget {
     this.mapHooks,
     this.linkSources,
     this.initialTab = 0,
+    this.offlineMaps,
+    this.openOfflineMaps,
+    this.pickPhoto,
   });
 
   @override
@@ -113,6 +137,7 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
   void initState() {
     super.initState();
     _trip = widget.trip;
+    if (_trip.isCompleted) unawaited(_loadHikes());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _refreshEnrichments();
     });
@@ -133,7 +158,12 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
     await Future.wait([_refreshWeather(gen), _refreshLegs(gen)]);
   }
 
+  int _weatherGen = 0;
+
   Future<void> _refreshWeather(int gen) async {
+    // A finished trip keeps the forecasts it was camped with.
+    if (_trip.isCompleted) return;
+    final weatherGen = ++_weatherGen;
     final weatherFetcher =
         widget.fetchWeather ?? LocationWeatherService.instance.fetch;
     final spots = <String, CampingTripNight>{};
@@ -153,6 +183,7 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
             try {
               w = await weatherFetcher(entry.value.lat, entry.value.lon);
             } catch (_) {}
+            if (weatherGen != _weatherGen) return;
             if (w != null && w.daily.isNotEmpty) {
               _forecasts[entry.key] = w;
               _fetchedAt[entry.key] = _now;
@@ -163,7 +194,7 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
           }(),
       ]);
     }
-    if (!mounted || gen != _refreshGen) return;
+    if (!mounted || gen != _refreshGen || weatherGen != _weatherGen) return;
     await _storeWeather();
   }
 
@@ -398,8 +429,484 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
     await _save(_trip.copyWith(packingList: [..._trip.packingList, item]));
   }
 
+  // ── Start, run and end ───────────────────────────────────────────────
+
+  bool _lifecycleBusy = false;
+  List<HikeTrack> _hikes = const [];
+  DateTime Function() get _clock => widget.clock ?? DateTime.now;
+  TripLinkSources get _sources =>
+      widget.linkSources ?? TripLinkSources.device();
+
+  Future<List<HikeTrack>> _loadHikes() async {
+    try {
+      final hikes = await _sources.hikes();
+      if (mounted) setState(() => _hikes = hikes);
+      return hikes;
+    } catch (_) {
+      return _hikes;
+    }
+  }
+
+  Future<bool> _confirm(
+    String title,
+    String body,
+    String yes,
+    String key,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: Key(key),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(yes),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  /// Fetches fresh forecasts for every night in range and saves them.
+  Future<void> _forceWeatherRefresh() async {
+    _forecasts.clear();
+    _fetchState.clear();
+    _fetchedAt.clear();
+    if (widget.fetchWeather == null) {
+      LocationWeatherService.instance.clearCache();
+    }
+    await awaitOrNull(
+      _refreshWeather(_refreshGen),
+      const Duration(seconds: 20),
+    );
+  }
+
+  Future<void> _startTrip() async {
+    if (_lifecycleBusy || !_trip.isPlanned) return;
+    _lifecycleBusy = true;
+    try {
+      final other = otherActiveCampingTrip(
+        await _storage.loadTrips(),
+        exceptId: _trip.id,
+      );
+      if (!mounted) return;
+      if (other != null) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Another trip is underway'),
+            content: Text('End "${other.name}" before starting this one.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+      if (campingStartsEarly(_trip, _now)) {
+        final early = await _confirm(
+          'Start early?',
+          'This trip is planned for ${formatCampingDay(_trip.startDate!)}. Start it now anyway?',
+          'Start early',
+          'camping-start-early-confirm',
+        );
+        if (!early || !mounted) return;
+      }
+      final refresh = _forceWeatherRefresh();
+      final go = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.grey[900],
+        builder: (_) => FractionallySizedBox(
+          heightFactor: 0.92,
+          child: CampingStartSheet(
+            trip: () => _trip,
+            onUpdate: (change) => _save(change(_trip)),
+            weatherRefresh: refresh,
+            now: _now,
+            units: widget.units,
+          ),
+        ),
+      );
+      if (go != true || !mounted) return;
+      final undated = _trip.startDate == null;
+      final started = startCampingTrip(_trip, await _storage.loadTrips(), _now);
+      if (!mounted) return;
+      await _save(started);
+      if (undated) {
+        await _forceWeatherRefresh();
+      } else {
+        await refresh;
+      }
+      if (mounted) await _promptOfflineMaps();
+    } on CampingTripAlreadyActive catch (e) {
+      if (mounted) {
+        AppNotification.warning(context, 'End "${e.active.name}" first.');
+      }
+    } finally {
+      _lifecycleBusy = false;
+    }
+  }
+
+  Future<void> _promptOfflineMaps() async {
+    var content = CampingTripMapContent.of(_trip);
+    try {
+      content = CampingTripMapContent.of(
+        _trip,
+        routes: await _sources.routes(),
+        hikes: await _sources.hikes(),
+        waypoints: await _sources.waypoints(),
+      );
+    } catch (_) {}
+    final coords = content.coords;
+    final bounds = CampingOfflineMaps.boundsFor(coords);
+    if (bounds == null || !mounted) return;
+    final maps = widget.offlineMaps ?? CampingOfflineMaps.device();
+    final before =
+        await awaitOrNull(maps.load(), const Duration(seconds: 4)) ?? const [];
+    if (!mounted) return;
+    if (CampingOfflineMaps.covers(_trip, before, coords: coords)) return;
+    final download = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('camping-offline-prompt'),
+        title: const Text('Download offline maps?'),
+        content: const Text(
+          'There is no offline map for this trip area yet. Download one so the map still works without signal.',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('camping-offline-skip'),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Not now'),
+          ),
+          FilledButton(
+            key: const Key('camping-offline-download'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Download'),
+          ),
+        ],
+      ),
+    );
+    if (download != true || !mounted) return;
+    final name = _trip.name;
+    if (widget.openOfflineMaps != null) {
+      await widget.openOfflineMaps!(bounds, name);
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              OfflineRegionsScreen(currentBounds: bounds, initialName: name),
+        ),
+      );
+    }
+    if (!mounted) return;
+    final after =
+        await awaitOrNull(maps.load(), const Duration(seconds: 4)) ?? const [];
+    final known = {
+      for (final r in before)
+        if (r.complete) r.id,
+    };
+    final wanted = CampingOfflineMaps.regionIdFor(name);
+    final fresh = after.where(
+      (r) => r.complete && (r.id == wanted || !known.contains(r.id)),
+    );
+    if (fresh.isEmpty || !mounted) return;
+    await _save(_trip.copyWith(offlineRegionId: fresh.first.id));
+  }
+
+  Future<void> _endTrip() async {
+    if (_lifecycleBusy || !_trip.isActive) return;
+    _lifecycleBusy = true;
+    try {
+      final ok = await _confirm(
+        'End this trip?',
+        'The trip is saved as completed with its summary and photos.',
+        'End trip',
+        'camping-end-confirm',
+      );
+      if (!ok || !mounted) return;
+      final ended = endCampingTrip(_trip, _now);
+      await _save(ended);
+      final hikes = await _loadHikes();
+      if (!mounted) return;
+      final tabs = DefaultTabController.maybeOf(
+        _bodyKey.currentContext ?? context,
+      );
+      tabs?.animateTo(0);
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: const Key('camping-summary-dialog'),
+          title: const Text('Trip saved'),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 24,
+          ),
+          content: SingleChildScrollView(
+            child: SizedBox(
+              width: 280,
+              child: CampingSummaryGrid(
+                summary: CampingTripSummary.of(ended, hikes),
+                units: widget.units,
+              ),
+            ),
+          ),
+          actions: [
+            FilledButton(
+              key: const Key('camping-summary-done'),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      _lifecycleBusy = false;
+    }
+  }
+
+  Future<void> _addPhoto() async {
+    if (_trip.isCompleted) return;
+    final source = await chooseCampingPhotoSource(context);
+    if (source == null || !mounted) return;
+    try {
+      final path = await (widget.pickPhoto ?? pickCampingPhoto)(source);
+      if (path == null || !mounted) return;
+      final store = _storage.tripPhotos;
+      final name = await store.importPhoto(path, 'ctrip-${const Uuid().v4()}');
+      if (!mounted) {
+        await store.delete(name);
+        return;
+      }
+      await _save(_trip.copyWith(photoPaths: [..._trip.photoPaths, name]));
+    } catch (_) {
+      if (mounted) AppNotification.error(context, "Couldn't add that photo.");
+    }
+  }
+
+  Future<void> _removePhoto(String name) async {
+    await _save(
+      _trip.copyWith(
+        photoPaths: _trip.photoPaths.where((p) => p != name).toList(),
+      ),
+    );
+    await _storage.deleteUnusedTripPhotos([name]);
+  }
+
+  void _openGallery() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CampingPhotoGalleryScreen(
+          photos: () => _trip.photoPaths,
+          store: _storage.tripPhotos,
+          onAdd: _trip.isCompleted ? null : _addPhoto,
+          onRemove: _removePhoto,
+        ),
+      ),
+    );
+  }
+
+  final _bodyKey = GlobalKey();
+
+  Widget _buildActiveBar() {
+    final tonight = campingTonightIndex(_trip, _now);
+    String? where;
+    if (tonight != null) {
+      final n = _trip.nights[tonight];
+      final w = _trip.savedWeather(tonight);
+      where = w == null
+          ? 'Tonight: ${n.campName}'
+          : 'Tonight: ${n.campName} · Low ${widget.units.temperatureFromF(w.overnightLowF ?? w.lowF)}';
+    }
+    return Container(
+      key: const Key('camping-active-card'),
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: Colors.greenAccent.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.greenAccent.withValues(alpha: 0.6)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.cabin, color: Colors.greenAccent, size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CampingTicker(
+                  trip: _trip,
+                  clock: _clock,
+                  builder: (_, p) => Text(
+                    p.label,
+                    key: const Key('camping-active-label'),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                Text(
+                  where ??
+                      'Started ${formatCampingFetchedAt(_trip.startedAt!)}',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            key: const Key('camping-end-trip'),
+            onPressed: _endTrip,
+            style: TextButton.styleFrom(foregroundColor: Colors.orangeAccent),
+            child: const Text('End Trip'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSummaryCard() {
+    final ended = _trip.endedAt;
+    return Card(
+      key: const Key('camping-summary-card'),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(
+                  Icons.check_circle_outline,
+                  color: Colors.greenAccent,
+                  size: 20,
+                ),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Trip summary',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            if (_trip.startedAt != null && ended != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  '${formatCampingFetchedAt(_trip.startedAt!)} – ${formatCampingFetchedAt(ended)}',
+                  style: const TextStyle(color: Colors.white60, fontSize: 12),
+                ),
+              ),
+            const SizedBox(height: 10),
+            CampingSummaryGrid(
+              summary: CampingTripSummary.of(_trip, _hikes),
+              units: widget.units,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPhotosCard() {
+    final photos = _trip.photoPaths;
+    final shown = photos.length > 4 ? photos.sublist(0, 4) : photos;
+    return Card(
+      key: const Key('camping-photos-card'),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 8, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.photo_library_outlined,
+                  color: Colors.orangeAccent,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Photos (${photos.length})',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                if (photos.isNotEmpty)
+                  TextButton(
+                    key: const Key('camping-open-gallery'),
+                    onPressed: _openGallery,
+                    child: const Text('View all'),
+                  ),
+                if (!_trip.isCompleted)
+                  IconButton(
+                    key: const Key('camping-add-photo'),
+                    tooltip: 'Add photo',
+                    onPressed: _addPhoto,
+                    icon: const Icon(Icons.add_a_photo_outlined),
+                  ),
+              ],
+            ),
+            if (photos.isEmpty)
+              Text(
+                _trip.isCompleted
+                    ? 'No photos on this trip.'
+                    : 'Add photos as memories of this trip.',
+                style: const TextStyle(color: Colors.white60, fontSize: 12),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.only(top: 6, right: 6),
+                child: LayoutBuilder(
+                  builder: (context, box) => _photoRow(shown, box.maxWidth),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _photoRow(List<String> shown, double width) {
+    final size = ((width - 18) / 4).clamp(0.0, 72.0);
+    return SizedBox(
+      height: size,
+      child: Row(
+        children: [
+          for (var i = 0; i < shown.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            SizedBox(
+              width: size,
+              child: CampingPhotoThumb(
+                key: ValueKey('camping-photo-$i'),
+                name: shown[i],
+                store: _storage.tripPhotos,
+                onTap: _openGallery,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final active = _trip.isActive;
     return DefaultTabController(
       length: 3,
       initialIndex: widget.initialTab,
@@ -437,24 +944,32 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
             ],
           ),
         ),
-        body: TabBarView(
+        body: Column(
+          key: _bodyKey,
           children: [
-            _buildNightsTab(),
-            CampingTripPlanTab(
-              trip: _trip,
-              units: widget.units,
-              sources: widget.linkSources,
-              onUpdate: (change) => _save(change(_trip)),
-              onSetStartDate: _editStartDate,
-              onMapAction: widget.mapHooks == null ? null : _onMapAction,
-              onImportGpx: widget.mapHooks?.onImportGpx,
-            ),
-            _buildPackingTab(),
+            if (active) _buildActiveBar(),
+            Expanded(key: const ValueKey('camping-tabs'), child: _buildTabs()),
           ],
         ),
       ),
     );
   }
+
+  Widget _buildTabs() => TabBarView(
+    children: [
+      _buildNightsTab(),
+      CampingTripPlanTab(
+        trip: _trip,
+        units: widget.units,
+        sources: widget.linkSources,
+        onUpdate: (change) => _save(change(_trip)),
+        onSetStartDate: _editStartDate,
+        onMapAction: widget.mapHooks == null ? null : _onMapAction,
+        onImportGpx: widget.mapHooks?.onImportGpx,
+      ),
+      _buildPackingTab(),
+    ],
+  );
 
   Widget _tab(String text, {String? key}) => Tab(
     key: key == null ? null : Key(key),
@@ -593,6 +1108,10 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
           ),
         ],
       );
+    }
+
+    if (_trip.isCompleted) {
+      return note(Icons.history, 'No forecast was saved for this night');
     }
 
     switch (window) {
@@ -805,6 +1324,7 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
   }
 
   Widget _buildNightsTab() {
+    final nightItems = _trip.nights.isEmpty ? 2 : _trip.nights.length + 1;
     return Column(
       children: [
         Expanded(
@@ -813,12 +1333,30 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
             child: ListView.builder(
               padding: const EdgeInsets.all(16),
               physics: const AlwaysScrollableScrollPhysics(),
-              itemCount: _trip.nights.isEmpty ? 2 : _trip.nights.length + 1,
+              itemCount: nightItems + 2,
               itemBuilder: (context, index) {
+                if (index == nightItems) {
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: CampingSuppliesCard(
+                      trip: _trip,
+                      units: widget.units,
+                    ),
+                  );
+                }
+                if (index > nightItems) return _buildPhotosCard();
                 if (index == 0) {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: _buildPlanCard(),
+                    child: _trip.isCompleted
+                        ? Column(
+                            children: [
+                              _buildSummaryCard(),
+                              const SizedBox(height: 8),
+                              _buildPlanCard(),
+                            ],
+                          )
+                        : _buildPlanCard(),
                   );
                 }
                 if (_trip.nights.isEmpty) {
@@ -840,15 +1378,52 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
           top: false,
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                key: const Key('add-trip-night-btn'),
-                onPressed: _addNight,
-                icon: const Icon(Icons.add_location_alt_outlined),
-                label: const Text('Add Night Camp'),
-              ),
-            ),
+            child: _trip.isPlanned
+                ? Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          key: const Key('add-trip-night-btn'),
+                          onPressed: _addNight,
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          icon: const Icon(
+                            Icons.add_location_alt_outlined,
+                            size: 18,
+                          ),
+                          label: const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('Add Night Camp', maxLines: 1),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton.icon(
+                          key: const Key('camping-start-trip'),
+                          onPressed: _startTrip,
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          icon: const Icon(Icons.play_arrow, size: 18),
+                          label: const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('Start Trip', maxLines: 1),
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      key: const Key('add-trip-night-btn'),
+                      onPressed: _addNight,
+                      icon: const Icon(Icons.add_location_alt_outlined),
+                      label: const Text('Add Night Camp'),
+                    ),
+                  ),
           ),
         ),
       ],

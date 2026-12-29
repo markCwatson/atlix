@@ -246,6 +246,16 @@ String campingDateKey(DateTime d) =>
     "${d.month.toString().padLeft(2, '0')}-"
     "${d.day.toString().padLeft(2, '0')}";
 
+/// Where a [CampingTrip] is in its life.
+enum CampingTripStatus {
+  planned,
+  active,
+  completed;
+
+  static CampingTripStatus fromName(Object? v) =>
+      CampingTripStatus.values.asNameMap()[v] ?? CampingTripStatus.planned;
+}
+
 /// A multi-night camping trip with nightly camps and an editable packing list.
 class CampingTrip extends Equatable {
   final String id;
@@ -266,6 +276,19 @@ class CampingTrip extends Equatable {
 
   /// Day plans that have content.
   final List<CampingTripDay> days;
+
+  /// Planned until started, active while out, completed once ended.
+  final CampingTripStatus status;
+
+  /// When the trip was actually started and ended.
+  final DateTime? startedAt;
+  final DateTime? endedAt;
+
+  /// Trip photos, as file names in the waypoint photo store.
+  final List<String> photoPaths;
+
+  /// Offline map region downloaded for this trip, by id.
+  final String? offlineRegionId;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -287,6 +310,11 @@ class CampingTrip extends Equatable {
     this.hikeIds = const [],
     this.waypointIds = const [],
     this.days = const [],
+    this.status = CampingTripStatus.planned,
+    this.startedAt,
+    this.endedAt,
+    this.photoPaths = const [],
+    this.offlineRegionId,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -367,6 +395,15 @@ class CampingTrip extends Equatable {
 
   int get packedCount => packingList.where((i) => i.isChecked).length;
 
+  bool get isPlanned => status == CampingTripStatus.planned;
+  bool get isActive => status == CampingTripStatus.active;
+  bool get isCompleted => status == CampingTripStatus.completed;
+
+  /// Every packing item checked off.
+  CampingTrip withAllPacked() => copyWith(
+    packingList: [for (final i in packingList) i.copyWith(isChecked: true)],
+  );
+
   /// Date of the night at [index], or null while the trip has no start date.
   DateTime? nightDate(int index) {
     final start = startDate;
@@ -442,6 +479,11 @@ class CampingTrip extends Equatable {
     List<String>? hikeIds,
     List<String>? waypointIds,
     List<CampingTripDay>? days,
+    CampingTripStatus? status,
+    DateTime? startedAt,
+    DateTime? endedAt,
+    List<String>? photoPaths,
+    String? offlineRegionId,
     DateTime? updatedAt,
   }) => CampingTrip(
     id: id,
@@ -458,6 +500,11 @@ class CampingTrip extends Equatable {
     hikeIds: hikeIds ?? this.hikeIds,
     waypointIds: waypointIds ?? this.waypointIds,
     days: days ?? this.days,
+    status: status ?? this.status,
+    startedAt: startedAt ?? this.startedAt,
+    endedAt: endedAt ?? this.endedAt,
+    photoPaths: photoPaths ?? this.photoPaths,
+    offlineRegionId: offlineRegionId ?? this.offlineRegionId,
     createdAt: createdAt,
     updatedAt: updatedAt ?? DateTime.now(),
   );
@@ -478,6 +525,11 @@ class CampingTrip extends Equatable {
     if (hikeIds.isNotEmpty) 'hikeIds': hikeIds,
     if (waypointIds.isNotEmpty) 'waypointIds': waypointIds,
     if (days.isNotEmpty) 'days': days.map((d) => d.toJson()).toList(),
+    if (status != CampingTripStatus.planned) 'status': status.name,
+    if (startedAt != null) 'startedAt': startedAt!.toUtc().toIso8601String(),
+    if (endedAt != null) 'endedAt': endedAt!.toUtc().toIso8601String(),
+    if (photoPaths.isNotEmpty) 'photoPaths': photoPaths,
+    if (offlineRegionId != null) 'offlineRegionId': offlineRegionId,
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
   };
@@ -504,8 +556,23 @@ class CampingTrip extends Equatable {
         if (d != null && !d.isEmpty) days[d.dayNumber] = d;
       }
     }
+    DateTime? stamp(Object? v) => v is String ? DateTime.tryParse(v) : null;
+    final startedAt = stamp(json['startedAt']);
+    final endedAt = stamp(json['endedAt']);
+    var status = CampingTripStatus.fromName(json['status']);
+    // A running or finished trip needs its times; otherwise it is a plan.
+    if (startedAt == null ||
+        (status == CampingTripStatus.completed && endedAt == null)) {
+      status = CampingTripStatus.planned;
+    }
+    final region = json['offlineRegionId'];
     return CampingTrip(
       id: json['id'] as String,
+      status: status,
+      startedAt: status == CampingTripStatus.planned ? null : startedAt,
+      endedAt: status == CampingTripStatus.completed ? endedAt : null,
+      photoPaths: campingIdList(json['photoPaths']),
+      offlineRegionId: region is String && region.isNotEmpty ? region : null,
       routeIds: campingIdList(json['routeIds']),
       hikeIds: campingIdList(json['hikeIds']),
       waypointIds: campingIdList(json['waypointIds']),
@@ -554,6 +621,11 @@ class CampingTrip extends Equatable {
     hikeIds,
     waypointIds,
     days,
+    status,
+    startedAt?.microsecondsSinceEpoch,
+    endedAt?.microsecondsSinceEpoch,
+    photoPaths,
+    offlineRegionId,
     createdAt,
     updatedAt,
   ];

@@ -161,6 +161,7 @@ import '../camping/camping_trip_detail_screen.dart';
 import '../../services/camping/camping_trip_links.dart';
 import '../../services/gpx/gpx_files.dart';
 import '../../services/gpx/gpx_parser.dart';
+import '../../widgets/camping/camping_trip_status.dart';
 import '../../widgets/camping/shown_camping_trip_card.dart';
 import '../camping/my_camps_screen.dart';
 import '../camping/my_camp_editor_sheet.dart';
@@ -2093,10 +2094,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   },
                 ),
 
-                // Shotgun lethal range circle (always visible with shotgun profile)
+                // Shotgun lethal range circle (visible with shotgun profile,
+                // except while a camping trip is shown on the map)
                 BlocBuilder<ProfileCubit, ProfileState>(
                   builder: (context, profileState) {
                     if (_activityProfile.showBallistics &&
+                        _campingTrip.shown == null &&
                         profileState is ProfileLoaded &&
                         profileState.profile is ShotgunSetup &&
                         _effectiveLat != null &&
@@ -2222,6 +2225,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 // Saved hike shown on the map: bottom card with Back, stats and ✕
                 if (!_poiMove.active && !_aiPlacement.active)
                   ..._shownHikeOverlayWidgets(context),
+
+                // Camping trip underway: opens the trip
+                _activeCampingTripChip(context),
 
                 // Camping trip on the map, or its drop-waypoint banner
                 if (!_poiMove.active && !_aiPlacement.active)

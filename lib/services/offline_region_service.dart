@@ -167,7 +167,11 @@ class OfflineRegionService {
       descriptorsOptions: descriptors,
       acceptExpired: true,
       networkRestriction: NetworkRestriction.NONE,
-      metadata: {'name': id, 'createdAt': DateTime.now().toIso8601String()},
+      metadata: {
+        'name': id,
+        'createdAt': DateTime.now().toIso8601String(),
+        'bounds': bounds.map((b) => b.toStringAsFixed(6)).join(','),
+      },
     );
 
     return _tileStore!.loadTileRegion(
@@ -198,6 +202,22 @@ class OfflineRegionService {
         isComplete: r.completedResourceCount >= r.requiredResourceCount,
       );
     }).toList();
+  }
+
+  /// The [south, west, north, east] a region was downloaded for, or null for
+  /// regions saved before bounds were recorded.
+  Future<List<double>?> boundsOf(String id) async {
+    await _ensureInit();
+    try {
+      final meta = await _tileStore!.tileRegionMetadata(id);
+      final raw = meta['bounds'];
+      if (raw is! String) return null;
+      final parts = raw.split(',').map(double.tryParse).toList();
+      if (parts.length != 4 || parts.contains(null)) return null;
+      return parts.cast<double>();
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Delete a downloaded tile region.

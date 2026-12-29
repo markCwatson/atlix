@@ -5,8 +5,10 @@ import '../../models/camping_trip.dart';
 import '../../models/campsite.dart';
 import '../../services/camping/camping_forecast.dart';
 import '../../services/camping/camping_storage_service.dart';
+import '../../services/camping/camping_trip_lifecycle.dart';
 import '../../services/camping/camping_trip_links.dart';
 import '../../services/units.dart';
+import '../../widgets/camping/camping_trip_status.dart';
 import 'camping_trip_detail_screen.dart';
 
 /// Multi-night Camping Trips list modeled on the Hiking Trips screen.
@@ -135,6 +137,95 @@ class _CampingTripsScreenState extends State<CampingTripsScreen> {
     await _reload();
   }
 
+  List<Widget> _rows() {
+    final active = _trips.where((t) => t.isActive).toList();
+    final planned = _trips.where((t) => t.isPlanned).toList();
+    final done = _trips.where((t) => t.isCompleted).toList()
+      ..sort((a, b) => b.endedAt!.compareTo(a.endedAt!));
+    final rows = <Widget>[];
+    void add(String? header, String key, List<CampingTrip> trips) {
+      if (trips.isEmpty) return;
+      if (header != null) {
+        rows.add(
+          Padding(
+            key: Key(key),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            child: Text(
+              header,
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        );
+      }
+      for (var i = 0; i < trips.length; i++) {
+        if (i > 0) rows.add(const Divider(height: 1));
+        rows.add(_row(trips[i]));
+      }
+    }
+
+    add('Underway', 'camping-active-header', active);
+    add(
+      active.isEmpty && done.isEmpty ? null : 'Planned',
+      'camping-planned-header',
+      planned,
+    );
+    add('Completed', 'camping-completed-header', done);
+    return rows;
+  }
+
+  Widget _row(CampingTrip t) {
+    final span = formatCampingSpan(t);
+    final Widget subtitle;
+    if (t.isActive) {
+      subtitle = CampingTicker(
+        trip: t,
+        clock: DateTime.now,
+        builder: (_, p) => Text(
+          'Active · ${p.label}',
+          style: const TextStyle(color: Colors.greenAccent),
+        ),
+      );
+    } else if (t.isCompleted) {
+      final p = CampingTripProgress.of(t, DateTime.now())!;
+      final photos = t.photoPaths.length;
+      subtitle = Text(
+        'Ended ${formatCampingDate(t.endedAt!.toLocal())}\n'
+        '${CampingTripProgress.formatDuration(p.elapsed)} • ${p.nightsLabel}'
+        "${photos == 0 ? '' : ' • $photos photo${photos == 1 ? '' : 's'}'}",
+      );
+    } else {
+      subtitle = Text(
+        '${span == null ? '' : '$span\n'}${t.nights.length} night${t.nights.length == 1 ? '' : 's'} • ${t.packedCount}/${t.packingList.length} packed',
+      );
+    }
+    return ListTile(
+      key: Key('camping-trip-${t.id}'),
+      tileColor: t.isActive ? Colors.greenAccent.withValues(alpha: 0.08) : null,
+      leading: Icon(
+        t.isActive
+            ? Icons.cabin
+            : t.isCompleted
+            ? Icons.check_circle_outline
+            : Icons.map_outlined,
+        color: t.isPlanned ? Colors.orangeAccent : Colors.greenAccent,
+      ),
+      title: Text(t.name),
+      subtitle: subtitle,
+      onTap: () => _openDetail(t),
+      trailing: IconButton(
+        icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+        onPressed: () async {
+          await _storage.deleteTrip(t.id);
+          await _reload();
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -158,33 +249,9 @@ class _CampingTripsScreenState extends State<CampingTripsScreen> {
                 ),
               ),
             )
-          : ListView.separated(
-              itemCount: _trips.length,
-              separatorBuilder: (_, _) => const Divider(height: 1),
-              itemBuilder: (context, i) {
-                final t = _trips[i];
-                return ListTile(
-                  leading: const Icon(
-                    Icons.map_outlined,
-                    color: Colors.orangeAccent,
-                  ),
-                  title: Text(t.name),
-                  subtitle: Text(
-                    '${formatCampingSpan(t) == null ? '' : '${formatCampingSpan(t)}\n'}${t.nights.length} night${t.nights.length == 1 ? '' : 's'} • ${t.packedCount}/${t.packingList.length} packed',
-                  ),
-                  onTap: () => _openDetail(t),
-                  trailing: IconButton(
-                    icon: const Icon(
-                      Icons.delete_outline,
-                      color: Colors.redAccent,
-                    ),
-                    onPressed: () async {
-                      await _storage.deleteTrip(t.id);
-                      await _reload();
-                    },
-                  ),
-                );
-              },
+          : ListView(
+              padding: const EdgeInsets.only(bottom: 88),
+              children: _rows(),
             ),
     );
   }

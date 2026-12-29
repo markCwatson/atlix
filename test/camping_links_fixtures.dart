@@ -55,3 +55,19 @@ TripLinkSources linkSources({
   waypoints: () async => pois,
   offlineRegions: () async => const [],
 );
+
+HikeTrack hikeAt(
+  String id,
+  DateTime at, {
+  double meters = 3000,
+  double gain = 100,
+}) => HikeTrack(
+  id: id,
+  name: 'Hike $id',
+  points: [HikePoint(lat: 44.2, lon: -63.4, altitudeMeters: 10, timestamp: at)],
+  startTime: at,
+  totalDistanceMeters: meters,
+  activeDurationSeconds: 1800,
+  elevationGainMeters: gain,
+  elevationLossMeters: 0,
+);

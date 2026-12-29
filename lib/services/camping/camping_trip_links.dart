@@ -4,6 +4,7 @@ import '../../models/camping_trip.dart';
 import '../../models/gpx_route.dart';
 import '../../models/hike_track.dart';
 import '../../models/poi.dart';
+import 'camping_storage_service.dart' show haversineDistanceMeters;
 
 /// Map actions a camping trip can hand to the main map.
 enum CampingTripMapAction { showOnMap, planRoute, dropWaypoint }
@@ -140,6 +141,46 @@ class CampingTripMapContent {
     ];
     return parts.isEmpty ? 'Nothing to show yet' : parts.join(' · ');
   }
+}
+
+/// Label for a trip waypoint on the map.
+String campingWaypointLabel(Poi w) => w.displayName == w.waypointType.label
+    ? w.displayName
+    : '${w.displayName} (${w.waypointType.label})';
+
+/// Label for a trip camp on the map.
+String campingCampLabel(CampingMapCamp c) =>
+    c.nights.length > 1 ? '${c.name} · N${c.nights.join(',')}' : c.name;
+
+/// Labels for the trip's camps and waypoints, in the order of [c.camps] and
+/// [c.waypoints]. A label that repeats the name of a marker within
+/// [nearMeters] is left empty; camp labels win over waypoint labels.
+({List<String> camps, List<String> waypoints}) campingMapLabels(
+  CampingTripMapContent c, {
+  double nearMeters = 250,
+}) {
+  final kept = <(String, double, double)>[];
+  String keep(String name, String label, double lat, double lon) {
+    final key = name.trim().toLowerCase();
+    for (final (k, la, lo) in kept) {
+      if (k == key && haversineDistanceMeters(la, lo, lat, lon) <= nearMeters) {
+        return '';
+      }
+    }
+    kept.add((key, lat, lon));
+    return label;
+  }
+
+  return (
+    camps: [
+      for (final camp in c.camps)
+        keep(camp.name, campingCampLabel(camp), camp.lat, camp.lon),
+    ],
+    waypoints: [
+      for (final w in c.waypoints)
+        keep(w.displayName, campingWaypointLabel(w), w.latitude, w.longitude),
+    ],
+  );
 }
 
 /// Whether [trip] has anything to show on the map.
