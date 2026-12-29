@@ -417,32 +417,6 @@ extension _MapScreenCampingTrip on _MapScreenState {
           lineCap: LineCap.ROUND,
         ),
       );
-      // Layers added later place first, so labels go underneath the markers
-      // and try each side of their own before hiding for lack of room.
-      await style.addLayer(
-        SymbolLayer(
-          id: _labels,
-          sourceId: _ptSrc,
-          filter: [
-            '!=',
-            ['get', 'label'],
-            '',
-          ],
-          symbolSortKeyExpression: ['get', 'order'],
-          textFieldExpression: ['get', 'label'],
-          textSize: 12.0,
-          textMaxWidth: 9.0,
-          textVariableAnchor: ['top', 'left', 'right', 'bottom'],
-          textJustify: TextJustify.AUTO,
-          textRadialOffset: 1.4,
-          textPadding: 4.0,
-          textColor: Colors.white.toARGB32(),
-          textHaloColor: 0xF2000000,
-          textHaloWidth: 1.8,
-          textAllowOverlap: false,
-          textOptional: true,
-        ),
-      );
       await style.addLayer(
         CircleLayer(
           id: _wpRing,
@@ -464,8 +438,7 @@ extension _MapScreenCampingTrip on _MapScreenState {
           iconSize: _MapScreenPoi._waypointIconSize,
           iconAnchor: IconAnchor.BOTTOM,
           iconAllowOverlap: true,
-          iconIgnorePlacement: false,
-          iconPadding: 2.0,
+          iconIgnorePlacement: true,
         ),
       );
       await style.addLayer(
@@ -488,8 +461,41 @@ extension _MapScreenCampingTrip on _MapScreenState {
           textSize: 12.0,
           textColor: Colors.white.toARGB32(),
           textAllowOverlap: true,
-          textIgnorePlacement: false,
-          textPadding: 10.0,
+          textIgnorePlacement: true,
+        ),
+      );
+      // Camps label first; each label tries every side of its marker.
+      await style.addLayer(
+        SymbolLayer(
+          id: _labels,
+          sourceId: _ptSrc,
+          filter: [
+            '!=',
+            ['get', 'label'],
+            '',
+          ],
+          symbolSortKeyExpression: ['get', 'order'],
+          textFieldExpression: ['get', 'label'],
+          textSize: 12.0,
+          textMaxWidth: 9.0,
+          textVariableAnchor: [
+            'top',
+            'left',
+            'right',
+            'bottom-left',
+            'bottom-right',
+            'top-left',
+            'top-right',
+            'bottom',
+          ],
+          textJustify: TextJustify.AUTO,
+          textRadialOffset: 1.4,
+          textPadding: 3.0,
+          textColor: Colors.white.toARGB32(),
+          textHaloColor: 0xF2000000,
+          textHaloWidth: 1.8,
+          textAllowOverlap: false,
+          textOptional: true,
         ),
       );
     } catch (e) {
