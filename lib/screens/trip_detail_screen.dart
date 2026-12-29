@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../widgets/share_selection.dart';
 import '../blocs/trip_session_cubit.dart';
 import '../models/gpx_route.dart';
 import '../models/hike_track.dart';
@@ -489,6 +490,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
           title: Text(trip?.name ?? 'Trip'),
           actions: [
             if (trip != null) ...[
+              ShareItemButton(domain: 'trips', id: trip.id),
               IconButton(
                 icon: const Icon(Icons.edit_outlined),
                 tooltip: 'Edit trip',

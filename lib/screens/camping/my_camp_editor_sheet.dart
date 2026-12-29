@@ -7,7 +7,9 @@ import 'package:uuid/uuid.dart';
 import '../../models/campsite.dart';
 import '../../services/camping/my_camp_pick_controller.dart';
 import '../../services/saved_photo_store.dart';
+import '../../services/backup/share_data.dart';
 import '../../widgets/camping/my_camp_pick_banner.dart';
+import '../share_items_screen.dart';
 
 /// Opens the My Camp editor for [draft]. Returns null when dismissed.
 Future<MyCampEditorResult?> showMyCampEditor(
@@ -311,6 +313,19 @@ class _MyCampEditorSheetState extends State<MyCampEditorSheet> {
                 child: const Text('Save Camp'),
               ),
             ),
+            if (_draft.existing != null)
+              SizedBox(
+                width: double.infinity,
+                child: TextButton.icon(
+                  key: const Key('share-item-my_camps'),
+                  onPressed: () => openShareItems(
+                    context,
+                    ShareSelection.of('my_camps', [_draft.existing!.id]),
+                  ),
+                  icon: const Icon(Icons.share_outlined, size: 18),
+                  label: const Text('Share saved camp'),
+                ),
+              ),
             if (widget.showCancel)
               SizedBox(
                 width: double.infinity,

@@ -7,7 +7,7 @@ Atlix has no accounts or backend, so moving to a new phone (including iPhone ↔
 ```
 offset  size  field
 0       6     magic "ATLIX\0" (41 54 4C 49 58 00)
-6       2     container version, uint16 big-endian (currently 1)
+6       2     container version, uint16 big-endian (1 for backups, 2 for shares)
 8       4     header JSON length N, uint32 big-endian (max 64 KiB)
 12      N     header JSON, UTF-8
 12+N    ...   ciphertext chunks
@@ -134,7 +134,7 @@ The **field journal** has no store of its own: it is built from waypoints, plant
 
 Free space is read from the OS (iOS `volumeAvailableCapacityForImportantUsage`, Android `StatFs`) over the `dev.markcwatson.atlix/backup_files` channel; only if that's unavailable is a reservation probe written, in the temp folder.
 
-Startup also sweeps leftovers older than an hour (including `.atlix_space_probe_*` files that older builds left in Documents): `atlix_export_*` / `atlix_import_*` temp folders, `Atlix-backup-*.atlix` exports, `incoming_backups`, picked `.atlix` copies and `Documents/Inbox/*.atlix`.
+Startup also sweeps leftovers older than an hour (including `.atlix_space_probe_*` files that older builds left in Documents): `atlix_export_*` / `atlix_import_*` temp folders, `Atlix-backup-*.atlix` and `Atlix-share-*.atlix` exports, `incoming_backups`, picked `.atlix` copies and `Documents/Inbox/*.atlix`.
 nup removes.
 7. The app tree is rebuilt so every screen reloads the restored data. Temp files (and the iOS Inbox / Android cache copy) are deleted.
 
@@ -145,4 +145,14 @@ nup removes.
 
 ## Export
 
-Passphrase (min 10 characters, strength hint) entered twice, a clear "forgotten passphrase = unrecoverable" warning, an "Include photos" toggle (on by default; off drops waypoint photos and media, identification records keep their file name and show the placeholder), and the estimated size (free space is checked first; progress is shown and back is blocked while busy), with a note to use AirDrop/Files/Drive above ~20 MB. The file (`Atlix-backup-YYYY-MM-DD.atlix`) is written to temp storage, shared with the system share sheet, then deleted. The plaintext zip only exists in the app's temp folder during export and is always deleted.
+Optional passphrase (min 10 characters, strength hint) entered twice, a clear "forgotten passphrase = unrecoverable" warning when one is set, an "Include photos" toggle (on by default; off drops waypoint photos and media, identification records keep their file name and show the placeholder), and the estimated size (free space is checked first; progress is shown and back is blocked while busy), with a note to use AirDrop/Files/Drive above ~20 MB. The file (`Atlix-backup-YYYY-MM-DD.atlix`) is written to temp storage, shared with the system share sheet, then deleted. The plaintext zip only exists in the app's temp folder during export and is always deleted.
+
+## Sharing and optional passphrase (header v2)
+
+Share files (`Atlix-share-YYYY-MM-DD.atlix`) use the same `.atlix` container. Code: `lib/services/backup/share_data.dart`. Tests: `test/share_data_test.dart`, `test/share_widgets_test.dart`.
+
+- **Container version**: full backups stay at 1. Shares are written as 2, so older builds refuse them as newer instead of offering Replace all with a partial file.
+- **Header v2 fields**: `headerVersion: 2`, `kind` (`backup` or `share`), `itemTypes` (shares only: the domain ids inside) and `passphraseProtected`. `kind` and `itemTypes` are repeated in `manifest.json`, and a mismatch in `kind` is treated as damaged. A missing `kind` means `backup`. A newer `headerVersion` or an unknown `kind` is refused as made by a newer version.
+- **Default key**: with no passphrase the file is still encrypted, using the built-in `BackupContainer.defaultKey` and a cheap Argon2id setting (1 MiB, 1 iteration). This only keeps casual snooping out, because anyone with Atlix can open such a file. Import always tries the default key first and asks for a passphrase only when that fails or `passphraseProtected` is true. Older passphrase backups have no v2 fields and import as before.
+- **Contents**: a share holds only the selected items from the shareable domains (waypoints, hikes, routes, My Camps, trips, camping trips, track and plant IDs), plus what they link to: a trip's camps, routes, hikes and waypoints, and the waypoints and identifications recorded on a hike. Settings and personal profiles are never included. Offline region links are dropped, and an active camping trip is shared as a plan.
+- **Merge only**: importing a share never changes or deletes existing data. An item whose id is free is added as is. If the id is taken and the content matches, the item is skipped. If it differs, the item is added as a copy under a new id derived from its content, so importing the same file again finds that copy and skips it. Links inside the share are remapped to the ids used on this phone. Links to items outside the share are dropped, except campsite ids that no local My Camp uses. Photos whose file names are taken get new names. The import then goes through the normal transactional Merge.

@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../screens/share_items_screen.dart';
+import '../../services/backup/share_data.dart';
 import '../../models/campsite.dart';
 import '../../models/location_weather.dart';
 import '../../services/location_weather_service.dart';
@@ -266,6 +268,16 @@ class _CampsiteInfoSheetState extends State<CampsiteInfoSheet> {
                     },
                     icon: const Icon(Icons.edit_outlined, size: 18),
                     label: const Text('Edit'),
+                  ),
+                if (s.isMyCamp)
+                  OutlinedButton.icon(
+                    key: const Key('share-item-my_camps'),
+                    onPressed: () => openShareItems(
+                      context,
+                      ShareSelection.of('my_camps', [s.id]),
+                    ),
+                    icon: const Icon(Icons.share_outlined, size: 18),
+                    label: const Text('Share'),
                   ),
                 if (s.isMyCamp && widget.onDeleteMyCamp != null)
                   TextButton.icon(

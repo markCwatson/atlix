@@ -15,6 +15,7 @@ import '../saved_photo_store.dart';
 import '../sky/sky_layers.dart';
 import 'backup_container.dart';
 import 'backup_validation.dart';
+import 'share_data.dart';
 
 /// How a Hive box was opened by the service that owns it. A box must always
 /// be reopened with the same type or Hive throws.
@@ -348,6 +349,7 @@ class BackupSession {
   Map<String, int> get counts => {
     for (final e in domains.entries) e.key: e.value.length,
   };
+  bool get isShare => header.isShare;
   int get photoCount => media.length;
   bool get includesPhotos => header.includesPhotos;
   DateTime? get createdAt =>
@@ -705,22 +707,34 @@ class BackupService {
 
   /// Writes an encrypted backup to the temp directory and returns it. The
   /// caller shares it and then deletes it.
+  ///
+  /// An empty [passphrase] uses the built-in default key. With [share], only
+  /// the selected items and what they link to go into a share file.
   Future<File> export({
     required String passphrase,
     required BackupAppInfo app,
     bool includePhotos = true,
     DateTime? now,
     BackupProgress? onProgress,
+    ShareSelection? share,
   }) async {
     onProgress?.call('prepare', null);
     final createdAt = (now ?? DateTime.now()).toUtc();
-    final raw = await readAll();
+    final all = await readAll();
+    final raw = share == null ? all : collectShareRecords(all, share);
+    if (share != null && raw.isEmpty) {
+      throw const BackupCorruptException(
+        'Nothing to share. The selected items are no longer on this phone.',
+      );
+    }
+    final protected = passphrase.isNotEmpty;
     final photos = includePhotos
         ? await _collectPhotos(raw)
         : const <String, File>{};
     final data = <String, List<dynamic>>{};
     final missing = <String>{};
     for (final d in BackupDomains.lists) {
+      if (!raw.containsKey(d.id)) continue;
       data[d.id] = [
         for (final r in raw[d.id]!)
           _normalisePhotos(
@@ -738,6 +752,7 @@ class BackupService {
       }
     }
     for (final d in BackupDomains.keyed) {
+      if (!raw.containsKey(d.id)) continue;
       if (d.photoFields.isEmpty) {
         data[d.id] = raw[d.id]!;
         continue;
@@ -767,7 +782,15 @@ class BackupService {
         }
       }
     }
-    data[BackupDomains.settingsId] = raw[BackupDomains.settingsId]!;
+    if (share == null) {
+      data[BackupDomains.settingsId] = raw[BackupDomains.settingsId]!;
+    }
+    final kindFields = <String, dynamic>{
+      'kind': share == null
+          ? BackupContainer.kindBackup
+          : BackupContainer.kindShare,
+      if (share != null) 'itemTypes': data.keys.toList(),
+    };
 
     final tmp = await _tempDir();
     var photoBytes = 0;
@@ -789,10 +812,13 @@ class BackupService {
     final stamp = createdAt.toIso8601String().substring(0, 10);
     final work = await Directory(tmp.path).createTemp('atlix_export_');
     final zipPath = '${work.path}/payload.zip';
-    final out = File('${tmp.path}/Atlix-backup-$stamp$extension');
+    final out = File(
+      '${tmp.path}/Atlix-${share == null ? 'backup' : 'share'}-$stamp$extension',
+    );
     try {
       final manifestBase = {
         'format': 'atlix-backup',
+        ...kindFields,
         'schemaVersion': backupSchemaVersion,
         'createdAt': createdAt.toIso8601String(),
         'app': {'version': app.version, 'build': app.build},
@@ -811,12 +837,18 @@ class BackupService {
       await encryptBackupFile(
         plain: File(zipPath),
         out: out,
-        passphrase: passphrase,
-        params: kdf,
+        passphrase: protected ? passphrase : BackupContainer.defaultKey,
+        params: protected ? kdf : _defaultKeyKdf,
         chunkSize: chunkSize,
         onProgress: onProgress,
+        version: share == null
+            ? BackupContainer.containerVersion
+            : BackupContainer.shareContainerVersion,
         headerFields: {
           'format': 'atlix-backup',
+          'headerVersion': BackupContainer.headerVersion,
+          ...kindFields,
+          'passphraseProtected': protected,
           'schemaVersion': backupSchemaVersion,
           'app': {'version': app.version, 'build': app.build},
           'platform': app.platform,
@@ -834,7 +866,41 @@ class BackupService {
     }
   }
 
+  /// The default key is public, so a costly derivation buys nothing.
+  BackupKdfParams get _defaultKeyKdf => BackupKdfParams(
+    memoryKiB: kdf.memoryKiB < 1024 ? kdf.memoryKiB : 1024,
+    iterations: 1,
+    parallelism: 1,
+  );
+
+  /// What a share of [selection] would hold, per domain.
+  Future<Map<String, int>> shareCounts(ShareSelection selection) async {
+    final picked = collectShareRecords(await readAll(), selection);
+    return {for (final e in picked.entries) e.key: e.value.length};
+  }
+
   // ── Import ────────────────────────────────────────────────────────
+
+  /// Tries the built-in default key. Returns null when the user has to enter
+  /// a passphrase: the default key doesn't fit, or the header says one was
+  /// set.
+  Future<BackupSession?> openWithDefaultKey(
+    File file, {
+    BackupProgress? onProgress,
+  }) async {
+    final header = await readBackupHeader(file);
+    final BackupSession s;
+    try {
+      s = await open(file, BackupContainer.defaultKey, onProgress: onProgress);
+    } on BackupWrongPassphraseException {
+      return null;
+    }
+    if (header.passphraseProtected == true) {
+      await s.dispose();
+      return null;
+    }
+    return s;
+  }
 
   /// Decrypts, verifies and validates [file]. Throws a [BackupException]
   /// with a user-facing message on any problem; nothing on the device
@@ -899,7 +965,12 @@ class BackupService {
         to: debugSchemaTarget ?? backupSchemaVersion,
         using: debugMigrations,
       );
+      final manifestKind = manifest['kind'] ?? BackupContainer.kindBackup;
+      if (manifestKind != header.kind) throw const BackupCorruptException();
       _validate(migrated, manifest, media, header.includesPhotos);
+      if (header.isShare) {
+        migrated.removeWhere((id, _) => !ShareDomains.isShareable(id));
+      }
       return BackupSession(header, manifest, migrated, work, media);
     } catch (e) {
       if (await work.exists()) await work.delete(recursive: true);
@@ -1017,6 +1088,201 @@ class BackupService {
   /// the snapshot and folders back; a kill mid-way is undone by
   /// [recoverInterruptedRestore] at the next start.
   Future<BackupImportResult> apply(
+    BackupSession session,
+    BackupImportMode mode, {
+    BackupProgress? onProgress,
+  }) async {
+    if (session.isShare) {
+      return importShare(session, onProgress: onProgress);
+    }
+    return _apply(session, mode, onProgress: onProgress);
+  }
+
+  /// Adds a share file's items to this phone. Nothing already here is
+  /// changed or deleted. An item whose id is taken is skipped when it is the
+  /// same item, and otherwise added as a copy under a new id, with every
+  /// link inside the share moved to that new id.
+  Future<BackupImportResult> importShare(
+    BackupSession session, {
+    BackupProgress? onProgress,
+  }) async {
+    onProgress?.call('prepare', null);
+    final local = await readAll();
+    final hashes = <String, String>{};
+    Future<String?> hashOf(File? f) async {
+      if (f == null) return null;
+      final known = hashes[f.path];
+      if (known != null) return known;
+      final path = f.path;
+      return hashes[path] = await Isolate.run(() => _hashFileSync(path));
+    }
+
+    SavedPhotoStore storeOf(String d) =>
+        ShareDomains.usesWaypointPhotos(d) ? _waypointPhotos : _photos;
+
+    // Photo names already used on this phone, per store.
+    final usedPhotos = <SavedPhotoStore, Set<String>>{
+      _photos: {},
+      _waypointPhotos: {},
+    };
+    for (final d in BackupDomains.lists) {
+      for (final r in local[d.id] ?? const []) {
+        usedPhotos[_storeFor(d)]!.addAll(photoNames(d, r as Map));
+      }
+    }
+    for (final d in BackupDomains.keyed) {
+      for (final r in local[d.id] ?? const []) {
+        final v = (r as Map)['value'];
+        if (v is Map) {
+          usedPhotos[_storeForKeyed(d)]!.addAll(
+            photoNamesForFields(d.photoFields, v),
+          );
+        }
+      }
+    }
+
+    final localById = <String, Map<String, Map<String, dynamic>>>{
+      for (final d in ShareDomains.order)
+        d: {
+          for (final e in local[d] ?? const [])
+            ShareDomains.idOf(d, e): ShareDomains.recordOf(d, e),
+        },
+    };
+
+    Future<String> fingerprint(
+      String d,
+      Map<String, dynamic> r, {
+      required bool incoming,
+    }) async {
+      final c = forSharing(d, ShareDomains.canonical(d, r));
+      c.remove('id');
+      if (d == 'camping_trips') {
+        // Opening a trip refreshes its forecast.
+        c.remove('weatherByNight');
+        c.remove('updatedAt');
+      }
+      final content = <String, String>{};
+      for (final n in photosOf(d, c)) {
+        final f = incoming ? session.media[n] : await storeOf(d).find(n);
+        content[n] = await hashOf(f) ?? 'missing';
+      }
+      mapPhotos(d, c, (n) => content[n] ?? 'missing');
+      return sha256Hex(utf8.encode(stableJson(c)));
+    }
+
+    final remap = <String, Map<String, String>>{};
+    final out = <String, List<dynamic>>{};
+    final media = <String, File>{};
+    final skipped = <String, int>{};
+    final added = <String, int>{};
+
+    String? link(String target, String id) {
+      final mapped = remap[target]?[id];
+      if (mapped != null) return mapped;
+      // Not part of this share: never attach to an unrelated local item.
+      if (localById[target]!.containsKey(id)) return null;
+      return target == 'my_camps' ? id : null;
+    }
+
+    for (final d in ShareDomains.order) {
+      final entries = session.domains[d];
+      if (entries == null) continue;
+      final here = localById[d]!;
+      final map = remap[d] = {};
+      final list = out[d] = <dynamic>[];
+      var skip = 0;
+      final store = storeOf(d);
+      for (final e in entries) {
+        final id = ShareDomains.idOf(d, e);
+        if (map.containsKey(id)) {
+          skip++;
+          continue;
+        }
+        final r = forSharing(d, deepCopy(ShareDomains.recordOf(d, e)));
+        r['id'] = id;
+        final same = here[id];
+        if (same != null) {
+          // The very same item already on this phone, links and all.
+          final asIs = remapLinks(d, deepCopy(r), (t, x) => remap[t]?[x] ?? x);
+          try {
+            if (await fingerprint(d, asIs, incoming: true) ==
+                await fingerprint(d, same, incoming: false)) {
+              map[id] = id;
+              skip++;
+              continue;
+            }
+          } catch (_) {}
+        }
+        remapLinks(d, r, link);
+        mapPhotos(d, r, (n) => n);
+        final print = await fingerprint(d, r, incoming: true);
+
+        var target = id;
+        var duplicate = false;
+        for (var attempt = 0; here.containsKey(target); attempt++) {
+          String? theirs;
+          try {
+            theirs = await fingerprint(d, here[target]!, incoming: false);
+          } catch (_) {}
+          if (theirs == print) {
+            duplicate = true;
+            break;
+          }
+          target = copyIdFor(d, id, print, attempt);
+        }
+        map[id] = target;
+        if (duplicate) {
+          skip++;
+          continue;
+        }
+
+        r['id'] = target;
+        final names = <String, String>{};
+        for (final n in photosOf(d, r)) {
+          final src = session.media[n];
+          var name = n;
+          final used = usedPhotos[store]!;
+          if (src == null) {
+            // Missing on the sender's phone: don't pick up a local file.
+            if (used.contains(name) || await store.find(name) != null) {
+              name = copyPhotoName(n, '$d/$target/$n');
+            }
+          } else {
+            var attempt = 0;
+            while (used.contains(name) ||
+                media.containsKey(name) ||
+                await store.find(name) != null) {
+              name = copyPhotoName(n, '$d/$target/$n/${attempt++}');
+            }
+            media[name] = src;
+          }
+          used.add(name);
+          names[n] = name;
+        }
+        mapPhotos(d, r, (n) => names[n] ?? n);
+        here[target] = r;
+        list.add(ShareDomains.wrap(d, target, r));
+      }
+      added[d] = list.length;
+      skipped[d] = skip;
+    }
+
+    final merged = BackupSession(
+      session.header,
+      session.manifest,
+      out,
+      session.workDir,
+      media,
+    );
+    final result = await _apply(
+      merged,
+      BackupImportMode.merge,
+      onProgress: onProgress,
+    );
+    return BackupImportResult(added, skipped, result.photosRestored);
+  }
+
+  Future<BackupImportResult> _apply(
     BackupSession session,
     BackupImportMode mode, {
     BackupProgress? onProgress,
@@ -1754,6 +2020,7 @@ class BackupService {
             n.startsWith('atlix_export_') ||
             n.startsWith('atlix_import_') ||
             (n.startsWith('Atlix-backup-') && n.endsWith(extension)) ||
+            (n.startsWith('Atlix-share-') && n.endsWith(extension)) ||
             n.startsWith('.atlix_space_probe_'),
       );
       await sweep(Directory('${tmp.path}/incoming_backups'), (_) => true);

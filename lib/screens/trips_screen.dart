@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/trip.dart';
 import '../services/trip_service.dart';
+import '../widgets/share_selection.dart';
 import 'trip_detail_screen.dart';
 
 /// List of trips with dates, linked counts and packing progress.
@@ -15,7 +16,10 @@ class TripsScreen extends StatefulWidget {
   State<TripsScreen> createState() => _TripsScreenState();
 }
 
-class _TripsScreenState extends State<TripsScreen> {
+class _TripsScreenState extends State<TripsScreen> with ShareSelectionState {
+  @override
+  String get shareDomain => 'trips';
+
   late final TripService _service = widget.service ?? TripService();
   List<Trip>? _trips;
 
@@ -62,18 +66,29 @@ class _TripsScreenState extends State<TripsScreen> {
     final trips = _trips;
     return Scaffold(
       backgroundColor: Colors.grey[900],
-      appBar: AppBar(
-        title: const Text('Trips'),
-        backgroundColor: Colors.grey[850],
-        foregroundColor: Colors.white,
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: Colors.teal,
-        foregroundColor: Colors.white,
-        onPressed: _create,
-        icon: const Icon(Icons.add),
-        label: const Text('New Trip'),
-      ),
+      appBar: selection.active
+          ? ShareSelectionAppBar(
+              controller: selection,
+              all: [for (final t in trips ?? const <Trip>[]) t.id],
+            )
+          : AppBar(
+              title: const Text('Trips'),
+              backgroundColor: Colors.grey[850],
+              foregroundColor: Colors.white,
+              actions: [
+                if (trips != null && trips.isNotEmpty)
+                  ShareSelectButton(selection),
+              ],
+            ),
+      floatingActionButton: selection.active
+          ? null
+          : FloatingActionButton.extended(
+              backgroundColor: Colors.teal,
+              foregroundColor: Colors.white,
+              onPressed: _create,
+              icon: const Icon(Icons.add),
+              label: const Text('New Trip'),
+            ),
       body: trips == null
           ? const Center(
               child: CircularProgressIndicator(color: Colors.orangeAccent),
@@ -105,8 +120,11 @@ class _TripsScreenState extends State<TripsScreen> {
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
               itemCount: trips.length,
               separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (_, i) =>
-                  _TripCard(trip: trips[i], onTap: () => _open(trips[i])),
+              itemBuilder: (_, i) => ShareSelectable(
+                controller: selection,
+                id: trips[i].id,
+                child: _TripCard(trip: trips[i], onTap: () => _open(trips[i])),
+              ),
             ),
     );
   }

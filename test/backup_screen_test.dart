@@ -81,14 +81,18 @@ void main() {
     );
   });
 
-  testWidgets('export needs matching passphrases of minimum length and warns', (
+  testWidgets('export passphrase is optional; a set one must match and warns', (
     tester,
   ) async {
     await tester.pumpWidget(
       MaterialApp(home: BackupExportScreen(service: _FakeBackupService())),
     );
     await tester.pump();
-    expect(find.textContaining('can never be opened'), findsOneWidget);
+    expect(find.text('Protect with a passphrase (optional)'), findsOneWidget);
+    expect(
+      find.textContaining('anyone with Atlix can open it'),
+      findsOneWidget,
+    );
     expect(find.text('Include photos'), findsOneWidget);
     expect(find.textContaining('Estimated size: 30.0 MB'), findsOneWidget);
     expect(find.textContaining('too big for most email'), findsOneWidget);
@@ -97,12 +101,15 @@ void main() {
     expect(find.textContaining('too big for most email'), findsNothing);
     FilledButton button() =>
         tester.widget<FilledButton>(find.byKey(const Key('backup-export')));
-    expect(button().onPressed, isNull);
+    expect(button().onPressed, isNotNull);
 
     await tester.enterText(
       find.byKey(const Key('backup-pass')),
       'moose tracks',
     );
+    await tester.pump();
+    expect(find.textContaining('can never be opened'), findsOneWidget);
+    expect(button().onPressed, isNull);
     await tester.enterText(
       find.byKey(const Key('backup-confirm')),
       'moose track',

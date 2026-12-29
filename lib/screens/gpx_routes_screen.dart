@@ -8,34 +8,52 @@ import '../models/gpx_route.dart';
 import '../services/gpx/gpx_files.dart';
 import '../services/gpx/gpx_parser.dart';
 import '../services/gpx/route_math.dart';
+import '../services/backup/share_data.dart';
 import '../widgets/app_notification.dart';
+import '../widgets/share_selection.dart';
+import 'share_items_screen.dart';
 
 /// Imported GPX routes: import, show on map, export, download, delete.
-class GpxRoutesScreen extends StatelessWidget {
+class GpxRoutesScreen extends StatefulWidget {
   const GpxRoutesScreen({super.key});
 
   @override
+  State<GpxRoutesScreen> createState() => _GpxRoutesScreenState();
+}
+
+class _GpxRoutesScreenState extends State<GpxRoutesScreen>
+    with ShareSelectionState {
+  @override
+  String get shareDomain => 'gpx_routes';
+
+  @override
   Widget build(BuildContext context) {
+    final ids = [
+      for (final r in context.watch<GpxRouteCubit>().state.routes) r.id,
+    ];
     return Scaffold(
       backgroundColor: Colors.grey[900],
-      appBar: AppBar(
-        backgroundColor: Colors.grey[900],
-        title: const Text('Routes'),
-        actions: [
-          if (_session(context) != null)
-            IconButton(
-              key: const ValueKey('routes-plan'),
-              tooltip: 'Plan a route on the map',
-              icon: const Icon(Icons.edit_road),
-              onPressed: () => _toMap(context, TripMapAction.planRoute),
+      appBar: selection.active
+          ? ShareSelectionAppBar(controller: selection, all: ids)
+          : AppBar(
+              backgroundColor: Colors.grey[900],
+              title: const Text('Routes'),
+              actions: [
+                if (ids.isNotEmpty) ShareSelectButton(selection),
+                if (_session(context) != null)
+                  IconButton(
+                    key: const ValueKey('routes-plan'),
+                    tooltip: 'Plan a route on the map',
+                    icon: const Icon(Icons.edit_road),
+                    onPressed: () => _toMap(context, TripMapAction.planRoute),
+                  ),
+                IconButton(
+                  tooltip: 'Import GPX',
+                  icon: const Icon(Icons.file_open_outlined),
+                  onPressed: () => importGpxRoute(context),
+                ),
+              ],
             ),
-          IconButton(
-            tooltip: 'Import GPX',
-            icon: const Icon(Icons.file_open_outlined),
-            onPressed: () => importGpxRoute(context),
-          ),
-        ],
-      ),
       body: BlocBuilder<GpxRouteCubit, GpxRouteState>(
         builder: (context, state) {
           if (state.routes.isEmpty) {
@@ -77,13 +95,17 @@ class GpxRoutesScreen extends StatelessWidget {
             itemCount: state.routes.length,
             itemBuilder: (context, i) {
               final route = state.routes[i];
-              return _RouteTile(
-                route: route,
-                active: route.id == state.activeRouteId,
-                onTap: () {
-                  context.read<GpxRouteCubit>().activate(route.id);
-                  Navigator.of(context).pop();
-                },
+              return ShareSelectable(
+                controller: selection,
+                id: route.id,
+                child: _RouteTile(
+                  route: route,
+                  active: route.id == state.activeRouteId,
+                  onTap: () {
+                    context.read<GpxRouteCubit>().activate(route.id);
+                    Navigator.of(context).pop();
+                  },
+                ),
               );
             },
           );
@@ -149,7 +171,16 @@ Future<bool> importGpxRoute(BuildContext context) async {
   return false;
 }
 
-enum _RouteAction { follow, show, edit, export, download, rename, delete }
+enum _RouteAction {
+  follow,
+  show,
+  edit,
+  share,
+  export,
+  download,
+  rename,
+  delete,
+}
 
 class _RouteTile extends StatelessWidget {
   final GpxRoute route;
@@ -219,6 +250,10 @@ class _RouteTile extends StatelessWidget {
               child: Text('Edit'),
             ),
             const PopupMenuItem(
+              value: _RouteAction.share,
+              child: Text('Share with a friend'),
+            ),
+            const PopupMenuItem(
               value: _RouteAction.export,
               child: Text('Export GPX'),
             ),
@@ -252,6 +287,11 @@ class _RouteTile extends StatelessWidget {
         final edit = cubit.requestEdit(route.id);
         Navigator.of(context).popUntil((r) => r.isFirst);
         await edit;
+      case _RouteAction.share:
+        await openShareItems(
+          context,
+          ShareSelection.of('gpx_routes', [route.id]),
+        );
       case _RouteAction.export:
         await GpxFiles.shareRoute(context, route);
       case _RouteAction.download:

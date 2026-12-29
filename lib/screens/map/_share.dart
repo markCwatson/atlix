@@ -108,6 +108,59 @@ extension _MapScreenShare on _MapScreenState {
     }
   }
 
+  /// Lets the user pick how to share a saved pin.
+  Future<void> _choosePoiShare(
+    BuildContext sheet,
+    Poi poi,
+    BuildContext anchor,
+  ) async {
+    final choice = await showModalBottomSheet<String>(
+      context: sheet,
+      backgroundColor: Colors.grey[900],
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('share-item-waypoints'),
+              leading: const Icon(
+                Icons.share_outlined,
+                color: Colors.tealAccent,
+              ),
+              title: const Text('Share with a friend'),
+              subtitle: const Text('Atlix file with photos and notes'),
+              onTap: () => Navigator.pop(c, 'file'),
+            ),
+            ListTile(
+              key: const Key('share-more-waypoints'),
+              leading: const Icon(Icons.checklist, color: Colors.tealAccent),
+              title: const Text('Share several waypoints'),
+              subtitle: const Text('Pick more waypoints to send together'),
+              onTap: () => Navigator.pop(c, 'many'),
+            ),
+            ListTile(
+              key: const Key('share-waypoint-link'),
+              leading: const Icon(Icons.link, color: Colors.white70),
+              title: const Text('Share as a link'),
+              subtitle: const Text('Location and notes only'),
+              onTap: () => Navigator.pop(c, 'link'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case 'file':
+        if (sheet.mounted) Navigator.pop(sheet);
+        await openShareItems(context, ShareSelection.of('waypoints', [poi.id]));
+      case 'many':
+        _openWaypoints(context, preselect: poi.id);
+      case 'link':
+        await _sharePoi(poi, anchor.mounted ? anchor : context);
+    }
+  }
+
   /// Opens the native share sheet for a saved pin.
   Future<void> _sharePoi(Poi poi, BuildContext anchor) async {
     final box = anchor.findRenderObject() as RenderBox?;

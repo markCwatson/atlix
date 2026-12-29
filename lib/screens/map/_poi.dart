@@ -398,7 +398,7 @@ extension _MapScreenPoi on _MapScreenState {
             name: poi.displayName,
           );
         },
-        onShare: (anchor) => _sharePoi(poi, anchor),
+        onShare: (anchor) => _choosePoiShare(ctx, poi, anchor),
         onDelete: () async {
           Navigator.pop(ctx);
           await _poiService.delete(poi.id);
