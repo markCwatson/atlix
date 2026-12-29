@@ -405,7 +405,16 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
       initialIndex: widget.initialTab,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(_trip.name),
+          // Two lines, so the map button does not cut a long trip name.
+          title: Text(
+            _trip.name,
+            key: const Key('camping-trip-title'),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: _trip.name.length > 22
+                ? const TextStyle(fontSize: 17)
+                : null,
+          ),
           actions: [
             if (widget.mapHooks != null && campingTripHasMapContent(_trip))
               IconButton(
@@ -422,7 +431,9 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
             tabs: [
               _tab('Nights (${_trip.nights.length})'),
               _tab('Itinerary', key: 'camping-itinerary-tab'),
-              _tab('Packing (${_trip.packedCount}/${_trip.packingList.length})'),
+              _tab(
+                'Packing (${_trip.packedCount}/${_trip.packingList.length})',
+              ),
             ],
           ),
         ),

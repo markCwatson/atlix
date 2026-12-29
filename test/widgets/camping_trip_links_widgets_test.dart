@@ -303,4 +303,27 @@ void main() {
     await tap(t, 'shown-camping-close');
     expect(taps, ['back', 'fit', 'close']);
   });
+
+  testWidgets('waypoint named after its type shows the name once', (t) async {
+    await open(
+      t,
+      plan.withWaypoint('w5'),
+      src: linkSources(pois: [linkPoi('w5', 'parking', 'Parking')]),
+    );
+    expect(find.byKey(const Key('camping-waypoint-w5')), findsOneWidget);
+    expect(find.text('Parking'), findsOneWidget);
+  });
+
+  testWidgets('a long trip name may wrap beside the map button', (t) async {
+    const name = 'Keji Backcountry 3-Night Loop';
+    await open(t, plan.copyWith(name: name), size: const Size(402, 874));
+    final title = t.widget<Text>(find.byKey(const Key('camping-trip-title')));
+    expect(title.data, name);
+    expect(title.maxLines, 2);
+    expect(find.byKey(const Key('camping-map-action')), findsOneWidget);
+    final box = t.getRect(find.byKey(const Key('camping-trip-title')));
+    final bar = t.getRect(find.byKey(const Key('camping-map-action')));
+    expect(box.right, lessThanOrEqualTo(bar.left + 0.5));
+    expect(t.takeException(), isNull);
+  });
 }

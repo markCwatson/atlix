@@ -34,10 +34,7 @@ List<T> resolveCampingLinks<T>(
   String Function(T) idOf,
 ) {
   final byId = {for (final x in all) idOf(x): x};
-  return [
-    for (final id in ids)
-      ?byId[id],
-  ];
+  return [for (final id in ids) ?byId[id]];
 }
 
 /// Length of a route along its segments, in metres.
@@ -135,11 +132,13 @@ class CampingTripMapContent {
 
   String get summary {
     String part(int n, String one, String many) => '$n ${n == 1 ? one : many}';
-    return [
-      part(camps.length, 'camp', 'camps'),
-      part(routes.length + hikes.length, 'route', 'routes'),
-      part(waypoints.length, 'waypoint', 'waypoints'),
-    ].join(' · ');
+    final lines = routes.length + hikes.length;
+    final parts = [
+      if (camps.isNotEmpty) part(camps.length, 'camp', 'camps'),
+      if (lines > 0) part(lines, 'route', 'routes'),
+      if (waypoints.isNotEmpty) part(waypoints.length, 'waypoint', 'waypoints'),
+    ];
+    return parts.isEmpty ? 'Nothing to show yet' : parts.join(' · ');
   }
 }
 
@@ -149,3 +148,11 @@ bool campingTripHasMapContent(CampingTrip trip) =>
     trip.routeIds.isNotEmpty ||
     trip.hikeIds.isNotEmpty ||
     trip.waypointIds.isNotEmpty;
+
+/// Room above a fitted camping trip for what is drawn over the map there:
+/// the Plan Route panel or the drop-waypoint banner.
+double campingTripTopClearance({bool planning = false, bool picking = false}) {
+  if (planning) return 160;
+  if (picking) return 40;
+  return 0;
+}

@@ -176,4 +176,18 @@ void main() {
     expect((await s.loadTrip('plan-1'))!.routeIds, ['r9']);
     expect(await s.updateTrip('missing', (t) => t), isNull);
   });
+
+  test('map fit leaves room for the planning panel and drop banner', () {
+    expect(campingTripTopClearance(), 0);
+    final picking = campingTripTopClearance(picking: true);
+    expect(picking, greaterThan(0));
+    expect(campingTripTopClearance(planning: true), greaterThan(picking));
+  });
+
+  test('summary leaves out empty groups', () {
+    final only = CampingTripMapContent.of(campingPlan(nights: 2));
+    expect(only.summary, '2 camps');
+    final none = CampingTripMapContent.of(campingPlan(nights: 0));
+    expect(none.summary, 'Nothing to show yet');
+  });
 }

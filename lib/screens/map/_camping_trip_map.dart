@@ -525,7 +525,10 @@ extension _MapScreenCampingTrip on _MapScreenState {
       east = mid + minSpan / 2;
     }
     final top = MediaQuery.of(context).padding.top;
-    final planning = _hikerTools.measure.isPlanning;
+    final clearance = campingTripTopClearance(
+      planning: _hikerTools.measure.isPlanning,
+      picking: _campingTrip.pickTripId != null,
+    );
     return map.cameraForCoordinateBounds(
       CoordinateBounds(
         southwest: Point(coordinates: Position(west, south)),
@@ -533,7 +536,7 @@ extension _MapScreenCampingTrip on _MapScreenState {
         infiniteBounds: false,
       ),
       MbxEdgeInsets(
-        top: top + 130 + _gpsHudBand + (planning ? 120 : 0),
+        top: top + 130 + _gpsHudBand + clearance,
         left: 60,
         bottom: 230,
         right: 70,

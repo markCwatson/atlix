@@ -12,9 +12,8 @@ import '../map/waypoint_editor_sheet.dart' show WaypointGlyph;
 import '../trip_detail_screen.dart' show TripLinkSources;
 
 /// Applies a change to the latest copy of the trip and saves it.
-typedef CampingTripUpdate = Future<void> Function(
-  CampingTrip Function(CampingTrip trip) change,
-);
+typedef CampingTripUpdate =
+    Future<void> Function(CampingTrip Function(CampingTrip trip) change);
 
 /// Waypoint types offered first when dropping one for a trip.
 const campingWaypointTypes = ['parking', 'camp', 'water', 'trailhead'];
@@ -490,7 +489,10 @@ class _CampingTripPlanTabState extends State<CampingTripPlanTab>
     contentPadding: const EdgeInsets.only(left: 16, right: 4),
     leading: SizedBox(width: 24, height: 24, child: Center(child: leading)),
     title: Text(title),
-    subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+    // A waypoint still named after its type needs no second line.
+    subtitle: subtitle.trim().toLowerCase() == title.trim().toLowerCase()
+        ? null
+        : Text(subtitle, style: const TextStyle(fontSize: 12)),
     trailing: IconButton(
       key: Key('$key-remove'),
       tooltip: 'Remove from trip',
