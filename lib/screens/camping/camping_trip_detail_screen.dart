@@ -1,19 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../models/camping_trip.dart';
 import '../../models/campsite.dart';
+import '../../models/hike_track.dart';
 import '../../models/location_weather.dart';
 import '../../models/trip.dart';
+import '../../services/async_guard.dart';
 import '../../services/camping/camping_forecast.dart';
+import '../../services/camping/camping_offline_maps.dart';
 import '../../services/camping/camping_storage_service.dart';
+import '../../services/camping/camping_trip_lifecycle.dart';
 import '../../services/camping/camping_trip_links.dart';
 import '../../services/location_weather_service.dart';
 import '../../services/units.dart';
 import '../../services/waypoint_directions_service.dart';
+import '../../widgets/app_notification.dart';
+import '../../widgets/camping/camping_trip_photos.dart';
+import '../../widgets/camping/camping_trip_status.dart';
 import '../../widgets/sky/tonights_sky_card.dart';
+import '../offline_regions_screen.dart';
 import '../sky/star_finder_screen.dart';
 import '../trip_detail_screen.dart' show TripLinkSources;
+import 'camping_start_sheet.dart';
 import 'camping_trip_plan_tab.dart';
 
 /// Date picker for the first night of a camping trip.
@@ -72,6 +83,16 @@ class CampingTripDetailScreen extends StatefulWidget {
   final int initialTab;
   static const int planTab = 1;
 
+  /// Offline map regions; the device store by default.
+  final CampingOfflineMaps? offlineMaps;
+
+  /// Opens the offline map download for [bounds]; Offline Maps by default.
+  final Future<void> Function(List<double> bounds, String name)?
+  openOfflineMaps;
+
+  /// Photo picker override for tests.
+  final CampingPhotoPicker? pickPhoto;
+
   const CampingTripDetailScreen({
     super.key,
     required this.trip,
@@ -85,6 +106,9 @@ class CampingTripDetailScreen extends StatefulWidget {
     this.mapHooks,
     this.linkSources,
     this.initialTab = 0,
+    this.offlineMaps,
+    this.openOfflineMaps,
+    this.pickPhoto,
   });
 
   @override
@@ -113,6 +137,7 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
   void initState() {
     super.initState();
     _trip = widget.trip;
+    if (_trip.isCompleted) unawaited(_loadHikes());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _refreshEnrichments();
     });
@@ -134,6 +159,8 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
   }
 
   Future<void> _refreshWeather(int gen) async {
+    // A finished trip keeps the forecasts it was camped with.
+    if (_trip.isCompleted) return;
     final weatherFetcher =
         widget.fetchWeather ?? LocationWeatherService.instance.fetch;
     final spots = <String, CampingTripNight>{};

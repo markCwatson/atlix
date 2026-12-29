@@ -163,6 +163,8 @@ class BackupDomains {
       label: 'Camping trips',
       box: 'camping_trips_v1',
       prefixes: [],
+      photoFields: [BackupPhotoField('photoPaths', isList: true)],
+      waypointPhotos: true,
     ),
   ];
 
