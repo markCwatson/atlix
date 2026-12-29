@@ -11,6 +11,7 @@ import '../../models/location_weather.dart';
 import '../../models/poi.dart';
 import '../../models/trip.dart';
 import '../../services/async_guard.dart';
+import '../../services/camping/camp_picker.dart';
 import '../../services/camping/camping_forecast.dart';
 import '../../services/camping/camping_offline_maps.dart';
 import '../../services/camping/camping_storage_service.dart';
@@ -18,6 +19,7 @@ import '../../services/camping/camping_trip_lifecycle.dart';
 import '../../services/camping/camping_trip_extras.dart';
 import '../../services/camping/camping_trip_links.dart';
 import '../../services/location_weather_service.dart';
+import '../../services/startup_camera_controller.dart' show LatLonPoint;
 import '../../services/units.dart';
 import '../../services/waypoint_directions_service.dart';
 import '../../widgets/app_notification.dart';
@@ -30,6 +32,7 @@ import '../sky/star_finder_screen.dart';
 import '../trip_detail_screen.dart' show TripLinkSources;
 import 'camping_start_sheet.dart';
 import 'camping_trip_plan_tab.dart';
+import 'new_my_camp_flow.dart';
 
 /// Date picker for the first night of a camping trip.
 Future<DateTime?> pickCampingStartDate(
@@ -100,6 +103,9 @@ class CampingTripDetailScreen extends StatefulWidget {
   /// Share sheet override for tests.
   final Future<void> Function(String text)? shareText;
 
+  /// Location sources for New My Camp; the map and device GPS by default.
+  final NewMyCampOptions? newMyCamp;
+
   const CampingTripDetailScreen({
     super.key,
     required this.trip,
@@ -117,6 +123,7 @@ class CampingTripDetailScreen extends StatefulWidget {
     this.openOfflineMaps,
     this.pickPhoto,
     this.shareText,
+    this.newMyCamp,
   });
 
   @override
@@ -307,16 +314,62 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
     return m == 0 ? '${h}h' : '${h}h ${m}m';
   }
 
-  Future<Campsite?> _pickCamp({String title = 'Pick Night Camp'}) {
-    final candidates = widget.availableSites
-        .where((s) => s.type != CampsiteType.individualSite)
-        .toList();
-    return showModalBottomSheet<Campsite>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.grey[900],
-      builder: (ctx) => _PickCampForNightSheet(sites: candidates, title: title),
+  bool _picking = false;
+
+  NewMyCampOptions get _newMyCampOptions {
+    final given = widget.newMyCamp;
+    if (given != null) return given;
+    final hooks = widget.mapHooks;
+    return NewMyCampOptions(
+      units: widget.units,
+      mapCenter: hooks?.mapCenter,
+      onSaved: hooks?.onMyCampsChanged,
+      currentLocation: () async =>
+          hooks?.userLocation?.call() ?? await currentCampLocation(),
     );
+  }
+
+  Future<Campsite?> _pickCamp({
+    String title = 'Pick Night Camp',
+    CampingTripNight? replacing,
+  }) async {
+    if (_picking) return null;
+    _picking = true;
+    try {
+      var sites = widget.availableSites;
+      if (_storage.myCampsLoaded) {
+        try {
+          sites = withSavedMyCamps(sites, await _storage.loadMyCamps());
+        } catch (_) {
+          // Keep the sites this screen was opened with.
+        }
+      }
+      if (!mounted) return null;
+      final candidates = sites
+          .where((s) => s.isMyCamp || s.type != CampsiteType.individualSite)
+          .toList();
+      final anchor =
+          replacing ?? (_trip.nights.isEmpty ? null : _trip.nights.last);
+      final options = _newMyCampOptions;
+      return await showModalBottomSheet<Campsite>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.grey[900],
+        builder: (ctx) => _PickCampForNightSheet(
+          sites: candidates,
+          title: title,
+          onCreate: (sheetContext, name) => createNewMyCamp(
+            sheetContext,
+            storage: _storage,
+            options: options,
+            initialName: name,
+            near: anchor == null ? null : LatLonPoint(anchor.lat, anchor.lon),
+          ),
+        ),
+      );
+    } finally {
+      _picking = false;
+    }
   }
 
   Future<void> _addNight() async {
@@ -336,7 +389,10 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
   }
 
   Future<void> _changeCamp(CampingTripNight n) async {
-    final picked = await _pickCamp(title: 'Change Night ${n.nightNumber} Camp');
+    final picked = await _pickCamp(
+      title: 'Change Night ${n.nightNumber} Camp',
+      replacing: n,
+    );
     if (picked == null || !mounted) return;
     final nights = [
       for (final x in _trip.nights)
@@ -1727,8 +1783,13 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
 class _PickCampForNightSheet extends StatefulWidget {
   final List<Campsite> sites;
   final String title;
+
+  /// Creates and saves a new My Camp, starting with [name].
+  final Future<Campsite?> Function(BuildContext context, String name) onCreate;
+
   const _PickCampForNightSheet({
     required this.sites,
+    required this.onCreate,
     this.title = 'Pick Night Camp',
   });
 
@@ -1738,20 +1799,75 @@ class _PickCampForNightSheet extends StatefulWidget {
 
 class _PickCampForNightSheetState extends State<_PickCampForNightSheet> {
   String _query = '';
+  bool _creating = false;
+  String? _error;
+
+  Future<void> _create() async {
+    if (_creating) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _creating = true;
+      _error = null;
+    });
+    Campsite? camp;
+    try {
+      camp = await widget.onCreate(context, _query);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = "Couldn't save that camp. Please try again.");
+      }
+    }
+    if (!mounted) return;
+    if (camp != null) {
+      Navigator.of(context).pop(camp);
+      return;
+    }
+    setState(() => _creating = false);
+  }
+
+  Widget _header(String text, String key) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+    child: Text(
+      text,
+      key: Key(key),
+      style: const TextStyle(
+        color: Colors.orangeAccent,
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.4,
+      ),
+    ),
+  );
+
+  Widget _tile(Campsite s) => ListTile(
+    title: Text(s.name, style: const TextStyle(color: Colors.white)),
+    subtitle: Text(
+      '${s.agency} • ${s.type.shortLabel}',
+      style: const TextStyle(color: Colors.white54, fontSize: 12),
+    ),
+    onTap: _creating ? null : () => Navigator.of(context).pop(s),
+  );
 
   @override
   Widget build(BuildContext context) {
-    final matches = widget.sites
-        .where(
-          (s) =>
-              _query.isEmpty ||
-              s.name.toLowerCase().contains(_query.toLowerCase()),
-        )
-        .take(80)
-        .toList();
+    final sections = campPickerSections(widget.sites, _query);
+    final rows = <Object>[
+      if (sections.myCamps.isNotEmpty) ...[
+        _header('My Camps', 'camp-picker-my-camps-header'),
+        ...sections.myCamps,
+        if (sections.others.isNotEmpty)
+          _header('Campsites', 'camp-picker-campsites-header'),
+      ],
+      ...sections.others,
+    ];
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          16 + MediaQuery.of(context).viewInsets.bottom,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1765,6 +1881,7 @@ class _PickCampForNightSheetState extends State<_PickCampForNightSheet> {
             ),
             const SizedBox(height: 10),
             TextField(
+              key: const Key('camp-picker-search'),
               style: const TextStyle(color: Colors.white),
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
@@ -1775,38 +1892,53 @@ class _PickCampForNightSheetState extends State<_PickCampForNightSheet> {
               onChanged: (v) => setState(() => _query = v.trim()),
             ),
             const SizedBox(height: 10),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 320),
-              child: matches.isEmpty
-                  ? const Padding(
-                      padding: EdgeInsets.all(20),
-                      child: Text(
-                        'No campsites loaded yet. Turn on the Campsites layer, download an area, or add a My Camp first.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white54),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const Key('camp-picker-new-my-camp'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.cyanAccent,
+                  side: const BorderSide(color: Colors.cyanAccent),
+                ),
+                onPressed: _creating ? null : _create,
+                icon: const Icon(Icons.add_location_alt, size: 18),
+                label: const Text('New My Camp'),
+              ),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  _error!,
+                  style: const TextStyle(
+                    color: Colors.amberAccent,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            const SizedBox(height: 6),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 320),
+                child: rows.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Text(
+                          campPickerEmptyMessage(_query),
+                          key: const Key('camp-picker-empty'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white54),
+                        ),
+                      )
+                    : ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: rows.length,
+                        itemBuilder: (ctx, i) {
+                          final row = rows[i];
+                          return row is Campsite ? _tile(row) : row as Widget;
+                        },
                       ),
-                    )
-                  : ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: matches.length,
-                      itemBuilder: (ctx, i) {
-                        final s = matches[i];
-                        return ListTile(
-                          title: Text(
-                            s.name,
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                          subtitle: Text(
-                            '${s.agency} • ${s.type.shortLabel}',
-                            style: const TextStyle(
-                              color: Colors.white54,
-                              fontSize: 12,
-                            ),
-                          ),
-                          onTap: () => Navigator.of(ctx).pop(s),
-                        );
-                      },
-                    ),
+              ),
             ),
           ],
         ),

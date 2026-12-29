@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:atlix/models/camping_trip.dart';
+import 'package:atlix/models/campsite.dart';
 import 'package:atlix/models/gpx_route.dart';
 import 'package:atlix/models/poi.dart';
 import 'package:atlix/models/trip.dart';
@@ -286,6 +287,67 @@ void main() {
       expect(back.startedAt!.isAtSameMomentAs(trip.startedAt!), isTrue);
       expect(back.endedAt!.isAtSameMomentAs(trip.endedAt!), isTrue);
       expect(back.photoPaths, trip.photoPaths);
+    });
+  }
+
+  for (final mode in [BackupImportMode.replace, BackupImportMode.merge]) {
+    test('a night at a new My Camp keeps its link on ${mode.name}', () async {
+      final camp = Campsite(
+        id: 'my_from-picker',
+        source: CampsiteSource.myCamp,
+        name: 'Cove Spot',
+        type: CampsiteType.primitiveDispersed,
+        fee: CampsiteFee.free,
+        lat: 45.25,
+        lon: -63.75,
+        agency: 'My Camp',
+        notes: 'Flat ground',
+        rating: 4,
+        photoPath: 'my_from-picker.jpg',
+        createdAt: DateTime(2026, 12, 29, 6),
+      );
+      final trip = campingPlan(nights: 0).withNights([
+        CampingTripNight(
+          id: 'n1',
+          nightNumber: 1,
+          campName: camp.name,
+          lat: camp.lat,
+          lon: camp.lon,
+          campsiteId: camp.id,
+          sourceLabel: camp.agency,
+        ),
+      ]);
+      Hive.init('${deviceA.path}/hive');
+      final a = makeService(deviceA);
+      StarFinderPrefsStore.debugDirectoryPath = '${deviceA.path}/Documents';
+      photoIn(deviceA, camp.photoPath!)
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(photoBytes(camp.photoPath!));
+      await CampingStorageService().saveMyCamp(camp);
+      await CampingStorageService().saveTrip(trip);
+      final file = (await a.export(
+        passphrase: _pass,
+        app: _app,
+      )).copySync('${deviceB.path}/camp.atlix');
+      await Hive.close();
+
+      final b = await startB();
+      expect(await CampingStorageService().loadMyCamps(), isEmpty);
+      await importInto(b, file, mode);
+      final back = (await CampingStorageService().loadMyCamps()).single;
+      expect(roundJson(back.toJson()), roundJson(camp.toJson()));
+      final night = (await CampingStorageService().loadTrip(
+        trip.id,
+      ))!.nights.single;
+      expect(night.campsiteId, back.id);
+      expect(night.campName, back.name);
+      expect(night.lat, back.lat);
+      expect(night.lon, back.lon);
+      expect(night.sourceLabel, 'My Camp');
+      expect(
+        photoIn(deviceB, camp.photoPath!).readAsBytesSync(),
+        photoBytes(camp.photoPath!),
+      );
     });
   }
 

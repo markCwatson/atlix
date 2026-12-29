@@ -1,9 +1,11 @@
 import 'dart:math' as math;
+import 'dart:ui' show VoidCallback;
 
 import '../../models/camping_trip.dart';
 import '../../models/gpx_route.dart';
 import '../../models/hike_track.dart';
 import '../../models/poi.dart';
+import '../startup_camera_controller.dart' show LatLonPoint;
 import 'camping_storage_service.dart' show haversineDistanceMeters;
 
 /// Map actions a camping trip can hand to the main map.
@@ -24,7 +26,22 @@ class CampingTripMapHooks {
   final void Function(CampingTripMapRequest request) onAction;
   final Future<GpxRoute?> Function()? onImportGpx;
 
-  const CampingTripMapHooks({required this.onAction, this.onImportGpx});
+  /// The main map's current centre.
+  final Future<LatLonPoint?> Function()? mapCenter;
+
+  /// The user's location as the main map shows it, when known.
+  final LatLonPoint? Function()? userLocation;
+
+  /// Called after the trip screen saves a new My Camp.
+  final VoidCallback? onMyCampsChanged;
+
+  const CampingTripMapHooks({
+    required this.onAction,
+    this.onImportGpx,
+    this.mapCenter,
+    this.userLocation,
+    this.onMyCampsChanged,
+  });
 }
 
 /// Returns the items for [ids] in that order, skipping ids that no longer
