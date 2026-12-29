@@ -164,12 +164,12 @@ void main() {
     await open(tester, campingPlan(start: DateTime(2027, 1, 2)));
     expectWeather('1', 5);
     expectWeather('2', 6);
-    expect(find.text('Forecast available closer to the date'), findsOneWidget);
+    expect(find.text('Forecast closer to the date'), findsOneWidget);
 
     weatherCalls.clear();
     await open(tester, campingPlan(start: DateTime(2027, 1, 10)));
     expect(
-      find.text('Forecast available closer to the date'),
+      find.text('Forecast closer to the date'),
       findsNWidgets(3),
     );
     expect(weatherCalls, isEmpty);

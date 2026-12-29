@@ -527,7 +527,7 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
       case CampingForecastWindow.undated:
         return note(Icons.cloud_off_outlined, 'Set a start date for weather');
       case CampingForecastWindow.beyond:
-        return note(Icons.update, 'Forecast available closer to the date');
+        return note(Icons.update, 'Forecast closer to the date');
       case CampingForecastWindow.past:
         return note(Icons.history, 'This date has passed');
       case CampingForecastWindow.inRange:
