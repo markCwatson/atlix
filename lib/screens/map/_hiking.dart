@@ -188,6 +188,7 @@ extension _MapScreenHiking on _MapScreenState {
         isPro: isPro,
         onStart: () {
           Navigator.pop(ctx);
+          _closeMapMenu();
           if (!this.context.read<SubscriptionCubit>().isPro) {
             _showUpgradeSheet(this.context);
             return;
@@ -212,6 +213,7 @@ extension _MapScreenHiking on _MapScreenState {
         trailsEnabled: _trailOverlayEnabled,
         onTrails: () {
           Navigator.pop(ctx);
+          _closeMapMenu();
           _toggleTrailOverlay();
         },
         onSearchTrails: () {
@@ -348,6 +350,7 @@ extension _MapScreenHiking on _MapScreenState {
                   color: Colors.amber,
                   onTap: () {
                     Navigator.pop(ctx);
+                    _closeMapMenu();
                     onPause();
                   },
                 ),
@@ -358,6 +361,7 @@ extension _MapScreenHiking on _MapScreenState {
                   color: Colors.teal,
                   onTap: () {
                     Navigator.pop(ctx);
+                    _closeMapMenu();
                     onResume();
                   },
                 ),
@@ -368,6 +372,7 @@ extension _MapScreenHiking on _MapScreenState {
                 color: Colors.lightGreenAccent,
                 onTap: () {
                   Navigator.pop(ctx);
+                  _closeMapMenu();
                   _showBackToCampMenu();
                 },
               ),
@@ -378,6 +383,7 @@ extension _MapScreenHiking on _MapScreenState {
                 color: Colors.redAccent,
                 onTap: () {
                   Navigator.pop(ctx);
+                  _closeMapMenu();
                   onStop();
                 },
               ),
@@ -387,7 +393,10 @@ extension _MapScreenHiking on _MapScreenState {
                   icon: Icons.delete_outline,
                   label: 'Discard',
                   color: Colors.white38,
-                  onTap: onDiscard,
+                  onTap: () {
+                    _closeMapMenu();
+                    onDiscard();
+                  },
                 ),
               ],
             ],

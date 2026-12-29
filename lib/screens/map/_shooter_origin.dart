@@ -34,6 +34,7 @@ extension _MapScreenShooterOrigin on _MapScreenState {
   /// Waits for the next map tap/long-press to set the shooter or move the
   /// target. When [lineId] is given, that shot is recomputed afterwards.
   void _beginPick(ShotPickMode mode, {String? lineId}) {
+    _closeMapMenu();
     _pickLineId = lineId;
     // Any ordinary pick replaces a pending calculator two-point pick.
     _calcPickActive = false;
@@ -365,6 +366,7 @@ extension _MapScreenShooterOrigin on _MapScreenState {
         },
         onUseGps: () {
           Navigator.of(sheetContext).pop();
+          _closeMapMenu();
           _useGpsOrigin(lineId: lineId);
         },
       ),

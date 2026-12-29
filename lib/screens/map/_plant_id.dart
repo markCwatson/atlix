@@ -76,6 +76,7 @@ extension _MapScreenPlantId on _MapScreenState {
     ImageSource source,
   ) {
     Navigator.pop(sheetContext);
+    _closeMapMenu();
     context.read<PlantCubit>().capture(
       plantPart,
       source: source,

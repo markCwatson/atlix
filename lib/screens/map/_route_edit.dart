@@ -88,6 +88,7 @@ extension _MapScreenRouteEdit on _MapScreenState {
     if (!state.visible) cubit.setVisible(true);
     // Other tap modes would fight with editing taps.
     if (_hikerTools.measure.isPlanning || _hikerTools.measure.active) return;
+    _closeMapMenu();
     _routeEditController.start(route, segment: segment);
     setState(() {});
     unawaited(_drawRouteEdit());

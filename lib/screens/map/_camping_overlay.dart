@@ -60,6 +60,7 @@ extension _MapScreenCampingOverlay on _MapScreenState {
         filter: _campingFilter,
         onToggleLayer: () {
           Navigator.pop(ctx);
+          _closeMapMenu();
           _toggleCampingOverlay();
         },
         onDownloadArea: () {
@@ -495,6 +496,7 @@ extension _MapScreenCampingOverlay on _MapScreenState {
           }
         },
         onZoomToArea: (area) async {
+          _closeMapMenu();
           final centerLat = (area.minLat + area.maxLat) / 2;
           final centerLon = (area.minLon + area.maxLon) / 2;
           await _mapboxMap?.flyTo(
@@ -523,6 +525,7 @@ extension _MapScreenCampingOverlay on _MapScreenState {
       builder: (_) => CampsiteFilterSheet(
         initial: _campingFilter,
         onApply: (next) {
+          if (_campingOverlayEnabled) _closeMapMenu();
           setState(() => _campingFilter = next);
           if (_campingOverlayEnabled) {
             unawaited(_refreshCampingLayer(fetchOnline: false));
@@ -671,6 +674,7 @@ extension _MapScreenCampingOverlay on _MapScreenState {
   }
 
   Future<void> _focusOnCampsite(Campsite site) async {
+    _closeMapMenu();
     if (!_campingOverlayEnabled) {
       setState(() => _campingOverlayEnabled = true);
       await _refreshCampingLayer(fetchOnline: false);

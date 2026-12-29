@@ -882,17 +882,21 @@ void main() {
           await tester.tap(find.text(bottom));
           await _settle(tester);
           await tester.pump(const Duration(milliseconds: 400));
-          // Entry tap fired: the menu collapsed (both entries collapse).
-          expect(
-            find.byKey(const Key('map-menu-dismiss-barrier')),
-            findsNothing,
-            reason: '$toggle after tapping $bottom',
-          );
-          // Close whatever the entry opened, back to the map.
+          // Entry tap fired: its sheet opened over the map.
           final nav = tester.state<NavigatorState>(
             find.byType(Navigator).first,
           );
+          expect(nav.canPop(), isTrue, reason: '$toggle after tapping $bottom');
+          // Close whatever the entry opened, back to the map.
           nav.popUntil((r) => r.isFirst);
+          await _settle(tester);
+          // Both entries open a sheet, so the menu is still open.
+          expect(
+            find.byKey(const Key('map-menu-dismiss-barrier')),
+            findsOneWidget,
+            reason: '$toggle after closing $bottom',
+          );
+          await tester.tap(find.byKey(toggle));
           await _settle(tester);
         }
         await _disposeMap(tester);

@@ -251,6 +251,7 @@ extension _MapScreenWeather on _MapScreenState {
     double? pressureInHg,
     double? humidity,
   }) {
+    _closeMapMenu();
     setState(() {
       _windSpeedMph = speedMph;
       _windBearingDeg = directionDeg;
@@ -356,6 +357,7 @@ extension _MapScreenWeather on _MapScreenState {
   /// Enter "pick location" mode. User taps the map to choose a wind location.
   void _startLocationPick({DateTime? forecastTime}) {
     if (!context.read<SubscriptionCubit>().isPro) return;
+    _closeMapMenu();
     _cancelPoiMove();
     setState(() {
       _windPickLocation = true;
@@ -545,10 +547,15 @@ extension _MapScreenWeather on _MapScreenState {
           windOverlayActive: _windEnabled && _windField != null,
           manualWindActive: _windEnabled && _windManual,
           onUpgrade: () => _showUpgradeSheet(context),
-          onWindOverlayChanged: (on, w) =>
-              on ? _enableWindOverlayAt(lat, lon, w) : _clearWind(),
+          onWindOverlayChanged: (on, w) {
+            _closeMapMenu();
+            on ? _enableWindOverlayAt(lat, lon, w) : _clearWind();
+          },
           onManualWind: _showManualWindEntry,
-          onClearManualWind: _clearWind,
+          onClearManualWind: () {
+            _closeMapMenu();
+            _clearWind();
+          },
           onSavedProfiles: _openSavedWeather,
           onForecastTime: _pickForecastDateTime,
           onPickOnMap: _startWeatherPick,
@@ -596,6 +603,7 @@ extension _MapScreenWeather on _MapScreenState {
 
   /// "Pick on map" (free): next map tap opens the weather sheet there.
   void _startWeatherPick() {
+    _closeMapMenu();
     _cancelPoiMove();
     setState(() {
       _weatherPickLocation = true;

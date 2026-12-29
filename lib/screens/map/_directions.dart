@@ -35,6 +35,7 @@ extension _MapScreenDirections on _MapScreenState {
     double lon, {
     String? name,
   }) async {
+    _closeMapMenu();
     final fromLat = _effectiveLat;
     final fromLon = _effectiveLon;
     if (fromLat == null || fromLon == null) {

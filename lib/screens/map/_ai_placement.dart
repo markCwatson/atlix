@@ -36,6 +36,7 @@ extension _MapScreenAiPlacement on _MapScreenState {
 
   /// Placement owns map taps, so any other tap-to-pick mode ends.
   void _cancelOtherPickModes() {
+    _closeMapMenu();
     _stopMeasureMode();
     setState(() {
       _locationPickMode = false;

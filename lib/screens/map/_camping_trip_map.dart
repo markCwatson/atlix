@@ -117,6 +117,7 @@ extension _MapScreenCampingTrip on _MapScreenState {
     final l = _campingTrip;
     l.actions++;
     Navigator.of(context).popUntil((route) => route.isFirst);
+    _closeMapMenu();
     _cancelPoiMove();
     try {
       await _runCampingTripAction(r);

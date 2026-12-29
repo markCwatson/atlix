@@ -14,12 +14,53 @@ extension _MapScreenMenus on _MapScreenState {
   }
 
   void _closeMapMenu() {
-    if (_openMapMenu == _MapMenu.none) return;
+    if (!mounted || _openMapMenu == _MapMenu.none) return;
     setState(() => _openMapMenu = _MapMenu.none);
   }
 
   void _onMapMenuEntryTap(bool collapse) {
     if (collapse) _closeMapMenu();
+  }
+
+  /// Turns off every overlay in the Layers sheet, each through its own
+  /// toggle.
+  Future<void> _removeAllOverlays() async {
+    await removeAllMapOverlays(
+      [
+        MapOverlayToggle(
+          isOn: () => mounted && _landOverlayEnabled,
+          toggle: _toggleLandOverlay,
+        ),
+        MapOverlayToggle(
+          isOn: () => mounted && _setbackOverlayEnabled,
+          toggle: _toggleSetbackOverlay,
+        ),
+        MapOverlayToggle(
+          isOn: () => mounted && _parcelOverlayEnabled,
+          toggle: _toggleParcelOverlay,
+        ),
+        MapOverlayToggle(
+          isOn: () => mounted && _huntingUnitOverlayEnabled,
+          toggle: _toggleHuntingUnitOverlay,
+        ),
+        MapOverlayToggle(
+          isOn: () => mounted && _trailOverlayEnabled,
+          toggle: _toggleTrailOverlay,
+        ),
+        MapOverlayToggle(
+          isOn: () => mounted && _campingOverlayEnabled,
+          toggle: _toggleCampingOverlay,
+        ),
+      ],
+      onStarted: (_) {
+        if (!mounted) return;
+        AppNotification.info(
+          context,
+          'All overlays removed',
+          duration: const Duration(seconds: 2),
+        );
+      },
+    );
   }
 
   /// Full-screen tap catcher under the menus: tapping the map (or any other
@@ -120,8 +161,14 @@ extension _MapScreenMenus on _MapScreenState {
         huntingUnitOverlayEnabled: _huntingUnitOverlayEnabled,
         trailsEnabled: _trailOverlayEnabled,
         campsitesEnabled: _campingOverlayEnabled,
+        onRemoveAll: () {
+          Navigator.pop(ctx);
+          _closeMapMenu();
+          unawaited(_removeAllOverlays());
+        },
         onLandOverlay: () {
           Navigator.pop(ctx);
+          _closeMapMenu();
           if (_landOverlayEnabled) {
             _showLandOverlaySheet();
           } else {
@@ -130,22 +177,27 @@ extension _MapScreenMenus on _MapScreenState {
         },
         onSetbacks: () {
           Navigator.pop(ctx);
+          _closeMapMenu();
           _toggleSetbackOverlay();
         },
         onPropertyLines: () {
           Navigator.pop(ctx);
+          _closeMapMenu();
           _toggleParcelOverlay();
         },
         onHuntingUnits: () {
           Navigator.pop(ctx);
+          _closeMapMenu();
           _toggleHuntingUnitOverlay();
         },
         onTrails: () {
           Navigator.pop(ctx);
+          _closeMapMenu();
           _toggleTrailOverlay();
         },
         onCampsites: () {
           Navigator.pop(ctx);
+          _closeMapMenu();
           _toggleCampingOverlay();
         },
         onUpgrade: () {
@@ -185,6 +237,7 @@ extension _MapScreenMenus on _MapScreenState {
       if (_activityProfile.showBallistics)
         MapMenuEntry(
           id: 'ballistics',
+          collapseOnTap: mapMenuCollapsesOnTap('ballistics'),
           label: 'Ballistics',
           button: _ballisticCalculatorButton(),
         ),
@@ -193,14 +246,21 @@ extension _MapScreenMenus on _MapScreenState {
       if (_activityProfile.showBallistics)
         MapMenuEntry(
           id: 'firearms',
+          collapseOnTap: mapMenuCollapsesOnTap('firearms'),
           label: 'Firearms',
           button: _firearmsButton(),
         ),
       // Weather (location forecast + wind tools)
-      MapMenuEntry(id: 'weather', label: 'Weather', button: _weatherButton()),
+      MapMenuEntry(
+        id: 'weather',
+        collapseOnTap: mapMenuCollapsesOnTap('weather'),
+        label: 'Weather',
+        button: _weatherButton(),
+      ),
       // Night Sky (Pro): Tonight's Sky card & point-at-the-sky Star Finder
       MapMenuEntry(
         id: 'night-sky',
+        collapseOnTap: mapMenuCollapsesOnTap('night-sky'),
         label: 'Night Sky',
         button: Builder(
           builder: (context) {
@@ -212,6 +272,7 @@ extension _MapScreenMenus on _MapScreenState {
       // Camping (Pro): campsites layer, offline downloads, My Camps & trips
       MapMenuEntry(
         id: 'camping',
+        collapseOnTap: mapMenuCollapsesOnTap('camping'),
         label: 'Camping',
         button: Builder(
           builder: (context) {
@@ -223,6 +284,7 @@ extension _MapScreenMenus on _MapScreenState {
       // Hike tracking
       MapMenuEntry(
         id: 'hikes',
+        collapseOnTap: mapMenuCollapsesOnTap('hikes'),
         label: 'Hikes',
         button: BlocBuilder<HikeTrackCubit, HikeTrackState>(
           builder: (context, hikeState) {
@@ -242,12 +304,14 @@ extension _MapScreenMenus on _MapScreenState {
       // sheet so it is one tap from Tools.
       MapMenuEntry(
         id: 'field-manual',
+        collapseOnTap: mapMenuCollapsesOnTap('field-manual'),
         label: 'Field Manual',
         button: _fieldManualButton(),
       ),
       // AI identify (plant, animal photo, footprint, scat + saved)
       MapMenuEntry(
         id: 'identify',
+        collapseOnTap: mapMenuCollapsesOnTap('identify'),
         label: 'Identify',
         button: BlocConsumer<PlantCubit, PlantState>(
           listenWhen: (prev, curr) =>
@@ -343,11 +407,13 @@ extension _MapScreenMenus on _MapScreenState {
           entries: [
             MapMenuEntry(
               id: 'settings',
+              collapseOnTap: mapMenuCollapsesOnTap('settings'),
               label: 'Settings',
               button: _settingsButton(),
             ),
             MapMenuEntry(
               id: 'offline-maps',
+              collapseOnTap: mapMenuCollapsesOnTap('offline-maps'),
               label: 'Offline Maps',
               button: _offlineMapsButton(),
             ),
@@ -355,6 +421,7 @@ extension _MapScreenMenus on _MapScreenState {
             // Hunting Units, Trails, Campsites), moved from Tools.
             MapMenuEntry(
               id: 'layers',
+              collapseOnTap: mapMenuCollapsesOnTap('layers'),
               label: 'Layers',
               button: Builder(
                 builder: (context) {
@@ -366,6 +433,7 @@ extension _MapScreenMenus on _MapScreenState {
             // Distance / elevation measuring (free), moved from Tools.
             MapMenuEntry(
               id: 'measure',
+              collapseOnTap: mapMenuCollapsesOnTap('measure'),
               label: 'Measure',
               button: _measureButton(),
             ),
@@ -373,22 +441,26 @@ extension _MapScreenMenus on _MapScreenState {
             // is visible right after switching to 3D.
             MapMenuEntry(
               id: 'terrain',
+              collapseOnTap: mapMenuCollapsesOnTap('terrain'),
               label: '3D Terrain',
               button: _terrainButton(),
             ),
             MapMenuEntry(
               id: 'compass',
+              collapseOnTap: mapMenuCollapsesOnTap('compass'),
               label: 'Compass',
               button: _compassButton(),
             ),
             MapMenuEntry(
               id: 'my-location',
+              collapseOnTap: mapMenuCollapsesOnTap('my-location'),
               label: 'My Location',
               button: _myLocationButton(),
             ),
             if (_activityProfile.showBallistics)
               MapMenuEntry(
                 id: 'shooter',
+                collapseOnTap: mapMenuCollapsesOnTap('shooter'),
                 label: 'Shooter',
                 button: _shooterButton(),
               ),

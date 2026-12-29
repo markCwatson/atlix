@@ -247,8 +247,9 @@ extension _MapScreenSetbackOverlay on _MapScreenState {
   Future<void> _toggleSetbackOverlay() async {
     if (_setbackOverlayEnabled) {
       _setbackViewTimer?.cancel();
-      await _removeSetbackOverlayLayers();
+      // Off right away, so a load still in flight won't add it back.
       setState(() => _setbackOverlayEnabled = false);
+      await _removeSetbackOverlayLayers();
       return;
     }
     // Building-data vintage from the hosted manifest (cached copy offline).

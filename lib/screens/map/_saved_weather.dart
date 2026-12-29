@@ -85,6 +85,7 @@ extension _MapScreenSavedWeather on _MapScreenState {
       _showUpgradeSheet(context);
       return;
     }
+    _closeMapMenu();
     await _removeSavedAreaLayers();
     final hour = _defaultSavedHour(p);
     setState(() {

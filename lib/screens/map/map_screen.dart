@@ -104,6 +104,8 @@ import '../../services/low_power_prefs.dart';
 import '../../widgets/low_power_indicator.dart';
 import '../../services/gps_fix_store.dart';
 import '../../widgets/map_expandable_menu.dart';
+import '../../widgets/map_menu_behavior.dart';
+import '../../services/map_overlay_removal.dart';
 import '../../widgets/lethal_range_overlay.dart';
 import '../../widgets/ai_placement_banner.dart';
 import '../../services/ai_placement_controller.dart';
