@@ -7,11 +7,14 @@ import '../../models/location_weather.dart';
 import '../../models/trip.dart';
 import '../../services/camping/camping_forecast.dart';
 import '../../services/camping/camping_storage_service.dart';
+import '../../services/camping/camping_trip_links.dart';
 import '../../services/location_weather_service.dart';
 import '../../services/units.dart';
 import '../../services/waypoint_directions_service.dart';
 import '../../widgets/sky/tonights_sky_card.dart';
 import '../sky/star_finder_screen.dart';
+import '../trip_detail_screen.dart' show TripLinkSources;
+import 'camping_trip_plan_tab.dart';
 
 /// Date picker for the first night of a camping trip.
 Future<DateTime?> pickCampingStartDate(
@@ -59,6 +62,16 @@ class CampingTripDetailScreen extends StatefulWidget {
   /// Clock override for tests.
   final DateTime Function()? clock;
 
+  /// Map actions (route builder, drop waypoint, show on map).
+  final CampingTripMapHooks? mapHooks;
+
+  /// Where routes, hikes and waypoints come from; the device by default.
+  final TripLinkSources? linkSources;
+
+  /// Tab to open on; [planTab] is the day plans, routes and waypoints.
+  final int initialTab;
+  static const int planTab = 1;
+
   const CampingTripDetailScreen({
     super.key,
     required this.trip,
@@ -69,6 +82,9 @@ class CampingTripDetailScreen extends StatefulWidget {
     this.fetchWeather,
     this.fetchLeg,
     this.clock,
+    this.mapHooks,
+    this.linkSources,
+    this.initialTab = 0,
   });
 
   @override
@@ -385,21 +401,77 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
+      initialIndex: widget.initialTab,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(_trip.name),
+          // Two lines, so the map button does not cut a long trip name.
+          title: Text(
+            _trip.name,
+            key: const Key('camping-trip-title'),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: _trip.name.length > 22
+                ? const TextStyle(fontSize: 17)
+                : null,
+          ),
+          actions: [
+            if (widget.mapHooks != null && campingTripHasMapContent(_trip))
+              IconButton(
+                key: const Key('camping-map-action'),
+                tooltip: 'Show trip on map',
+                icon: const Icon(Icons.map_outlined),
+                onPressed: () => _onMapAction(
+                  CampingTripMapRequest(CampingTripMapAction.showOnMap, _trip),
+                ),
+              ),
+          ],
           bottom: TabBar(
+            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
             tabs: [
-              Tab(text: 'Nights (${_trip.nights.length})'),
-              Tab(
-                text:
-                    'Packing (${_trip.packedCount}/${_trip.packingList.length})',
+              _tab('Nights (${_trip.nights.length})'),
+              _tab('Itinerary', key: 'camping-itinerary-tab'),
+              _tab(
+                'Packing (${_trip.packedCount}/${_trip.packingList.length})',
               ),
             ],
           ),
         ),
-        body: TabBarView(children: [_buildNightsTab(), _buildPackingTab()]),
+        body: TabBarView(
+          children: [
+            _buildNightsTab(),
+            CampingTripPlanTab(
+              trip: _trip,
+              units: widget.units,
+              sources: widget.linkSources,
+              onUpdate: (change) => _save(change(_trip)),
+              onSetStartDate: _editStartDate,
+              onMapAction: widget.mapHooks == null ? null : _onMapAction,
+              onImportGpx: widget.mapHooks?.onImportGpx,
+            ),
+            _buildPackingTab(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tab(String text, {String? key}) => Tab(
+    key: key == null ? null : Key(key),
+    child: FittedBox(fit: BoxFit.scaleDown, child: Text(text, maxLines: 1)),
+  );
+
+  Future<void> _onMapAction(CampingTripMapRequest request) async {
+    final hooks = widget.mapHooks;
+    if (hooks == null) return;
+    // The map works from the saved copy, so make sure it is current.
+    await _storage.saveTrip(_trip);
+    if (!mounted) return;
+    hooks.onAction(
+      CampingTripMapRequest(
+        request.action,
+        _trip,
+        waypointTypeId: request.waypointTypeId,
       ),
     );
   }

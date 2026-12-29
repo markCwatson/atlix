@@ -299,6 +299,18 @@ void main() {
           'partyAdults': 2,
           'partyKids': 1,
           'partyDogs': 1,
+          'routeIds': ['r-1'],
+          'hikeIds': ['hike-1'],
+          'waypointIds': ['wp-1', 'gone-poi'],
+          'days': [
+            {
+              'dayNumber': 1,
+              'note': 'Drive in and pitch the tent',
+              'routeIds': ['r-1'],
+              'hikeIds': ['hike-1'],
+            },
+            {'dayNumber': 2, 'note': 'Pack out'},
+          ],
           'weatherByNight': [
             {
               'nightId': 'night-1',
@@ -463,6 +475,19 @@ void main() {
       expect(campTripB.partyDogs, 1);
       expect(campTripB.savedWeather(0)!.overnightLowF, 39.0);
       expect(campTripB.savedWeather(0)!.fetchedAt, DateTime(2026, 10, 8, 9, 30));
+      expect(campTripB.routeIds, ['r-1']);
+      expect(campTripB.hikeIds, ['hike-1']);
+      expect(campTripB.waypointIds, ['wp-1', 'gone-poi']);
+      expect(campTripB.day(1).note, 'Drive in and pitch the tent');
+      expect(campTripB.day(1).routeIds, ['r-1']);
+      expect(campTripB.day(1).hikeIds, ['hike-1']);
+      expect(campTripB.day(2).note, 'Pack out');
+      expect(poisB.map((p) => p.id), contains(campTripB.waypointIds.first));
+      expect(hikesB.map((h) => h.id), contains(campTripB.hikeIds.single));
+      expect(
+        dataB['gpx_routes']!.map((r) => (r as Map)['key']),
+        contains('route:${campTripB.routeIds.single}'),
+      );
 
       // Settings (every single one, including hike calorie prefs, GPS HUD, Star Finder)
       final settingsB = await Hive.openBox('settings');

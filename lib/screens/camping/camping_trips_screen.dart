@@ -5,6 +5,7 @@ import '../../models/camping_trip.dart';
 import '../../models/campsite.dart';
 import '../../services/camping/camping_forecast.dart';
 import '../../services/camping/camping_storage_service.dart';
+import '../../services/camping/camping_trip_links.dart';
 import '../../services/units.dart';
 import 'camping_trip_detail_screen.dart';
 
@@ -14,6 +15,7 @@ class CampingTripsScreen extends StatefulWidget {
   final Units units;
   final CampingStorageService? storage;
   final ValueChanged<Campsite>? onDirections;
+  final CampingTripMapHooks? mapHooks;
 
   const CampingTripsScreen({
     super.key,
@@ -21,6 +23,7 @@ class CampingTripsScreen extends StatefulWidget {
     this.units = Units.imperial,
     this.storage,
     this.onDirections,
+    this.mapHooks,
   });
 
   @override
@@ -125,6 +128,7 @@ class _CampingTripsScreenState extends State<CampingTripsScreen> {
           units: widget.units,
           storage: _storage,
           onDirections: widget.onDirections,
+          mapHooks: widget.mapHooks,
         ),
       ),
     );

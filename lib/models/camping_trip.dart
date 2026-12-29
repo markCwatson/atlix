@@ -180,6 +180,62 @@ class CampingNightWeather extends Equatable {
   ];
 }
 
+/// Reads a list of ids, dropping anything unusable and repeats.
+List<String> campingIdList(Object? raw) {
+  if (raw is! List) return const [];
+  final out = <String>[];
+  for (final e in raw) {
+    if (e is String && e.isNotEmpty && !out.contains(e)) out.add(e);
+  }
+  return out;
+}
+
+/// What the party plans to do on one day of a [CampingTrip].
+/// Kept by day number, so moving the start date keeps the plan in place.
+class CampingTripDay extends Equatable {
+  /// 1 is the first day of the trip.
+  final int dayNumber;
+  final String note;
+  final List<String> routeIds;
+  final List<String> hikeIds;
+
+  const CampingTripDay({
+    required this.dayNumber,
+    this.note = '',
+    this.routeIds = const [],
+    this.hikeIds = const [],
+  });
+
+  bool get isEmpty =>
+      note.trim().isEmpty && routeIds.isEmpty && hikeIds.isEmpty;
+
+  Map<String, dynamic> toJson() => {
+    'dayNumber': dayNumber,
+    if (note.isNotEmpty) 'note': note,
+    if (routeIds.isNotEmpty) 'routeIds': routeIds,
+    if (hikeIds.isNotEmpty) 'hikeIds': hikeIds,
+  };
+
+  /// Null when the day can't be read; a bad entry never blocks a trip.
+  static CampingTripDay? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final n = json['dayNumber'];
+    if (n is! num || !n.isFinite || n < 1 || n > CampingTrip.maxDays) {
+      return null;
+    }
+    final note = json['note'];
+    return CampingTripDay(
+      dayNumber: n.round(),
+      note: note is String ? note : '',
+      routeIds: campingIdList(json['routeIds']),
+      hikeIds: campingIdList(json['hikeIds']),
+    );
+  }
+
+  @override
+  List<Object?> get props => [dayNumber, note, routeIds, hikeIds];
+}
+
 /// Calendar date [days] after [date], safe across daylight saving changes.
 DateTime campingAddDays(DateTime date, int days) =>
     DateTime(date.year, date.month, date.day + days);
@@ -202,10 +258,19 @@ class CampingTrip extends Equatable {
   final int partyKids;
   final int partyDogs;
   final List<CampingNightWeather> weatherByNight;
+
+  /// Linked saved GPX routes, saved hikes and waypoints, by id.
+  final List<String> routeIds;
+  final List<String> hikeIds;
+  final List<String> waypointIds;
+
+  /// Day plans that have content.
+  final List<CampingTripDay> days;
   final DateTime createdAt;
   final DateTime updatedAt;
 
   static const int maxPartyCount = 50;
+  static const int maxDays = 366;
 
   const CampingTrip({
     required this.id,
@@ -218,9 +283,87 @@ class CampingTrip extends Equatable {
     this.partyKids = 0,
     this.partyDogs = 0,
     this.weatherByNight = const [],
+    this.routeIds = const [],
+    this.hikeIds = const [],
+    this.waypointIds = const [],
+    this.days = const [],
     required this.createdAt,
     required this.updatedAt,
   });
+
+  /// Number of trip days: the first day through the day after the last night.
+  int get dayCount => nights.isEmpty ? 1 : nights.length + 1;
+
+  /// Days to show: [dayCount], plus any later day that still has a plan
+  /// (for example after a night was removed).
+  int get plannedDayCount {
+    var count = dayCount;
+    for (final d in days) {
+      if (d.dayNumber > count) count = d.dayNumber;
+    }
+    return count;
+  }
+
+  /// Date of day [dayNumber] (1-based), or null without a start date.
+  DateTime? dayDate(int dayNumber) {
+    final start = startDate;
+    if (start == null) return null;
+    return campingAddDays(start, dayNumber - 1);
+  }
+
+  /// The plan for day [dayNumber], empty when nothing was planned yet.
+  CampingTripDay day(int dayNumber) {
+    for (final d in days) {
+      if (d.dayNumber == dayNumber) return d;
+    }
+    return CampingTripDay(dayNumber: dayNumber);
+  }
+
+  /// Saves one day's plan. Routes and hikes linked to the day join the trip.
+  CampingTrip withDay(CampingTripDay plan) {
+    final next = [
+      for (final d in days)
+        if (d.dayNumber != plan.dayNumber) d,
+      if (!plan.isEmpty) plan,
+    ]..sort((a, b) => a.dayNumber.compareTo(b.dayNumber));
+    return copyWith(
+      days: next,
+      routeIds: campingIdList([...routeIds, ...plan.routeIds]),
+      hikeIds: campingIdList([...hikeIds, ...plan.hikeIds]),
+    );
+  }
+
+  CampingTrip withRoute(String id) =>
+      copyWith(routeIds: campingIdList([...routeIds, id]));
+  CampingTrip withHike(String id) =>
+      copyWith(hikeIds: campingIdList([...hikeIds, id]));
+  CampingTrip withWaypoint(String id) =>
+      copyWith(waypointIds: campingIdList([...waypointIds, id]));
+
+  /// Unlinks a route from the trip and from every day.
+  CampingTrip withoutRoute(String id) => copyWith(
+    routeIds: routeIds.where((r) => r != id).toList(),
+    days: _daysWithout(routeId: id),
+  );
+
+  /// Unlinks a hike from the trip and from every day.
+  CampingTrip withoutHike(String id) => copyWith(
+    hikeIds: hikeIds.where((h) => h != id).toList(),
+    days: _daysWithout(hikeId: id),
+  );
+
+  CampingTrip withoutWaypoint(String id) =>
+      copyWith(waypointIds: waypointIds.where((w) => w != id).toList());
+
+  List<CampingTripDay> _daysWithout({String? routeId, String? hikeId}) => [
+    for (final d in days)
+      CampingTripDay(
+        dayNumber: d.dayNumber,
+        note: d.note,
+        routeIds: d.routeIds.where((r) => r != routeId).toList(),
+        hikeIds: d.hikeIds.where((h) => h != hikeId).toList(),
+      ),
+  ].where((d) => !d.isEmpty).toList();
 
   int get packedCount => packingList.where((i) => i.isChecked).length;
 
@@ -295,6 +438,10 @@ class CampingTrip extends Equatable {
     int? partyKids,
     int? partyDogs,
     List<CampingNightWeather>? weatherByNight,
+    List<String>? routeIds,
+    List<String>? hikeIds,
+    List<String>? waypointIds,
+    List<CampingTripDay>? days,
     DateTime? updatedAt,
   }) => CampingTrip(
     id: id,
@@ -307,6 +454,10 @@ class CampingTrip extends Equatable {
     partyKids: partyKids ?? this.partyKids,
     partyDogs: partyDogs ?? this.partyDogs,
     weatherByNight: weatherByNight ?? this.weatherByNight,
+    routeIds: routeIds ?? this.routeIds,
+    hikeIds: hikeIds ?? this.hikeIds,
+    waypointIds: waypointIds ?? this.waypointIds,
+    days: days ?? this.days,
     createdAt: createdAt,
     updatedAt: updatedAt ?? DateTime.now(),
   );
@@ -323,6 +474,10 @@ class CampingTrip extends Equatable {
     if (partyDogs != 0) 'partyDogs': partyDogs,
     if (weatherByNight.isNotEmpty)
       'weatherByNight': weatherByNight.map((w) => w.toJson()).toList(),
+    if (routeIds.isNotEmpty) 'routeIds': routeIds,
+    if (hikeIds.isNotEmpty) 'hikeIds': hikeIds,
+    if (waypointIds.isNotEmpty) 'waypointIds': waypointIds,
+    if (days.isNotEmpty) 'days': days.map((d) => d.toJson()).toList(),
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
   };
@@ -341,8 +496,21 @@ class CampingTrip extends Equatable {
         if (w != null) weather.add(w);
       }
     }
+    final days = <int, CampingTripDay>{};
+    final rawDays = json['days'];
+    if (rawDays is List) {
+      for (final e in rawDays) {
+        final d = CampingTripDay.fromJson(e);
+        if (d != null && !d.isEmpty) days[d.dayNumber] = d;
+      }
+    }
     return CampingTrip(
       id: json['id'] as String,
+      routeIds: campingIdList(json['routeIds']),
+      hikeIds: campingIdList(json['hikeIds']),
+      waypointIds: campingIdList(json['waypointIds']),
+      days: days.values.toList()
+        ..sort((a, b) => a.dayNumber.compareTo(b.dayNumber)),
       name: json['name'] as String,
       startDate: json['startDate'] != null
           ? DateTime.tryParse(json['startDate'] as String)
@@ -382,6 +550,10 @@ class CampingTrip extends Equatable {
     partyKids,
     partyDogs,
     weatherByNight,
+    routeIds,
+    hikeIds,
+    waypointIds,
+    days,
     createdAt,
     updatedAt,
   ];

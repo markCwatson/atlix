@@ -592,9 +592,11 @@ extension _MapScreenCampingOverlay on _MapScreenState {
           availableSites: sites,
           units: units,
           onDirections: (s) => _startInAppDirections(s.lat, s.lon, name: s.name),
+          mapHooks: _campingTripHooks,
         ),
       ),
     );
+    await _refreshShownCampingTrip();
   }
 
   Future<void> _addCampsiteToTrip(Campsite site) async {
