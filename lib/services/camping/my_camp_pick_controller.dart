@@ -34,10 +34,11 @@ class MyCampDraft {
     required String id,
     required double lat,
     required double lon,
+    String name = '',
   }) => MyCampDraft(
     existing: null,
     id: id,
-    name: '',
+    name: name,
     notes: '',
     type: CampsiteType.primitiveDispersed,
     rating: 0,

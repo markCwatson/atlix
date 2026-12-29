@@ -14,6 +14,7 @@ Future<MyCampEditorResult?> showMyCampEditor(
   BuildContext context,
   MyCampDraft draft, {
   bool allowChangeLocation = true,
+  bool showCancel = false,
 }) => showModalBottomSheet<MyCampEditorResult>(
   context: context,
   isScrollControlled: true,
@@ -24,6 +25,7 @@ Future<MyCampEditorResult?> showMyCampEditor(
   builder: (_) => MyCampEditorSheet(
     draft: draft,
     allowChangeLocation: allowChangeLocation,
+    showCancel: showCancel,
   ),
 );
 
@@ -35,10 +37,14 @@ class MyCampEditorSheet extends StatefulWidget {
   /// False when no map is available to pick on (hides "Change location").
   final bool allowChangeLocation;
 
+  /// Adds a Cancel button under Save Camp.
+  final bool showCancel;
+
   const MyCampEditorSheet({
     super.key,
     required this.draft,
     this.allowChangeLocation = true,
+    this.showCancel = false,
   });
 
   @override
@@ -305,6 +311,15 @@ class _MyCampEditorSheetState extends State<MyCampEditorSheet> {
                 child: const Text('Save Camp'),
               ),
             ),
+            if (widget.showCancel)
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  key: const Key('cancel-my-camp-btn'),
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Cancel'),
+                ),
+              ),
           ],
         ),
       ),

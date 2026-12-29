@@ -12,6 +12,15 @@ class MyCampPickBanner extends StatelessWidget {
   final VoidCallback onUseSpot;
   final VoidCallback onCancel;
 
+  /// When set, the banner also offers "Use Current Location".
+  final VoidCallback? onUseCurrentLocation;
+
+  /// True while the current location is being looked up.
+  final bool locating;
+
+  /// Shown under the banner's buttons, e.g. when GPS is unavailable.
+  final String? error;
+
   const MyCampPickBanner({
     super.key,
     required this.moving,
@@ -19,6 +28,9 @@ class MyCampPickBanner extends StatelessWidget {
     required this.lon,
     required this.onUseSpot,
     required this.onCancel,
+    this.onUseCurrentLocation,
+    this.locating = false,
+    this.error,
   });
 
   static const String message = 'Move the map to your camp spot';
@@ -74,6 +86,41 @@ class MyCampPickBanner extends StatelessWidget {
                 key: const ValueKey('my-camp-pick-coords'),
                 style: const TextStyle(color: Colors.white54, fontSize: 12),
               ),
+            ],
+            if (onUseCurrentLocation != null) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const ValueKey('my-camp-pick-current'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.cyanAccent,
+                  side: const BorderSide(color: Colors.cyanAccent),
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: locating ? null : onUseCurrentLocation,
+                icon: locating
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.my_location, size: 18),
+                label: Text(
+                  locating
+                      ? 'Finding your location...'
+                      : 'Use Current Location',
+                ),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  error!,
+                  key: const ValueKey('my-camp-pick-error'),
+                  style: const TextStyle(
+                    color: Colors.amberAccent,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
             ],
             Row(
               mainAxisAlignment: MainAxisAlignment.end,

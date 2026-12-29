@@ -183,6 +183,9 @@ class CampingStorageService {
         .toList();
   }
 
+  /// True once My Camps have been loaded in this session.
+  bool get myCampsLoaded => Hive.isBoxOpen('$_prefix$myCampsBoxName');
+
   Future<List<Campsite>> loadMyCamps() async {
     final box = await _open(myCampsBoxName);
     final out = <Campsite>[];

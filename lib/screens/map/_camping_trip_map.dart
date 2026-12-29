@@ -73,6 +73,22 @@ extension _MapScreenCampingTrip on _MapScreenState {
   CampingTripMapHooks get _campingTripHooks => CampingTripMapHooks(
     onAction: (r) => unawaited(_handleCampingTripAction(r)),
     onImportGpx: _importCampingGpx,
+    mapCenter: () async {
+      final cam = await _mapboxMap?.getCameraState();
+      if (cam == null) return null;
+      final c = cam.center.coordinates;
+      return LatLonPoint(c.lat.toDouble(), c.lng.toDouble());
+    },
+    userLocation: () {
+      final lat = _effectiveLat;
+      final lon = _effectiveLon;
+      return lat == null || lon == null ? null : LatLonPoint(lat, lon);
+    },
+    onMyCampsChanged: () {
+      if (mounted && _campingOverlayEnabled) {
+        unawaited(_refreshCampingLayer(fetchOnline: false));
+      }
+    },
   );
 
   Future<GpxRoute?> _importCampingGpx() async {
