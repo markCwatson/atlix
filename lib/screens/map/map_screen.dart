@@ -157,6 +157,11 @@ import '../../services/camping/campsite_fetch_service.dart';
 import '../../services/camping/campsite_parsers.dart';
 import '../../services/saved_photo_store.dart';
 import '../camping/camping_trips_screen.dart';
+import '../camping/camping_trip_detail_screen.dart';
+import '../../services/camping/camping_trip_links.dart';
+import '../../services/gpx/gpx_files.dart';
+import '../../services/gpx/gpx_parser.dart';
+import '../../widgets/camping/shown_camping_trip_card.dart';
 import '../camping/my_camps_screen.dart';
 import '../camping/my_camp_editor_sheet.dart';
 import '../../services/camping/my_camp_pick_controller.dart';
@@ -193,6 +198,7 @@ part '_saved_weather.dart';
 part '_map_menus.dart';
 part '_directions.dart';
 part '_camping_overlay.dart';
+part '_camping_trip_map.dart';
 part '_night_sky.dart';
 part '_my_camp_pick.dart';
 part '_route_edit.dart';
@@ -472,6 +478,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _attachHikerTools();
     _attachTripTools();
     _attachShownHikeTools();
+    _attachCampingTripTools();
     _attachMyCampPick();
     // Keep the native Mapbox scale bar disabled if units change.
     _unitsSub = context.read<UnitsCubit>().stream.listen((units) {
@@ -647,6 +654,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _bannerAds.dispose();
     _backToCamp.close();
     _waypointDirections.close();
+    _disposeCampingTripTools();
     _disposeHikerTools();
     _disposeTripTools();
     _disposeShownHikeTools();
@@ -957,6 +965,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     unawaited(_restoreRouteEditAfterStyleReload());
     // Style (re)loads drop the shown saved hike layers too.
     unawaited(_restoreShownHikeAfterStyleLoad());
+    unawaited(_restoreCampingTripAfterStyleLoad());
     await _applyStartupCamera();
     final applied = _startupCamera.appliedTarget;
     if (applied == null || !mounted) return;
@@ -1197,6 +1206,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         }
         final poi = _poiAnnotations[annotation.id];
         if (poi == null) return;
+        // While dropping a camping trip waypoint, a pin tap drops beside it.
+        if (_campingTrip.pickTripId != null) {
+          unawaited(_handleCampingWaypointPick(poi.latitude, poi.longitude));
+          return;
+        }
         // While placing an identification, tapping a pin picks its spot.
         if (_aiPlacement.active) {
           _setAiPlacementSpot(poi.latitude, poi.longitude);
@@ -1482,6 +1496,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Intercept tap for wind location picking
     if (_windPickLocation) {
       _handleWindLocationPick(lat, lon);
+      return;
+    }
+
+    // Dropping a waypoint for a camping trip.
+    if (_campingTrip.pickTripId != null) {
+      unawaited(_handleCampingWaypointPick(lat, lon));
       return;
     }
 
@@ -2202,6 +2222,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 // Saved hike shown on the map: bottom card with Back, stats and ✕
                 if (!_poiMove.active && !_aiPlacement.active)
                   ..._shownHikeOverlayWidgets(context),
+
+                // Camping trip on the map, or its drop-waypoint banner
+                if (!_poiMove.active && !_aiPlacement.active)
+                  ..._campingTripOverlayWidgets(context),
 
                 // "Move waypoint" card (drag the pin or tap the map)
                 _poiMoveBanner(context),

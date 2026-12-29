@@ -224,6 +224,26 @@ class CampingStorageService {
     return out;
   }
 
+  /// The saved trip with [tripId], or null when it is gone or unreadable.
+  Future<CampingTrip?> loadTrip(String tripId) async {
+    for (final t in await loadTrips()) {
+      if (t.id == tripId) return t;
+    }
+    return null;
+  }
+
+  /// Applies [change] to the latest saved copy and stores the result.
+  Future<CampingTrip?> updateTrip(
+    String tripId,
+    CampingTrip Function(CampingTrip) change,
+  ) async {
+    final current = await loadTrip(tripId);
+    if (current == null) return null;
+    final next = change(current);
+    await saveTrip(next);
+    return next;
+  }
+
   Future<void> saveTrip(CampingTrip trip) async {
     final box = await _open(tripsBoxName);
     await box.put(trip.id, jsonEncode(trip.toJson()));

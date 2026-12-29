@@ -121,6 +121,8 @@ extension _MapScreenTrip on _MapScreenState {
   }
 
   Future<void> _saveBuiltRoute() async {
+    final campingId = _campingTrip.planTripId;
+    if (campingId != null) return _saveCampingRoute(campingId);
     final m = _hikerTools.measure;
     if (!m.canSave) return;
     final now = DateTime.now();

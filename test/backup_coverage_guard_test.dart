@@ -222,11 +222,26 @@ void main() {
           lon: -63.5,
         ),
       ],
+      routeIds: const ['r1', 'r2'],
+      hikeIds: const ['h1'],
+      waypointIds: const ['w1', 'w2'],
+      days: const [
+        CampingTripDay(dayNumber: 1, note: 'Set up camp'),
+        CampingTripDay(
+          dayNumber: 2,
+          note: 'Loop hike',
+          routeIds: ['r1'],
+          hikeIds: ['h1'],
+        ),
+      ],
       createdAt: at,
       updatedAt: at,
     );
     final decoded = jsonDecode(jsonEncode(trip.toJson())) as Map<String, dynamic>;
     decodeKeyedValue('camping_trips', 't1', decoded);
+    for (final field in ['routeIds', 'hikeIds', 'waypointIds', 'days']) {
+      expect(decoded[field], isNotEmpty, reason: field);
+    }
     expect(CampingTrip.fromJson(decoded), trip);
   });
 }

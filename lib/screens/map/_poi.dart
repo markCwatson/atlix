@@ -66,6 +66,8 @@ extension _MapScreenPoi on _MapScreenState {
     double lat,
     double lon, {
     String? forTripId,
+    String initialTypeId = WaypointTypes.defaultId,
+    Future<void> Function(Poi poi)? onSaved,
   }) async {
     final map = _mapboxMap;
     final recents = WaypointRecentsService();
@@ -77,7 +79,7 @@ extension _MapScreenPoi on _MapScreenState {
     if (!mounted) return;
 
     final geometry = Point(coordinates: Position(lon, lat));
-    var previewType = WaypointTypes.defaultId;
+    var previewType = initialTypeId;
     String? previewColor;
     PointAnnotation? preview;
     CameraState? previousCamera;
@@ -86,7 +88,7 @@ extension _MapScreenPoi on _MapScreenState {
       preview = await _poiManager?.create(
         PointAnnotationOptions(
           geometry: geometry,
-          iconImage: 'wp-${WaypointTypes.defaultId}',
+          iconImage: 'wp-$initialTypeId',
           iconSize: _waypointIconSize,
           iconAnchor: IconAnchor.BOTTOM,
         ),
@@ -110,8 +112,10 @@ extension _MapScreenPoi on _MapScreenState {
 
     final result = await WaypointEditorSheet.show(
       context,
-      initialName: WaypointTypes.defaultName(DateTime.now()),
-      initialTypeId: WaypointTypes.defaultId,
+      initialName: onSaved != null && initialTypeId != WaypointTypes.defaultId
+          ? WaypointTypes.byId(initialTypeId).label
+          : WaypointTypes.defaultName(DateTime.now()),
+      initialTypeId: initialTypeId,
       recentTypeIds: recentIds,
       latitude: lat,
       longitude: lon,
@@ -165,6 +169,7 @@ extension _MapScreenPoi on _MapScreenState {
     if (tripIds != null && tripIds.isNotEmpty && mounted) {
       await context.read<TripSessionCubit>().setWaypointTrips(poi.id, tripIds);
     }
+    if (onSaved != null) await onSaved(poi);
   }
 
   /// Trips offered in the waypoint sheet's "Add to trip" row.
