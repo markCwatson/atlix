@@ -5,6 +5,7 @@ import '../../models/camping_trip.dart';
 import '../../models/campsite.dart';
 import '../../models/location_weather.dart';
 import '../../models/trip.dart';
+import '../../services/camping/camping_forecast.dart';
 import '../../services/camping/camping_storage_service.dart';
 import '../../services/location_weather_service.dart';
 import '../../services/units.dart';
@@ -12,8 +13,33 @@ import '../../services/waypoint_directions_service.dart';
 import '../../widgets/sky/tonights_sky_card.dart';
 import '../sky/star_finder_screen.dart';
 
-/// Multi-night camping trip detail screen with nightly camps, drive legs,
-/// per-night weather forecasts, and an editable packing checklist.
+/// Date picker for the first night of a camping trip.
+Future<DateTime?> pickCampingStartDate(
+  BuildContext context,
+  DateTime? current, {
+  DateTime? now,
+}) async {
+  final today = campingAddDays(now ?? DateTime.now(), 0);
+  final initial = current == null ? today : campingAddDays(current, 0);
+  final first = initial.isBefore(DateTime(2000)) ? initial : DateTime(2000);
+  final last = initial.isAfter(DateTime(2100)) ? initial : DateTime(2100);
+  final picked = await showDatePicker(
+    context: context,
+    initialDate: initial,
+    firstDate: first,
+    lastDate: last,
+    helpText: 'First night at camp',
+  );
+  return picked == null ? null : campingAddDays(picked, 0);
+}
+
+enum _NightAction { changeCamp, moveUp, moveDown, remove }
+
+/// Per-night fetch outcome for this screen session.
+enum _FetchState { loading, ok, failed }
+
+/// Multi-night camping trip detail screen with dated nightly camps, drive
+/// legs, per-night weather forecasts, and an editable packing checklist.
 class CampingTripDetailScreen extends StatefulWidget {
   final CampingTrip trip;
   final List<Campsite> availableSites;
@@ -30,6 +56,9 @@ class CampingTripDetailScreen extends StatefulWidget {
   })?
   fetchLeg;
 
+  /// Clock override for tests.
+  final DateTime Function()? clock;
+
   const CampingTripDetailScreen({
     super.key,
     required this.trip,
@@ -39,6 +68,7 @@ class CampingTripDetailScreen extends StatefulWidget {
     this.onDirections,
     this.fetchWeather,
     this.fetchLeg,
+    this.clock,
   });
 
   @override
@@ -49,16 +79,27 @@ class CampingTripDetailScreen extends StatefulWidget {
 class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
   CampingStorageService get _storage =>
       widget.storage ?? CampingStorageService.instance;
+  DateTime get _now => (widget.clock ?? DateTime.now)();
   late CampingTrip _trip;
-  final Map<String, DailyWeather> _nightWeather = {};
+  int _refreshGen = 0;
+
+  /// Forecasts fetched this session, by location.
+  final Map<String, LocationWeather> _forecasts = {};
+  final Map<String, _FetchState> _fetchState = {};
   final Map<String, ({double meters, double seconds, bool isStraightLine})>
   _legs = {};
+
+  static String _spot(CampingTripNight n) => '${n.lat},${n.lon}';
+  static String _legKey(CampingTripNight a, CampingTripNight b) =>
+      '${_spot(a)}->${_spot(b)}';
 
   @override
   void initState() {
     super.initState();
     _trip = widget.trip;
-    _refreshEnrichments();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _refreshEnrichments();
+    });
   }
 
   Future<void> _save(CampingTrip updated) async {
@@ -66,27 +107,97 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
     await _storage.saveTrip(updated);
   }
 
+  Future<void> _saveNights(CampingTrip updated) async {
+    await _save(updated.withoutStaleWeather());
+    if (mounted) await _refreshEnrichments();
+  }
+
   Future<void> _refreshEnrichments() async {
-    final nights = _trip.nights;
+    final gen = ++_refreshGen;
+    await Future.wait([_refreshWeather(gen), _refreshLegs(gen)]);
+  }
+
+  Future<void> _refreshWeather(int gen) async {
     final weatherFetcher =
         widget.fetchWeather ?? LocationWeatherService.instance.fetch;
-    for (var i = 0; i < nights.length; i++) {
-      final n = nights[i];
-      try {
-        final w = await weatherFetcher(n.lat, n.lon);
-        if (mounted && w != null && w.daily.isNotEmpty) {
-          final dayIdx = i < w.daily.length ? i : w.daily.length - 1;
-          setState(() => _nightWeather[n.id] = w.daily[dayIdx]);
-        }
-      } catch (_) {}
+    final spots = <String, CampingTripNight>{};
+    for (var i = 0; i < _trip.nights.length; i++) {
+      final n = _trip.nights[i];
+      if (!CampingForecast.mayBeForecast(_trip.nightDate(i), _now)) continue;
+      if (_fetchState[_spot(n)] == _FetchState.ok) continue;
+      spots[_spot(n)] = n;
     }
+    if (spots.isNotEmpty) {
+      _fetchState.addAll({for (final k in spots.keys) k: _FetchState.loading});
+      if (mounted) _rebuild();
+      await Future.wait([
+        for (final entry in spots.entries)
+          () async {
+            LocationWeather? w;
+            try {
+              w = await weatherFetcher(entry.value.lat, entry.value.lon);
+            } catch (_) {}
+            if (w != null && w.daily.isNotEmpty) {
+              _forecasts[entry.key] = w;
+              _fetchedAt[entry.key] = _now;
+              _fetchState[entry.key] = _FetchState.ok;
+            } else {
+              _fetchState[entry.key] = _FetchState.failed;
+            }
+          }(),
+      ]);
+    }
+    if (!mounted || gen != _refreshGen) return;
+    await _storeWeather();
+  }
 
+  final Map<String, DateTime> _fetchedAt = {};
+
+  void _rebuild() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  /// Writes the forecasts that match each night's date onto the trip.
+  Future<void> _storeWeather() async {
+    final next = <CampingNightWeather>[];
+    for (var i = 0; i < _trip.nights.length; i++) {
+      final n = _trip.nights[i];
+      final date = _trip.nightDate(i);
+      if (date == null) continue;
+      final forecast = _forecasts[_spot(n)];
+      final fresh = forecast == null
+          ? null
+          : CampingForecast.snapshot(
+              night: n,
+              date: date,
+              weather: forecast,
+              fetchedAt: _fetchedAt[_spot(n)] ?? _now,
+            );
+      final saved = _trip.savedWeather(i);
+      final chosen = fresh ?? saved;
+      if (chosen != null) next.add(chosen);
+    }
+    final updated = _trip.copyWith(
+      weatherByNight: next,
+      updatedAt: _trip.updatedAt,
+    );
+    if (updated == _trip) {
+      _rebuild();
+      return;
+    }
+    await _save(updated);
+  }
+
+  Future<void> _refreshLegs(int gen) async {
+    final nights = _trip.nights;
     if (nights.length < 2) return;
     final dirs = WaypointDirectionsService();
     for (var i = 0; i < nights.length - 1; i++) {
       final from = nights[i];
       final to = nights[i + 1];
-      final key = '${from.id}->${to.id}';
+      final key = _legKey(from, to);
+      if (_legs.containsKey(key)) continue;
       try {
         final route = widget.fetchLeg != null
             ? await widget.fetchLeg!(
@@ -103,7 +214,7 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
                 toLon: to.lon,
                 targetName: to.campName,
               );
-        if (!mounted) return;
+        if (!mounted || gen != _refreshGen) return;
         setState(() {
           _legs[key] = (
             meters: route.distanceMeters,
@@ -118,7 +229,7 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
           to.lat,
           to.lon,
         );
-        if (!mounted) return;
+        if (!mounted || gen != _refreshGen) return;
         setState(() {
           _legs[key] = (
             meters: dist,
@@ -138,17 +249,21 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
     return m == 0 ? '${h}h' : '${h}h ${m}m';
   }
 
-  Future<void> _addNight() async {
+  Future<Campsite?> _pickCamp({String title = 'Pick Night Camp'}) {
     final candidates = widget.availableSites
         .where((s) => s.type != CampsiteType.individualSite)
         .toList();
-    final picked = await showModalBottomSheet<Campsite>(
+    return showModalBottomSheet<Campsite>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.grey[900],
-      builder: (ctx) => _PickCampForNightSheet(sites: candidates),
+      builder: (ctx) => _PickCampForNightSheet(sites: candidates, title: title),
     );
-    if (picked == null) return;
+  }
+
+  Future<void> _addNight() async {
+    final picked = await _pickCamp();
+    if (picked == null || !mounted) return;
     final nextNum = _trip.nights.length + 1;
     final night = CampingTripNight(
       id: const Uuid().v4(),
@@ -159,18 +274,78 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
       campsiteId: picked.id,
       sourceLabel: picked.agency,
     );
-    await _save(_trip.copyWith(nights: [..._trip.nights, night]));
-    await _refreshEnrichments();
+    await _saveNights(_trip.withNights([..._trip.nights, night]));
+  }
+
+  Future<void> _changeCamp(CampingTripNight n) async {
+    final picked = await _pickCamp(title: 'Change Night ${n.nightNumber} Camp');
+    if (picked == null || !mounted) return;
+    final nights = [
+      for (final x in _trip.nights)
+        x.id == n.id
+            ? CampingTripNight(
+                id: x.id,
+                nightNumber: x.nightNumber,
+                campName: picked.name,
+                lat: picked.lat,
+                lon: picked.lon,
+                campsiteId: picked.id,
+                sourceLabel: picked.agency,
+                notes: x.notes,
+              )
+            : x,
+    ];
+    await _saveNights(_trip.withNights(nights));
   }
 
   Future<void> _removeNight(String nightId) async {
-    final remaining = _trip.nights.where((n) => n.id != nightId).toList();
-    final renumbered = [
-      for (var i = 0; i < remaining.length; i++)
-        remaining[i].copyWith(nightNumber: i + 1),
-    ];
-    await _save(_trip.copyWith(nights: renumbered));
-    await _refreshEnrichments();
+    await _saveNights(
+      _trip.withNights(_trip.nights.where((n) => n.id != nightId).toList()),
+    );
+  }
+
+  Future<void> _onNightAction(_NightAction action, CampingTripNight n) async {
+    final i = _trip.nights.indexWhere((x) => x.id == n.id);
+    if (i < 0) return;
+    switch (action) {
+      case _NightAction.changeCamp:
+        await _changeCamp(n);
+      case _NightAction.moveUp:
+        await _saveNights(_trip.moveNight(i, i - 1));
+      case _NightAction.moveDown:
+        await _saveNights(_trip.moveNight(i, i + 1));
+      case _NightAction.remove:
+        await _removeNight(n.id);
+    }
+  }
+
+  Future<void> _editStartDate() async {
+    final picked = await pickCampingStartDate(
+      context,
+      _trip.startDate,
+      now: _now,
+    );
+    if (picked == null || !mounted) return;
+    await _saveNights(_trip.copyWith(startDate: picked));
+  }
+
+  Future<void> _editParty() async {
+    final result = await showDialog<(int, int, int)>(
+      context: context,
+      builder: (_) => _PartyDialog(
+        adults: _trip.partyAdults,
+        kids: _trip.partyKids,
+        dogs: _trip.partyDogs,
+      ),
+    );
+    if (result == null || !mounted) return;
+    await _save(
+      _trip.copyWith(
+        partyAdults: result.$1,
+        partyKids: result.$2,
+        partyDogs: result.$3,
+      ),
+    );
   }
 
   Future<void> _addPackingItem() async {
@@ -229,149 +404,365 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
     );
   }
 
+  Widget _buildPlanCard() {
+    final span = formatCampingSpan(_trip);
+    final hasStart = _trip.startDate != null;
+    final count = _trip.nights.length;
+    final detail = !hasStart
+        ? 'Pick your first night to date each camp and see its weather.'
+        : count == 0
+        ? 'First night. Add camps to plan the rest.'
+        : '$count night${count == 1 ? '' : 's'}, leaves ${formatCampingDay(_trip.departureDate!)}';
+    return Card(
+      key: const Key('camping-plan-card'),
+      child: Column(
+        children: [
+          ListTile(
+            key: const Key('camping-start-date'),
+            leading: const Icon(Icons.event, color: Colors.orangeAccent),
+            title: Text(span ?? 'Set start date'),
+            subtitle: Text(detail, style: const TextStyle(fontSize: 12)),
+            trailing: const Icon(Icons.edit_calendar_outlined, size: 20),
+            onTap: _editStartDate,
+          ),
+          const Divider(height: 1, indent: 16, endIndent: 16),
+          ListTile(
+            key: const Key('camping-party'),
+            leading: const Icon(
+              Icons.groups_outlined,
+              color: Colors.orangeAccent,
+            ),
+            title: Text(
+              formatCampingParty(
+                _trip.partyAdults,
+                _trip.partyKids,
+                _trip.partyDogs,
+              ),
+            ),
+            subtitle: const Text('Party size', style: TextStyle(fontSize: 12)),
+            trailing: const Icon(Icons.edit_outlined, size: 20),
+            onTap: _editParty,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWeather(int i) {
+    final n = _trip.nights[i];
+    final date = _trip.nightDate(i);
+    final forecast = _forecasts[_spot(n)];
+    final window = date == null
+        ? CampingForecastWindow.undated
+        : CampingForecast.windowIn(date, forecast, _now);
+    final saved = _trip.savedWeather(i);
+    const muted = TextStyle(color: Colors.white60, fontSize: 12);
+
+    Widget note(IconData icon, String text) => Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        key: Key('trip-night-weather-state-${n.id}'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(icon, size: 14, color: Colors.white54),
+          ),
+          const SizedBox(width: 6),
+          Expanded(child: Text(text, style: muted)),
+        ],
+      ),
+    );
+
+    if (saved != null) {
+      final cond = WeatherCondition.fromWmo(saved.weatherCode);
+      final units = widget.units;
+      final offline = _fetchState[_spot(n)] == _FetchState.failed;
+      final extras = [
+        if (saved.overnightLowF != null)
+          'Overnight low ${units.temperatureFromF(saved.overnightLowF!)}',
+        if (saved.precipitationIn >= 0.01)
+          'Precip ${units.precipitationFromInches(saved.precipitationIn)}',
+      ];
+      final stamp = formatCampingFetchedAt(saved.fetchedAt);
+      return Column(
+        key: Key('trip-night-weather-${n.id}'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 4),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: Icon(cond.icon, size: 14, color: Colors.lightBlueAccent),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '${cond.label} • High ${units.temperatureFromF(saved.highF)} / Low ${units.temperatureFromF(saved.lowF)}',
+                  style: const TextStyle(
+                    color: Colors.lightBlueAccent,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (extras.isNotEmpty)
+            Text(extras.join(' • '), style: const TextStyle(fontSize: 12)),
+          Text(
+            offline
+                ? 'Saved forecast from $stamp'
+                : window == CampingForecastWindow.past
+                ? 'Last forecast from $stamp'
+                : 'Fetched $stamp',
+            style: const TextStyle(color: Colors.white54, fontSize: 11),
+          ),
+        ],
+      );
+    }
+
+    switch (window) {
+      case CampingForecastWindow.undated:
+        return note(Icons.cloud_off_outlined, 'Set a start date for weather');
+      case CampingForecastWindow.beyond:
+        return note(Icons.update, 'Forecast closer to the date');
+      case CampingForecastWindow.past:
+        return note(Icons.history, 'This date has passed');
+      case CampingForecastWindow.inRange:
+        if (_fetchState[_spot(n)] == _FetchState.failed || forecast != null) {
+          return note(
+            Icons.cloud_off_outlined,
+            'Weather unavailable. Connect to load the forecast.',
+          );
+        }
+        return note(Icons.cloud_outlined, 'Loading weather…');
+    }
+  }
+
+  Widget _buildNightMenu(int i) {
+    final n = _trip.nights[i];
+    return PopupMenuButton<_NightAction>(
+      key: Key('trip-night-menu-${n.id}'),
+      tooltip: 'Night ${n.nightNumber} options',
+      icon: const Icon(Icons.more_vert),
+      onSelected: (a) => _onNightAction(a, n),
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          key: Key('trip-night-change-${n.id}'),
+          value: _NightAction.changeCamp,
+          child: const ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.swap_horiz),
+            title: Text('Change camp'),
+          ),
+        ),
+        if (i > 0)
+          PopupMenuItem(
+            key: Key('trip-night-up-${n.id}'),
+            value: _NightAction.moveUp,
+            child: const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.arrow_upward),
+              title: Text('Move earlier'),
+            ),
+          ),
+        if (i < _trip.nights.length - 1)
+          PopupMenuItem(
+            key: Key('trip-night-down-${n.id}'),
+            value: _NightAction.moveDown,
+            child: const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.arrow_downward),
+              title: Text('Move later'),
+            ),
+          ),
+        PopupMenuItem(
+          key: Key('trip-night-remove-${n.id}'),
+          value: _NightAction.remove,
+          child: const ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.delete_outline, color: Colors.redAccent),
+            title: Text('Remove night'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNight(BuildContext context, int i) {
+    final n = _trip.nights[i];
+    final date = _trip.nightDate(i);
+    final leg = i < _trip.nights.length - 1
+        ? _legs[_legKey(n, _trip.nights[i + 1])]
+        : null;
+    return Column(
+      key: ValueKey('trip-night-${n.id}'),
+      children: [
+        Card(
+          child: ListTile(
+            contentPadding: const EdgeInsets.only(left: 12, right: 0),
+            leading: CircleAvatar(
+              backgroundColor: Colors.orangeAccent.withValues(alpha: 0.2),
+              child: Text(
+                'N${n.nightNumber}',
+                style: const TextStyle(
+                  color: Colors.orangeAccent,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (date != null)
+                  Text(
+                    formatCampingDay(date),
+                    key: Key('trip-night-date-${n.id}'),
+                    style: const TextStyle(
+                      color: Colors.orangeAccent,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                Text(n.campName),
+              ],
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (n.sourceLabel != null)
+                  Text(n.sourceLabel!, style: const TextStyle(fontSize: 12)),
+                _buildWeather(i),
+              ],
+            ),
+            trailing: _buildNightMenu(i),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 2, bottom: 4),
+          child: Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              key: Key('trip-night-sky-${n.id}'),
+              initiallyExpanded: false,
+              dense: true,
+              tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+              leading: const Icon(
+                Icons.nights_stay,
+                color: Colors.white70,
+                size: 18,
+              ),
+              title: Text(
+                date == null
+                    ? 'Night ${n.nightNumber} Sky'
+                    : 'Night ${n.nightNumber} Sky • ${formatCampingDay(date)}',
+                style: const TextStyle(color: Colors.white, fontSize: 14),
+              ),
+              children: [
+                if (date == null)
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: TextButton.icon(
+                      onPressed: _editStartDate,
+                      icon: const Icon(Icons.event, size: 18),
+                      label: const Text(
+                        'Set a start date to see sunrise, sunset and the moon',
+                      ),
+                    ),
+                  )
+                else
+                  TonightsSkyCard(
+                    // A new camp needs its own weather fetch.
+                    key: ValueKey('sky-${n.id}-${_spot(n)}'),
+                    title: 'Sky for ${formatCampingDay(date)}',
+                    lat: n.lat,
+                    lon: n.lon,
+                    date: date,
+                    weather: _forecasts[_spot(n)],
+                    fetchWeather: widget.fetchWeather,
+                    compact: true,
+                    onOpenStarFinder: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              StarFinderScreen(lat: n.lat, lon: n.lon),
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (leg != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.directions_car,
+                  size: 15,
+                  color: Colors.white54,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    "${widget.units.distance(leg.meters)} • ${_formatDuration(leg.seconds)}${leg.isStraightLine ? ' (est.)' : ''}",
+                    style: const TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _pullToRefresh() async {
+    _forecasts.clear();
+    _fetchState.clear();
+    _fetchedAt.clear();
+    if (widget.fetchWeather == null) {
+      LocationWeatherService.instance.clearCache();
+    }
+    await _refreshEnrichments();
+  }
+
   Widget _buildNightsTab() {
     return Column(
       children: [
         Expanded(
-          child: _trip.nights.isEmpty
-              ? const Center(
-                  child: Padding(
+          child: RefreshIndicator(
+            onRefresh: _pullToRefresh,
+            child: ListView.builder(
+              padding: const EdgeInsets.all(16),
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: _trip.nights.isEmpty ? 2 : _trip.nights.length + 1,
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _buildPlanCard(),
+                  );
+                }
+                if (_trip.nights.isEmpty) {
+                  return const Padding(
                     padding: EdgeInsets.all(24),
                     child: Text(
                       'Add your first night camp from downloaded campsites or My Camps.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Colors.white54),
                     ),
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: _trip.nights.length,
-                  itemBuilder: (context, i) {
-                    final n = _trip.nights[i];
-                    final weather = _nightWeather[n.id];
-                    final leg = i < _trip.nights.length - 1
-                        ? _legs['${n.id}->${_trip.nights[i + 1].id}']
-                        : null;
-                    return Column(
-                      children: [
-                        Card(
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: Colors.orangeAccent.withValues(
-                                alpha: 0.2,
-                              ),
-                              child: Text(
-                                'N${n.nightNumber}',
-                                style: const TextStyle(
-                                  color: Colors.orangeAccent,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                            title: Text(n.campName),
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (n.sourceLabel != null)
-                                  Text(
-                                    n.sourceLabel!,
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                if (weather != null)
-                                  Text(
-                                    '${WeatherCondition.fromWmo(weather.weatherCode).label} • High ${widget.units.temperatureFromF(weather.highF)} / Low ${widget.units.temperatureFromF(weather.lowF)}',
-                                    style: const TextStyle(
-                                      color: Colors.lightBlueAccent,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            trailing: IconButton(
-                              icon: const Icon(
-                                Icons.delete_outline,
-                                color: Colors.redAccent,
-                              ),
-                              onPressed: () => _removeNight(n.id),
-                            ),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6, bottom: 4),
-                          child: Theme(
-                            data: Theme.of(
-                              context,
-                            ).copyWith(dividerColor: Colors.transparent),
-                            child: ExpansionTile(
-                              key: Key('trip-night-sky-${n.id}'),
-                              initiallyExpanded: false,
-                              tilePadding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              leading: const Icon(
-                                Icons.nights_stay,
-                                color: Colors.white70,
-                                size: 18,
-                              ),
-                              title: Text(
-                                "Night ${n.nightNumber} Sky",
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                ),
-                              ),
-                              children: [
-                                TonightsSkyCard(
-                                  lat: n.lat,
-                                  lon: n.lon,
-                                  date: (_trip.startDate ?? DateTime.now()).add(
-                                    Duration(days: i),
-                                  ),
-                                  fetchWeather: widget.fetchWeather,
-                                  compact: true,
-                                  onOpenStarFinder: () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => StarFinderScreen(
-                                          lat: n.lat,
-                                          lon: n.lon,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (leg != null)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(
-                                  Icons.directions_car,
-                                  size: 15,
-                                  color: Colors.white54,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  '${widget.units.distance(leg.meters)} • ${_formatDuration(leg.seconds)}${leg.isStraightLine ? ' (est.)' : ''}',
-                                  style: const TextStyle(
-                                    color: Colors.white54,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
+                  );
+                }
+                return _buildNight(context, index - 1);
+              },
+            ),
+          ),
         ),
         SafeArea(
           top: false,
@@ -468,7 +859,11 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
 
 class _PickCampForNightSheet extends StatefulWidget {
   final List<Campsite> sites;
-  const _PickCampForNightSheet({required this.sites});
+  final String title;
+  const _PickCampForNightSheet({
+    required this.sites,
+    this.title = 'Pick Night Camp',
+  });
 
   @override
   State<_PickCampForNightSheet> createState() => _PickCampForNightSheetState();
@@ -493,9 +888,9 @@ class _PickCampForNightSheetState extends State<_PickCampForNightSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Pick Night Camp',
-              style: TextStyle(
+            Text(
+              widget.title,
+              style: const TextStyle(
                 color: Colors.white,
                 fontSize: 17,
                 fontWeight: FontWeight.bold,
@@ -549,6 +944,98 @@ class _PickCampForNightSheetState extends State<_PickCampForNightSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _PartyDialog extends StatefulWidget {
+  final int adults;
+  final int kids;
+  final int dogs;
+  const _PartyDialog({
+    required this.adults,
+    required this.kids,
+    required this.dogs,
+  });
+
+  @override
+  State<_PartyDialog> createState() => _PartyDialogState();
+}
+
+class _PartyDialogState extends State<_PartyDialog> {
+  late int _adults = widget.adults;
+  late int _kids = widget.kids;
+  late int _dogs = widget.dogs;
+
+  Widget _row(
+    String id,
+    String label,
+    IconData icon,
+    int value,
+    int min,
+    ValueChanged<int> set,
+  ) => Row(
+    children: [
+      Icon(icon, size: 20, color: Colors.orangeAccent),
+      const SizedBox(width: 10),
+      Expanded(child: Text(label)),
+      IconButton(
+        key: Key('party-$id-minus'),
+        tooltip: 'Fewer ${label.toLowerCase()}',
+        onPressed: value > min ? () => setState(() => set(value - 1)) : null,
+        icon: const Icon(Icons.remove_circle_outline),
+      ),
+      SizedBox(
+        width: 28,
+        child: Text(
+          '$value',
+          key: Key('party-$id-count'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        ),
+      ),
+      IconButton(
+        key: Key('party-$id-plus'),
+        tooltip: 'More ${label.toLowerCase()}',
+        onPressed: value < CampingTrip.maxPartyCount
+            ? () => setState(() => set(value + 1))
+            : null,
+        icon: const Icon(Icons.add_circle_outline),
+      ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Party size'),
+      contentPadding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _row(
+            'adults',
+            'Adults',
+            Icons.person_outline,
+            _adults,
+            1,
+            (v) => _adults = v,
+          ),
+          _row('kids', 'Kids', Icons.child_care, _kids, 0, (v) => _kids = v),
+          _row('dogs', 'Dogs', Icons.pets, _dogs, 0, (v) => _dogs = v),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('party-save'),
+          onPressed: () => Navigator.of(context).pop((_adults, _kids, _dogs)),
+          child: const Text('Save'),
+        ),
+      ],
     );
   }
 }
