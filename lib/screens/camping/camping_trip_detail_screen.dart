@@ -1,23 +1,27 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../models/camping_trip.dart';
 import '../../models/campsite.dart';
 import '../../models/hike_track.dart';
 import '../../models/location_weather.dart';
+import '../../models/poi.dart';
 import '../../models/trip.dart';
 import '../../services/async_guard.dart';
 import '../../services/camping/camping_forecast.dart';
 import '../../services/camping/camping_offline_maps.dart';
 import '../../services/camping/camping_storage_service.dart';
 import '../../services/camping/camping_trip_lifecycle.dart';
+import '../../services/camping/camping_trip_extras.dart';
 import '../../services/camping/camping_trip_links.dart';
 import '../../services/location_weather_service.dart';
 import '../../services/units.dart';
 import '../../services/waypoint_directions_service.dart';
 import '../../widgets/app_notification.dart';
+import '../../widgets/camping/camping_extras.dart';
 import '../../widgets/camping/camping_trip_photos.dart';
 import '../../widgets/camping/camping_trip_status.dart';
 import '../../widgets/sky/tonights_sky_card.dart';
@@ -47,7 +51,7 @@ Future<DateTime?> pickCampingStartDate(
   return picked == null ? null : campingAddDays(picked, 0);
 }
 
-enum _NightAction { changeCamp, moveUp, moveDown, remove }
+enum _NightAction { changeCamp, site, moveUp, moveDown, remove }
 
 /// Per-night fetch outcome for this screen session.
 enum _FetchState { loading, ok, failed }
@@ -93,6 +97,9 @@ class CampingTripDetailScreen extends StatefulWidget {
   /// Photo picker override for tests.
   final CampingPhotoPicker? pickPhoto;
 
+  /// Share sheet override for tests.
+  final Future<void> Function(String text)? shareText;
+
   const CampingTripDetailScreen({
     super.key,
     required this.trip,
@@ -109,6 +116,7 @@ class CampingTripDetailScreen extends StatefulWidget {
     this.offlineMaps,
     this.openOfflineMaps,
     this.pickPhoto,
+    this.shareText,
   });
 
   @override
@@ -138,13 +146,16 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
     super.initState();
     _trip = widget.trip;
     if (_trip.isCompleted) unawaited(_loadHikes());
+    unawaited(_loadWaypoints());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _refreshEnrichments();
     });
   }
 
   Future<void> _save(CampingTrip updated) async {
+    final relinked = !identical(updated.waypointIds, _trip.waypointIds);
     setState(() => _trip = updated);
+    if (relinked) unawaited(_loadWaypoints());
     await _storage.saveTrip(updated);
   }
 
@@ -339,6 +350,9 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
                 campsiteId: picked.id,
                 sourceLabel: picked.agency,
                 notes: x.notes,
+                // Site and permit numbers stay with the camp they were for.
+                siteNumber: picked.id == x.campsiteId ? x.siteNumber : null,
+                permitNumber: picked.id == x.campsiteId ? x.permitNumber : null,
               )
             : x,
     ];
@@ -357,6 +371,8 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
     switch (action) {
       case _NightAction.changeCamp:
         await _changeCamp(n);
+      case _NightAction.site:
+        await _editSite(n);
       case _NightAction.moveUp:
         await _saveNights(_trip.moveNight(i, i - 1));
       case _NightAction.moveDown:
@@ -904,6 +920,161 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
     );
   }
 
+  // ── Extras ───────────────────────────────────────────────────────────
+
+  List<Poi> _waypoints = const [];
+
+  Future<void> _loadWaypoints() async {
+    if (_trip.waypointIds.isEmpty) return;
+    try {
+      final all = await _sources.waypoints();
+      if (mounted) setState(() => _waypoints = all);
+    } catch (_) {}
+  }
+
+  Future<void> _update(CampingTrip Function(CampingTrip) change) =>
+      _save(change(_trip));
+
+  Future<void> _editSite(CampingTripNight n) async {
+    final r = await askCampingText(
+      context,
+      title: 'Night ${n.nightNumber} site',
+      help: n.campName,
+      fields: [
+        CampingField('camping-site-field', 'Site number', n.siteNumber ?? ''),
+        CampingField(
+          'camping-permit-field',
+          'Permit or reservation number',
+          n.permitNumber ?? '',
+        ),
+      ],
+    );
+    if (r == null || !mounted) return;
+    await _save(
+      _trip.copyWith(
+        nights: [
+          for (final x in _trip.nights)
+            x.id == n.id ? x.withSite(r[0], r[1]) : x,
+        ],
+      ),
+    );
+  }
+
+  Widget _nightLine(String key, IconData icon, Color color, String text) =>
+      Padding(
+        key: Key(key),
+        padding: const EdgeInsets.only(top: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(icon, size: 14, color: color),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(text, style: TextStyle(color: color, fontSize: 12)),
+            ),
+          ],
+        ),
+      );
+
+  List<Widget> _nightSite(CampingTripNight n) {
+    final line = campingSiteLine(n);
+    if (line == null) return const [];
+    return [
+      InkWell(
+        onTap: () => _editSite(n),
+        child: _nightLine(
+          'trip-night-sitedetails-${n.id}',
+          Icons.confirmation_number_outlined,
+          Colors.white70,
+          line,
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _nightExtras(int i, CampingTripNight n) {
+    final cold = CampingColdCheck.of(_trip, i);
+    final water = CampingWater.nearest(_trip, n, _waypoints);
+    return [
+      if (cold != null && cold.warns)
+        _nightLine(
+          'trip-night-cold-${n.id}',
+          Icons.ac_unit,
+          cold.level == CampingCold.below
+              ? Colors.redAccent
+              : Colors.orangeAccent,
+          cold.message(widget.units),
+        ),
+      if (water != null)
+        _nightLine(
+          'trip-night-water-${n.id}',
+          Icons.water_drop_outlined,
+          Colors.cyanAccent,
+          water.label(widget.units),
+        ),
+    ];
+  }
+
+  Future<void> _applyTemplate() async {
+    final items = await showDialog<List<PackingItem>>(
+      context: context,
+      builder: (_) => CampingTemplateDialog(trip: _trip, now: _now),
+    );
+    if (items == null || !mounted) return;
+    final before = _trip.packingList.length;
+    final merged = CampingPackingTemplates.merge(_trip.packingList, items);
+    await _save(_trip.copyWith(packingList: merged));
+    final added = merged.length - before;
+    if (mounted) {
+      AppNotification.info(
+        context,
+        'Added $added packing item${added == 1 ? '' : 's'}',
+      );
+    }
+  }
+
+  Future<void> _shareItinerary(BuildContext button) async {
+    final box = button.findRenderObject();
+    final origin = box is RenderBox && box.hasSize
+        ? box.localToGlobal(Offset.zero) & box.size
+        : null;
+    final src = _sources;
+    Future<List<T>> load<T>(Future<List<T>> Function() f) async {
+      try {
+        return await f();
+      } catch (_) {
+        return const [];
+      }
+    }
+
+    final text = campingItineraryText(
+      _trip,
+      routes: await load(src.routes),
+      hikes: await load(src.hikes),
+      waypoints: await load(src.waypoints),
+    );
+    try {
+      if (widget.shareText != null) {
+        await widget.shareText!(text);
+      } else {
+        await SharePlus.instance.share(
+          ShareParams(
+            text: text,
+            subject: 'Camping trip: ${_trip.name}',
+            sharePositionOrigin: origin,
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        AppNotification.error(context, "Couldn't share the itinerary.");
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final active = _trip.isActive;
@@ -923,6 +1094,14 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
                 : null,
           ),
           actions: [
+            Builder(
+              builder: (button) => IconButton(
+                key: const Key('camping-share'),
+                tooltip: 'Share itinerary',
+                icon: const Icon(Icons.ios_share),
+                onPressed: () => _shareItinerary(button),
+              ),
+            ),
             if (widget.mapHooks != null && campingTripHasMapContent(_trip))
               IconButton(
                 key: const Key('camping-map-action'),
@@ -1149,6 +1328,15 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
             title: Text('Change camp'),
           ),
         ),
+        PopupMenuItem(
+          key: Key('trip-night-site-${n.id}'),
+          value: _NightAction.site,
+          child: const ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.confirmation_number_outlined),
+            title: Text('Site & permit'),
+          ),
+        ),
         if (i > 0)
           PopupMenuItem(
             key: Key('trip-night-up-${n.id}'),
@@ -1226,7 +1414,9 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
               children: [
                 if (n.sourceLabel != null)
                   Text(n.sourceLabel!, style: const TextStyle(fontSize: 12)),
+                ..._nightSite(n),
                 _buildWeather(i),
+                ..._nightExtras(i, n),
               ],
             ),
             trailing: _buildNightMenu(i),
@@ -1338,9 +1528,15 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
                 if (index == nightItems) {
                   return Padding(
                     padding: const EdgeInsets.only(top: 8),
-                    child: CampingSuppliesCard(
-                      trip: _trip,
-                      units: widget.units,
+                    child: Column(
+                      children: [
+                        CampingExtrasCard(
+                          trip: _trip,
+                          units: widget.units,
+                          onUpdate: _update,
+                        ),
+                        CampingSuppliesCard(trip: _trip, units: widget.units),
+                      ],
                     ),
                   );
                 }
@@ -1488,14 +1684,38 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
           top: false,
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                key: const Key('add-packing-item-btn'),
-                onPressed: _addPackingItem,
-                icon: const Icon(Icons.add),
-                label: const Text('Add Packing Item'),
-              ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('camping-template'),
+                    onPressed: _applyTemplate,
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    icon: const Icon(Icons.playlist_add, size: 18),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Templates', maxLines: 1),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('add-packing-item-btn'),
+                    onPressed: _addPackingItem,
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Add Packing Item', maxLines: 1),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

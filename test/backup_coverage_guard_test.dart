@@ -195,6 +195,9 @@ void main() {
     final trip = CampingTrip(
       id: 't1',
       name: 'Plan',
+      sleepingBagF: 10,
+      checkFireRestrictions: true,
+      fireNote: 'Check in',
       startDate: DateTime(2026, 12, 30),
       nights: const [
         CampingTripNight(
@@ -203,6 +206,8 @@ void main() {
           campName: 'Lake',
           lat: 44.5,
           lon: -63.5,
+          siteNumber: '3',
+          permitNumber: 'X1',
         ),
       ],
       partyAdults: 2,
@@ -259,6 +264,11 @@ void main() {
     }
     expect(CampingTrip.fromJson(decoded), trip);
     expect(domain.waypointPhotos, isTrue);
+    expect(decoded['sleepingBagF'], 10);
+    expect(decoded['checkFireRestrictions'], isTrue);
+    expect(decoded['fireNote'], 'Check in');
+    expect((decoded['nights'] as List).single['siteNumber'], '3');
+    expect((decoded['nights'] as List).single['permitNumber'], 'X1');
     expect(
       BackupService.photoNamesForFields(domain.photoFields, decoded),
       trip.photoPaths,

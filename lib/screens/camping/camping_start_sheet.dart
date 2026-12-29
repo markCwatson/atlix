@@ -5,6 +5,7 @@ import '../../models/trip.dart';
 import '../../services/camping/camping_forecast.dart';
 import '../../services/camping/camping_trip_lifecycle.dart';
 import '../../services/units.dart';
+import '../../widgets/camping/camping_extras.dart';
 import '../../widgets/camping/camping_trip_status.dart';
 
 /// Pre-departure reminder: what is still unpacked, the refreshed weather and
@@ -166,6 +167,8 @@ class _CampingStartSheetState extends State<CampingStartSheet> {
                   ),
                 ),
               for (final item in items) _item(item),
+              const SizedBox(height: 12),
+              CampingReminders(trip: t, units: widget.units, now: widget.now),
               const SizedBox(height: 12),
               CampingSuppliesCard(trip: t, units: widget.units, flat: true),
               const SizedBox(height: 12),

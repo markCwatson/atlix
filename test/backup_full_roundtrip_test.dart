@@ -303,6 +303,16 @@ void main() {
         'ctrip-1',
         jsonEncode({
           ...campingTripJson('ctrip-1', name: 'Keji Backcountry 3N'),
+          'nights': [
+            {
+              ...(campingTripJson('ctrip-1')['nights'] as List).single as Map,
+              'siteNumber': '22B',
+              'permitNumber': 'P-1042',
+            },
+          ],
+          'sleepingBagF': 20.0,
+          'checkFireRestrictions': true,
+          'fireNote': 'Ask the park office',
           'partyAdults': 2,
           'partyKids': 1,
           'partyDogs': 1,
@@ -487,6 +497,11 @@ void main() {
       expect(campTripB.partyDogs, 1);
       expect(campTripB.savedWeather(0)!.overnightLowF, 39.0);
       expect(campTripB.savedWeather(0)!.fetchedAt, DateTime(2026, 10, 8, 9, 30));
+      expect(campTripB.nights.single.siteNumber, '22B');
+      expect(campTripB.nights.single.permitNumber, 'P-1042');
+      expect(campTripB.sleepingBagF, 20.0);
+      expect(campTripB.checkFireRestrictions, isTrue);
+      expect(campTripB.fireNote, 'Ask the park office');
       expect(campTripB.status, CampingTripStatus.completed);
       expect(campTripB.startedAt, DateTime.utc(2026, 10, 10, 14));
       expect(campTripB.endedAt, DateTime.utc(2026, 10, 11, 18, 30));
