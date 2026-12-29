@@ -2001,9 +2001,12 @@ class BackupService {
   /// Android's incoming copies, picked files and the iOS Inbox copies.
   /// [keep] is a file the OS just handed Atlix to open. iOS can keep the
   /// original modification time on its Inbox copy, so it is never swept.
+  /// [sweepInbox] false leaves the iOS Inbox alone, for when the file that
+  /// launched the app hasn't been claimed yet.
   Future<int> sweepLeftovers({
     Duration maxAge = const Duration(hours: 1),
     String? keep,
+    bool sweepInbox = true,
   }) async {
     final keepName = keep == null ? null : SavedPhotoStore.fileName(keep);
     var removed = 0;
@@ -2038,10 +2041,12 @@ class BackupService {
         (n) => n.toLowerCase().endsWith(extension),
       );
       final docs = await _docsDir();
-      await sweep(
-        Directory('${docs.path}/Inbox'),
-        (n) => n.toLowerCase().endsWith(extension) && n != keepName,
-      );
+      if (sweepInbox) {
+        await sweep(
+          Directory('${docs.path}/Inbox'),
+          (n) => n.toLowerCase().endsWith(extension) && n != keepName,
+        );
+      }
       // Probes left by older builds, which reserved space in Documents.
       await sweep(docs, (n) => n.startsWith('.atlix_space_probe_'));
     } catch (e) {

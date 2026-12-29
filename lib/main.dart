@@ -1,6 +1,8 @@
 // main.dart is purely wiring. It connects services to cubits, cubits to the
 // ... widget tree, and sets the home screen.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
@@ -68,15 +70,36 @@ void main() async {
   // Opening an .atlix file from Files, Mail, Messages or Drive starts an
   // import. The launching file is claimed before leftovers are swept.
   final intake = BackupIntake.instance;
+  final intakeStarted = intake.start();
+  var intakeClaimed = true;
   try {
-    await intake.start().timeout(const Duration(seconds: 2));
+    await intakeStarted.timeout(const Duration(seconds: 2));
   } catch (e) {
+    intakeClaimed = e is! TimeoutException;
     debugPrint('[main] incoming file check failed: $e');
   }
   try {
-    await backups.sweepLeftovers(keep: intake.pending.value?.file.path);
+    // If the launch file isn't claimed yet, leave the iOS Inbox alone and
+    // sweep it once the claim finishes, keeping that file.
+    await backups.sweepLeftovers(
+      keep: intake.pending.value?.file.path,
+      sweepInbox: intakeClaimed,
+    );
   } catch (e) {
     debugPrint('[main] backup leftover sweep failed: $e');
+  }
+  if (!intakeClaimed) {
+    unawaited(
+      intakeStarted
+          .then(
+            (_) =>
+                backups.sweepLeftovers(keep: intake.pending.value?.file.path),
+          )
+          .catchError((Object e) {
+            debugPrint('[main] backup leftover sweep failed: $e');
+            return 0;
+          }),
+    );
   }
   // Migrate saved-photo paths and drop photos no saved record references.
   await cleanupOrphanPhotos();
