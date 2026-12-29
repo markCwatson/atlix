@@ -12,6 +12,7 @@ import '../services/trail_pack_service.dart';
 import '../widgets/app_notification.dart';
 import '../widgets/share_selection.dart';
 import 'hike_summary_screen.dart';
+import 'share_items_screen.dart';
 
 /// Shows a list of saved hike tracks.
 class SavedHikeTracksScreen extends StatefulWidget {
@@ -187,7 +188,10 @@ class _SavedHikeTracksScreenState extends State<SavedHikeTracksScreen>
     final route = hikeTrackToPersonalTrail(track);
     await gpx.saveRoute(route, activate: true);
     if (!mounted) return;
-    AppNotification.success(context, 'Following "${track.name}" as personal trail');
+    AppNotification.success(
+      context,
+      'Following "${track.name}" as personal trail',
+    );
     Navigator.of(context).popUntil((r) => r.isFirst);
   }
 
@@ -311,11 +315,18 @@ class _HikeTile extends StatelessWidget {
             ),
             onPressed: onToggleMap,
           ),
-          Builder(
-            builder: (btnContext) => IconButton(
-              tooltip: 'Export GPX',
-              icon: const Icon(Icons.ios_share, color: Colors.white38),
-              onPressed: () => GpxFiles.shareHike(btnContext, track),
+          ShareItemButton(
+            domain: 'hikes',
+            id: track.id,
+            buttonKey: ValueKey('saved-hike-share-${track.id}'),
+            tooltip: 'Share hike',
+            color: Colors.white38,
+            alternative: ShareAlternative(
+              key: 'hike-share-gpx',
+              label: 'Export GPX',
+              description: 'A GPX track for other mapping apps',
+              icon: Icons.route,
+              onShare: (anchor) => GpxFiles.shareHike(anchor, track),
             ),
           ),
           IconButton(

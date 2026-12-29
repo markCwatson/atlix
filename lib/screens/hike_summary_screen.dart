@@ -8,12 +8,14 @@ import '../blocs/hike_calorie_prefs_cubit.dart';
 import '../blocs/units_cubit.dart';
 import '../models/hike_calorie_profile.dart';
 import '../models/hike_track.dart';
+import '../services/gpx/gpx_files.dart';
 import '../services/hike_calorie_calculator.dart';
 import '../services/scale_bar_units.dart';
 import '../widgets/hike_calorie_info_sheet.dart';
 import '../widgets/hike_journal_timeline.dart';
 import '../widgets/app_notification.dart';
 import '../widgets/shown_hike_button.dart';
+import 'share_items_screen.dart';
 
 /// Full-screen hike summary with a Mapbox map showing the track and stats.
 class HikeSummaryScreen extends StatefulWidget {
@@ -216,7 +218,19 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
           },
         ),
         actions: [
-          if (widget.viewOnly) ShareItemButton(domain: 'hikes', id: _track.id),
+          if (widget.viewOnly)
+            ShareItemButton(
+              domain: 'hikes',
+              id: _track.id,
+              tooltip: 'Share hike',
+              alternative: ShareAlternative(
+                key: 'hike-share-gpx',
+                label: 'Export GPX',
+                description: 'A GPX track for other mapping apps',
+                icon: Icons.route,
+                onShare: (anchor) => GpxFiles.shareHike(anchor, _track),
+              ),
+            ),
         ],
       ),
       body: Column(

@@ -251,7 +251,7 @@ class _RouteTile extends StatelessWidget {
             ),
             const PopupMenuItem(
               value: _RouteAction.share,
-              child: Text('Share with a friend'),
+              child: Text('Share route file (opens in Atlix)'),
             ),
             const PopupMenuItem(
               value: _RouteAction.export,

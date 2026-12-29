@@ -1,9 +1,12 @@
 package dev.markcwatson.atlix
 
 import android.content.Context
+import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
 import android.os.StatFs
 import android.provider.OpenableColumns
 import dev.markcwatson.atlix.car.CarBridge
@@ -16,6 +19,32 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val backupIo = Executors.newSingleThreadExecutor()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // app_links reads the launch intent in super.onCreate.
+        asViewIntent(intent)
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        asViewIntent(intent)
+        super.onNewIntent(intent)
+    }
+
+    /** Turns a SEND of an .atlix file into a VIEW, which app_links delivers. */
+    private fun asViewIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val stream: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+        val uri = stream ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+            ?: return
+        intent.action = Intent.ACTION_VIEW
+        intent.setDataAndType(uri, intent.type)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -122,7 +151,10 @@ class MainActivity : FlutterActivity() {
         if (declared != null && (declared > MAX_BACKUP_BYTES || declared > free)) {
             throw IOException("Backup too large for this device")
         }
-        val out = File(dir, "incoming-" + System.currentTimeMillis() + ".atlix")
+        // Gmail and Drive content URIs rarely carry the extension, so the
+        // provider's display name is used for the copy. The magic bytes below
+        // decide whether it is an Atlix file either way.
+        val out = File(dir, incomingName(displayName(uri)))
         val input = contentResolver.openInputStream(uri)
             ?: throw IOException("Cannot open the file")
         try {
@@ -157,6 +189,26 @@ class MainActivity : FlutterActivity() {
             throw e
         }
         return out.absolutePath
+    }
+
+    private fun displayName(uri: Uri): String? {
+        if (uri.scheme == "file") return uri.lastPathSegment
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun incomingName(name: String?): String {
+        val stamp = System.currentTimeMillis()
+        val base = name?.takeIf { it.lowercase().endsWith(".atlix") }
+            ?.dropLast(".atlix".length)
+            ?.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            ?.take(60)
+        return if (base.isNullOrEmpty()) "incoming-$stamp.atlix" else "incoming-$stamp-$base.atlix"
     }
 
     private fun declaredSize(uri: Uri): Long? = try {

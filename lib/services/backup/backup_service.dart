@@ -445,7 +445,13 @@ class _Plan {
 
 /// Builds, opens and applies `.atlix` backups.
 class BackupService {
-  static const fileMimeType = 'application/vnd.markcwatson.atlix-backup';
+  static const fileMimeType = 'application/x-atlix';
+
+  /// The MIME type builds up to 1.0.29+60 shared with; still accepted.
+  static const legacyFileMimeType = 'application/vnd.markcwatson.atlix-backup';
+
+  /// The iOS uniform type identifier declared in Info.plist.
+  static const fileUti = 'dev.markcwatson.atlix.backup';
   static const extension = '.atlix';
 
   /// Free-space margin on top of what a step needs.
@@ -1800,8 +1806,7 @@ class BackupService {
         continue;
       }
       final incomingRecords = <String, Object?>{
-        for (final r in present[d.id]!)
-          (r as Map)['key'] as String: r['value'],
+        for (final r in present[d.id]!) (r as Map)['key'] as String: r['value'],
       };
       final incoming = {
         for (final e in incomingRecords.entries) e.key: jsonEncode(e.value),
@@ -1994,9 +1999,13 @@ class BackupService {
   /// Deletes backup leftovers older than [maxAge] from an earlier run that
   /// was killed: plaintext export/import work folders, unshared exports,
   /// Android's incoming copies, picked files and the iOS Inbox copies.
+  /// [keep] is a file the OS just handed Atlix to open. iOS can keep the
+  /// original modification time on its Inbox copy, so it is never swept.
   Future<int> sweepLeftovers({
     Duration maxAge = const Duration(hours: 1),
+    String? keep,
   }) async {
+    final keepName = keep == null ? null : SavedPhotoStore.fileName(keep);
     var removed = 0;
     final cutoff = DateTime.now().subtract(maxAge);
     Future<void> sweep(Directory dir, bool Function(String name) match) async {
@@ -2031,7 +2040,7 @@ class BackupService {
       final docs = await _docsDir();
       await sweep(
         Directory('${docs.path}/Inbox'),
-        (n) => n.toLowerCase().endsWith(extension),
+        (n) => n.toLowerCase().endsWith(extension) && n != keepName,
       );
       // Probes left by older builds, which reserved space in Documents.
       await sweep(docs, (n) => n.startsWith('.atlix_space_probe_'));

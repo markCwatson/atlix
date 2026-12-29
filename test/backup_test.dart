@@ -815,6 +815,14 @@ void main() {
     }
   });
 
+  test('startup sweep keeps the file that launched the app', () async {
+    final inbox = File('${docs.path}/Inbox/Atlix-share.atlix')
+      ..createSync(recursive: true);
+    await Process.run('touch', ['-d', '3 hours ago', inbox.path]);
+    expect(await service.sweepLeftovers(keep: inbox.path), 0);
+    expect(inbox.existsSync(), isTrue);
+  });
+
   test('startup sweep removes old leftovers only', () async {
     final oldExport = Directory('${tmp.path}/atlix_export_x')..createSync();
     File('${oldExport.path}/payload.zip').writeAsStringSync('plain');

@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../widgets/share_selection.dart';
+import '../share_items_screen.dart';
 import '../../models/camping_trip.dart';
 import '../../models/campsite.dart';
 import '../../models/hike_track.dart';
@@ -1154,15 +1155,14 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
             ShareItemButton(
               domain: 'camping_trips',
               id: _trip.id,
-              tooltip: 'Share trip with a friend',
+              tooltip: 'Share trip',
               beforeShare: () => _storage.saveTrip(_trip),
-            ),
-            Builder(
-              builder: (button) => IconButton(
-                key: const Key('camping-share'),
-                tooltip: 'Share itinerary',
-                icon: const Icon(Icons.ios_share),
-                onPressed: () => _shareItinerary(button),
+              alternative: ShareAlternative(
+                key: 'camping-share-text',
+                label: 'Share itinerary as text',
+                description: 'A plain-text summary of the trip',
+                icon: Icons.notes,
+                onShare: _shareItinerary,
               ),
             ),
             if (widget.mapHooks != null && campingTripHasMapContent(_trip))

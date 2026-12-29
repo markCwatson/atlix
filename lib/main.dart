@@ -65,8 +65,16 @@ void main() async {
   } catch (e) {
     debugPrint('[main] backup restore recovery failed: $e');
   }
+  // Opening an .atlix file from Files, Mail, Messages or Drive starts an
+  // import. The launching file is claimed before leftovers are swept.
+  final intake = BackupIntake.instance;
   try {
-    await backups.sweepLeftovers();
+    await intake.start().timeout(const Duration(seconds: 2));
+  } catch (e) {
+    debugPrint('[main] incoming file check failed: $e');
+  }
+  try {
+    await backups.sweepLeftovers(keep: intake.pending.value?.file.path);
   } catch (e) {
     debugPrint('[main] backup leftover sweep failed: $e');
   }
@@ -87,9 +95,6 @@ void main() async {
   MapboxMapsOptions.setTileStoreUsageMode(TileStoreUsageMode.READ_AND_UPDATE);
 
   await OnDeviceDataNotice.prepare();
-
-  // Opening an .atlix file from Files, Mail or Drive starts an import.
-  BackupIntake.instance.start();
 
   runApp(
     AppRestarter(
