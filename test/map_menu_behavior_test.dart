@@ -22,7 +22,6 @@ import 'package:atlix/services/map_overlay_removal.dart';
 import 'package:atlix/widgets/map_expandable_menu.dart';
 import 'package:atlix/widgets/map_menu_behavior.dart';
 import 'package:atlix/widgets/toolbar_sheets.dart';
-import 'package:atlix/services/camping/camping_storage_service.dart';
 import 'package:atlix/services/elevation_service.dart';
 import 'package:atlix/services/gpx/gpx_route_service.dart';
 import 'package:atlix/services/hike_track_service.dart';
@@ -271,6 +270,27 @@ void main() {
       expect(state.values.any((v) => v), isFalse);
     });
 
+    test('a slow or failing removal does not hold up the others', () async {
+      final slow = Completer<void>();
+      final state = {'slow': true, 'fails': true, 'next': true};
+      int? started;
+      final done = removeAllMapOverlays([
+        for (final k in state.keys)
+          MapOverlayToggle(
+            isOn: () => state[k]!,
+            toggle: () async {
+              state[k] = false;
+              if (k == 'slow') await slow.future;
+              if (k == 'fails') throw StateError('boom');
+            },
+          ),
+      ], onStarted: (n) => started = n);
+      expect(started, 3);
+      expect(state.values.any((v) => v), isFalse);
+      slow.complete();
+      expect(await done, 3);
+    });
+
     test('does nothing when none are on', () async {
       final removed = await removeAllMapOverlays([
         MapOverlayToggle(isOn: () => false, toggle: () async => fail('off')),
@@ -410,6 +430,9 @@ void main() {
         expect(_menuOpen(tester, 'map-controls-button'), isFalse);
 
         await tester.pump(const Duration(seconds: 5));
+        // Let the snackbar finish sliding away from the Map Controls button.
+        await _settle(tester);
+        expect(find.byType(SnackBar), findsNothing);
         await _openLayers(tester);
         for (final k in keys) {
           expect(_optionOn(tester, k), isFalse, reason: '$k');

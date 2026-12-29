@@ -196,8 +196,9 @@ extension _MapScreenHuntingUnitOverlay on _MapScreenState {
   Future<void> _toggleHuntingUnitOverlay() async {
     if (_huntingUnitOverlayEnabled) {
       _huntingUnitViewTimer?.cancel();
-      await _removeHuntingUnitOverlayLayers();
+      // Off right away, so a load still in flight won't add it back.
       setState(() => _huntingUnitOverlayEnabled = false);
+      await _removeHuntingUnitOverlayLayers();
     } else {
       _huntingUnitNoCoverageNotified = false;
       await _addHuntingUnitOverlayLayers();

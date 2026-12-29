@@ -150,8 +150,9 @@ extension _MapScreenParcelOverlay on _MapScreenState {
   Future<void> _toggleParcelOverlay() async {
     if (_parcelOverlayEnabled) {
       _parcelViewTimer?.cancel();
-      await _removeParcelOverlayLayers();
+      // Off right away, so a load still in flight won't add it back.
       setState(() => _parcelOverlayEnabled = false);
+      await _removeParcelOverlayLayers();
     } else {
       _parcelNoCoverageNotified = false;
       await _addParcelOverlayLayers();

@@ -110,7 +110,7 @@ class ToolbarSheetScaffold extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              if (pinnedTop != null) pinnedTop!,
+              ?pinnedTop,
               Flexible(
                 child: SingleChildScrollView(
                   child: Column(
@@ -658,7 +658,9 @@ class LayersMenuSheet extends StatelessWidget {
             onPressed: count > 0 ? onRemoveAll : null,
             icon: const Icon(Icons.layers_clear, size: 20),
             label: Text(
-              count > 0 ? 'Remove all overlays ($count)' : 'Remove all overlays',
+              count > 0
+                  ? 'Remove all overlays ($count)'
+                  : 'Remove all overlays',
             ),
             style: OutlinedButton.styleFrom(
               foregroundColor: Colors.orangeAccent,

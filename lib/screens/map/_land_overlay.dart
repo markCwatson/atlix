@@ -340,8 +340,9 @@ extension _MapScreenLandOverlay on _MapScreenState {
   Future<void> _toggleLandOverlay() async {
     if (_landOverlayEnabled) {
       _landViewTimer?.cancel();
-      await _removeLandOverlayLayers();
+      // Off right away, so a load still in flight won't add it back.
       setState(() => _landOverlayEnabled = false);
+      await _removeLandOverlayLayers();
     } else {
       await _addLandOverlayLayers();
       if (_landOverlayFilters.length < allManagerCategories.length) {
