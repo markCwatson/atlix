@@ -205,6 +205,7 @@ extension _MapScreenHiking on _MapScreenState {
         },
         onSaved: () => _openSavedHikeTracks(ctx),
         onTrips: () => _openTrips(ctx),
+        onWaypoints: () => _openWaypoints(ctx),
         onRoutes: () => _openGpxRoutes(ctx),
         onPlanRoute: () {
           Navigator.pop(ctx);
@@ -492,6 +493,33 @@ extension _MapScreenHiking on _MapScreenState {
             } else {
               _showUpgradeSheet(context);
             }
+          },
+        ),
+      ),
+    );
+  }
+
+  void _openWaypoints(BuildContext context, {String? preselect}) {
+    Navigator.of(
+      context,
+      rootNavigator: true,
+    ).popUntil((route) => route is! PopupRoute);
+    Navigator.of(this.context).push(
+      MaterialPageRoute(
+        builder: (_) => WaypointsScreen(
+          service: _poiService,
+          preselect: preselect,
+          onOpen: (poi) {
+            _mapboxMap?.flyTo(
+              CameraOptions(
+                center: Point(
+                  coordinates: Position(poi.longitude, poi.latitude),
+                ),
+                zoom: _mapZoom < 14 ? 15 : _mapZoom,
+              ),
+              MapAnimationOptions(duration: 800),
+            );
+            _showPoiDetail(poi, _poiPinById[poi.id]?.id ?? '');
           },
         ),
       ),

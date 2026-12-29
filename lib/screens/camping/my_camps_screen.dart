@@ -5,6 +5,7 @@ import '../../services/camping/camping_storage_service.dart';
 import '../../services/camping/my_camp_pick_controller.dart';
 import '../../services/saved_photo_store.dart';
 import '../../widgets/camping/my_camp_pick_banner.dart';
+import '../../widgets/share_selection.dart';
 import 'my_camp_editor_sheet.dart';
 
 /// Private user-saved campsites (My Camps) with name, notes, 1–5 star rating,
@@ -36,7 +37,11 @@ class MyCampsScreen extends StatefulWidget {
   State<MyCampsScreen> createState() => _MyCampsScreenState();
 }
 
-class _MyCampsScreenState extends State<MyCampsScreen> {
+class _MyCampsScreenState extends State<MyCampsScreen>
+    with ShareSelectionState {
+  @override
+  String get shareDomain => 'my_camps';
+
   CampingStorageService get _storage =>
       widget.storage ?? CampingStorageService.instance;
   MyCampPickController get _pick =>
@@ -114,13 +119,23 @@ class _MyCampsScreenState extends State<MyCampsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('My Camps')),
-      floatingActionButton: FloatingActionButton.extended(
-        key: const Key('add-my-camp-btn'),
-        onPressed: _addCamp,
-        icon: const Icon(Icons.add_location_alt),
-        label: const Text('Add Camp'),
-      ),
+      appBar: selection.active
+          ? ShareSelectionAppBar(
+              controller: selection,
+              all: [for (final c in _camps) c.id],
+            )
+          : AppBar(
+              title: const Text('My Camps'),
+              actions: [if (_camps.isNotEmpty) ShareSelectButton(selection)],
+            ),
+      floatingActionButton: selection.active
+          ? null
+          : FloatingActionButton.extended(
+              key: const Key('add-my-camp-btn'),
+              onPressed: _addCamp,
+              icon: const Icon(Icons.add_location_alt),
+              label: const Text('Add Camp'),
+            ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _camps.isEmpty
@@ -139,65 +154,74 @@ class _MyCampsScreenState extends State<MyCampsScreen> {
               separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, i) {
                 final c = _camps[i];
-                return ListTile(
-                  key: Key('my-camp-${c.id}'),
-                  leading: const Icon(Icons.push_pin, color: Colors.cyanAccent),
-                  title: Text(c.name),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        MyCampPickBanner.formatCoords(c.lat, c.lon),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.white54,
-                        ),
-                      ),
-                      if (c.rating != null && c.rating! > 0)
-                        Row(
-                          children: List.generate(
-                            5,
-                            (idx) => Icon(
-                              idx < c.rating! ? Icons.star : Icons.star_border,
-                              size: 14,
-                              color: Colors.amberAccent,
-                            ),
+                return ShareSelectable(
+                  controller: selection,
+                  id: c.id,
+                  child: ListTile(
+                    key: Key('my-camp-${c.id}'),
+                    leading: const Icon(
+                      Icons.push_pin,
+                      color: Colors.cyanAccent,
+                    ),
+                    title: Text(c.name),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          MyCampPickBanner.formatCoords(c.lat, c.lon),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.white54,
                           ),
                         ),
-                      if (c.notes != null && c.notes!.isNotEmpty)
-                        Text(
-                          c.notes!,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12),
+                        if (c.rating != null && c.rating! > 0)
+                          Row(
+                            children: List.generate(
+                              5,
+                              (idx) => Icon(
+                                idx < c.rating!
+                                    ? Icons.star
+                                    : Icons.star_border,
+                                size: 14,
+                                color: Colors.amberAccent,
+                              ),
+                            ),
+                          ),
+                        if (c.notes != null && c.notes!.isNotEmpty)
+                          Text(
+                            c.notes!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                      ],
+                    ),
+                    onTap: () {
+                      if (widget.onShowOnMap != null) {
+                        Navigator.of(context).pop();
+                        widget.onShowOnMap!(c);
+                      } else {
+                        _openEditor(c);
+                      }
+                    },
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Edit',
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: () => _openEditor(c),
                         ),
-                    ],
-                  ),
-                  onTap: () {
-                    if (widget.onShowOnMap != null) {
-                      Navigator.of(context).pop();
-                      widget.onShowOnMap!(c);
-                    } else {
-                      _openEditor(c);
-                    }
-                  },
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Edit',
-                        icon: const Icon(Icons.edit_outlined),
-                        onPressed: () => _openEditor(c),
-                      ),
-                      IconButton(
-                        tooltip: 'Delete',
-                        icon: const Icon(
-                          Icons.delete_outline,
-                          color: Colors.redAccent,
+                        IconButton(
+                          tooltip: 'Delete',
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            color: Colors.redAccent,
+                          ),
+                          onPressed: () => _delete(c),
                         ),
-                        onPressed: () => _delete(c),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 );
               },

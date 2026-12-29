@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../widgets/share_selection.dart';
 import '../../models/camping_trip.dart';
 import '../../models/campsite.dart';
 import '../../models/hike_track.dart';
@@ -1150,6 +1151,12 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
                 : null,
           ),
           actions: [
+            ShareItemButton(
+              domain: 'camping_trips',
+              id: _trip.id,
+              tooltip: 'Share trip with a friend',
+              beforeShare: () => _storage.saveTrip(_trip),
+            ),
             Builder(
               builder: (button) => IconButton(
                 key: const Key('camping-share'),

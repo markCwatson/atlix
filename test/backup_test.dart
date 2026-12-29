@@ -460,7 +460,7 @@ void main() {
     final file = await service.export(passphrase: _pass, app: _app);
     final b = file.readAsBytesSync();
     b[6] = 0;
-    b[7] = 2;
+    b[7] = BackupContainer.maxContainerVersion + 1;
     file.writeAsBytesSync(b);
     await expectLater(
       service.open(file, _pass),

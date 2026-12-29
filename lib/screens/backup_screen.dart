@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../services/backup/backup_container.dart';
 import '../services/backup/backup_intake.dart';
 import '../services/backup/backup_service.dart';
+import '../services/backup/share_data.dart';
 import '../widgets/app_restarter.dart';
 
 /// Minimum passphrase length for a backup.
@@ -43,6 +44,7 @@ String backupStageLabel(String stage, double? fraction) {
     'prepare' => 'Preparing...',
     'zip' => 'Packing your data...',
     'key' => 'Checking passphrase...',
+    'open' => 'Opening...',
     'encrypt' => 'Encrypting$pct',
     'decrypt' => 'Decrypting$pct',
     'verify' => 'Checking the backup...',
@@ -69,10 +71,136 @@ Future<BackupAppInfo> currentBackupAppInfo() async {
   }
 }
 
-class _ProgressLine extends StatelessWidget {
+/// Hands an exported file to the system share sheet. Replaceable in tests.
+typedef AtlixFileSharer = Future<void> Function(File file, Rect? origin);
+
+Future<void> shareAtlixFile(File file, Rect? origin, {String? subject}) =>
+    SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path, mimeType: BackupService.fileMimeType)],
+        subject: subject,
+        sharePositionOrigin: origin,
+      ),
+    );
+
+/// Whether an optional passphrase and its confirmation can be used.
+bool optionalPassphraseValid(String pass, String confirm) =>
+    (pass.isEmpty && confirm.isEmpty) ||
+    (pass.length >= backupMinPassphraseLength && pass == confirm);
+
+/// The optional passphrase fields shared by backup and share exports.
+class OptionalPassphraseFields extends StatefulWidget {
+  final TextEditingController pass;
+  final TextEditingController confirm;
+  final VoidCallback onChanged;
+
+  const OptionalPassphraseFields({
+    super.key,
+    required this.pass,
+    required this.confirm,
+    required this.onChanged,
+  });
+
+  @override
+  State<OptionalPassphraseFields> createState() =>
+      _OptionalPassphraseFieldsState();
+}
+
+class _OptionalPassphraseFieldsState extends State<OptionalPassphraseFields> {
+  bool _obscure = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final pass = widget.pass.text;
+    final confirm = widget.confirm.text;
+    final empty = pass.isEmpty && confirm.isEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const Key('backup-pass'),
+          controller: widget.pass,
+          obscureText: _obscure,
+          autocorrect: false,
+          enableSuggestions: false,
+          onChanged: (_) => widget.onChanged(),
+          decoration: InputDecoration(
+            labelText: 'Protect with a passphrase (optional)',
+            helperText: pass.isEmpty
+                ? 'Leave blank to skip'
+                : _strengthLabel(passphraseStrength(pass)),
+            suffixIcon: IconButton(
+              icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
+              onPressed: () => setState(() => _obscure = !_obscure),
+            ),
+          ),
+        ),
+        if (!empty) ...[
+          const SizedBox(height: 8),
+          TextField(
+            key: const Key('backup-confirm'),
+            controller: widget.confirm,
+            obscureText: _obscure,
+            autocorrect: false,
+            enableSuggestions: false,
+            onChanged: (_) => widget.onChanged(),
+            decoration: InputDecoration(
+              labelText: 'Confirm passphrase',
+              errorText: confirm.isNotEmpty && confirm != pass
+                  ? "Passphrases don't match"
+                  : null,
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        Card(
+          key: const Key('backup-warning'),
+          margin: EdgeInsets.zero,
+          color: (empty ? Colors.blueGrey : Colors.orange).withValues(
+            alpha: 0.18,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  empty ? Icons.lock_open : Icons.warning_amber_rounded,
+                  color: empty ? Colors.white70 : Colors.orange,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    empty
+                        ? 'Without a passphrase the file is still encrypted, '
+                              'but anyone with Atlix can open it. Set a '
+                              'passphrase to keep it private.'
+                        : 'Remember this passphrase. If you forget it, the '
+                              'file can never be opened. Nobody, including us, '
+                              'can recover it.',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  static String _strengthLabel(PassphraseStrength s) => switch (s) {
+    PassphraseStrength.tooShort =>
+      'At least $backupMinPassphraseLength characters',
+    PassphraseStrength.weak => 'Weak: try a longer phrase of a few words',
+    PassphraseStrength.fair => 'Fair',
+    PassphraseStrength.strong => 'Strong',
+  };
+}
+
+class BackupProgressLine extends StatelessWidget {
   final String label;
   final double? fraction;
-  const _ProgressLine(this.label, this.fraction);
+  const BackupProgressLine(this.label, this.fraction, {super.key});
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -102,7 +230,6 @@ class _BackupExportScreenState extends State<BackupExportScreen> {
   final _pass = TextEditingController();
   final _confirm = TextEditingController();
   bool _includePhotos = true;
-  bool _obscure = true;
   bool _busy = false;
   String _stage = '';
   double? _fraction;
@@ -131,14 +258,14 @@ class _BackupExportScreenState extends State<BackupExportScreen> {
     super.dispose();
   }
 
-  bool get _valid =>
-      _pass.text.length >= backupMinPassphraseLength &&
-      _pass.text == _confirm.text;
+  bool get _valid => optionalPassphraseValid(_pass.text, _confirm.text);
 
   void _onProgress(String stage, double? fraction) {
     if (mounted) {
       setState(() {
-        _stage = backupStageLabel(stage, fraction);
+        _stage = stage == 'key' && _pass.text.isEmpty
+            ? 'Encrypting...'
+            : backupStageLabel(stage, fraction);
         _fraction = fraction;
       });
     }
@@ -164,13 +291,7 @@ class _BackupExportScreenState extends State<BackupExportScreen> {
         includePhotos: _includePhotos,
         onProgress: _onProgress,
       );
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(file.path, mimeType: BackupService.fileMimeType)],
-          subject: 'Atlix backup',
-          sharePositionOrigin: origin,
-        ),
-      );
+      await shareAtlixFile(file, origin, subject: 'Atlix backup');
       if (mounted) {
         setState(() => _busy = false);
         Navigator.of(context).maybePop();
@@ -194,7 +315,6 @@ class _BackupExportScreenState extends State<BackupExportScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final strength = passphraseStrength(_pass.text);
     final est = _estimate;
     final size = est?.total(_includePhotos);
     return PopScope(
@@ -212,61 +332,10 @@ class _BackupExportScreenState extends State<BackupExportScreen> {
                 'it to yourself and open it in Atlix on your new phone.',
               ),
               const SizedBox(height: 16),
-              Card(
-                key: const Key('backup-warning'),
-                color: Colors.orange.withValues(alpha: 0.15),
-                child: const Padding(
-                  padding: EdgeInsets.all(12),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Icons.warning_amber_rounded, color: Colors.orange),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Remember this passphrase. If you forget it, the '
-                          'backup can never be opened. Nobody, including us, '
-                          'can recover it.',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                key: const Key('backup-pass'),
-                controller: _pass,
-                obscureText: _obscure,
-                autocorrect: false,
-                enableSuggestions: false,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  labelText: 'Passphrase',
-                  helperText: _strengthLabel(strength),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _obscure ? Icons.visibility : Icons.visibility_off,
-                    ),
-                    onPressed: () => setState(() => _obscure = !_obscure),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                key: const Key('backup-confirm'),
-                controller: _confirm,
-                obscureText: _obscure,
-                autocorrect: false,
-                enableSuggestions: false,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  labelText: 'Confirm passphrase',
-                  errorText:
-                      _confirm.text.isNotEmpty && _confirm.text != _pass.text
-                      ? "Passphrases don't match"
-                      : null,
-                ),
+              OptionalPassphraseFields(
+                pass: _pass,
+                confirm: _confirm,
+                onChanged: () => setState(() {}),
               ),
               const SizedBox(height: 8),
               SwitchListTile(
@@ -306,21 +375,13 @@ class _BackupExportScreenState extends State<BackupExportScreen> {
                 icon: const Icon(Icons.ios_share),
                 label: const Text('Create and share backup'),
               ),
-              if (_busy) _ProgressLine(_stage, _fraction),
+              if (_busy) BackupProgressLine(_stage, _fraction),
             ],
           ),
         ),
       ),
     );
   }
-
-  static String _strengthLabel(PassphraseStrength s) => switch (s) {
-    PassphraseStrength.tooShort =>
-      'At least $backupMinPassphraseLength characters',
-    PassphraseStrength.weak => 'Weak: try a longer phrase of a few words',
-    PassphraseStrength.fair => 'Fair',
-    PassphraseStrength.strong => 'Strong',
-  };
 }
 
 /// Import: pick or receive a .atlix file, check it is a backup, unlock,
@@ -349,6 +410,8 @@ class _BackupImportScreenState extends State<BackupImportScreen> {
   File? _file;
   bool _ownsFile = false;
   bool _headerChecked = false;
+  bool _isShare = false;
+  bool _needsPass = false;
   BackupSession? _session;
   bool _busy = false;
   bool _obscure = true;
@@ -380,13 +443,41 @@ class _BackupImportScreenState extends State<BackupImportScreen> {
   /// Rejects non-backups before asking for a passphrase.
   Future<void> _checkHeader(File f) async {
     try {
-      await readBackupHeader(f);
-      if (mounted) {
+      final header = await readBackupHeader(f);
+      if (!mounted) return;
+      setState(() {
+        _file = f;
+        _headerChecked = true;
+        _isShare = header.isShare;
+        _needsPass = false;
+        _error = null;
+        _busy = true;
+        _stage = backupStageLabel('open', null);
+        _fraction = null;
+      });
+      try {
+        final s = await _service.openWithDefaultKey(
+          f,
+          onProgress: (stage, fraction) =>
+              _onProgress(stage == 'key' ? 'open' : stage, fraction),
+        );
+        if (!mounted) {
+          await s?.dispose();
+          return;
+        }
         setState(() {
-          _file = f;
-          _headerChecked = true;
-          _error = null;
+          _session = s;
+          _needsPass = s == null;
         });
+      } on BackupException catch (e) {
+        if (mounted) {
+          setState(() {
+            _headerChecked = false;
+            _error = e.message;
+          });
+        }
+      } finally {
+        if (mounted) setState(() => _busy = false);
       }
     } on BackupException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -436,6 +527,15 @@ class _BackupImportScreenState extends State<BackupImportScreen> {
         return;
       }
       setState(() => _session = s);
+    } on BackupWrongPassphraseException catch (e) {
+      _pass.clear();
+      if (mounted) {
+        setState(
+          () => _error = _isShare
+              ? "That passphrase doesn't open this file. Check it and try again."
+              : e.message,
+        );
+      }
     } on BackupException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
@@ -486,10 +586,49 @@ class _BackupImportScreenState extends State<BackupImportScreen> {
       _fraction = null;
     });
     try {
-      final r = await _service.apply(s, mode, onProgress: _onProgress);
+      final r = s.isShare
+          ? await _service.importShare(s, onProgress: _onProgress)
+          : await _service.apply(s, mode, onProgress: _onProgress);
       final added = r.added.values.fold<int>(0, (a, b) => a + b);
+      final skipped = r.skipped.values.fold<int>(0, (a, b) => a + b);
       if (!mounted) return;
       setState(() => _busy = false);
+      if (s.isShare) {
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            key: const Key('share-import-result'),
+            title: Text(added == 0 ? 'Nothing new to add' : 'Import complete'),
+            content: Text(
+              [
+                added == 0
+                    ? 'Added 0 items.'
+                    : 'Added $added item${added == 1 ? '' : 's'}: '
+                          '${ShareDomains.summary(r.added)}.',
+                if (r.photosRestored > 0)
+                  '${r.photosRestored} photo${r.photosRestored == 1 ? '' : 's'} added.',
+                'Skipped $skipped duplicate${skipped == 1 ? '' : 's'}.',
+                'Your existing data was left as it was.',
+              ].join('\n'),
+            ),
+            actions: [
+              FilledButton(
+                key: const Key('share-import-done'),
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Done'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted) return;
+        if (added == 0) {
+          Navigator.of(context).maybePop();
+        } else {
+          AppRestarter.restart(context);
+        }
+        return;
+      }
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -527,23 +666,32 @@ class _BackupImportScreenState extends State<BackupImportScreen> {
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
-        appBar: AppBar(title: const Text('Import backup')),
+        appBar: AppBar(
+          title: Text(_isShare ? 'Import shared items' : 'Import backup'),
+        ),
         body: AbsorbPointer(
           absorbing: _busy,
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
               if (_file == null || !_headerChecked) ...[
-                const Text('Choose an Atlix backup (.atlix) file.'),
+                const Text(
+                  'Choose an Atlix backup or shared items (.atlix) file.',
+                ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: _pick,
                   icon: const Icon(Icons.folder_open),
                   label: const Text('Choose file'),
                 ),
+              ] else if (s == null && !_needsPass) ...[
+                const Text('Opening the file...'),
               ] else if (s == null) ...[
-                const Text(
-                  'Enter the passphrase used when this backup was made.',
+                Text(
+                  _isShare
+                      ? 'These shared items are protected. Enter the '
+                            'passphrase the sender used.'
+                      : 'Enter the passphrase used when this backup was made.',
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -569,6 +717,51 @@ class _BackupImportScreenState extends State<BackupImportScreen> {
                   key: const Key('backup-unlock'),
                   onPressed: _pass.text.isNotEmpty && !_busy ? _unlock : null,
                   child: const Text('Unlock'),
+                ),
+              ] else if (s.isShare) ...[
+                Text(
+                  'Shared with you',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  ShareDomains.summary(s.counts),
+                  key: const Key('share-import-summary'),
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+                const SizedBox(height: 8),
+                for (final d in ShareDomains.summaryOrder)
+                  if ((s.counts[d] ?? 0) > 0)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(BackupDomains.labelFor(d)),
+                      trailing: Text('${s.counts[d]}'),
+                    ),
+                if (s.photoCount > 0)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Photos'),
+                    trailing: Text('${s.photoCount}'),
+                  ),
+                const SizedBox(height: 8),
+                const Text(
+                  'These items are added to your data. Nothing on this phone '
+                  'is deleted or replaced, and items you already have are '
+                  'skipped.',
+                  style: TextStyle(color: Colors.white70),
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  key: const Key('share-import'),
+                  onPressed: () => _apply(BackupImportMode.merge),
+                  child: const Text('Add to my data'),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  child: const Text('Cancel'),
                 ),
               ] else ...[
                 Text(
@@ -622,7 +815,7 @@ class _BackupImportScreenState extends State<BackupImportScreen> {
                   child: const Text('Replace all'),
                 ),
               ],
-              if (_busy) _ProgressLine(_stage, _fraction),
+              if (_busy) BackupProgressLine(_stage, _fraction),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 16),

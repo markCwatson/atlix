@@ -16,8 +16,27 @@ class BackupContainer {
   /// `ATLIX\0`
   static const magic = [0x41, 0x54, 0x4C, 0x49, 0x58, 0x00];
 
-  /// Container (binary layout) version written by this build.
+  /// Container (binary layout) version written for full backups.
   static const containerVersion = 1;
+
+  /// Container version written for share files. Older builds refuse it
+  /// instead of offering to Replace data with a partial share.
+  static const shareContainerVersion = 2;
+
+  /// Newest container version this build reads.
+  static const maxContainerVersion = shareContainerVersion;
+
+  /// Version of the header fields added for sharing and optional
+  /// passphrases (`kind`, `itemTypes`, `passphraseProtected`).
+  static const headerVersion = 2;
+
+  static const kindBackup = 'backup';
+  static const kindShare = 'share';
+
+  /// Built-in key used when the user sets no passphrase. It is compiled into
+  /// the app and never shown, so it only keeps casual snooping out: anyone
+  /// with Atlix can open such a file.
+  static const defaultKey = 'atlix-default-v1:7c1e94b2d05a4f6e8b3c2a9d71f04e56';
 
   /// Plaintext bytes per encrypted chunk.
   static const defaultChunkSize = 1024 * 1024;
@@ -147,11 +166,39 @@ class BackupHeader {
       (json['cipher'] as Map).cast<String, dynamic>();
   bool get includesPhotos => json['includesPhotos'] == true;
 
-  static Uint8List encode(Map<String, dynamic> json) {
+  /// `backup` or `share`. Files from before sharing are backups.
+  String get kind {
+    final k = json['kind'];
+    return k is String ? k : BackupContainer.kindBackup;
+  }
+
+  bool get isShare => kind == BackupContainer.kindShare;
+
+  /// Domain ids a share file says it holds.
+  List<String> get itemTypes {
+    final t = json['itemTypes'];
+    return t is List ? t.whereType<String>().toList() : const [];
+  }
+
+  /// Whether the exporter set a passphrase. Null for older files.
+  bool? get passphraseProtected {
+    final p = json['passphraseProtected'];
+    return p is bool ? p : null;
+  }
+
+  int get headerVersion {
+    final v = json['headerVersion'];
+    return v is num ? v.toInt() : 1;
+  }
+
+  static Uint8List encode(
+    Map<String, dynamic> json, {
+    int version = BackupContainer.containerVersion,
+  }) {
     final body = utf8.encode(jsonEncode(json));
     final out = BytesBuilder()
       ..add(BackupContainer.magic)
-      ..add(_u16(BackupContainer.containerVersion))
+      ..add(_u16(version))
       ..add(_u32(body.length))
       ..add(body);
     return out.toBytes();
@@ -166,7 +213,7 @@ class BackupHeader {
     }
     final bd = ByteData.sublistView(fixed);
     final version = bd.getUint16(6);
-    if (version > BackupContainer.containerVersion) {
+    if (version > BackupContainer.maxContainerVersion) {
       throw const BackupUnsupportedVersionException();
     }
     if (version < 1) throw const BackupCorruptException();
@@ -183,6 +230,16 @@ class BackupHeader {
       (json['cipher'] as Map).cast<String, dynamic>();
     } catch (_) {
       throw const BackupCorruptException();
+    }
+    final hv = json['headerVersion'];
+    if (hv is num && hv > BackupContainer.headerVersion) {
+      throw const BackupUnsupportedVersionException();
+    }
+    final kind = json['kind'];
+    if (kind != null &&
+        kind != BackupContainer.kindBackup &&
+        kind != BackupContainer.kindShare) {
+      throw const BackupUnsupportedVersionException();
     }
     return BackupHeader(version, json, Uint8List.fromList([...fixed, ...body]));
   }
@@ -285,6 +342,7 @@ Future<void> encryptBackupFile({
   BackupKdfParams params = BackupKdfParams.recommended,
   int chunkSize = BackupContainer.defaultChunkSize,
   BackupProgress? onProgress,
+  int version = BackupContainer.containerVersion,
 }) async {
   final salt = randomBytes(BackupContainer.saltLength);
   final baseNonce = randomBytes(BackupContainer.nonceLength);
@@ -309,7 +367,7 @@ Future<void> encryptBackupFile({
       'tagLength': BackupContainer.tagLength,
       'plaintextLength': total,
     },
-  });
+  }, version: version);
   final headerHash = (await Sha256().hash(header)).bytes;
   final aes = AesGcm.with256bits();
   final src = await plain.open();

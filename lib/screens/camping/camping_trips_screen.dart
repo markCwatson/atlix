@@ -9,6 +9,7 @@ import '../../services/camping/camping_trip_lifecycle.dart';
 import '../../services/camping/camping_trip_links.dart';
 import '../../services/units.dart';
 import '../../widgets/camping/camping_trip_status.dart';
+import '../../widgets/share_selection.dart';
 import 'camping_trip_detail_screen.dart';
 
 /// Multi-night Camping Trips list modeled on the Hiking Trips screen.
@@ -32,7 +33,11 @@ class CampingTripsScreen extends StatefulWidget {
   State<CampingTripsScreen> createState() => _CampingTripsScreenState();
 }
 
-class _CampingTripsScreenState extends State<CampingTripsScreen> {
+class _CampingTripsScreenState extends State<CampingTripsScreen>
+    with ShareSelectionState {
+  @override
+  String get shareDomain => 'camping_trips';
+
   CampingStorageService get _storage =>
       widget.storage ?? CampingStorageService.instance;
   List<CampingTrip> _trips = const [];
@@ -163,7 +168,13 @@ class _CampingTripsScreenState extends State<CampingTripsScreen> {
       }
       for (var i = 0; i < trips.length; i++) {
         if (i > 0) rows.add(const Divider(height: 1));
-        rows.add(_row(trips[i]));
+        rows.add(
+          ShareSelectable(
+            controller: selection,
+            id: trips[i].id,
+            child: _row(trips[i]),
+          ),
+        );
       }
     }
 
@@ -229,13 +240,23 @@ class _CampingTripsScreenState extends State<CampingTripsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Camping Trips')),
-      floatingActionButton: FloatingActionButton.extended(
-        key: const Key('new-camping-trip-btn'),
-        onPressed: _createTrip,
-        icon: const Icon(Icons.add),
-        label: const Text('New Trip'),
-      ),
+      appBar: selection.active
+          ? ShareSelectionAppBar(
+              controller: selection,
+              all: [for (final t in _trips) t.id],
+            )
+          : AppBar(
+              title: const Text('Camping Trips'),
+              actions: [if (_trips.isNotEmpty) ShareSelectButton(selection)],
+            ),
+      floatingActionButton: selection.active
+          ? null
+          : FloatingActionButton.extended(
+              key: const Key('new-camping-trip-btn'),
+              onPressed: _createTrip,
+              icon: const Icon(Icons.add),
+              label: const Text('New Trip'),
+            ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _trips.isEmpty

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:atlix/models/camping_trip.dart';
 import 'package:atlix/services/backup/backup_service.dart';
 import 'package:atlix/services/backup/backup_validation.dart';
+import 'package:atlix/services/backup/share_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Deliberately excluded Hive boxes, each with a documented reason.
@@ -32,7 +33,117 @@ const _excludedSettingsKeys = <String, String>{
 /// (Photo folders are handled by SavedPhotoStore + BackupDomains.)
 const _excludedDocumentsFiles = <String, String>{};
 
+/// Backup domains deliberately left out of sharing with friends.
+const _notShareable = <String, String>{
+  'lines': 'Ballistic lines tied to the sender\'s weapon profiles',
+  'weapon_profiles': 'Personal firearm profiles',
+  'shotgun_calibrations': 'Personal pattern calibrations',
+  'weather_profiles': 'Short-lived saved forecasts',
+  'settings': 'Personal preferences must never change a friend\'s app',
+};
+
 void main() {
+  test(
+    'every backup domain is shareable or explicitly excluded from sharing',
+    () {
+      final all = BackupDomains.allIds.toSet();
+      final shareable = ShareDomains.order.toSet();
+      final undecided = all
+          .where((d) => !shareable.contains(d) && !_notShareable.containsKey(d))
+          .toList();
+      expect(
+        undecided,
+        isEmpty,
+        reason:
+            'New backup domain(s) without a sharing decision. Add to '
+            'ShareDomains.order (and remapLinks for any references) or '
+            'document exclusion in _notShareable: ${undecided.join(', ')}',
+      );
+      expect(shareable.intersection(_notShareable.keys.toSet()), isEmpty);
+      expect(all.containsAll(shareable), isTrue);
+      expect(ShareDomains.summaryOrder.toSet(), shareable);
+      for (final d in BackupDomains.lists.where(
+        (d) => shareable.contains(d.id),
+      )) {
+        expect(ShareDomains.isKeyed(d.id), isFalse, reason: d.id);
+        expect(
+          ShareDomains.photoFields(d.id).toSet(),
+          d.photoFields.map((f) => f.name).toSet(),
+          reason: d.id,
+        );
+        if (d.photoFields.isNotEmpty) {
+          expect(ShareDomains.usesWaypointPhotos(d.id), d.waypointPhotos);
+        }
+      }
+      for (final d in BackupDomains.keyed.where(
+        (d) => shareable.contains(d.id),
+      )) {
+        expect(ShareDomains.isKeyed(d.id), isTrue, reason: d.id);
+        final key = (ShareDomains.wrap(d.id, 'x', {}) as Map)['key'];
+        expect(key, '${d.prefixes.isEmpty ? '' : d.prefixes.single}x');
+        expect(
+          ShareDomains.photoFields(d.id).toSet(),
+          d.photoFields.map((f) => f.name).toSet(),
+          reason: d.id,
+        );
+        if (d.photoFields.isNotEmpty) {
+          expect(ShareDomains.usesWaypointPhotos(d.id), d.waypointPhotos);
+        }
+      }
+    },
+  );
+
+  test('every id reference in a shareable record is remapped', () {
+    // Reference-like fields that point inside the same record or at a
+    // catalogue rather than at another shareable item.
+    const local = {'id', 'typeId', 'nightId', 'offlineRegionId'};
+    final trip = CampingTrip(
+      id: 't',
+      name: 'T',
+      nights: const [
+        CampingTripNight(
+          id: 'n',
+          nightNumber: 1,
+          campName: 'C',
+          lat: 1,
+          lon: 1,
+          campsiteId: 'c',
+        ),
+      ],
+      routeIds: const ['r'],
+      hikeIds: const ['h'],
+      waypointIds: const ['w'],
+      days: const [
+        CampingTripDay(dayNumber: 1, routeIds: ['r'], hikeIds: ['h']),
+      ],
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+    final r = remapLinks(
+      'camping_trips',
+      deepCopy(trip.toJson()),
+      (t, id) => 'new-$id',
+    );
+    void walk(Object? v) {
+      if (v is Map) {
+        for (final e in v.entries) {
+          final k = '${e.key}';
+          if (!local.contains(k) && (k.endsWith('Id') || k.endsWith('Ids'))) {
+            final vals = e.value is List ? e.value as List : [e.value];
+            for (final x in vals) {
+              expect('$x', startsWith('new-'), reason: k);
+            }
+          }
+          walk(e.value);
+        }
+      } else if (v is List) {
+        v.forEach(walk);
+      }
+    }
+
+    walk(r);
+  });
+
   test(
     'every Hive box in lib/ is covered by BackupDomains or explicitly excluded',
     () {

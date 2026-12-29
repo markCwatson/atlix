@@ -253,13 +253,14 @@ class OnDeviceDataNoticeContent extends StatelessWidget {
                 b('BACKUP & RESTORE'),
                 t(' → '),
                 b('Export backup'),
-                t('. Enter and confirm a '),
+                t('. Optionally set a '),
                 b('Passphrase'),
                 t(' (10+ characters), then tap '),
                 b('Create and share backup'),
                 t(
                   '. Save the file outside Atlix or send it to your other '
-                  'device. Keep the passphrase safe; we cannot recover it.',
+                  'device. If you set a passphrase, keep it safe; we cannot '
+                  'recover it.',
                 ),
               ],
             ),
@@ -289,7 +290,10 @@ class OnDeviceDataNoticeContent extends StatelessWidget {
                 b('BACKUP & RESTORE'),
                 t(' → '),
                 b('Import backup'),
-                t('. Choose your .atlix file, enter your passphrase and tap '),
+                t(
+                  '. Choose your .atlix file. If it has a passphrase, enter '
+                  'it and tap ',
+                ),
                 b('Unlock'),
                 t('. Then tap '),
                 b('Merge with this phone'),

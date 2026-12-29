@@ -480,6 +480,9 @@ class HikeMenuSheet extends StatelessWidget {
   /// Opens trips & packing lists; the row is hidden when null.
   final VoidCallback? onTrips;
 
+  /// Opens the saved waypoints list; the option is hidden when null.
+  final VoidCallback? onWaypoints;
+
   /// Opens imported GPX routes; the option is hidden when null.
   final VoidCallback? onRoutes;
 
@@ -502,6 +505,7 @@ class HikeMenuSheet extends StatelessWidget {
     required this.onSaved,
     required this.onUpgrade,
     this.onTrips,
+    this.onWaypoints,
     this.onRoutes,
     this.onPlanRoute,
     this.onTrails,
@@ -538,6 +542,15 @@ class HikeMenuSheet extends StatelessWidget {
             label: 'Trips',
             subtitle: 'Plan trips, link hikes and pack your gear',
             onTap: onTrips!,
+          ),
+        if (onWaypoints != null)
+          ToolbarSheetOption(
+            key: const Key('hike-option-waypoints'),
+            icon: Icons.place_outlined,
+            color: Colors.tealAccent,
+            label: 'Waypoints',
+            subtitle: 'Browse and share your saved waypoints',
+            onTap: onWaypoints!,
           ),
         if (onPlanRoute != null)
           ToolbarSheetOption(

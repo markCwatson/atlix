@@ -10,6 +10,7 @@ import '../services/gpx/gpx_files.dart';
 import '../services/hike_calorie_calculator.dart';
 import '../services/trail_pack_service.dart';
 import '../widgets/app_notification.dart';
+import '../widgets/share_selection.dart';
 import 'hike_summary_screen.dart';
 
 /// Shows a list of saved hike tracks.
@@ -20,7 +21,11 @@ class SavedHikeTracksScreen extends StatefulWidget {
   State<SavedHikeTracksScreen> createState() => _SavedHikeTracksScreenState();
 }
 
-class _SavedHikeTracksScreenState extends State<SavedHikeTracksScreen> {
+class _SavedHikeTracksScreenState extends State<SavedHikeTracksScreen>
+    with ShareSelectionState {
+  @override
+  String get shareDomain => 'hikes';
+
   List<HikeTrack>? _tracks;
   bool _loaded = false;
 
@@ -43,19 +48,26 @@ class _SavedHikeTracksScreenState extends State<SavedHikeTracksScreen> {
     final shownId = context.watch<ShownHikeCubit>().state.track?.id;
     return Scaffold(
       backgroundColor: Colors.grey[900],
-      appBar: AppBar(
-        title: const Text('Saved Hikes'),
-        backgroundColor: Colors.grey[850],
-        foregroundColor: Colors.white,
-        actions: [
-          if (_tracks != null && _tracks!.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.delete_sweep),
-              tooltip: 'Delete All',
-              onPressed: _deleteAll,
+      appBar: selection.active
+          ? ShareSelectionAppBar(
+              controller: selection,
+              all: [for (final t in _tracks ?? const <HikeTrack>[]) t.id],
+            )
+          : AppBar(
+              title: const Text('Saved Hikes'),
+              backgroundColor: Colors.grey[850],
+              foregroundColor: Colors.white,
+              actions: [
+                if (_tracks != null && _tracks!.isNotEmpty)
+                  ShareSelectButton(selection),
+                if (_tracks != null && _tracks!.isNotEmpty)
+                  IconButton(
+                    icon: const Icon(Icons.delete_sweep),
+                    tooltip: 'Delete All',
+                    onPressed: _deleteAll,
+                  ),
+              ],
             ),
-        ],
-      ),
       body: _tracks == null
           ? const Center(
               child: CircularProgressIndicator(color: Colors.orangeAccent),
@@ -82,13 +94,18 @@ class _SavedHikeTracksScreenState extends State<SavedHikeTracksScreen> {
           : ListView.builder(
               padding: const EdgeInsets.symmetric(vertical: 8),
               itemCount: _tracks!.length,
-              itemBuilder: (context, index) => _HikeTile(
-                track: _tracks![index],
-                shown: _tracks![index].id == shownId,
-                onTap: () => _viewTrack(_tracks![index]),
-                onToggleMap: () => _toggleOnMap(_tracks![index]),
-                onFollowAsTrail: () => _followAsPersonalTrail(_tracks![index]),
-                onDelete: () => _delete(_tracks![index]),
+              itemBuilder: (context, index) => ShareSelectable(
+                controller: selection,
+                id: _tracks![index].id,
+                child: _HikeTile(
+                  track: _tracks![index],
+                  shown: _tracks![index].id == shownId,
+                  onTap: () => _viewTrack(_tracks![index]),
+                  onToggleMap: () => _toggleOnMap(_tracks![index]),
+                  onFollowAsTrail: () =>
+                      _followAsPersonalTrail(_tracks![index]),
+                  onDelete: () => _delete(_tracks![index]),
+                ),
               ),
             ),
     );

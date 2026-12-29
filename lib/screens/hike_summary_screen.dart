@@ -3,6 +3,7 @@ import 'dart:math' show max, min;
 import 'package:flutter/material.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' hide Size;
 
+import '../widgets/share_selection.dart';
 import '../blocs/hike_calorie_prefs_cubit.dart';
 import '../blocs/units_cubit.dart';
 import '../models/hike_calorie_profile.dart';
@@ -214,6 +215,9 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
             }
           },
         ),
+        actions: [
+          if (widget.viewOnly) ShareItemButton(domain: 'hikes', id: _track.id),
+        ],
       ),
       body: Column(
         children: [
