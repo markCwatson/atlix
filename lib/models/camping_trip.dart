@@ -273,6 +273,159 @@ class CampingTripDay extends Equatable {
   List<Object?> get props => [dayNumber, note, routeIds, hikeIds];
 }
 
+/// One trip day's forecast at the camp for that day, kept on the trip so the
+/// Weather section still shows it offline. Temperatures are °F, precipitation
+/// is in inches and wind is mph, like the rest of the weather models.
+class CampingTripForecastDay extends Equatable {
+  /// Local calendar date the forecast is for, `YYYY-MM-DD`.
+  final String dateKey;
+
+  /// The camp this day's forecast was fetched for.
+  final String campName;
+  final double lat;
+  final double lon;
+  final double highF;
+  final double lowF;
+  final int weatherCode;
+  final double precipitationIn;
+
+  /// Highest hourly chance of precipitation that day, percent.
+  final int? precipitationProbability;
+
+  /// Strongest hourly wind that day.
+  final double? windSpeedMph;
+  final double? windDirectionDeg;
+
+  /// Lowest hourly temperature from the evening into the next morning.
+  final double? overnightLowF;
+
+  const CampingTripForecastDay({
+    required this.dateKey,
+    required this.campName,
+    required this.lat,
+    required this.lon,
+    required this.highF,
+    required this.lowF,
+    required this.weatherCode,
+    required this.precipitationIn,
+    this.precipitationProbability,
+    this.windSpeedMph,
+    this.windDirectionDeg,
+    this.overnightLowF,
+  });
+
+  /// Whether this forecast was fetched for the camp at [atLat]/[atLon].
+  bool sameSpot(double atLat, double atLon) =>
+      (lat - atLat).abs() < 1e-6 && (lon - atLon).abs() < 1e-6;
+
+  Map<String, dynamic> toJson() => {
+    'dateKey': dateKey,
+    'campName': campName,
+    'lat': lat,
+    'lon': lon,
+    'highF': highF,
+    'lowF': lowF,
+    'weatherCode': weatherCode,
+    'precipitationIn': precipitationIn,
+    if (precipitationProbability != null)
+      'precipitationProbability': precipitationProbability,
+    if (windSpeedMph != null) 'windSpeedMph': windSpeedMph,
+    if (windDirectionDeg != null) 'windDirectionDeg': windDirectionDeg,
+    if (overnightLowF != null) 'overnightLowF': overnightLowF,
+  };
+
+  /// Null when the day can't be read; a bad cache never blocks a trip.
+  static CampingTripForecastDay? fromJson(Object? json) {
+    if (json is! Map) return null;
+    double? n(Object? v) => v is num && v.isFinite ? v.toDouble() : null;
+    final key = json['dateKey'];
+    final lat = n(json['lat']);
+    final lon = n(json['lon']);
+    final hi = n(json['highF']);
+    final lo = n(json['lowF']);
+    if (key is! String ||
+        DateTime.tryParse(key) == null ||
+        lat == null ||
+        lon == null ||
+        hi == null ||
+        lo == null) {
+      return null;
+    }
+    final camp = json['campName'];
+    return CampingTripForecastDay(
+      dateKey: key,
+      campName: camp is String ? camp : '',
+      lat: lat,
+      lon: lon,
+      highF: hi,
+      lowF: lo,
+      weatherCode: n(json['weatherCode'])?.round() ?? 0,
+      precipitationIn: n(json['precipitationIn']) ?? 0,
+      precipitationProbability: n(json['precipitationProbability'])?.round(),
+      windSpeedMph: n(json['windSpeedMph']),
+      windDirectionDeg: n(json['windDirectionDeg']),
+      overnightLowF: n(json['overnightLowF']),
+    );
+  }
+
+  @override
+  List<Object?> get props => [
+    dateKey,
+    campName,
+    lat,
+    lon,
+    highF,
+    lowF,
+    weatherCode,
+    precipitationIn,
+    precipitationProbability,
+    windSpeedMph,
+    windDirectionDeg,
+    overnightLowF,
+  ];
+}
+
+/// The last forecast fetched for a camping trip's Weather section.
+class CampingTripForecast extends Equatable {
+  final DateTime fetchedAt;
+  final List<CampingTripForecastDay> days;
+
+  const CampingTripForecast({required this.fetchedAt, required this.days});
+
+  CampingTripForecastDay? dayFor(String dateKey) {
+    for (final d in days) {
+      if (d.dateKey == dateKey) return d;
+    }
+    return null;
+  }
+
+  Map<String, dynamic> toJson() => {
+    'fetchedAt': fetchedAt.toUtc().toIso8601String(),
+    'days': days.map((d) => d.toJson()).toList(),
+  };
+
+  /// Null when there is nothing usable saved.
+  static CampingTripForecast? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final at = DateTime.tryParse('${json['fetchedAt']}');
+    if (at == null) return null;
+    final days = <CampingTripForecastDay>[];
+    final raw = json['days'];
+    if (raw is List) {
+      for (final e in raw) {
+        final d = CampingTripForecastDay.fromJson(e);
+        if (d != null && !days.any((x) => x.dateKey == d.dateKey)) days.add(d);
+      }
+    }
+    if (days.isEmpty) return null;
+    days.sort((a, b) => a.dateKey.compareTo(b.dateKey));
+    return CampingTripForecast(fetchedAt: at, days: days);
+  }
+
+  @override
+  List<Object?> get props => [fetchedAt, days];
+}
+
 /// Calendar date [days] after [date], safe across daylight saving changes.
 DateTime campingAddDays(DateTime date, int days) =>
     DateTime(date.year, date.month, date.day + days);
@@ -305,6 +458,9 @@ class CampingTrip extends Equatable {
   final int partyKids;
   final int partyDogs;
   final List<CampingNightWeather> weatherByNight;
+
+  /// Last forecast for the trip's Weather section, kept for offline use.
+  final CampingTripForecast? tripForecast;
 
   /// Linked saved GPX routes, saved hikes and waypoints, by id.
   final List<String> routeIds;
@@ -351,6 +507,7 @@ class CampingTrip extends Equatable {
     this.partyKids = 0,
     this.partyDogs = 0,
     this.weatherByNight = const [],
+    this.tripForecast,
     this.routeIds = const [],
     this.hikeIds = const [],
     this.waypointIds = const [],
@@ -523,6 +680,8 @@ class CampingTrip extends Equatable {
     int? partyKids,
     int? partyDogs,
     List<CampingNightWeather>? weatherByNight,
+    CampingTripForecast? tripForecast,
+    bool clearTripForecast = false,
     List<String>? routeIds,
     List<String>? hikeIds,
     List<String>? waypointIds,
@@ -548,6 +707,9 @@ class CampingTrip extends Equatable {
     partyKids: partyKids ?? this.partyKids,
     partyDogs: partyDogs ?? this.partyDogs,
     weatherByNight: weatherByNight ?? this.weatherByNight,
+    tripForecast: clearTripForecast
+        ? null
+        : (tripForecast ?? this.tripForecast),
     routeIds: routeIds ?? this.routeIds,
     hikeIds: hikeIds ?? this.hikeIds,
     waypointIds: waypointIds ?? this.waypointIds,
@@ -576,6 +738,7 @@ class CampingTrip extends Equatable {
     if (partyDogs != 0) 'partyDogs': partyDogs,
     if (weatherByNight.isNotEmpty)
       'weatherByNight': weatherByNight.map((w) => w.toJson()).toList(),
+    if (tripForecast != null) 'tripForecast': tripForecast!.toJson(),
     if (routeIds.isNotEmpty) 'routeIds': routeIds,
     if (hikeIds.isNotEmpty) 'hikeIds': hikeIds,
     if (waypointIds.isNotEmpty) 'waypointIds': waypointIds,
@@ -658,6 +821,7 @@ class CampingTrip extends Equatable {
       partyKids: _count(json['partyKids'], fallback: 0, min: 0),
       partyDogs: _count(json['partyDogs'], fallback: 0, min: 0),
       weatherByNight: weather,
+      tripForecast: CampingTripForecast.fromJson(json['tripForecast']),
       createdAt:
           DateTime.tryParse(json['createdAt'] as String? ?? '') ??
           DateTime.now(),
@@ -679,6 +843,7 @@ class CampingTrip extends Equatable {
     partyKids,
     partyDogs,
     weatherByNight,
+    tripForecast,
     routeIds,
     hikeIds,
     waypointIds,
@@ -698,16 +863,56 @@ class CampingTrip extends Equatable {
 
 /// Sensible default packing checklist for a new camping trip.
 List<PackingItem> defaultCampingPackingList() => const [
-  PackingItem(id: 'camp_tent', name: 'Tent / shelter & stakes', category: 'Shelter'),
-  PackingItem(id: 'camp_sleep', name: 'Sleeping bag & sleeping pad', category: 'Sleep'),
-  PackingItem(id: 'camp_stove', name: 'Camp stove, fuel & lighter', category: 'Kitchen'),
-  PackingItem(id: 'camp_water', name: 'Water jugs & filtration', category: 'Essentials'),
-  PackingItem(id: 'camp_light', name: 'Headlamp & extra batteries', category: 'Essentials'),
+  PackingItem(
+    id: 'camp_tent',
+    name: 'Tent / shelter & stakes',
+    category: 'Shelter',
+  ),
+  PackingItem(
+    id: 'camp_sleep',
+    name: 'Sleeping bag & sleeping pad',
+    category: 'Sleep',
+  ),
+  PackingItem(
+    id: 'camp_stove',
+    name: 'Camp stove, fuel & lighter',
+    category: 'Kitchen',
+  ),
+  PackingItem(
+    id: 'camp_water',
+    name: 'Water jugs & filtration',
+    category: 'Essentials',
+  ),
+  PackingItem(
+    id: 'camp_light',
+    name: 'Headlamp & extra batteries',
+    category: 'Essentials',
+  ),
   PackingItem(id: 'camp_first_aid', name: 'First aid kit', category: 'Safety'),
-  PackingItem(id: 'camp_fire', name: 'Firewood / fire ban check', category: 'Safety'),
-  PackingItem(id: 'camp_food', name: 'Cooler, cookware & food storage', category: 'Kitchen'),
-  PackingItem(id: 'camp_clothes', name: 'Warm layers & rain shell', category: 'Clothing'),
-  PackingItem(id: 'camp_maps', name: 'Offline maps & downloaded campsites', category: 'Navigation'),
+  PackingItem(
+    id: 'camp_fire',
+    name: 'Firewood / fire ban check',
+    category: 'Safety',
+  ),
+  PackingItem(
+    id: 'camp_food',
+    name: 'Cooler, cookware & food storage',
+    category: 'Kitchen',
+  ),
+  PackingItem(
+    id: 'camp_clothes',
+    name: 'Warm layers & rain shell',
+    category: 'Clothing',
+  ),
+  PackingItem(
+    id: 'camp_maps',
+    name: 'Offline maps & downloaded campsites',
+    category: 'Navigation',
+  ),
   PackingItem(id: 'camp_tool', name: 'Multi-tool & paracord', category: 'Gear'),
-  PackingItem(id: 'camp_trash', name: 'Trash bags (pack out everything)', category: 'Leave No Trace'),
+  PackingItem(
+    id: 'camp_trash',
+    name: 'Trash bags (pack out everything)',
+    category: 'Leave No Trace',
+  ),
 ];

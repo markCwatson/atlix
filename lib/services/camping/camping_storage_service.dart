@@ -7,6 +7,7 @@ import 'package:hive/hive.dart';
 import '../../models/camping_trip.dart';
 import '../../models/campsite.dart';
 import '../saved_photo_store.dart';
+import 'camping_trip_forecast.dart';
 
 /// A campsite paired with its straight-line distance in meters from a point.
 class CampsiteWithDistance {
@@ -276,6 +277,32 @@ class CampingStorageService {
     final box = await _open(tripsBoxName);
     await box.put(trip.id, jsonEncode(trip.toJson()));
     _tripsChanged();
+    // New or changed trips get their forecast in the background.
+    CampingTripForecastSync.instance.onTripSaved(this, trip);
+  }
+
+  /// Saves [forecast] on the latest copy of trip [tripId] without changing
+  /// the trip's updated time, so saving a forecast never reorders trips or
+  /// overwrites edits made while it was being fetched. A null [forecast]
+  /// clears it. Does not trigger another forecast fetch.
+  Future<CampingTrip?> updateTripForecast(
+    String tripId,
+    CampingTripForecast? Function(CampingTrip latest) forecast,
+  ) async {
+    final current = await loadTrip(tripId);
+    if (current == null) return null;
+    final next = forecast(current);
+    if (next == current.tripForecast) return current;
+    final updated = next == null
+        ? current.copyWith(
+            clearTripForecast: true,
+            updatedAt: current.updatedAt,
+          )
+        : current.copyWith(tripForecast: next, updatedAt: current.updatedAt);
+    final box = await _open(tripsBoxName);
+    await box.put(updated.id, jsonEncode(updated.toJson()));
+    _tripsChanged();
+    return updated;
   }
 
   /// Deletes a trip and its photos.
