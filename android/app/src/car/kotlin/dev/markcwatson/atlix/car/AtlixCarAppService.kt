@@ -25,6 +25,7 @@ import com.mapbox.maps.plugin.annotation.generated.*
 import com.mapbox.maps.plugin.locationcomponent.createDefault2DPuck
 import com.mapbox.maps.plugin.locationcomponent.location
 import java.util.TimeZone
+import kotlin.math.max
 import kotlin.math.min
 
 /** Android Auto entry point (navigation category). Declared in the manifest
@@ -284,9 +285,8 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
     /** The route came from Directions this trip (not the offline cache). */
     private var routeFresh = false
     private var routeInFlight = false
-    /** Earliest next Directions request, and the backoff (15 s .. 5 min). */
+    /** Earliest next Directions request (backoff 5 s .. 60 s). */
     private var nextRouteAttempt = 0L
-    private var routeBackoffMs = 15_000L
     private var step: Step? = null
     private var stepDistance = 0.0
     private var total = 0.0
@@ -344,38 +344,86 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
         CarBridge.cancelRouteRequests()
         target = t; route = preloadedRoute; step = null; stepIndex = 0
         pastRoadEnd = false; routeFresh = (preloadedRoute != null); routeInFlight = false
-        nextRouteAttempt = 0L; routeBackoffMs = 15_000L
+        nextRouteAttempt = 0L; resetRerouteTracking()
         nav.navigationStarted()
         // Fetches the road route now, or on the first GPS fix if there is none yet.
         renderer.last?.let { onLocation(it) }
         invalidate()
     }
 
-    /** None yet or off route, not past the road end, nothing in flight, backoff allows. */
+    // Reroute tracking: mirrors WaypointDirectionsCubit on the phone.
+    private var offRouteFixes = 0
+    private var wrongWayFixes = 0
+    private val recentFixes = ArrayList<Triple<LatLon, Double, Long>>()
+    private var prevFix: LatLon? = null
+    private var backoffIndex = 0
+    private val rerouteBackoffSteps = longArrayOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L)
+    private var rerouteFailed = false
+    private var rerouteWasReroute = false
+    private var wrongWayNow = false
+
+    private fun resetRerouteTracking() {
+        offRouteFixes = 0; wrongWayFixes = 0; recentFixes.clear(); prevFix = null
+        backoffIndex = 0; rerouteFailed = false; wrongWayNow = false
+    }
+
+    private fun updateWrongWay(here: LatLon, r: CarRouteData): Boolean {
+        val proj = CarGeo.project(here, r.geometry)
+        val onLine = proj.distance <= 60
+        val prev = prevFix
+        if (prev != null && CarGeo.distance(prev, here) >= 5) {
+            val wrong = onLine && CarGeo.bearingDifference(CarGeo.bearing(prev, here), proj.segmentBearing) >= 120
+            wrongWayFixes = if (wrong) wrongWayFixes + 1 else 0
+        }
+        if (prev == null || CarGeo.distance(prev, here) >= 1) prevFix = here
+        val now = System.currentTimeMillis()
+        if (onLine) recentFixes.add(Triple(here, proj.along, now)) else { recentFixes.clear(); wrongWayFixes = 0 }
+        recentFixes.removeAll { now - it.third > 20_000L }
+        var dropping = false
+        for (f in recentFixes) {
+            val age = now - f.third
+            if (age in 8_000L..15_000L) { if (f.second - proj.along >= 30) dropping = true; break }
+        }
+        return wrongWayFixes >= 3 || dropping
+    }
+
+    /** None yet, off route for 3 fixes, or wrong way; nothing in flight, backoff allows. */
     private fun shouldFetchRoute(here: LatLon): Boolean {
-        if (target == null || pastRoadEnd || routeInFlight || System.currentTimeMillis() < nextRouteAttempt) return false
+        if (target == null || routeInFlight || System.currentTimeMillis() < nextRouteAttempt) return false
         val r = route
         if (r == null || !routeFresh) return true
-        return CarGeo.distanceToLine(here, r.geometry) > 60
+        if (pastRoadEnd && CarGeo.distance(here, r.end) < 100) return false
+        if (CarGeo.distance(here, target!!.pos) < 25) return false
+        val off = CarGeo.distanceToLine(here, r.geometry) > 60
+        offRouteFixes = if (off) offRouteFixes + 1 else 0
+        return offRouteFixes >= 3 || wrongWayNow
     }
 
     private fun backoff() {
-        nextRouteAttempt = System.currentTimeMillis() + routeBackoffMs
-        routeBackoffMs = (routeBackoffMs * 2).coerceAtMost(300_000L)
+        nextRouteAttempt = System.currentTimeMillis() + rerouteBackoffSteps[min(backoffIndex, rerouteBackoffSteps.size - 1)]
+        backoffIndex++
     }
 
     private fun fetchRoute(here: LatLon) {
         val t = target ?: return
         routeInFlight = true
+        rerouteWasReroute = route != null && routeFresh
         CarBridge.requestRoute(t, here) { r, fresh ->
             if (target?.id != t.id) return@requestRoute
             routeInFlight = false
             if (fresh && r != null) {
-                route = r; routeFresh = true; stepIndex = 0
-            } else if (route == null && r != null) {
-                route = r; stepIndex = 0 // cached copy until a fresh one arrives
+                route = r; routeFresh = true; stepIndex = 0; pastRoadEnd = false
+                rerouteFailed = false; offRouteFixes = 0; wrongWayFixes = 0; recentFixes.clear()
+                backoffIndex = 0
+                // At least 15 s between successful reroutes (avoids route churn).
+                nextRouteAttempt = System.currentTimeMillis() + 15_000L
+            } else {
+                if (route == null && r != null) {
+                    route = r; stepIndex = 0 // cached copy until a fresh one arrives
+                }
+                if (rerouteWasReroute) rerouteFailed = true
+                backoff()
             }
-            backoff()
             renderer.last?.let { onLocation(it) }
         }
     }
@@ -433,15 +481,33 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
         val t = target ?: return
         val toTarget = CarGeo.distance(here, t.pos)
         if (toTarget < 25) return setStep("arrive", "Arrived at " + t.name, 0.0, 0.0, 0.0)
-        route?.let { if (CarGeo.distanceToLine(here, it.geometry) <= 60) routeBackoffMs = 15_000L }
+        wrongWayNow = route?.let { r -> if (routeFresh && !pastRoadEnd) updateWrongWay(here, r) else false } ?: false
+        route?.let { if (CarGeo.distanceToLine(here, it.geometry) <= 60 && !wrongWayNow) { backoffIndex = 0; rerouteFailed = false } }
         if (shouldFetchRoute(here)) fetchRoute(here)
         val r = route
-        if (r != null && !pastRoadEnd) {
-            while (stepIndex < r.steps.size - 1 && CarGeo.distance(here, r.steps[stepIndex].pos) < 30) stepIndex++
-            if (CarGeo.distance(here, r.end) < 40 || stepIndex >= r.steps.size) {
-                pastRoadEnd = true
-                if (r.offRoadMeters <= 50) return setStep("arrive", "Arrived at " + t.name, 0.0, 0.0, 0.0)
-            } else {
+        if (r != null) {
+            val proj = CarGeo.project(here, r.geometry)
+            val onRoute = proj.distance <= 60
+            pastRoadEnd = false // recomputed every fix, so leaving the road end allows rerouting again
+            if (onRoute && r.steps.size > 1) {
+                if (stepIndex == 0) stepIndex = 1
+                while (stepIndex < r.steps.size - 1) {
+                    val mp = CarGeo.project(r.steps[stepIndex].pos, r.geometry)
+                    val later = proj.segmentIndex > mp.segmentIndex || (proj.segmentIndex == mp.segmentIndex && proj.along > mp.along + 30)
+                    if (proj.along > mp.along + 5 && later) stepIndex++ else break
+                }
+                while (stepIndex > 1) {
+                    val pp = CarGeo.project(r.steps[stepIndex - 1].pos, r.geometry)
+                    if (proj.along < pp.along - 10 && proj.segmentIndex <= pp.segmentIndex) stepIndex-- else break
+                }
+            }
+            stepIndex = stepIndex.coerceIn(0, max(0, r.steps.size - 1))
+            val toRoadEnd = CarGeo.distance(here, r.end)
+            val nearRoadEnd = toRoadEnd < 100 && proj.along >= CarGeo.polylineLength(r.geometry) - 200
+            if (nearRoadEnd && r.offRoadMeters <= 50 && toRoadEnd < 40 && onRoute) return setStep("arrive", "Arrived at " + t.name, 0.0, 0.0, 0.0)
+            if (nearRoadEnd && r.offRoadMeters > 50 && (toRoadEnd < 40 || onRoute)) pastRoadEnd = true
+        }
+        if (r != null && !pastRoadEnd && r.steps.isNotEmpty()) {
                 val s = r.steps[stepIndex]
                 val toStep = CarGeo.distance(here, s.pos)
                 // Same formula as carRemaining() in lib/services/car/car_directions.dart:
@@ -452,8 +518,8 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
                 val approach = if (prev != null && prev.distance > 0) prev.duration * min(1.0, toStep / prev.distance) else 0.0
                 val secs = approach + ahead.sumOf { it.duration } + r.offRoadMeters / 1.4
                 renderer.guide = listOf(r.geometry, if (r.offRoadMeters > 50) listOf(r.end, t.pos) else emptyList())
-                return setStep(s.symbol, s.instruction.ifEmpty { s.road }, toStep, toStep + rest + r.offRoadMeters, secs)
-            }
+                val text = if (rerouteWasReroute && routeInFlight) "Recalculating…" else if (rerouteFailed) "Couldn't recalculate, retrying" else s.instruction.ifEmpty { s.road }
+                return setStep(s.symbol, text, toStep, toStep + rest + r.offRoadMeters, secs)
         }
         val b = CarGeo.bearing(here, t.pos)
         val rel = ((b - renderer.course + 360) % 360).toFloat()

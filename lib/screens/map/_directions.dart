@@ -263,9 +263,16 @@ extension _MapScreenDirections on _MapScreenState {
       bloc: _waypointDirections,
       listenWhen: (a, b) =>
           a.active != b.active ||
+          a.mode != b.mode ||
           !identical(a.route, b.route) ||
           a.pastRoadEnd != b.pastRoadEnd,
       listener: (context, state) {
+        // Keep the screen awake while driving directions are active.
+        unawaited(
+          ScreenWake.setEnabled(
+            state.active && state.mode == WaypointTravelMode.driving,
+          ),
+        );
         _syncWaypointDirections(state);
       },
       builder: (context, state) {
@@ -281,11 +288,16 @@ extension _MapScreenDirections on _MapScreenState {
             },
             facing: () => _heading ?? _mapBearing,
             onPositionTick: (lat, lon) {
-              _waypointDirections.updatePosition(
-                lat,
-                lon,
-                units: context.units,
-              );
+              // read, not watch: this runs from a timer outside build, where
+              // context.units (watch) throws in debug builds and silently
+              // stopped all guidance updates.
+              Units units;
+              try {
+                units = context.read<UnitsCubit>().state;
+              } on ProviderNotFoundException {
+                units = Units.imperial;
+              }
+              _waypointDirections.updatePosition(lat, lon, units: units);
             },
             onSwitchMode: (mode) {
               final lat = _effectiveLat;

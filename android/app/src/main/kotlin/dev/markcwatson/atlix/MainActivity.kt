@@ -84,6 +84,24 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+        // Keeps the screen awake while driving directions are active.
+        // See lib/services/screen_wake.dart.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.markcwatson.atlix/screen_wake")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "setEnabled") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val enabled = call.arguments as? Boolean ?: false
+                runOnUiThread {
+                    if (enabled) {
+                        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                }
+                result.success(null)
+            }
         // Rear camera horizontal field of view for the Star Finder overlay.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.markcwatson.atlix/camera_fov")
             .setMethodCallHandler { call, result ->

@@ -167,10 +167,8 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   /// Only set when the route's end is reached, never because a fetch failed.
   private var pastRoadEnd = false
   private var routeInFlight = false
-  /// Earliest time for the next Directions request, and the backoff
-  /// (15 s, 30 s, 60 s ... 5 min) after failures or repeated off-route.
+  /// Earliest time for the next Directions request (backoff 5 s .. 60 s).
   private var nextRouteAttempt = Date.distantPast
-  private var routeBackoff: TimeInterval = 15
   private var lastManeuverKey = ""
 
   // Waypoint preview (selected in the list, before Go)
@@ -707,7 +705,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     pastRoadEnd = false
     routeInFlight = false
     nextRouteAttempt = .distantPast
-    routeBackoff = 15
+    resetRerouteTracking()
     updateBarButtons()
     // Fetches the road route now, or on the first GPS fix if there is none yet.
     if let here = lastLocation { onLocation(here) }
@@ -790,19 +788,88 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   }
 
 
-  /// Whether to ask for a (new) road route now: none yet or off route,
-  /// not past the road end, nothing in flight, and the backoff allows it.
+  // Reroute tracking (same rules as WaypointDirectionsCubit on the phone).
+  private var offRouteFixes = 0
+  private var wrongWayFixes = 0
+  private var recentFixes: [(coord: CLLocationCoordinate2D, along: Double, at: Date)] = []
+  private var prevFix: CLLocationCoordinate2D?
+  private var backoffIndex = 0
+  private let rerouteBackoffSteps: [TimeInterval] = [5, 10, 20, 40, 60]
+  private var rerouteInFlightIsReroute = false
+  private var rerouteFailed = false
+  private var wrongWayNow = false
+
+  private func resetRerouteTracking() {
+    offRouteFixes = 0
+    wrongWayFixes = 0
+    recentFixes = []
+    prevFix = nil
+    backoffIndex = 0
+    rerouteFailed = false
+    wrongWayNow = false
+  }
+
+  /// Wrong-way while on the route line: heading opposite the route direction
+  /// for 3 moving fixes, or along-route progress dropping >= 30 m over ~10 s.
+  private func updateWrongWay(_ here: CLLocationCoordinate2D, _ route: CarRouteData) -> Bool {
+    let proj = CarGeo.project(here, route.geometry)
+    let onLine = proj.distance <= 60
+    if let prev = prevFix, CarGeo.distance(prev, here) >= 5 {
+      let heading = CarGeo.bearing(prev, here)
+      let wrong = onLine && CarGeo.bearingDifference(heading, proj.segmentBearing) >= 120
+      wrongWayFixes = wrong ? wrongWayFixes + 1 : 0
+    }
+    if let prev = prevFix {
+      if CarGeo.distance(prev, here) >= 1 { prevFix = here }
+    } else {
+      prevFix = here
+    }
+    let now = Date()
+    if onLine {
+      recentFixes.append((here, proj.along, now))
+    } else {
+      recentFixes = []
+      wrongWayFixes = 0
+    }
+    recentFixes.removeAll { now.timeIntervalSince($0.at) > 20 }
+    var dropping = false
+    for f in recentFixes {
+      let age = now.timeIntervalSince(f.at)
+      if age >= 8 && age <= 15 {
+        if f.along - proj.along >= 30 { dropping = true }
+        break
+      }
+    }
+    return wrongWayFixes >= 3 || dropping
+  }
+
+  /// Whether to ask for a (new) road route now: none yet, off route for 3
+  /// fixes, or driving the wrong way; nothing in flight and the backoff
+  /// allows it. Being past the road end no longer blocks rerouting unless
+  /// the driver is still near the road end.
   private func shouldFetchRoute(_ here: CLLocationCoordinate2D) -> Bool {
-    guard target != nil, !pastRoadEnd, !routeInFlight, Date() >= nextRouteAttempt else {
+    guard target != nil, !routeInFlight, Date() >= nextRouteAttempt else {
       return false
     }
     guard let route, routeFresh else { return true }
-    return CarGeo.distanceToLine(here, route.geometry) > 60
+    if pastRoadEnd && CarGeo.distance(here, route.end) < 100 { return false }
+    if CarGeo.distance(here, target!.coordinate) < 25 { return false }
+    let off = CarGeo.distanceToLine(here, route.geometry) > 60
+    offRouteFixes = off ? offRouteFixes + 1 : 0
+    return offRouteFixes >= 3 || wrongWayNow
+  }
+
+  private func scheduleRetry() {
+    let delay = rerouteBackoffSteps[min(backoffIndex, rerouteBackoffSteps.count - 1)]
+    backoffIndex += 1
+    nextRouteAttempt = Date().addingTimeInterval(delay)
   }
 
   private func fetchRoute(from here: CLLocationCoordinate2D) {
     guard let target else { return }
     routeInFlight = true
+    rerouteInFlightIsReroute = route != nil && routeFresh
+    if rerouteInFlightIsReroute { lastManeuverKey = "" }
     CarBridge.shared.requestRoute(targetId: target.id, from: here, to: target.coordinate) {
       [weak self] r, fresh in
       guard let self, self.target?.id == target.id else { return }
@@ -811,14 +878,19 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
         self.route = r
         self.routeFresh = true
         self.stepIndex = 0
-        // Throttle reroutes; the backoff resets once back on the route.
-        self.nextRouteAttempt = Date().addingTimeInterval(self.routeBackoff)
-        self.routeBackoff = min(self.routeBackoff * 2, 300)
+        self.pastRoadEnd = false
+        self.rerouteFailed = false
+        self.offRouteFixes = 0
+        self.wrongWayFixes = 0
+        self.recentFixes = []
+        self.backoffIndex = 0
+        // At least 15 s between successful reroutes (avoids route churn).
+        self.nextRouteAttempt = Date().addingTimeInterval(15)
       } else {
         // Failed / offline: keep (or adopt) the cached route, retry later.
         if self.route == nil, let r { self.route = r; self.stepIndex = 0 }
-        self.nextRouteAttempt = Date().addingTimeInterval(self.routeBackoff)
-        self.routeBackoff = min(self.routeBackoff * 2, 300)
+        if self.rerouteInFlightIsReroute { self.rerouteFailed = true }
+        self.scheduleRetry()
       }
       self.lastManeuverKey = ""
       if let here = self.lastLocation { self.onLocation(here) }
@@ -888,24 +960,60 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
            text: "Arrived at \(target.name)", stepDist: 0, total: 0, time: 0)
       return
     }
-    if let route, CarGeo.distanceToLine(here, route.geometry) <= 60 {
-      routeBackoff = 15  // back on the route: reset the reroute backoff
+    if let route, routeFresh, !pastRoadEnd {
+      wrongWayNow = updateWrongWay(here, route)
+    } else {
+      wrongWayNow = false
+    }
+    if let route, CarGeo.distanceToLine(here, route.geometry) <= 60, !wrongWayNow {
+      backoffIndex = 0  // back on the route: reset the reroute backoff
+      rerouteFailed = false
     }
     if shouldFetchRoute(here) { fetchRoute(from: here) }
-    if let route, !pastRoadEnd {
-      while stepIndex < route.maneuvers.count - 1,
-        CarGeo.distance(here, route.maneuvers[stepIndex].coordinate) < 30
-      {
-        stepIndex += 1
-      }
-      if CarGeo.distance(here, route.end) < 40 || stepIndex >= route.maneuvers.count {
-        pastRoadEnd = true
-        if route.offRoadMeters <= 50 {
-          show(session, trip, key: "arrived", symbol: sf("flag.checkered"),
-               text: "Arrived at \(target.name)", stepDist: 0, total: 0, time: 0)
-          return
+    if let route {
+      let proj = CarGeo.project(here, route.geometry)
+      let onRoute = proj.distance <= 60
+      // pastRoadEnd is recomputed every fix: leaving the road end area
+      // returns to road guidance and allows rerouting again.
+      pastRoadEnd = false
+      // Advance only by progress along the route (later leg), never just
+      // because the car passed near a maneuver.
+      if onRoute && route.maneuvers.count > 1 {
+        if stepIndex == 0 { stepIndex = 1 }
+        while stepIndex < route.maneuvers.count - 1 {
+          let mp = CarGeo.project(route.maneuvers[stepIndex].coordinate, route.geometry)
+          let later =
+            proj.segmentIndex > mp.segmentIndex
+            || (proj.segmentIndex == mp.segmentIndex && proj.along > mp.along + 30)
+          if proj.along > mp.along + 5 && later { stepIndex += 1 } else { break }
         }
-      } else {
+        while stepIndex > 1 {
+          let pp = CarGeo.project(route.maneuvers[stepIndex - 1].coordinate, route.geometry)
+          if proj.along < pp.along - 10 && proj.segmentIndex <= pp.segmentIndex {
+            stepIndex -= 1
+          } else {
+            break
+          }
+        }
+      }
+      stepIndex = min(stepIndex, max(0, route.maneuvers.count - 1))
+      let toRoadEnd = CarGeo.distance(here, route.end)
+      let nearRoadEnd =
+        toRoadEnd < 100
+        && proj.along >= CarGeo.polylineLength(route.geometry) - 200
+      if nearRoadEnd {
+        if route.offRoadMeters <= 50 {
+          if toRoadEnd < 40 && onRoute {
+            pastRoadEnd = true
+            show(session, trip, key: "arrived", symbol: sf("flag.checkered"),
+                 text: "Arrived at \(target.name)", stepDist: 0, total: 0, time: 0)
+            return
+          }
+        } else if toRoadEnd < 40 || onRoute {
+          pastRoadEnd = true
+        }
+      }
+      if !pastRoadEnd, !route.maneuvers.isEmpty {
         let step = route.maneuvers[stepIndex]
         let toStep = CarGeo.distance(here, step.coordinate)
         // Same formula as carRemaining() in lib/services/car/car_directions.dart:
@@ -919,8 +1027,16 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
           if prev.distance > 0 { approach = prev.duration * min(1, toStep / prev.distance) }
         }
         let time = approach + ahead.reduce(0) { $0 + $1.duration } + route.offRoadMeters / 1.4
-        let text = step.instruction.isEmpty ? step.road : step.instruction
-        show(session, trip, key: "step-\(stepIndex)", symbol: sf(symbolName(step.symbol)),
+        var text = step.instruction.isEmpty ? step.road : step.instruction
+        var key = "step-\(stepIndex)"
+        if rerouteInFlightIsReroute && routeInFlight {
+          text = "Recalculating…"
+          key = "recalculating"
+        } else if rerouteFailed {
+          text = "Couldn't recalculate, retrying"
+          key = "reroute-failed"
+        }
+        show(session, trip, key: key, symbol: sf(symbolName(step.symbol)),
              text: text, stepDist: toStep, total: total, time: time)
         drawGuide()
         return

@@ -15,8 +15,28 @@ import UIKit
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     registerBackupChannel(engineBridge.pluginRegistry)
     registerCameraFovChannel(engineBridge.pluginRegistry)
+    registerScreenWakeChannel(engineBridge.pluginRegistry)
     // CarPlay data bridge (lib/services/car/car_bridge.dart).
     CarBridge.shared.attach(messenger: engineBridge.applicationRegistrar.messenger())
+  }
+
+  /// Keeps the screen awake while driving directions are active.
+  /// See lib/services/screen_wake.dart.
+  private func registerScreenWakeChannel(_ registry: FlutterPluginRegistry) {
+    guard let registrar = registry.registrar(forPlugin: "AtlixScreenWake") else { return }
+    let channel = FlutterMethodChannel(
+      name: "dev.markcwatson.atlix/screen_wake",
+      binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "setEnabled", let enabled = call.arguments as? Bool else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      DispatchQueue.main.async {
+        UIApplication.shared.isIdleTimerDisabled = enabled
+      }
+      result(nil)
+    }
   }
 
   /// Rear wide camera horizontal field of view (degrees, landscape long side)

@@ -433,6 +433,59 @@ enum CarGeo {
     return best
   }
 
+  /// Where a position falls relative to a route polyline.
+  struct RouteProjection {
+    var distance: Double
+    var segmentIndex: Int
+    var along: Double
+    var segmentBearing: Double
+  }
+
+  /// Same rules as projectOnPolyline() in lib/services/car/car_directions.dart.
+  static func project(_ p: CLLocationCoordinate2D, _ line: [CLLocationCoordinate2D]) -> RouteProjection {
+    guard line.count > 1 else {
+      return RouteProjection(distance: line.first.map { distance(p, $0) } ?? .infinity, segmentIndex: 0, along: 0, segmentBearing: 0)
+    }
+    let r = 6_371_000.0, k = cos(p.latitude * .pi / 180)
+    func xy(_ c: CLLocationCoordinate2D) -> (Double, Double) {
+      ((c.longitude - p.longitude) * .pi / 180 * r * k, (c.latitude - p.latitude) * .pi / 180 * r)
+    }
+    let n = line.count - 1
+    var dist = [Double](repeating: 0, count: n)
+    var tOn = [Double](repeating: 0, count: n)
+    var lens = [Double](repeating: 0, count: n)
+    for i in 0..<n {
+      let (ax, ay) = xy(line[i]), (bx, by) = xy(line[i + 1])
+      let dx = bx - ax, dy = by - ay
+      let len2 = dx * dx + dy * dy
+      lens[i] = len2.squareRoot()
+      let t = len2 == 0 ? 0 : max(0, min(1, -(ax * dx + ay * dy) / len2))
+      tOn[i] = t
+      dist[i] = hypot(ax + t * dx, ay + t * dy)
+    }
+    var best = 0
+    for i in 1..<n where dist[i] < dist[best] - 0.5 { best = i }
+    while best < n - 1, tOn[best] >= 0.999, tOn[best + 1] > 0.001, dist[best + 1] <= dist[best] + 0.5 {
+      best += 1
+    }
+    var along = 0.0
+    for i in 0..<best { along += lens[i] }
+    along += lens[best] * tOn[best]
+    return RouteProjection(
+      distance: dist[best], segmentIndex: best, along: along,
+      segmentBearing: bearing(line[best], line[best + 1]))
+  }
+
+  static func polylineLength(_ line: [CLLocationCoordinate2D]) -> Double {
+    guard line.count > 1 else { return 0 }
+    return (0..<(line.count - 1)).reduce(0) { $0 + distance(line[$1], line[$1 + 1]) }
+  }
+
+  static func bearingDifference(_ a: Double, _ b: Double) -> Double {
+    let d = ((a - b).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+    return d > 180 ? 360 - d : d
+  }
+
   static func format(_ meters: Double, metric: Bool) -> String {
     if metric {
       return meters >= 1000 ? String(format: "%.1f km", meters / 1000) : "\(Int(meters.rounded())) m"
