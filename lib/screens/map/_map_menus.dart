@@ -51,6 +51,10 @@ extension _MapScreenMenus on _MapScreenState {
           isOn: () => mounted && _campingOverlayEnabled,
           toggle: _toggleCampingOverlay,
         ),
+        MapOverlayToggle(
+          isOn: () => mounted && _contourOverlayEnabled,
+          toggle: _toggleContourOverlay,
+        ),
       ],
       onStarted: (_) {
         if (!mounted) return;
@@ -114,7 +118,8 @@ extension _MapScreenMenus on _MapScreenState {
         _parcelOverlayEnabled ||
         _huntingUnitOverlayEnabled ||
         _trailOverlayEnabled ||
-        _campingOverlayEnabled;
+        _campingOverlayEnabled ||
+        _contourOverlayEnabled;
     return SizedBox(
       width: 44,
       height: 44,
@@ -161,6 +166,7 @@ extension _MapScreenMenus on _MapScreenState {
         huntingUnitOverlayEnabled: _huntingUnitOverlayEnabled,
         trailsEnabled: _trailOverlayEnabled,
         campsitesEnabled: _campingOverlayEnabled,
+        contoursEnabled: _contourOverlayEnabled,
         onRemoveAll: () {
           Navigator.pop(ctx);
           _closeMapMenu();
@@ -199,6 +205,11 @@ extension _MapScreenMenus on _MapScreenState {
           Navigator.pop(ctx);
           _closeMapMenu();
           _toggleCampingOverlay();
+        },
+        onContours: () {
+          Navigator.pop(ctx);
+          _closeMapMenu();
+          _toggleContourOverlay();
         },
         onUpgrade: () {
           Navigator.pop(ctx);
@@ -394,6 +405,7 @@ extension _MapScreenMenus on _MapScreenState {
             _huntingUnitOverlayEnabled ||
             _trailOverlayEnabled ||
             _campingOverlayEnabled ||
+            _contourOverlayEnabled ||
             _measuring;
         return MapExpandableMenu(
           side: MapMenuSide.right,

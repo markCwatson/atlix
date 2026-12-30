@@ -107,6 +107,7 @@ bool isValidSettingValue(String box, String key, Object? value) {
       case 'settings/gps_hud_visible':
       case 'settings/gps_hud_collapsed':
       case 'settings/low_power_mode':
+      case 'settings/contour_lines_enabled':
         return value is bool;
       case 'profiles/active_index':
         return value is String && (int.tryParse(value) ?? -1) >= 0;

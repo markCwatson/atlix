@@ -10,6 +10,7 @@ import 'hunting_unit_pack_service.dart';
 import 'trail_pack_service.dart';
 import 'parcel_pack_service.dart';
 import 'setback_pack_service.dart';
+import 'contour_layer.dart';
 
 /// Progress callback for offline tile region downloads.
 typedef OfflineProgressCallback =
@@ -131,36 +132,13 @@ class OfflineRegionService {
       ],
     };
 
-    // Tileset descriptors — satellite streets style + 3D terrain DEM + custom overlays
-    final descriptors = <TilesetDescriptorOptions>[
-      TilesetDescriptorOptions(
-        styleURI: MapboxStyles.SATELLITE_STREETS,
-        minZoom: minZoom,
-        maxZoom: maxZoom,
-        pixelRatio: 2.0,
-        stylePackOptions: StylePackLoadOptions(acceptExpired: true),
-      ),
-      // 3D terrain elevation DEM tiles for offline elevation & contour lines
-      TilesetDescriptorOptions(
-        styleURI: MapboxStyles.SATELLITE_STREETS,
-        minZoom: minZoom,
-        maxZoom: maxZoom > 14 ? 14 : maxZoom,
-        tilesets: const ['mapbox://mapbox.mapbox-terrain-dem-v1'],
-      ),
-    ];
-
-    // Legacy setback tileset (fallback while packs roll out), if configured
-    final setbackTileset = AppConfig.setbackTilesetId;
-    if (setbackTileset.isNotEmpty) {
-      descriptors.add(
-        TilesetDescriptorOptions(
-          styleURI: MapboxStyles.SATELLITE_STREETS,
-          minZoom: minZoom,
-          maxZoom: maxZoom,
-          tilesets: ['mapbox://$setbackTileset'],
-        ),
-      );
-    }
+    // Tileset descriptors — satellite streets style + 3D terrain DEM +
+    // contour lines + custom overlays
+    final descriptors = tilesetDescriptors(
+      minZoom: minZoom,
+      maxZoom: maxZoom,
+      setbackTileset: AppConfig.setbackTilesetId,
+    );
 
     final loadOptions = TileRegionLoadOptions(
       geometry: regionGeometry ?? geometry,
@@ -187,6 +165,55 @@ class OfflineRegionService {
             }
           : null,
     );
+  }
+
+  /// The tilesets an offline region download includes: the satellite-streets
+  /// style tiles, the 3D terrain DEM, the topographic contour lines
+  /// (Mapbox Terrain v2), and the legacy setback tileset if configured.
+  @visibleForTesting
+  static List<TilesetDescriptorOptions> tilesetDescriptors({
+    required int minZoom,
+    required int maxZoom,
+    String setbackTileset = '',
+  }) {
+    final descriptors = <TilesetDescriptorOptions>[
+      TilesetDescriptorOptions(
+        styleURI: MapboxStyles.SATELLITE_STREETS,
+        minZoom: minZoom,
+        maxZoom: maxZoom,
+        pixelRatio: 2.0,
+        stylePackOptions: StylePackLoadOptions(acceptExpired: true),
+      ),
+      // 3D terrain elevation DEM tiles for offline 3D terrain
+      TilesetDescriptorOptions(
+        styleURI: MapboxStyles.SATELLITE_STREETS,
+        minZoom: minZoom,
+        maxZoom: maxZoom > 14 ? 14 : maxZoom,
+        tilesets: const ['mapbox://mapbox.mapbox-terrain-dem-v1'],
+      ),
+      // Topographic contour lines (Mapbox Terrain v2 vector tiles)
+      TilesetDescriptorOptions(
+        styleURI: MapboxStyles.SATELLITE_STREETS,
+        minZoom: minZoom,
+        maxZoom: maxZoom > ContourLayer.maxDataZoom
+            ? ContourLayer.maxDataZoom
+            : maxZoom,
+        tilesets: const [ContourLayer.contourTileset],
+      ),
+    ];
+
+    // Legacy setback tileset (fallback while packs roll out), if configured
+    if (setbackTileset.isNotEmpty) {
+      descriptors.add(
+        TilesetDescriptorOptions(
+          styleURI: MapboxStyles.SATELLITE_STREETS,
+          minZoom: minZoom,
+          maxZoom: maxZoom,
+          tilesets: ['mapbox://$setbackTileset'],
+        ),
+      );
+    }
+    return descriptors;
   }
 
   /// List all downloaded tile regions.

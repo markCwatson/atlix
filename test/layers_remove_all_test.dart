@@ -15,17 +15,19 @@ LayersMenuSheet _sheet({
   huntingUnitOverlayEnabled: on.contains('units'),
   trailsEnabled: on.contains('trails'),
   campsitesEnabled: on.contains('campsites'),
+  contoursEnabled: on.contains('contours'),
   onLandOverlay: () {},
   onSetbacks: () {},
   onPropertyLines: () {},
   onHuntingUnits: () {},
   onTrails: () {},
   onCampsites: () {},
+  onContours: () {},
   onUpgrade: () {},
   onRemoveAll: onRemoveAll,
 );
 
-const _all = ['land', 'setbacks', 'property', 'units', 'trails', 'campsites'];
+const _all = ['land', 'setbacks', 'property', 'units', 'trails', 'campsites', 'contours'];
 const _button = Key('layers-remove-all');
 
 Future<void> _open(WidgetTester tester, Widget sheet, {Size? size}) async {
@@ -58,7 +60,7 @@ void main() {
     for (final o in _all) {
       expect(_sheet(on: {o}).activeCount, 1, reason: o);
     }
-    expect(_sheet(on: _all.toSet()).activeCount, 6);
+    expect(_sheet(on: _all.toSet()).activeCount, 7);
     expect(_sheet(on: {'units'}, hunting: false).activeCount, 1);
   });
 
