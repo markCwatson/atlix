@@ -97,10 +97,23 @@ class NavigateSearchScreen(
             val here = renderer.last
             val metric = CarBridge.snapshot.metric
             results.take(contentLimit()).forEach { r ->
-                val d = here?.let { CarGeo.format(CarGeo.distance(it, r.pos), metric) }
-                val sub = listOfNotNull(d, r.subtitle.ifBlank { null }).joinToString(" · ")
-                val row = Row.Builder().setTitle(r.name)
-                if (sub.isNotBlank()) row.addText(sub)
+                val row = Row.Builder()
+                    .setTitle(r.name)
+                    .setBrowsable(true)
+                if (here != null) {
+                    val meters = CarGeo.distance(here, r.pos)
+                    val tail = r.subtitle.ifBlank { null }?.let { " · $it" }.orEmpty()
+                    val span = SpannableString(" $tail")
+                    span.setSpan(
+                        DistanceSpan.create(carDistance(meters, metric)),
+                        0,
+                        1,
+                        Spannable.SPAN_INCLUSIVE_INCLUSIVE,
+                    )
+                    row.addText(span)
+                } else if (r.subtitle.isNotBlank()) {
+                    row.addText(r.subtitle)
+                }
                 items.addItem(
                     row.setMetadata(
                         Metadata.Builder().setPlace(
@@ -164,19 +177,8 @@ class NavigatePreviewScreen(
         }
     }
 
-    private fun carDistance(rawMeters: Double, metric: Boolean): Distance {
-        val m = if (rawMeters.isFinite() && rawMeters >= 0.0) rawMeters else 0.0
-        return if (metric) {
-            if (m >= 1000) Distance.create(m / 1000.0, Distance.UNIT_KILOMETERS)
-            else Distance.create(m, Distance.UNIT_METERS)
-        } else {
-            val mi = m / 1609.344
-            if (mi >= 0.2) Distance.create(mi, Distance.UNIT_MILES)
-            else Distance.create(m * 3.28084, Distance.UNIT_FEET)
-        }
-    }
-
-    override fun onGetTemplate(): Template {
+    // uses internal carDistance helper
+        override fun onGetTemplate(): Template {
         val builder = RoutePreviewNavigationTemplate.Builder()
             .setTitle(target.name)
             .setHeaderAction(Action.BACK)
@@ -238,5 +240,17 @@ class NavigatePreviewScreen(
             .setItemList(itemList)
             .setNavigateAction(navAction)
             .build()
+    }
+}
+
+internal fun carDistance(rawMeters: Double, metric: Boolean): Distance {
+    val m = if (rawMeters.isFinite() && rawMeters >= 0.0) rawMeters else 0.0
+    return if (metric) {
+        if (m >= 1000) Distance.create(m / 1000.0, Distance.UNIT_KILOMETERS)
+        else Distance.create(m, Distance.UNIT_METERS)
+    } else {
+        val mi = m / 1609.344
+        if (mi >= 0.2) Distance.create(mi, Distance.UNIT_MILES)
+        else Distance.create(m * 3.28084, Distance.UNIT_FEET)
     }
 }
