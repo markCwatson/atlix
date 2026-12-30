@@ -80,7 +80,7 @@ class CarNavigateScreensTest {
         val tpl = screen.onGetTemplate() as PlaceListNavigationTemplate
         assertFalse(tpl.isLoading)
         assertTrue(tpl.itemList!!.items.isEmpty())
-        assertEquals("No results for "ZzzNowhere"", tpl.itemList!!.noItemsMessage.toString())
+        assertEquals("No results for \"ZzzNowhere\"", tpl.itemList!!.noItemsMessage.toString())
     }
 
     @Test

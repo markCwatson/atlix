@@ -92,7 +92,7 @@ class NavigateSearchScreen(
 
         val items = ItemList.Builder()
         if (results.isEmpty()) {
-            items.setNoItemsMessage("No results for "${request.query}"")
+            items.setNoItemsMessage("No results for \"${request.query}\"")
         } else {
             val here = renderer.last
             val metric = CarBridge.snapshot.metric
