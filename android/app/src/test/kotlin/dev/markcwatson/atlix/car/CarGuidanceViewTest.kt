@@ -80,6 +80,33 @@ class CarGuidanceViewTest {
     }
 
     @Test
+    fun keepsVehicleOnScreenWithExtremeVisibleAreas() {
+        val areas = listOf(null, Rect(0, 0, 800, 480), Rect(790, 0, 800, 480), Rect(0, 0, 10, 480),
+            Rect(780, 470, 790, 475), Rect(400, 0, 401, 480))
+        for (a in areas) {
+            for (rtl in listOf(false, true)) {
+                val p = CarGuidanceView.guidancePadding(800.0, 480.0, a, rtl)
+                val (x, y) = CarGuidanceView.cameraPoint(800.0, 480.0, p)
+                assertTrue("$a $rtl x=$x", x > 0 && x < 800)
+                assertTrue("$a $rtl y=$y", y > 0 && y < 480)
+            }
+        }
+        val p = CarGuidanceView.guidancePadding(800.0, 480.0, Rect(700, 0, 800, 480))
+        assertEquals(400.0, CarGuidanceView.cameraPoint(800.0, 480.0, p).first, 0.01)
+    }
+
+    @Test
+    fun remainingRouteAlwaysEndsAtTheDestination() {
+        for (i in 0 until 10) {
+            val here = LatLon(44.65005, -63.60 + i * 0.002 + 0.0005)
+            val ahead = CarGuidanceView.remainingRoute(here, route)
+            assertTrue(ahead.size >= 2)
+            assertEquals(route.last().lon, ahead.last().lon, 1e-9)
+            assertTrue(ahead.first().lon >= here.lon - 1e-6)
+        }
+    }
+
+    @Test
     fun shorterInstructionVariants() {
         assertEquals(
             listOf("Turn left onto Lucasville Road.", "Turn left"),

@@ -567,14 +567,14 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
       // Hide the part of the route already driven: draw from the vehicle's
       // snapped position to the end (whole route while off route).
       let ahead = CarGuidanceView.remainingRoute(from: here, line: route.geometry)
-      guard ahead.count >= 2 else {
-        guideLine?.annotations = []
-        return
+      // At the very end of the road nothing is left ahead; skip the blue
+      // line but still draw the off-road leg below.
+      if ahead.count >= 2 {
+        var l = PolylineAnnotation(lineCoordinates: ahead)
+        l.lineColor = StyleColor(.systemBlue)
+        l.lineWidth = 7
+        lines.append(l)
       }
-      var l = PolylineAnnotation(lineCoordinates: ahead)
-      l.lineColor = StyleColor(.systemBlue)
-      l.lineWidth = 7
-      lines.append(l)
       if route.offRoadMeters > 50 {
         var o = PolylineAnnotation(lineCoordinates: [route.end, target.coordinate])
         o.lineColor = StyleColor(.systemYellow)

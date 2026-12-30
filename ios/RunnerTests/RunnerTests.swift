@@ -125,6 +125,35 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(pt.x, (400 + 800) / 2, accuracy: 0.01)
   }
 
+  func testGuidancePaddingKeepsVehicleOnScreenWithExtremeInsets() {
+    let cases: [(Double, Double, Double, Double)] = [
+      (0, 0, 0, 0), (0, 790, 0, 0), (0, 0, 0, 790), (470, 780, 470, 780), (0, 400, 0, 399),
+    ]
+    for (t, l, b, r) in cases {
+      let p = CarGuidanceView.guidancePadding(
+        width: 800, height: 480, safeTop: t, safeLeft: l, safeBottom: b, safeRight: r)
+      let pt = CarGuidanceView.cameraPoint(width: 800, height: 480, padding: p)
+      XCTAssertGreaterThan(pt.x, 0, "\(t) \(l) \(b) \(r)")
+      XCTAssertLessThan(pt.x, 800)
+      XCTAssertGreaterThan(pt.y, 0)
+      XCTAssertLessThan(pt.y, 480)
+    }
+    // Very large left inset leaves too little open area: fall back to the middle.
+    let p = CarGuidanceView.guidancePadding(
+      width: 800, height: 480, safeTop: 0, safeLeft: 700, safeBottom: 0, safeRight: 0)
+    XCTAssertEqual(CarGuidanceView.cameraPoint(width: 800, height: 480, padding: p).x, 400, accuracy: 0.01)
+  }
+
+  func testRemainingRouteNeverDropsTheDestinationBeforeTheEnd() {
+    for i in 0..<10 {
+      let here = CLLocationCoordinate2D(latitude: 44.65005, longitude: -63.60 + Double(i) * 0.002 + 0.0005)
+      let ahead = CarGuidanceView.remainingRoute(from: here, line: eastRoute)
+      XCTAssertGreaterThanOrEqual(ahead.count, 2)
+      XCTAssertEqual(ahead.last!.longitude, eastRoute.last!.longitude, accuracy: 1e-9)
+      XCTAssertGreaterThanOrEqual(ahead.first!.longitude, here.longitude - 1e-6)
+    }
+  }
+
   func testInstructionVariantsOfferShorterText() {
     XCTAssertEqual(
       CarGuidanceView.instructionVariants("Turn left onto Lucasville Road."),
