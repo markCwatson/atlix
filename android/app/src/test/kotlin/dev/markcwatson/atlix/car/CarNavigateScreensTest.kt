@@ -177,4 +177,27 @@ class CarNavigateScreensTest {
         tpl.navigateAction!!.onClickDelegate!!.sendClick(noOpDone)
         assertTrue(started)
     }
+
+    @Test
+    fun parsesAndroidNavigateIntentsAndIgnoresLauncherIntents() {
+        val searchIntent = android.content.Intent(
+            androidx.car.app.CarContext.ACTION_NAVIGATE,
+            android.net.Uri.parse("geo:0,0?q=Halifax+Citadel"),
+        )
+        assertEquals(
+            NavigateRequest.Search("Halifax Citadel", bias = null),
+            CarNavigateIntent.parse(searchIntent),
+        )
+
+        val coordIntent = android.content.Intent(
+            androidx.car.app.CarContext.ACTION_NAVIGATE,
+            android.net.Uri.parse("geo:0,0?q=44.6476,-63.5803(Halifax+Citadel)"),
+        )
+        val parsedCoord = CarNavigateIntent.parse(coordIntent) as NavigateRequest.Coordinates
+        assertEquals("Halifax Citadel", parsedCoord.displayName)
+        assertEquals(44.6476, parsedCoord.lat, 1e-6)
+
+        val mainIntent = android.content.Intent(android.content.Intent.ACTION_MAIN)
+        assertNull(CarNavigateIntent.parse(mainIntent))
+    }
 }

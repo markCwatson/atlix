@@ -341,7 +341,8 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
     }
 
     private fun startNavigationInternal(t: CarTarget, preloadedRoute: CarRouteData? = null) {
-        target = t; route = preloadedRoute; stepIndex = 0
+        CarBridge.cancelRouteRequests()
+        target = t; route = preloadedRoute; step = null; stepIndex = 0
         pastRoadEnd = false; routeFresh = (preloadedRoute != null); routeInFlight = false
         nextRouteAttempt = 0L; routeBackoffMs = 15_000L
         nav.navigationStarted()
