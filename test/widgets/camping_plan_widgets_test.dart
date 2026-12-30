@@ -166,8 +166,14 @@ void main() {
     expectWeather('2', 6);
     expect(find.text('Forecast closer to the date'), findsOneWidget);
 
+    // Two weeks out is inside the 16-day window, so the camps are fetched;
+    // this test's forecast only covers 7 days, so the nights still say later.
     weatherCalls.clear();
     await open(tester, campingPlan(start: DateTime(2027, 1, 10)));
+    expect(weatherCalls, isNotEmpty);
+
+    weatherCalls.clear();
+    await open(tester, campingPlan(start: DateTime(2027, 1, 20)));
     expect(
       find.text('Forecast closer to the date'),
       findsNWidgets(3),

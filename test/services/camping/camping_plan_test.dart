@@ -85,10 +85,16 @@ void main() {
       expect(w(-30), CampingForecastWindow.past);
       expect(w(0), CampingForecastWindow.inRange);
       expect(w(6), CampingForecastWindow.inRange);
-      expect(w(7), CampingForecastWindow.beyond);
-      expect(w(10), CampingForecastWindow.beyond);
+      // Camping trips use the provider's full 16-day window.
+      expect(w(7), CampingForecastWindow.inRange);
+      expect(w(15), CampingForecastWindow.inRange);
+      expect(w(16), CampingForecastWindow.beyond);
       expect(
         CampingForecast.mayBeForecast(campingAddDays(today, 10), today),
+        isTrue,
+      );
+      expect(
+        CampingForecast.mayBeForecast(campingAddDays(today, 17), today),
         isFalse,
       );
       expect(CampingForecast.mayBeForecast(null, today), isFalse);

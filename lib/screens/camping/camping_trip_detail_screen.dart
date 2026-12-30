@@ -28,6 +28,7 @@ import '../../widgets/app_notification.dart';
 import '../../widgets/camping/camping_extras.dart';
 import '../../widgets/camping/camping_trip_photos.dart';
 import '../../widgets/camping/camping_trip_status.dart';
+import '../../widgets/camping/camping_trip_weather_section.dart';
 import '../../widgets/sky/tonights_sky_card.dart';
 import '../offline_regions_screen.dart';
 import '../sky/star_finder_screen.dart';
@@ -168,6 +169,84 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
     await _storage.saveTrip(updated);
   }
 
+  // ---------------------------------------------------------------------
+  // Trip Weather section
+  // ---------------------------------------------------------------------
+
+  bool _checkingTripWeather = false;
+
+  Map<String, TripWeatherFetch> _tripWeatherStates() => {
+    for (final e in _fetchState.entries)
+      e.key: switch (e.value) {
+        _FetchState.loading => TripWeatherFetch.loading,
+        _FetchState.ok => TripWeatherFetch.ok,
+        _FetchState.failed => TripWeatherFetch.failed,
+      },
+  };
+
+  /// "Check for forecast": fetches every camp again, including nights beyond
+  /// the window in case it has moved on, and saves what the forecast covers
+  /// into the trip's per-night weather.
+  Future<void> _checkTripWeather() async {
+    if (_checkingTripWeather) return;
+    setState(() => _checkingTripWeather = true);
+    try {
+      _forecasts.clear();
+      _fetchState.clear();
+      _fetchedAt.clear();
+      if (widget.fetchWeather == null) {
+        LocationWeatherService.instance.clearCache();
+      }
+      final weatherGen = ++_weatherGen;
+      final weatherFetcher =
+          widget.fetchWeather ?? CampingForecast.fetch;
+      final spots = <String, CampingTripNight>{};
+      if (!_trip.isCompleted) {
+        for (final n in _trip.nights) {
+          spots[_spot(n)] = n;
+        }
+      }
+      if (spots.isNotEmpty) {
+        _fetchState.addAll({
+          for (final k in spots.keys) k: _FetchState.loading,
+        });
+        await awaitOrNull(
+          Future.wait([
+            for (final entry in spots.entries)
+              () async {
+                LocationWeather? w;
+                try {
+                  w = await weatherFetcher(entry.value.lat, entry.value.lon);
+                } catch (_) {}
+                if (weatherGen != _weatherGen) return;
+                if (w != null && w.daily.isNotEmpty) {
+                  _forecasts[entry.key] = w;
+                  _fetchedAt[entry.key] = _now;
+                  _fetchState[entry.key] = _FetchState.ok;
+                } else {
+                  _fetchState[entry.key] = _FetchState.failed;
+                }
+              }(),
+          ]),
+          const Duration(seconds: 20),
+        );
+        if (mounted && weatherGen == _weatherGen) await _storeWeather();
+      }
+    } finally {
+      if (mounted) setState(() => _checkingTripWeather = false);
+    }
+  }
+
+  Widget _buildTripWeather() => CampingTripWeatherSection(
+    trip: _trip,
+    units: widget.units,
+    now: _now,
+    fetched: _forecasts,
+    fetchStates: _tripWeatherStates(),
+    checking: _checkingTripWeather,
+    onCheck: () => unawaited(_checkTripWeather()),
+  );
+
   Future<void> _saveNights(CampingTrip updated) async {
     await _save(updated.withoutStaleWeather());
     if (mounted) await _refreshEnrichments();
@@ -185,7 +264,7 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
     if (_trip.isCompleted) return;
     final weatherGen = ++_weatherGen;
     final weatherFetcher =
-        widget.fetchWeather ?? LocationWeatherService.instance.fetch;
+        widget.fetchWeather ?? CampingForecast.fetch;
     final spots = <String, CampingTripNight>{};
     for (var i = 0; i < _trip.nights.length; i++) {
       final n = _trip.nights[i];
@@ -1586,7 +1665,7 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
             child: ListView.builder(
               padding: const EdgeInsets.all(16),
               physics: const AlwaysScrollableScrollPhysics(),
-              itemCount: nightItems + 2,
+              itemCount: nightItems + 3,
               itemBuilder: (context, index) {
                 if (index == nightItems) {
                   return Padding(
@@ -1603,19 +1682,27 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
                     ),
                   );
                 }
-                if (index > nightItems) return _buildPhotosCard();
+                if (index == nightItems + 1) return _buildPhotosCard();
+                // The trip Weather section follows the nights, so the night
+                // cards keep their place on screen.
+                if (index > nightItems + 1) {
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: _buildTripWeather(),
+                  );
+                }
                 if (index == 0) {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: _trip.isCompleted
-                        ? Column(
-                            children: [
-                              _buildSummaryCard(),
-                              const SizedBox(height: 8),
-                              _buildPlanCard(),
-                            ],
-                          )
-                        : _buildPlanCard(),
+                    child: Column(
+                      children: [
+                        if (_trip.isCompleted) ...[
+                          _buildSummaryCard(),
+                          const SizedBox(height: 8),
+                        ],
+                        _buildPlanCard(),
+                      ],
+                    ),
                   );
                 }
                 if (_trip.nights.isEmpty) {

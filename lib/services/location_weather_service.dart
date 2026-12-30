@@ -30,10 +30,15 @@ class LocationWeatherService {
     : _client = client,
       _clock = clock ?? DateTime.now;
 
-  static String cacheKey(double lat, double lon) =>
-      '${(lat / gridDeg).round()}:${(lon / gridDeg).round()}';
+  static String cacheKey(double lat, double lon, {int forecastDays = 7}) =>
+      '${(lat / gridDeg).round()}:${(lon / gridDeg).round()}'
+      '${forecastDays == 7 ? '' : ':d$forecastDays'}';
 
-  static Uri buildUri(double lat, double lon) => Uri.parse(
+  static Uri buildUri(
+    double lat,
+    double lon, {
+    int forecastDays = 7,
+  }) => Uri.parse(
     '$baseUrl?latitude=${lat.toStringAsFixed(4)}'
     '&longitude=${lon.toStringAsFixed(4)}'
     '&current=temperature_2m,apparent_temperature,weather_code,precipitation,'
@@ -43,31 +48,43 @@ class LocationWeatherService {
     'surface_pressure,cloud_cover,is_day'
     '&daily=temperature_2m_max,temperature_2m_min,weather_code,'
     'precipitation_sum'
-    '&forecast_days=7&timezone=auto',
+    '&forecast_days=$forecastDays&timezone=auto',
   );
 
   /// Fresh cached weather for the cell containing [lat]/[lon], if any.
-  LocationWeather? peek(double lat, double lon) {
-    final hit = _cache[cacheKey(lat, lon)];
+  LocationWeather? peek(double lat, double lon, {int forecastDays = 7}) {
+    final hit = _cache[cacheKey(lat, lon, forecastDays: forecastDays)];
     if (hit == null) return null;
     if (_clock().difference(hit.at) >= cacheTtl) return null;
     return hit.data;
   }
 
   /// Fetches (or returns cached) weather. Null when offline / on error.
-  Future<LocationWeather?> fetch(double lat, double lon) {
-    final cached = peek(lat, lon);
+  /// [forecastDays] is 7 by default; Open-Meteo allows up to 16. Camping
+  /// trips ask for 16.
+  Future<LocationWeather?> fetch(
+    double lat,
+    double lon, {
+    int forecastDays = 7,
+  }) {
+    final cached = peek(lat, lon, forecastDays: forecastDays);
     if (cached != null) return Future.value(cached);
-    final key = cacheKey(lat, lon);
-    return _inFlight[key] ??= _load(lat, lon, key).whenComplete(() {
+    final key = cacheKey(lat, lon, forecastDays: forecastDays);
+    return _inFlight[key] ??= _load(lat, lon, key, forecastDays: forecastDays)
+        .whenComplete(() {
       // Block body: returning the removed Future would deadlock.
       _inFlight.remove(key);
     });
   }
 
-  Future<LocationWeather?> _load(double lat, double lon, String key) async {
+  Future<LocationWeather?> _load(
+    double lat,
+    double lon,
+    String key, {
+    int forecastDays = 7,
+  }) async {
     try {
-      final uri = buildUri(lat, lon);
+      final uri = buildUri(lat, lon, forecastDays: forecastDays);
       final client = _client;
       final response = await (client != null ? client.get(uri) : http.get(uri))
           .timeout(timeout);

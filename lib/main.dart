@@ -46,6 +46,7 @@ import 'services/track_service.dart';
 import 'services/trip_service.dart';
 import 'services/low_power_prefs.dart';
 import 'services/units_service.dart';
+import 'services/camping/camping_trip_weather_sync.dart';
 import 'services/weather_service.dart';
 import 'widgets/app_notification.dart';
 import 'widgets/app_restarter.dart';
@@ -118,6 +119,9 @@ void main() async {
   MapboxMapsOptions.setTileStoreUsageMode(TileStoreUsageMode.READ_AND_UPDATE);
 
   await OnDeviceDataNotice.prepare();
+
+  // Camping trips fetch their forecast in the background when saved.
+  CampingTripWeatherSync.instance.enabled = true;
 
   runApp(
     AppRestarter(
