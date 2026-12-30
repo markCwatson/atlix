@@ -1,3 +1,4 @@
+import CoreLocation
 import Flutter
 @testable import Runner
 import UIKit
@@ -75,6 +76,89 @@ class RunnerTests: XCTestCase {
     ])
     XCTAssertEqual(snap.recordingStatus, "stopped")
     XCTAssertTrue(snap.recordingTrack.isEmpty)
+  }
+
+
+  // MARK: CarPlay / Android Auto guidance view
+
+  private var eastRoute: [CLLocationCoordinate2D] {
+    (0...10).map { CLLocationCoordinate2D(latitude: 44.65, longitude: -63.60 + Double($0) * 0.002) }
+  }
+
+  func testRemainingRouteHidesThePartAlreadyDriven() {
+    let here = CLLocationCoordinate2D(latitude: 44.6501, longitude: -63.595)
+    let ahead = CarGuidanceView.remainingRoute(from: here, line: eastRoute)
+    XCTAssertGreaterThanOrEqual(ahead.count, 2)
+    XCTAssertEqual(ahead[0].latitude, 44.65, accuracy: 1e-6)
+    XCTAssertEqual(ahead[0].longitude, -63.595, accuracy: 1e-5)
+    XCTAssertTrue(ahead.dropFirst().allSatisfy { $0.longitude > -63.595 })
+    XCTAssertEqual(ahead.last!.longitude, eastRoute.last!.longitude, accuracy: 1e-9)
+  }
+
+  func testRemainingRouteKeepsWholeRouteWhenOffRoute() {
+    let off = CLLocationCoordinate2D(latitude: 44.6520, longitude: -63.595)
+    let ahead = CarGuidanceView.remainingRoute(from: off, line: eastRoute)
+    XCTAssertEqual(ahead.count, eastRoute.count)
+  }
+
+  func testGuidancePaddingCentresVehicleBetweenCardAndRightEdge() {
+    // Small 800x480 screen, card ends at x = 380.
+    let p = CarGuidanceView.guidancePadding(
+      width: 800, height: 480, safeTop: 0, safeLeft: 380, safeBottom: 0, safeRight: 0)
+    let pt = CarGuidanceView.cameraPoint(width: 800, height: 480, padding: p)
+    XCTAssertEqual(pt.x, 380 + (800 - 380) / 2, accuracy: 0.01)
+    XCTAssertEqual(pt.y, 480 * 0.60, accuracy: 0.01)
+  }
+
+  func testGuidancePaddingUsesSafeAreaOnWideScreen() {
+    let p = CarGuidanceView.guidancePadding(
+      width: 1280, height: 720, safeTop: 60, safeLeft: 520, safeBottom: 0, safeRight: 80)
+    let pt = CarGuidanceView.cameraPoint(width: 1280, height: 720, padding: p)
+    XCTAssertEqual(pt.x, (520 + 1200) / 2, accuracy: 0.01)
+    XCTAssertEqual(pt.y, 60 + (720 - 60) * 0.60, accuracy: 0.01)
+  }
+
+  func testGuidancePaddingEstimatesCardWhenSafeAreaDoesNotShowIt() {
+    let p = CarGuidanceView.guidancePadding(
+      width: 800, height: 480, safeTop: 0, safeLeft: 0, safeBottom: 0, safeRight: 0)
+    let pt = CarGuidanceView.cameraPoint(width: 800, height: 480, padding: p)
+    XCTAssertEqual(pt.x, (400 + 800) / 2, accuracy: 0.01)
+  }
+
+  func testGuidancePaddingKeepsVehicleOnScreenWithExtremeInsets() {
+    let cases: [(Double, Double, Double, Double)] = [
+      (0, 0, 0, 0), (0, 790, 0, 0), (0, 0, 0, 790), (470, 780, 470, 780), (0, 400, 0, 399),
+    ]
+    for (t, l, b, r) in cases {
+      let p = CarGuidanceView.guidancePadding(
+        width: 800, height: 480, safeTop: t, safeLeft: l, safeBottom: b, safeRight: r)
+      let pt = CarGuidanceView.cameraPoint(width: 800, height: 480, padding: p)
+      XCTAssertGreaterThan(pt.x, 0, "\(t) \(l) \(b) \(r)")
+      XCTAssertLessThan(pt.x, 800)
+      XCTAssertGreaterThan(pt.y, 0)
+      XCTAssertLessThan(pt.y, 480)
+    }
+    // Very large left inset leaves too little open area: fall back to the middle.
+    let p = CarGuidanceView.guidancePadding(
+      width: 800, height: 480, safeTop: 0, safeLeft: 700, safeBottom: 0, safeRight: 0)
+    XCTAssertEqual(CarGuidanceView.cameraPoint(width: 800, height: 480, padding: p).x, 400, accuracy: 0.01)
+  }
+
+  func testRemainingRouteNeverDropsTheDestinationBeforeTheEnd() {
+    for i in 0..<10 {
+      let here = CLLocationCoordinate2D(latitude: 44.65005, longitude: -63.60 + Double(i) * 0.002 + 0.0005)
+      let ahead = CarGuidanceView.remainingRoute(from: here, line: eastRoute)
+      XCTAssertGreaterThanOrEqual(ahead.count, 2)
+      XCTAssertEqual(ahead.last!.longitude, eastRoute.last!.longitude, accuracy: 1e-9)
+      XCTAssertGreaterThanOrEqual(ahead.first!.longitude, here.longitude - 1e-6)
+    }
+  }
+
+  func testInstructionVariantsOfferShorterText() {
+    XCTAssertEqual(
+      CarGuidanceView.instructionVariants("Turn left onto Lucasville Road."),
+      ["Turn left onto Lucasville Road.", "Turn left"])
+    XCTAssertEqual(CarGuidanceView.instructionVariants("Recalculating…"), ["Recalculating…"])
   }
 
 }

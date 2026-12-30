@@ -435,7 +435,7 @@ void main() {
       // 3. CPManeuver with symbolImage, instructionVariants, initialTravelEstimates & checkered flag
       expect(swift, contains('CPManeuver()'));
       expect(swift, contains('m.symbolImage = symbol'));
-      expect(swift, contains('m.instructionVariants = [text]'));
+      expect(swift, contains('m.instructionVariants = CarGuidanceView.instructionVariants(text)'));
       expect(swift, contains('m.initialTravelEstimates = stepEst'));
       expect(swift, contains('flag.checkered'));
       // 4. session.upcomingManeuvers & live updateEstimates(_:for:)
