@@ -1,12 +1,22 @@
+import '../location_weather_service.dart';
 import '../../models/camping_trip.dart';
 import '../../models/location_weather.dart';
 
-/// Where a night's date sits relative to the 7-day forecast.
+/// Where a night's date sits relative to the forecast window.
 enum CampingForecastWindow { undated, past, inRange, beyond }
 
 class CampingForecast {
-  /// Open-Meteo daily forecast length used by LocationWeatherService.
-  static const int forecastDays = 7;
+  /// Open-Meteo daily forecast length used for camping trips: the provider's
+  /// full window, today plus the next 15 days.
+  static const int forecastDays = 16;
+
+  /// Fetches a camp's 16-day forecast with the shared weather service.
+  static Future<LocationWeather?> fetch(double lat, double lon) =>
+      LocationWeatherService.instance.fetch(
+        lat,
+        lon,
+        forecastDays: forecastDays,
+      );
 
   /// Whole calendar days from [from] to [to].
   static int daysBetween(DateTime from, DateTime to) => DateTime.utc(

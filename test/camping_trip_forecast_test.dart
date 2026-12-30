@@ -1,13 +1,18 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:atlix/models/camping_trip.dart';
+import 'package:atlix/models/location_weather.dart';
 import 'package:atlix/screens/camping/camping_trip_detail_screen.dart';
 import 'package:atlix/services/camping/camping_forecast.dart';
+import 'package:atlix/services/camping/camping_trip_weather_sync.dart';
+import 'package:atlix/services/location_weather_service.dart';
 import 'package:atlix/services/camping/camping_storage_service.dart';
 import 'package:atlix/services/units.dart';
 import 'package:atlix/widgets/camping/camping_trip_weather_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 
 import 'camping_plan_fixtures.dart';
 
@@ -41,6 +46,29 @@ Future<void> settle(WidgetTester tester) async {
 
 final now = DateTime(2026, 12, 30, 10);
 
+/// A 16-day forecast starting on [first], like the camping fetch returns.
+LocationWeather forecast16(DateTime first) {
+  final base = campingForecast(first);
+  return LocationWeather(
+    latitude: base.latitude,
+    longitude: base.longitude,
+    utcOffsetSeconds: base.utcOffsetSeconds,
+    pressureTrend: base.pressureTrend,
+    current: base.current,
+    hourly: base.hourly,
+    daily: [
+      for (var d = 0; d < 16; d++)
+        DailyWeather(
+          dateKey: campingDateKey(campingAddDays(first, d)),
+          highF: 30.0 + d,
+          lowF: 15.0 + d,
+          weatherCode: 0,
+          precipitationIn: 0,
+        ),
+    ],
+  );
+}
+
 CampingTripNight night(int n, {double? lat}) => CampingTripNight(
   id: 'n$n',
   nightNumber: n,
@@ -50,13 +78,14 @@ CampingTripNight night(int n, {double? lat}) => CampingTripNight(
 );
 
 CampingTrip trip({
+  String id = 'trip-1',
   bool dated = true,
   int nights = 2,
   DateTime? startDate,
   CampingTripStatus status = CampingTripStatus.planned,
   List<CampingNightWeather> weather = const [],
 }) => CampingTrip(
-  id: 'trip-1',
+  id: id,
   name: 'Winter Camp',
   startDate: startDate ?? (dated ? DateTime(2027, 1, 1) : null),
   nights: [for (var i = 1; i <= nights; i++) night(i)],
@@ -85,16 +114,16 @@ List<CampingNightWeather> savedFor(CampingTrip t, {DateTime? fetchedAt}) => [
 ];
 
 void main() {
-  test('available-on is the first day of the 7-day window', () {
-    expect(CampingForecast.forecastDays, 7);
+  test('available-on is the first day of the 16-day window', () {
+    expect(CampingForecast.forecastDays, 16);
     expect(
       CampingTripWeatherSection.availableOn(DateTime(2027, 1, 20)),
-      DateTime(2027, 1, 14),
+      DateTime(2027, 1, 5),
     );
     // Across a month and a DST change.
     expect(
       CampingTripWeatherSection.availableOn(DateTime(2027, 3, 20)),
-      DateTime(2027, 3, 14),
+      DateTime(2027, 3, 5),
     );
   });
 
@@ -162,7 +191,7 @@ void main() {
             clock: () => now,
             fetchWeather: (lat, _) async {
               calls.add(lat);
-              return online ? campingForecast(DateTime(2026, 12, 30)) : null;
+              return online ? forecast16(DateTime(2026, 12, 30)) : null;
             },
             fetchLeg:
                 ({
@@ -200,7 +229,7 @@ void main() {
     testWidgets('trip partly beyond the window shows available-on and button', (
       tester,
     ) async {
-      await open(tester, trip(startDate: DateTime(2027, 1, 4), nights: 3));
+      await open(tester, trip(startDate: DateTime(2027, 1, 13), nights: 3));
       expect(find.byKey(const Key('trip-weather-beyond')), findsOneWidget);
       expect(inSection(find.textContaining('Available on')), findsWidgets);
       expect(find.byKey(const Key('trip-weather-check')), findsOneWidget);
@@ -213,7 +242,7 @@ void main() {
       expect(calls, isEmpty);
       expect(
         find.text(
-          'Forecast for Wed, Feb 10 – Thu, Feb 11 available on Feb 4, 2027.',
+          'Forecast for Wed, Feb 10 – Thu, Feb 11 available on Jan 26, 2027.',
         ),
         findsOneWidget,
       );
@@ -261,5 +290,112 @@ void main() {
       );
       expect(find.byKey(const Key('trip-weather-check')), findsNothing);
     });
+  });
+
+  group('fetch on creation or save', () {
+    late Directory tmp;
+    late CampingStorageService storage;
+    late CampingTripWeatherSync sync;
+    late List<double> calls;
+    late bool online;
+
+    setUp(() async {
+      tmp = await Directory.systemTemp.createTemp('atlix_trip_weather_sync_');
+      Hive.init(tmp.path);
+      storage = CampingStorageService(
+        boxPrefix: 's_${DateTime.now().microsecondsSinceEpoch}_',
+      );
+      sync = CampingTripWeatherSync.instance;
+      calls = [];
+      online = true;
+      sync.enabled = true;
+      sync.resetForTests();
+      sync.clock = () => now;
+      sync.fetchOverride = (lat, _) async {
+        calls.add(lat);
+        return online ? forecast16(DateTime(2026, 12, 30)) : null;
+      };
+    });
+    tearDown(() async {
+      sync.enabled = false;
+      sync.clock = null;
+      sync.fetchOverride = null;
+      await Hive.close();
+      if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+    });
+
+    Future<void> settleBackground() =>
+        Future<void>.delayed(const Duration(milliseconds: 80));
+
+    test('creating a trip in the window saves its night forecasts', () async {
+      await storage.saveTrip(trip());
+      await settleBackground();
+      final back = await storage.loadTrip('trip-1');
+      expect(back!.weatherByNight, hasLength(2));
+      expect(back.savedWeather(0)!.dateKey, '2027-01-01');
+      expect(back.updatedAt, DateTime(2026, 12, 2));
+      expect(calls.length, 2);
+      // Saving again without changing dates or camps doesn't refetch.
+      await storage.saveTrip(back.copyWith(name: 'Renamed'));
+      await settleBackground();
+      expect(calls.length, 2);
+    });
+
+    test('a trip 1 to 2 weeks out is inside the 16-day window', () async {
+      await storage.saveTrip(trip(startDate: DateTime(2027, 1, 10)));
+      await settleBackground();
+      final back = await storage.loadTrip('trip-1');
+      expect(back!.weatherByNight, hasLength(2));
+    });
+
+    test('trips beyond the window, undated, without camps or past are not fetched',
+        () async {
+      await storage.saveTrip(
+        trip(id: 'far', startDate: DateTime(2027, 2, 10)),
+      );
+      await storage.saveTrip(trip(id: 'undated', dated: false));
+      await storage.saveTrip(trip(id: 'nocamp', nights: 0));
+      await storage.saveTrip(
+        trip(id: 'past', startDate: DateTime(2026, 12, 20)),
+      );
+      await settleBackground();
+      expect(calls, isEmpty);
+    });
+
+    test('offline creation saves nothing and retries on the next save', () async {
+      online = false;
+      await storage.saveTrip(trip());
+      await settleBackground();
+      expect((await storage.loadTrip('trip-1'))!.weatherByNight, isEmpty);
+      online = true;
+      await storage.saveTrip((await storage.loadTrip('trip-1'))!);
+      await settleBackground();
+      expect((await storage.loadTrip('trip-1'))!.weatherByNight, hasLength(2));
+    });
+
+    test('saving an older copy keeps a newer background forecast', () async {
+      final t = trip();
+      await storage.saveTrip(t);
+      await settleBackground();
+      await storage.saveTrip(t.copyWith(name: 'Edited'));
+      final back = await storage.loadTrip('trip-1');
+      expect(back!.name, 'Edited');
+      expect(back.weatherByNight, hasLength(2));
+    });
+  });
+
+  test('camping asks Open-Meteo for 16 days; other screens keep 7', () {
+    expect(
+      LocationWeatherService.buildUri(46.8, -60.8, forecastDays: 16).toString(),
+      contains('forecast_days=16'),
+    );
+    expect(
+      LocationWeatherService.buildUri(46.8, -60.8).toString(),
+      contains('forecast_days=7'),
+    );
+    expect(
+      LocationWeatherService.cacheKey(46.8, -60.8, forecastDays: 16),
+      isNot(LocationWeatherService.cacheKey(46.8, -60.8)),
+    );
   });
 }

@@ -199,7 +199,7 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
       }
       final weatherGen = ++_weatherGen;
       final weatherFetcher =
-          widget.fetchWeather ?? LocationWeatherService.instance.fetch;
+          widget.fetchWeather ?? CampingForecast.fetch;
       final spots = <String, CampingTripNight>{};
       if (!_trip.isCompleted) {
         for (final n in _trip.nights) {
@@ -264,7 +264,7 @@ class _CampingTripDetailScreenState extends State<CampingTripDetailScreen> {
     if (_trip.isCompleted) return;
     final weatherGen = ++_weatherGen;
     final weatherFetcher =
-        widget.fetchWeather ?? LocationWeatherService.instance.fetch;
+        widget.fetchWeather ?? CampingForecast.fetch;
     final spots = <String, CampingTripNight>{};
     for (var i = 0; i < _trip.nights.length; i++) {
       final n = _trip.nights[i];

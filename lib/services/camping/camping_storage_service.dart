@@ -7,6 +7,7 @@ import 'package:hive/hive.dart';
 import '../../models/camping_trip.dart';
 import '../../models/campsite.dart';
 import '../saved_photo_store.dart';
+import 'camping_trip_weather_sync.dart';
 
 /// A campsite paired with its straight-line distance in meters from a point.
 class CampsiteWithDistance {
@@ -272,11 +273,84 @@ class CampingStorageService {
     return next;
   }
 
-  Future<void> saveTrip(CampingTrip trip) async {
+  Future<void> saveTrip(CampingTrip trip) => _writeTrips(() async {
     final box = await _open(tripsBoxName);
-    await box.put(trip.id, jsonEncode(trip.toJson()));
+    final toSave = _keepNewerStoredWeather(trip, _decodeTrip(box.get(trip.id)));
+    await box.put(toSave.id, jsonEncode(toSave.toJson()));
     _tripsChanged();
+    // New or changed trips get their forecast in the background.
+    CampingTripWeatherSync.instance.onTripSaved(this, toSave);
+  });
+
+  /// Trip writes run one at a time, so a background forecast save and an
+  /// edit can't read the same copy and overwrite each other.
+  Future<void> _tripWrites = Future<void>.value();
+
+  Future<T> _writeTrips<T>(Future<T> Function() write) {
+    final result = _tripWrites.then((_) => write());
+    _tripWrites = result.then((_) {}, onError: (Object _) {});
+    return result;
   }
+
+  static CampingTrip? _decodeTrip(Object? raw) {
+    if (raw is! String) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map<String, dynamic>
+          ? CampingTrip.fromJson(decoded)
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Keeps saved night forecasts that were stored after [trip] was loaded,
+  /// for nights whose camp and date still match, so a background forecast
+  /// isn't lost when a caller saves an older copy.
+  static CampingTrip _keepNewerStoredWeather(
+    CampingTrip trip,
+    CampingTrip? stored,
+  ) {
+    if (stored == null || stored.weatherByNight.isEmpty) return trip;
+    final merged = <CampingNightWeather>[];
+    var changed = false;
+    for (var i = 0; i < trip.nights.length; i++) {
+      final mine = trip.savedWeather(i);
+      CampingNightWeather? theirs;
+      final date = trip.nightDate(i);
+      if (date != null) {
+        final key = campingDateKey(date);
+        for (final w in stored.weatherByNight) {
+          if (w.matches(trip.nights[i], key)) theirs = w;
+        }
+      }
+      CampingNightWeather? chosen = mine;
+      if (theirs != null &&
+          (mine == null || theirs.fetchedAt.isAfter(mine.fetchedAt))) {
+        chosen = theirs;
+      }
+      if (!identical(chosen, mine)) changed = true;
+      if (chosen != null) merged.add(chosen);
+    }
+    if (!changed) return trip;
+    return trip.copyWith(weatherByNight: merged, updatedAt: trip.updatedAt);
+  }
+
+  /// Applies [change] to the latest saved copy of trip [tripId] and stores
+  /// it, without starting another background forecast fetch.
+  Future<CampingTrip?> updateTripWeather(
+    String tripId,
+    CampingTrip Function(CampingTrip latest) change,
+  ) => _writeTrips(() async {
+    final box = await _open(tripsBoxName);
+    final current = _decodeTrip(box.get(tripId));
+    if (current == null) return null;
+    final next = change(current);
+    if (next == current) return current;
+    await box.put(next.id, jsonEncode(next.toJson()));
+    _tripsChanged();
+    return next;
+  });
 
   /// Deletes a trip and its photos.
   Future<void> deleteTrip(String tripId) async {
