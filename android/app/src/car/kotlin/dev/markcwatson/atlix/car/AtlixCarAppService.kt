@@ -139,6 +139,7 @@ class CarMapRenderer(private val metricProvider: () -> Boolean) : MapboxCarMapOb
 
 class AtlixCarSession : Session() {
     val renderer = CarMapRenderer { CarBridge.snapshot.metric }
+    private var mapScreen: CarMapScreen? = null
 
     init {
         mapboxMapInstaller()
@@ -149,14 +150,62 @@ class AtlixCarSession : Session() {
                 // .env), applied on every session so a fresh install works
                 // before the phone app has ever run.
                 val token = carContext.getString(dev.markcwatson.atlix.R.string.atlix_car_mapbox_token)
-                if (token.isNotEmpty()) MapboxOptions.accessToken = token
+                if (token.isNotEmpty()) {
+                    MapboxOptions.accessToken = token
+                    CarBridge.fallbackRouteFetcher = { target, from, done ->
+                        CarPlaceSearch.fetchDirectionsAsync(token, target, from, done)
+                    }
+                }
                 MapInitOptions(carContext)
             }
     }
 
+    private fun openSearchScreen(req: NavigateRequest.Search, root: CarMapScreen): NavigateSearchScreen {
+        val sm = carContext.getCarService(ScreenManager::class.java)
+        return NavigateSearchScreen(carContext, renderer, req, onPick = { target ->
+            sm.push(NavigatePreviewScreen(carContext, renderer, target, onStartNavigation = { t, preloaded ->
+                sm.popToRoot()
+                root.startNavigation(t, preloaded)
+            }))
+        })
+    }
+
     override fun onCreateScreen(intent: Intent): Screen {
         CarBridge.init(carContext)
-        return CarMapScreen(carContext, renderer)
+        val token = runCatching {
+            carContext.getString(dev.markcwatson.atlix.R.string.atlix_car_mapbox_token)
+        }.getOrDefault("")
+        if (token.isNotEmpty() && CarBridge.fallbackRouteFetcher == null) {
+            CarBridge.fallbackRouteFetcher = { target, from, done ->
+                CarPlaceSearch.fetchDirectionsAsync(token, target, from, done)
+            }
+        }
+        val root = CarMapScreen(carContext, renderer)
+        mapScreen = root
+        val req = CarNavigateIntent.parse(intent)
+        return when (req) {
+            is NavigateRequest.Coordinates -> {
+                root.startNavigation(req.toTarget())
+                root
+            }
+            is NavigateRequest.Search -> {
+                carContext.getCarService(ScreenManager::class.java).push(root)
+                openSearchScreen(req, root)
+            }
+            null -> root
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val req = CarNavigateIntent.parse(intent) ?: return
+        val root = mapScreen ?: return
+        val sm = carContext.getCarService(ScreenManager::class.java)
+        sm.popToRoot()
+        when (req) {
+            is NavigateRequest.Coordinates -> root.startNavigation(req.toTarget())
+            is NavigateRequest.Search -> sm.push(openSearchScreen(req, root))
+        }
     }
 }
 
@@ -286,14 +335,14 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
         }
     }
 
-    fun startNavigation(t: CarTarget) {
+    fun startNavigation(t: CarTarget, preloadedRoute: CarRouteData? = null) {
         sessionFromPhone = false
-        startNavigationInternal(t)
+        startNavigationInternal(t, preloadedRoute)
     }
 
-    private fun startNavigationInternal(t: CarTarget) {
-        target = t; route = null; stepIndex = 0
-        pastRoadEnd = false; routeFresh = false; routeInFlight = false
+    private fun startNavigationInternal(t: CarTarget, preloadedRoute: CarRouteData? = null) {
+        target = t; route = preloadedRoute; stepIndex = 0
+        pastRoadEnd = false; routeFresh = (preloadedRoute != null); routeInFlight = false
         nextRouteAttempt = 0L; routeBackoffMs = 15_000L
         nav.navigationStarted()
         // Fetches the road route now, or on the first GPS fix if there is none yet.

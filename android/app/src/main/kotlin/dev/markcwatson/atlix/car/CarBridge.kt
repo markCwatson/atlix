@@ -236,6 +236,9 @@ object CarBridge {
      * offline, detached, failed or timed out). Only the latest request
      * completes; stale replies are dropped.
      */
+    /** Optional native route fetcher used when the phone UI / Flutter engine isn't running. */
+    var fallbackRouteFetcher: ((CarTarget, LatLon, (CarRouteData?) -> Unit) -> Unit)? = null
+
     fun requestRoute(target: CarTarget, from: LatLon, done: (CarRouteData?, Boolean) -> Unit) {
         val seq = ++routeSeq
         var finished = false
@@ -243,7 +246,15 @@ object CarBridge {
             if (!finished && seq == routeSeq) { finished = true; done(r, fresh) }
         }
         val cached = { CarRouteData.parse(read("route.json"))?.takeIf { it.targetId == target.id } }
-        val ch = channel ?: return finish(cached(), false)
+        val ch = channel
+        if (ch == null) {
+            val fallback = fallbackRouteFetcher ?: return finish(cached(), false)
+            main.postDelayed({ finish(cached(), false) }, ROUTE_TIMEOUT_MS)
+            fallback(target, from) { r ->
+                if (r != null) finish(r, true) else finish(cached(), false)
+            }
+            return
+        }
         val args = mapOf("targetId" to target.id, "fromLat" to from.lat, "fromLon" to from.lon,
             "toLat" to target.pos.lat, "toLon" to target.pos.lon)
         main.postDelayed({ finish(cached(), false) }, ROUTE_TIMEOUT_MS)
