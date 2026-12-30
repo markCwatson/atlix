@@ -59,21 +59,6 @@ class _Store extends CampingStorageService {
       await photos.delete(n);
     }
   }
-
-  @override
-  Future<CampingTrip?> updateTripForecast(
-    String tripId,
-    CampingTripForecast? Function(CampingTrip latest) forecast,
-  ) async {
-    final current = await loadTrip(tripId);
-    if (current == null) return null;
-    final next = forecast(current);
-    final updated = next == null
-        ? current.copyWith(clearTripForecast: true, updatedAt: current.updatedAt)
-        : current.copyWith(tripForecast: next, updatedAt: current.updatedAt);
-    await saveTrip(updated);
-    return updated;
-  }
 }
 
 CampingTrip named(String id, String name) => CampingTrip(

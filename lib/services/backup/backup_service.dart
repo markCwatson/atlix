@@ -1166,7 +1166,6 @@ class BackupService {
       if (d == 'camping_trips') {
         // Opening a trip refreshes its forecast.
         c.remove('weatherByNight');
-        c.remove('tripForecast');
         c.remove('updatedAt');
       }
       final content = <String, String>{};
