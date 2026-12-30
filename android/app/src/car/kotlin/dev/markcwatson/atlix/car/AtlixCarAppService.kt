@@ -519,7 +519,6 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
                 renderer.guide = listOf(r.geometry, if (r.offRoadMeters > 50) listOf(r.end, t.pos) else emptyList())
                 val text = if (rerouteWasReroute && routeInFlight) "Recalculating…" else if (rerouteFailed) "Couldn't recalculate, retrying" else s.instruction.ifEmpty { s.road }
                 return setStep(s.symbol, text, toStep, toStep + rest + r.offRoadMeters, secs)
-            }
         }
         val b = CarGeo.bearing(here, t.pos)
         val rel = ((b - renderer.course + 360) % 360).toFloat()
