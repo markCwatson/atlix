@@ -273,12 +273,43 @@ class CampingStorageService {
     return next;
   }
 
-  Future<void> saveTrip(CampingTrip trip) async {
+  Future<void> saveTrip(CampingTrip trip) => _writeTrips(() async {
     final box = await _open(tripsBoxName);
-    await box.put(trip.id, jsonEncode(trip.toJson()));
+    var toSave = trip;
+    // A forecast saved in the background (or by the open details screen)
+    // must not be lost when a caller saves a copy it loaded earlier.
+    final stored = _decodeTrip(box.get(trip.id))?.tripForecast;
+    final mine = trip.tripForecast;
+    if (stored != null &&
+        (mine == null || stored.fetchedAt.isAfter(mine.fetchedAt))) {
+      toSave = trip.copyWith(tripForecast: stored, updatedAt: trip.updatedAt);
+    }
+    await box.put(toSave.id, jsonEncode(toSave.toJson()));
     _tripsChanged();
     // New or changed trips get their forecast in the background.
-    CampingTripForecastSync.instance.onTripSaved(this, trip);
+    CampingTripForecastSync.instance.onTripSaved(this, toSave);
+  });
+
+  /// Trip writes run one at a time, so a forecast save and an edit can't
+  /// read the same copy and overwrite each other.
+  Future<void> _tripWrites = Future<void>.value();
+
+  Future<T> _writeTrips<T>(Future<T> Function() write) {
+    final result = _tripWrites.then((_) => write());
+    _tripWrites = result.then((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  static CampingTrip? _decodeTrip(Object? raw) {
+    if (raw is! String) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map<String, dynamic>
+          ? CampingTrip.fromJson(decoded)
+          : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Saves [forecast] on the latest copy of trip [tripId] without changing
@@ -288,8 +319,9 @@ class CampingStorageService {
   Future<CampingTrip?> updateTripForecast(
     String tripId,
     CampingTripForecast? Function(CampingTrip latest) forecast,
-  ) async {
-    final current = await loadTrip(tripId);
+  ) => _writeTrips(() async {
+    final box = await _open(tripsBoxName);
+    final current = _decodeTrip(box.get(tripId));
     if (current == null) return null;
     final next = forecast(current);
     if (next == current.tripForecast) return current;
@@ -299,17 +331,18 @@ class CampingStorageService {
             updatedAt: current.updatedAt,
           )
         : current.copyWith(tripForecast: next, updatedAt: current.updatedAt);
-    final box = await _open(tripsBoxName);
     await box.put(updated.id, jsonEncode(updated.toJson()));
     _tripsChanged();
     return updated;
-  }
+  });
 
   /// Deletes a trip and its photos.
   Future<void> deleteTrip(String tripId) async {
     final box = await _open(tripsBoxName);
     final trip = await loadTrip(tripId);
-    await box.delete(tripId);
+    // Queued with the other trip writes, so a forecast save can't put a
+    // deleted trip back.
+    await _writeTrips(() => box.delete(tripId));
     _tripsChanged();
     await deleteUnusedTripPhotos(trip?.photoPaths ?? const []);
   }

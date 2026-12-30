@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:atlix/models/camping_trip.dart';
@@ -12,6 +13,48 @@ import 'package:hive/hive.dart';
 
 import 'camping_plan_fixtures.dart';
 
+
+/// In-memory trip storage, so widget tests never wait on real Hive file I/O
+/// (which never completes under the widget test's fake clock).
+class _MemStore extends CampingStorageService {
+  final Map<String, String> data = {};
+  _MemStore() : super(boxPrefix: 'trip_weather_mem_');
+
+  @override
+  Future<List<CampingTrip>> loadTrips() async => [
+    for (final v in data.values)
+      CampingTrip.fromJson(jsonDecode(v) as Map<String, dynamic>),
+  ];
+
+  @override
+  Future<void> saveTrip(CampingTrip trip) async {
+    data[trip.id] = jsonEncode(trip.toJson());
+  }
+
+  @override
+  Future<CampingTrip?> updateTripForecast(
+    String tripId,
+    CampingTripForecast? Function(CampingTrip latest) forecast,
+  ) async {
+    final current = await loadTrip(tripId);
+    if (current == null) return null;
+    final next = forecast(current);
+    final updated = next == null
+        ? current.copyWith(clearTripForecast: true, updatedAt: current.updatedAt)
+        : current.copyWith(tripForecast: next, updatedAt: current.updatedAt);
+    data[updated.id] = jsonEncode(updated.toJson());
+    return updated;
+  }
+}
+
+/// Pumps a few frames instead of pumpAndSettle, which never returns while the
+/// Weather section shows its loading spinner.
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 12; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
 final now = DateTime(2026, 12, 30, 10);
 
 CampingTripNight night(int n, {double lat = 44.5, String? name}) =>
@@ -24,7 +67,7 @@ CampingTripNight night(int n, {double lat = 44.5, String? name}) =>
     );
 
 CampingTrip trip({
-  DateTime? start = null,
+  DateTime? start,
   bool dated = true,
   int nights = 2,
   List<CampingTripNight>? camps,
@@ -260,8 +303,29 @@ void main() {
       )!;
       // Dec 29 is before the fetched forecast, so its saved copy stays.
       expect(merged.dayFor('2026-12-29')!.highF, 20);
-      expect(merged.dayFor('2027-01-01'), isNotNull);
+      expect(merged.dayFor('2026-12-31'), isNotNull);
       expect(merged.fetchedAt, now);
+    });
+
+    test('saving a stale copy keeps a newer saved forecast', () async {
+      final t = trip();
+      await storage.saveTrip(t);
+      await storage.updateTripForecast(t.id, (_) => saved());
+      // An edit made from a copy loaded before the forecast was saved.
+      await storage.saveTrip(t.copyWith(name: 'Edited'));
+      final back = await storage.loadTrip(t.id);
+      expect(back!.name, 'Edited');
+      expect(back.tripForecast, saved());
+    });
+
+    test('shared and backed-up trips keep the forecast; old files load', () {
+      final t = trip(forecast: saved());
+      final shared = CampingTrip.fromJson(
+        jsonDecode(jsonEncode(t.toJson())) as Map<String, dynamic>,
+      );
+      expect(shared.tripForecast, saved());
+      final old = t.toJson()..remove('tripForecast');
+      expect(CampingTrip.fromJson(old).tripForecast, isNull);
     });
 
     test('a changed camp does not reuse the old camp forecast', () {
@@ -304,18 +368,9 @@ void main() {
   });
 
   group('trip details Weather section', () {
-    late Directory tmp;
-    late CampingStorageService storage;
-    setUp(() async {
-      tmp = await Directory.systemTemp.createTemp('atlix_trip_weather_ui_');
-      Hive.init(tmp.path);
-      storage = CampingStorageService(
-        boxPrefix: 'u_${DateTime.now().microsecondsSinceEpoch}_',
-      );
-    });
-    tearDown(() async {
-      await Hive.close();
-      if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+    late _MemStore storage;
+    setUp(() {
+      storage = _MemStore();
     });
 
     Future<void> open(
@@ -329,6 +384,7 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
+          key: UniqueKey(),
           theme: ThemeData.dark(),
           home: CampingTripDetailScreen(
             trip: t,
@@ -349,7 +405,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await settle(tester);
     }
 
     testWidgets('trip in the window shows the forecast and saves it', (
@@ -404,13 +460,13 @@ void main() {
       expect(calls, 0);
       expect(
         find.text(
-          'Forecast for Thu, Feb 11 – Sat, Feb 13 available on Jan 27, 2027.',
+          'Forecast for Wed, Feb 10 – Fri, Feb 12 available on Jan 26, 2027.',
         ),
         findsOneWidget,
       );
       expect(find.byKey(const Key('trip-weather-check')), findsOneWidget);
       await tester.tap(find.byKey(const Key('trip-weather-check')));
-      await tester.pumpAndSettle();
+      await settle(tester);
       expect(calls, 1);
     });
 

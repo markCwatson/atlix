@@ -194,6 +194,14 @@ class CampingTripWeatherSection extends StatelessWidget {
       );
       showButton = true;
     }
+    // Some days in the window have no forecast, for example when one camp's
+    // fetch failed: offer another try.
+    if (fetchState == TripForecastFetch.ok &&
+        rows.any(
+          (r) => r.window == TripDayWindow.inRange && r.forecast == null,
+        )) {
+      showButton = true;
+    }
     if (fetchState == TripForecastFetch.failed) {
       final inRangeMissing = rows.any(
         (r) => r.window != TripDayWindow.beyond && r.forecast == null,

@@ -32,6 +32,21 @@ class _Store extends CampingStorageService {
     data = jsonEncode(trip.toJson());
     tripsRevision.value++;
   }
+
+  @override
+  Future<CampingTrip?> updateTripForecast(
+    String tripId,
+    CampingTripForecast? Function(CampingTrip latest) forecast,
+  ) async {
+    final current = await loadTrip(tripId);
+    if (current == null) return null;
+    final next = forecast(current);
+    final updated = next == null
+        ? current.copyWith(clearTripForecast: true, updatedAt: current.updatedAt)
+        : current.copyWith(tripForecast: next, updatedAt: current.updatedAt);
+    await saveTrip(updated);
+    return updated;
+  }
 }
 
 class _ShareService extends BackupService {

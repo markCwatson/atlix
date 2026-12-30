@@ -40,6 +40,21 @@ class _MemoryStorage extends CampingStorageService {
     camps.removeWhere((c) => c.id == camp.id);
     camps.insert(0, camp);
   }
+
+  @override
+  Future<CampingTrip?> updateTripForecast(
+    String tripId,
+    CampingTripForecast? Function(CampingTrip latest) forecast,
+  ) async {
+    final current = await loadTrip(tripId);
+    if (current == null) return null;
+    final next = forecast(current);
+    final updated = next == null
+        ? current.copyWith(clearTripForecast: true, updatedAt: current.updatedAt)
+        : current.copyWith(tripForecast: next, updatedAt: current.updatedAt);
+    await saveTrip(updated);
+    return updated;
+  }
 }
 
 Campsite rec(int i) => Campsite(
