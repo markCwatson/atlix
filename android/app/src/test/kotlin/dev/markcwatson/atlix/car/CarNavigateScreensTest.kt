@@ -19,8 +19,6 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class CarNavigateScreensTest {
     private val noOpDone = object : OnDoneCallback {}
-        override fun onError(response: FailureResponse) {}
-    }
 
     private fun testContext(): TestCarContext =
         TestCarContext.createCarContext(ApplicationProvider.getApplicationContext())
