@@ -286,6 +286,112 @@ double distanceToPolylineMeters(
 /// Off route when farther than this from the route line.
 const double kRerouteThresholdMeters = 60;
 
+/// Where a position falls relative to a route polyline.
+class RouteProjection {
+  /// Distance from the position to the route line, metres.
+  final double distanceMeters;
+
+  /// Index of the segment (line[i] -> line[i+1]) the position projects onto.
+  final int segmentIndex;
+
+  /// Distance along the route from its start to the projected point, metres.
+  final double alongMeters;
+
+  /// Direction of travel of [segmentIndex], degrees clockwise from north.
+  final double segmentBearingDeg;
+
+  const RouteProjection({
+    required this.distanceMeters,
+    required this.segmentIndex,
+    required this.alongMeters,
+    required this.segmentBearingDeg,
+  });
+}
+
+/// Projects ([lat], [lon]) onto [line] (same equirectangular approximation as
+/// [distanceToPolylineMeters]). When the closest point is a vertex shared by
+/// two segments, the later segment wins only if the position lies ahead of
+/// the vertex along that later segment; otherwise the earlier one is kept.
+/// So driving straight past a corner keeps the incoming segment, while
+/// turning onto the next leg switches to it.
+RouteProjection projectOnPolyline(
+  double lat,
+  double lon,
+  List<(double, double)> line,
+) {
+  if (line.isEmpty) {
+    return const RouteProjection(
+      distanceMeters: double.infinity,
+      segmentIndex: 0,
+      alongMeters: 0,
+      segmentBearingDeg: 0,
+    );
+  }
+  if (line.length == 1) {
+    return RouteProjection(
+      distanceMeters: haversineMeters(lat, lon, line[0].$1, line[0].$2),
+      segmentIndex: 0,
+      alongMeters: 0,
+      segmentBearingDeg: 0,
+    );
+  }
+  const r = 6371000.0;
+  final k = math.cos(lat * math.pi / 180);
+  (double, double) xy((double, double) p) =>
+      ((p.$2 - lon) * math.pi / 180 * r * k, (p.$1 - lat) * math.pi / 180 * r);
+  final n = line.length - 1;
+  final dist = List<double>.filled(n, 0);
+  final tOn = List<double>.filled(n, 0);
+  final lens = List<double>.filled(n, 0);
+  for (var i = 0; i < n; i++) {
+    final (ax, ay) = xy(line[i]);
+    final (bx, by) = xy(line[i + 1]);
+    final dx = bx - ax, dy = by - ay;
+    final len2 = dx * dx + dy * dy;
+    lens[i] = math.sqrt(len2);
+    final t = len2 == 0 ? 0.0 : (-(ax * dx + ay * dy) / len2).clamp(0.0, 1.0);
+    tOn[i] = t;
+    final px = ax + t * dx, py = ay + t * dy;
+    dist[i] = math.sqrt(px * px + py * py);
+  }
+  var best = 0;
+  for (var i = 1; i < n; i++) {
+    if (dist[i] < dist[best] - 0.5) best = i;
+  }
+  // best is the earliest segment within 0.5 m of the minimum. If the
+  // projection is at its end vertex and the next segment continues from
+  // there with the position ahead of the vertex, move on to it.
+  while (best < n - 1 && tOn[best] >= 0.999 && tOn[best + 1] > 0.001) {
+    if (dist[best + 1] <= dist[best] + 0.5) {
+      best += 1;
+    } else {
+      break;
+    }
+  }
+  var along = 0.0;
+  for (var i = 0; i < best; i++) {
+    along += lens[i];
+  }
+  along += lens[best] * tOn[best];
+  return RouteProjection(
+    distanceMeters: dist[best],
+    segmentIndex: best,
+    alongMeters: along,
+    segmentBearingDeg: bearingDegrees(
+      line[best].$1,
+      line[best].$2,
+      line[best + 1].$1,
+      line[best + 1].$2,
+    ),
+  );
+}
+
+/// Smallest absolute difference between two bearings, 0..180.
+double bearingDifferenceDeg(double a, double b) {
+  final d = ((a - b) % 360 + 360) % 360;
+  return d > 180 ? 360 - d : d;
+}
+
 /// Remaining road + off-road distance (metres) and time (seconds) while
 /// maneuver [stepIndex] is ahead, [toStepMeters] away. Mapbox steps start at
 /// their maneuver, so the driver is still on step k-1 approaching maneuver k:

@@ -108,8 +108,13 @@ class _WaypointDirectionsHudState extends State<WaypointDirectionsHud> {
 
     final isArrived = guidance?.phase == WaypointGuidancePhase.arrived;
     final isOffRoad = guidance?.phase == WaypointGuidancePhase.offRoad;
+    final rerouting = s.rerouteStatus != WaypointRerouteStatus.none;
     final primaryText = s.loading
         ? 'Routing to $targetName…'
+        : s.rerouteStatus == WaypointRerouteStatus.recalculating
+        ? 'Recalculating…'
+        : s.rerouteStatus == WaypointRerouteStatus.failed
+        ? "Couldn't recalculate, retrying"
         : (guidance?.instruction ?? 'Directions to $targetName');
 
     final remDist = guidance?.remainingDistanceMeters ?? route?.distanceMeters;
@@ -123,7 +128,8 @@ class _WaypointDirectionsHudState extends State<WaypointDirectionsHud> {
         : Colors.lightBlueAccent;
 
     Widget leadingIcon;
-    if (s.loading) {
+    if (s.loading ||
+        s.rerouteStatus == WaypointRerouteStatus.recalculating) {
       leadingIcon = const SizedBox(
         width: 24,
         height: 24,
@@ -131,6 +137,12 @@ class _WaypointDirectionsHudState extends State<WaypointDirectionsHud> {
           strokeWidth: 2.5,
           color: Colors.lightBlueAccent,
         ),
+      );
+    } else if (s.rerouteStatus == WaypointRerouteStatus.failed) {
+      leadingIcon = const Icon(
+        Icons.sync_problem,
+        color: Colors.amberAccent,
+        size: 28,
       );
     } else if (guidance?.symbol == 'compass' && guidance?.bearingDeg != null) {
       final rel = facing != null
@@ -186,6 +198,7 @@ class _WaypointDirectionsHudState extends State<WaypointDirectionsHud> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (!s.loading &&
+                          !rerouting &&
                           !isArrived &&
                           !isOffRoad &&
                           stepDist != null &&

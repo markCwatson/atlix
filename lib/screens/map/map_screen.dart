@@ -36,6 +36,7 @@ import '../../widgets/trip/route_builder_panel.dart';
 import '../../widgets/trip/trip_hud.dart';
 import '../../blocs/units_cubit.dart';
 import '../../blocs/waypoint_directions_cubit.dart';
+import '../../services/screen_wake.dart';
 import '../../services/waypoint_directions_service.dart';
 import '../../widgets/waypoint_directions_hud.dart';
 import '../../blocs/shooter_origin_cubit.dart';
@@ -674,6 +675,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _bannerAds.dispose();
     _backToCamp.close();
     _waypointDirections.close();
+    unawaited(ScreenWake.setEnabled(false));
     _disposeCampingTripTools();
     _disposeHikerTools();
     _disposeTripTools();

@@ -258,7 +258,7 @@ void main() {
   });
 
   group('WaypointDirectionsCubit off-route rerouting & cooldown', () {
-    test('reroutes automatically when off-route and respects 15s cooldown', () async {
+    test('reroutes after 3 consecutive off-route fixes and backs off 5s', () async {
       var calls = 0;
       final client = MockClient((_) async {
         calls++;
@@ -282,26 +282,26 @@ void main() {
       expect(calls, 1);
 
       final t0 = DateTime(2026, 12, 21, 12, 0, 0);
-      // Drift > 60 m off route -> triggers reroute #2
+      // Two off-route fixes are not enough; the third triggers reroute #2.
       cubit.updatePosition(44.6520, -63.5950, now: t0);
+      cubit.updatePosition(44.6520, -63.5950, now: t0.add(const Duration(seconds: 1)));
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, 1);
+      cubit.updatePosition(44.6520, -63.5950, now: t0.add(const Duration(seconds: 2)));
+      await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
       expect(calls, 2);
-
-      // Still off route 5s later -> blocked by 15s cooldown
-      cubit.updatePosition(
-        44.6525,
-        -63.5950,
-        now: t0.add(const Duration(seconds: 5)),
-      );
+      // The returned route is the original one, so the driver is still off
+      // it; the next reroute waits for the 5 s backoff.
+      for (var i = 3; i <= 6; i++) {
+        cubit.updatePosition(44.6525, -63.5950, now: t0.add(Duration(seconds: i)));
+      }
       await Future<void>.delayed(Duration.zero);
       expect(calls, 2);
-
-      // Still off route 16s later -> triggers reroute #3
-      cubit.updatePosition(
-        44.6530,
-        -63.5950,
-        now: t0.add(const Duration(seconds: 16)),
-      );
+      for (var i = 7; i <= 9; i++) {
+        cubit.updatePosition(44.6530, -63.5950, now: t0.add(Duration(seconds: i)));
+      }
+      await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
       expect(calls, 3);
     });

@@ -28,6 +28,10 @@ const double kManeuverPassThresholdMeters = 30;
 /// Distance from road end at which guidance transitions to the off-road leg.
 const double kRoadEndThresholdMeters = 40;
 
+/// Road guidance only ends near the road end when within this distance of
+/// the final road point (and near the end of the route along it).
+const double kRoadEndNearMeters = 100;
+
 /// Builds a Mapbox Directions v5 URI for [mode] (driving or walking).
 Uri waypointDirectionsUri({
   required double fromLat,
@@ -203,18 +207,52 @@ WaypointGuidanceSnapshot computeWaypointGuidance({
   }
 
   final carRoute = route.carRoute;
-  if (carRoute != null && !route.isStraightLineFallback && !pastRoadEnd) {
+  if (carRoute != null && !route.isStraightLineFallback) {
     final maneuvers = carRoute.maneuvers;
-    var idx = currentStepIndex.clamp(0, maneuvers.length);
-    while (idx < maneuvers.length - 1 &&
-        haversineMeters(
-              hereLat,
-              hereLon,
-              maneuvers[idx].lat,
-              maneuvers[idx].lon,
-            ) <
-            kManeuverPassThresholdMeters) {
-      idx += 1;
+    final geometry = carRoute.geometry;
+    final proj = projectOnPolyline(hereLat, hereLon, geometry);
+    final onRoute = proj.distanceMeters <= kRerouteThresholdMeters;
+    var idx = currentStepIndex.clamp(
+      0,
+      maneuvers.isEmpty ? 0 : maneuvers.length - 1,
+    );
+
+    // Advance only by progress along the route: the maneuver must be behind
+    // the driver along the route and the driver must be on a later leg.
+    // Passing near a maneuver while driving the wrong way, or straight past
+    // a turn onto another road, does not advance the step.
+    if (onRoute && maneuvers.length > 1) {
+      // The depart step is passed as soon as the trip starts.
+      if (idx == 0) idx = 1;
+      while (idx < maneuvers.length - 1) {
+        final m = maneuvers[idx];
+        final mp = projectOnPolyline(m.lat, m.lon, geometry);
+        final onLaterLeg =
+            proj.segmentIndex > mp.segmentIndex ||
+            (proj.segmentIndex == mp.segmentIndex &&
+                proj.alongMeters >
+                    mp.alongMeters + kManeuverPassThresholdMeters);
+        if (proj.alongMeters > mp.alongMeters + 5 && onLaterLeg) {
+          idx += 1;
+        } else {
+          break;
+        }
+      }
+      // Step back if the driver went back along the route past an earlier
+      // maneuver (e.g. after a U-turn), so the banner shows the turn ahead.
+      while (idx > 1) {
+        final pp = projectOnPolyline(
+          maneuvers[idx - 1].lat,
+          maneuvers[idx - 1].lon,
+          geometry,
+        );
+        if (proj.alongMeters < pp.alongMeters - 10 &&
+            proj.segmentIndex <= pp.segmentIndex) {
+          idx -= 1;
+        } else {
+          break;
+        }
+      }
     }
 
     final toRoadEnd = haversineMeters(
@@ -223,37 +261,61 @@ WaypointGuidanceSnapshot computeWaypointGuidance({
       carRoute.endLat,
       carRoute.endLon,
     );
-    if (toRoadEnd < kRoadEndThresholdMeters || idx >= maneuvers.length) {
+    final routeLength = polylineLengthMeters(geometry);
+    // Near the road end only when close to the final road point AND near the
+    // end of the route along it, so passing near the end point from another
+    // road earlier in the trip does not end road guidance.
+    final nearRoadEnd =
+        toRoadEnd < kRoadEndNearMeters &&
+        proj.alongMeters >= routeLength - kRoadEndNearMeters * 2;
+    if (nearRoadEnd) {
       if (carRoute.offRoadMeters <= kOffRoadThresholdMeters) {
+        if (toRoadEnd < kRoadEndThresholdMeters && onRoute) {
+          return WaypointGuidanceSnapshot(
+            phase: WaypointGuidancePhase.arrived,
+            stepIndex: idx,
+            pastRoadEnd: true,
+            symbol: 'arrive',
+            instruction: 'Arrived at ${route.targetName}',
+            stepDistanceMeters: 0,
+            remainingDistanceMeters: 0,
+            remainingSeconds: 0,
+          );
+        }
+      } else if (toRoadEnd < kRoadEndThresholdMeters || onRoute) {
+        // Transition to straight-line off-road final leg.
+        final brg = bearingDegrees(
+          hereLat,
+          hereLon,
+          route.targetLat,
+          route.targetLon,
+        );
         return WaypointGuidanceSnapshot(
-          phase: WaypointGuidancePhase.arrived,
+          phase: WaypointGuidancePhase.offRoad,
           stepIndex: idx,
           pastRoadEnd: true,
-          symbol: 'arrive',
-          instruction: 'Arrived at ${route.targetName}',
-          stepDistanceMeters: 0,
-          remainingDistanceMeters: 0,
-          remainingSeconds: 0,
+          symbol: 'compass',
+          instruction:
+              'Head ${compassLabel(brg)} · ${units.distance(toTarget)} to ${route.targetName}',
+          stepDistanceMeters: toTarget,
+          remainingDistanceMeters: toTarget,
+          remainingSeconds: toTarget / kOffRoadSpeedMps,
+          bearingDeg: brg,
         );
       }
-      // Transition to straight-line off-road final leg.
-      final brg = bearingDegrees(
-        hereLat,
-        hereLon,
-        route.targetLat,
-        route.targetLon,
-      );
+    }
+
+    if (maneuvers.isEmpty) {
       return WaypointGuidanceSnapshot(
-        phase: WaypointGuidancePhase.offRoad,
-        stepIndex: idx,
-        pastRoadEnd: true,
-        symbol: 'compass',
-        instruction:
-            'Head ${compassLabel(brg)} · ${units.distance(toTarget)} to ${route.targetName}',
+        phase: WaypointGuidancePhase.road,
+        stepIndex: 0,
+        pastRoadEnd: false,
+        symbol: 'straight',
+        instruction: 'Continue to ${route.targetName}',
         stepDistanceMeters: toTarget,
         remainingDistanceMeters: toTarget,
-        remainingSeconds: toTarget / kOffRoadSpeedMps,
-        bearingDeg: brg,
+        remainingSeconds: 0,
+        needsReroute: !onRoute,
       );
     }
 
@@ -271,9 +333,6 @@ WaypointGuidanceSnapshot computeWaypointGuidance({
     final text = step.instruction.isNotEmpty
         ? step.instruction
         : (step.road.isNotEmpty ? step.road : 'Continue to ${route.targetName}');
-    final offRoute =
-        distanceToPolylineMeters(hereLat, hereLon, carRoute.geometry) >
-        kRerouteThresholdMeters;
 
     return WaypointGuidanceSnapshot(
       phase: WaypointGuidancePhase.road,
@@ -284,7 +343,7 @@ WaypointGuidanceSnapshot computeWaypointGuidance({
       stepDistanceMeters: toStep,
       remainingDistanceMeters: rem.meters,
       remainingSeconds: rem.seconds,
-      needsReroute: offRoute,
+      needsReroute: !onRoute,
     );
   }
 
@@ -428,4 +487,13 @@ class WaypointDirectionsService {
   void dispose() {
     if (_ownsClient) _http.close();
   }
+}
+
+/// Total length of a polyline in metres.
+double polylineLengthMeters(List<(double, double)> line) {
+  var total = 0.0;
+  for (var i = 0; i < line.length - 1; i++) {
+    total += haversineMeters(line[i].$1, line[i].$2, line[i + 1].$1, line[i + 1].$2);
+  }
+  return total;
 }

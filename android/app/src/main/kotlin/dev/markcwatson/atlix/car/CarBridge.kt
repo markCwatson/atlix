@@ -319,6 +319,39 @@ object CarGeo {
         return best
     }
 
+    data class RouteProjection(val distance: Double, val segmentIndex: Int, val along: Double, val segmentBearing: Double)
+
+    /** Same rules as projectOnPolyline() in lib/services/car/car_directions.dart. */
+    fun project(p: LatLon, line: List<LatLon>): RouteProjection {
+        if (line.size < 2) return RouteProjection(line.firstOrNull()?.let { distance(p, it) } ?: Double.MAX_VALUE, 0, 0.0, 0.0)
+        val r = 6371000.0; val k = cos(Math.toRadians(p.lat))
+        fun xy(c: LatLon) = Pair(Math.toRadians(c.lon - p.lon) * r * k, Math.toRadians(c.lat - p.lat) * r)
+        val n = line.size - 1
+        val dist = DoubleArray(n); val tOn = DoubleArray(n); val lens = DoubleArray(n)
+        for (i in 0 until n) {
+            val (ax, ay) = xy(line[i]); val (bx, by) = xy(line[i + 1])
+            val dx = bx - ax; val dy = by - ay; val len2 = dx * dx + dy * dy
+            lens[i] = sqrt(len2)
+            val t = if (len2 == 0.0) 0.0 else (-(ax * dx + ay * dy) / len2).coerceIn(0.0, 1.0)
+            tOn[i] = t
+            dist[i] = hypot(ax + t * dx, ay + t * dy)
+        }
+        var best = 0
+        for (i in 1 until n) if (dist[i] < dist[best] - 0.5) best = i
+        while (best < n - 1 && tOn[best] >= 0.999 && tOn[best + 1] > 0.001 && dist[best + 1] <= dist[best] + 0.5) best++
+        var along = 0.0
+        for (i in 0 until best) along += lens[i]
+        along += lens[best] * tOn[best]
+        return RouteProjection(dist[best], best, along, bearing(line[best], line[best + 1]))
+    }
+
+    fun polylineLength(line: List<LatLon>): Double = (0 until max(0, line.size - 1)).sumOf { distance(line[it], line[it + 1]) }
+
+    fun bearingDifference(a: Double, b: Double): Double {
+        val d = ((a - b) % 360 + 360) % 360
+        return if (d > 180) 360 - d else d
+    }
+
     fun format(m: Double, metric: Boolean): String = if (metric) {
         if (m >= 1000) String.format("%.1f km", m / 1000) else m.roundToInt().toString() + " m"
     } else {
