@@ -25,6 +25,7 @@ import com.mapbox.maps.plugin.annotation.generated.*
 import com.mapbox.maps.plugin.locationcomponent.createDefault2DPuck
 import com.mapbox.maps.plugin.locationcomponent.location
 import java.util.TimeZone
+import kotlin.math.max
 import kotlin.math.min
 
 /** Android Auto entry point (navigation category). Declared in the manifest
