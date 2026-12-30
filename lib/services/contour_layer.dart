@@ -115,11 +115,20 @@ class ContourLayer {
     'saved-weather-',
   ];
 
+  /// Annotation manager layers get generated ids: the first 5 characters
+  /// of a UUID on iOS (e.g. `B2AD7`), or a running number on Android
+  /// (`0`, `1`, ...). Base-style layer ids are descriptive names.
+  static final _iosAnnotationId = RegExp(r'^[0-9A-F]{5}$');
+  static final _androidAnnotationId = RegExp(r'^[0-9]+$');
+
   /// True for a style layer that belongs to the app's own content rather
   /// than the base satellite-streets style.
   static bool isAppLayer(String id, String type) {
     final lower = id.toLowerCase();
     if (lower.contains('annotation')) return true;
+    if (_iosAnnotationId.hasMatch(id) || _androidAnnotationId.hasMatch(id)) {
+      return true;
+    }
     if (lower.startsWith('puck') || lower.contains('location-indicator')) {
       return true;
     }

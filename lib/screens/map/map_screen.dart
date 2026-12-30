@@ -413,6 +413,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool _contourOverlayEnabled = false;
   /// Serialises contour layer add / remove operations.
   Future<void> _contourLayerQueue = Future<void>.value();
+
+  /// The saved-choice restore, started once (from initState or style load).
+  Future<void>? _contourPrefRestore;
+  bool _contourToggledByUser = false;
   /// Generation that added (or last claimed) each pack in [_trailPackIds].
   final Map<String, int> _trailPackGenerations = {};
   /// Packs whose layers a stale add is still removing; a newer add of the
@@ -977,8 +981,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final savedPlayback = _savedPlayback;
     if (savedPlayback != null) unawaited(_drawSavedArea(savedPlayback));
     if (_campingOverlayEnabled) unawaited(_refreshCampingLayer(fetchOnline: false));
-    // Style (re)loads drop the contour layers too.
-    if (_contourOverlayEnabled) unawaited(_syncContourLayers());
+    // Style (re)loads drop the contour layers too. Waits for the saved
+    // on/off choice, which may still be loading on a cold start.
+    unawaited(_restoreContourPreference());
     // Style (re)loads drop the saved-route and route-edit layers too.
     unawaited(_restoreRouteEditAfterStyleReload());
     // Style (re)loads drop the shown saved hike layers too.

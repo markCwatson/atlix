@@ -37,15 +37,28 @@ extension _MapScreenContours on _MapScreenState {
   }
 
   /// Loads the saved on/off choice and draws the contours if it was on.
-  Future<void> _restoreContourPreference() async {
-    final enabled = await ContourLayer.loadEnabled();
-    if (!mounted || !enabled || _contourOverlayEnabled) return;
-    setState(() => _contourOverlayEnabled = true);
-    await _syncContourLayers();
+  ///
+  /// Also called from [_onStyleLoaded]: on a cold start the style can finish
+  /// loading before the saved choice has been read, so the style-load pass
+  /// waits for (or starts) this restore instead of checking the flag early.
+  Future<void> _restoreContourPreference() {
+    return () async {
+      await (_contourPrefRestore ??= () async {
+        final enabled = await ContourLayer.loadEnabled();
+        if (!mounted) return;
+        // Don't override a choice the user already made from the Layers menu.
+        if (enabled && !_contourOverlayEnabled && !_contourToggledByUser) {
+          setState(() => _contourOverlayEnabled = true);
+        }
+      }());
+      // Every call (cold start, each style reload) re-applies the state.
+      await _syncContourLayers();
+    }();
   }
 
   /// Layers menu toggle.
   Future<void> _toggleContourOverlay() async {
+    _contourToggledByUser = true;
     final enable = !_contourOverlayEnabled;
     setState(() => _contourOverlayEnabled = enable);
     unawaited(ContourLayer.saveEnabled(enable));

@@ -75,12 +75,12 @@ void main() {
         l('background', 'background'),
         l('satellite', 'raster'),
         l('road-label', 'symbol'),
-        l('mapbox-iOS-lineAnnotationLayer-1'),
+        l('B2AD7', 'symbol'),
         l('gpx-route-line'),
       ];
       expect(
         ContourLayer.insertBelowLayerId(layers),
-        'mapbox-iOS-lineAnnotationLayer-1',
+        'B2AD7',
       );
       expect(
         ContourLayer.insertBelowLayerId([
@@ -89,6 +89,33 @@ void main() {
           l('pointAnnotation'),
         ]),
         'trail-pack-ns-trail',
+      );
+    });
+
+    test('recognises iOS and Android annotation manager layer ids', () {
+      expect(ContourLayer.isAppLayer('B2AD7', 'symbol'), isTrue);
+      expect(ContourLayer.isAppLayer('63C39', 'line'), isTrue);
+      expect(ContourLayer.isAppLayer('0', 'symbol'), isTrue);
+      expect(ContourLayer.isAppLayer('2', 'line'), isTrue);
+      // Base satellite-streets layers are not app layers.
+      for (final id in [
+        'satellite',
+        'road-label',
+        'continent-label',
+        'admin-0-boundary',
+        'bridge-major-link-2',
+      ]) {
+        expect(ContourLayer.isAppLayer(id, 'line'), isFalse, reason: id);
+      }
+      expect(
+        ContourLayer.insertBelowLayerId([
+          l('satellite', 'raster'),
+          l('continent-label', 'symbol'),
+          l('0', 'symbol'),
+          l('1', 'line'),
+          l('puck', 'location-indicator'),
+        ]),
+        '0',
       );
     });
 
