@@ -55,6 +55,82 @@ class CarMapRenderer(private val metricProvider: () -> Boolean) : MapboxCarMapOb
     var guide: List<List<LatLon>> = emptyList()
         set(v) { field = v; draw() }
 
+    /** Guidance active: the vehicle is placed beside the routing card. */
+    var guidanceActive = false
+    /** Following in the guidance placement (cleared when the user pans or zooms). */
+    private var guidanceFollow = false
+    private var guidancePadding = CarGuidanceView.Padding.ZERO
+    private var visibleArea: Rect? = null
+    private var stableArea: Rect? = null
+
+    override fun onVisibleAreaChanged(visibleArea: Rect, edgeInsets: com.mapbox.maps.EdgeInsets) {
+        this.visibleArea = Rect(visibleArea)
+        refreshGuidancePlacement()
+    }
+
+    override fun onStableAreaChanged(stableArea: Rect, edgeInsets: com.mapbox.maps.EdgeInsets) {
+        this.stableArea = Rect(stableArea)
+        refreshGuidancePlacement()
+    }
+
+    private fun surfaceSize(): Pair<Double, Double>? {
+        val sc = surface?.surfaceContainer ?: return null
+        if (sc.width <= 0 || sc.height <= 0) return null
+        return Pair(sc.width.toDouble(), sc.height.toDouble())
+    }
+
+    private fun computeGuidancePadding(): CarGuidanceView.Padding {
+        val (w, h) = surfaceSize() ?: return CarGuidanceView.Padding.ZERO
+        // Prefer the visible area; fall back to the stable area.
+        val area = visibleArea?.takeIf { it.width() > 0 && it.height() > 0 } ?: stableArea
+        val rtl = surface?.carContext?.resources?.configuration?.layoutDirection ==
+            android.view.View.LAYOUT_DIRECTION_RTL
+        return CarGuidanceView.guidancePadding(w, h, area, rtl)
+    }
+
+    private fun paddingInsets(p: CarGuidanceView.Padding) =
+        com.mapbox.maps.EdgeInsets(p.top, p.left, p.bottom, p.right)
+
+    private fun followCamera(p: Point, padding: CarGuidanceView.Padding) {
+        surface?.mapSurface?.mapboxMap?.setCamera(
+            CameraOptions.Builder().center(p).zoom(15.0).padding(paddingInsets(padding)).build())
+    }
+
+    /** Directions started, or recenter pressed: follow the vehicle placed in
+     *  the open area beside the routing card. */
+    fun placeVehicleForGuidance() {
+        guidanceActive = true
+        following = true
+        guidanceFollow = true
+        guidancePadding = computeGuidancePadding()
+        last?.let { followCamera(Point.fromLngLat(it.lon, it.lat), guidancePadding) }
+    }
+
+    /** Guidance ended: back to the plain centred follow. */
+    fun endGuidancePlacement() {
+        val wasFollowing = following && guidanceFollow
+        guidanceActive = false
+        guidanceFollow = false
+        guidancePadding = CarGuidanceView.Padding.ZERO
+        if (wasFollowing) recenter()
+    }
+
+    /** Visible area or surface size changed. Re-place only while still
+     *  following in the guidance placement; never move a map the user panned. */
+    private fun refreshGuidancePlacement() {
+        if (!guidanceActive || !guidanceFollow || !following) return
+        val p = computeGuidancePadding()
+        if (p == guidancePadding) return
+        guidancePadding = p
+        last?.let { followCamera(Point.fromLngLat(it.lon, it.lat), guidancePadding) }
+    }
+
+    /** The user moved the map (drag, pan or zoom): stop following. */
+    fun userMovedMap() {
+        following = false
+        guidanceFollow = false
+    }
+
     override fun onAttached(mapboxCarMapSurface: MapboxCarMapSurface) {
         surface = mapboxCarMapSurface
         val ms = mapboxCarMapSurface.mapSurface
@@ -73,7 +149,11 @@ class CarMapRenderer(private val metricProvider: () -> Boolean) : MapboxCarMapOb
             val here = LatLon(p.latitude(), p.longitude())
             last?.let { if (CarGeo.distance(it, here) > 3) course = CarGeo.bearing(it, here) }
             last = here
-            if (following) ms.mapboxMap.setCamera(CameraOptions.Builder().center(p).zoom(15.0).build())
+            if (following) {
+                val pad = if (guidanceActive && guidanceFollow) guidancePadding else CarGuidanceView.Padding.ZERO
+                followCamera(p, pad)
+            }
+            refreshGuidancePlacement()
             onLocation?.invoke(here)
         }
     }
@@ -84,12 +164,13 @@ class CarMapRenderer(private val metricProvider: () -> Boolean) : MapboxCarMapOb
 
     fun zoom(delta: Double) {
         val m = surface?.mapSurface?.mapboxMap ?: return
+        userMovedMap()
         m.setCamera(CameraOptions.Builder().zoom(m.cameraState.zoom + delta).build())
     }
 
     fun pan(dx: Float, dy: Float) {
         val m = surface?.mapSurface?.mapboxMap ?: return
-        following = false
+        userMovedMap()
         val c = m.cameraState.center
         val sc = m.pixelForCoordinate(c)
         val moved = m.coordinateForPixel(com.mapbox.maps.ScreenCoordinate(sc.x + dx, sc.y + dy))
@@ -97,10 +178,15 @@ class CarMapRenderer(private val metricProvider: () -> Boolean) : MapboxCarMapOb
     }
 
     fun recenter() {
+        if (guidanceActive) {
+            placeVehicleForGuidance()
+            return
+        }
         following = true
         last?.let { l ->
             surface?.mapSurface?.mapboxMap?.setCamera(
-                CameraOptions.Builder().center(Point.fromLngLat(l.lon, l.lat)).zoom(15.0).build())
+                CameraOptions.Builder().center(Point.fromLngLat(l.lon, l.lat)).zoom(15.0)
+                    .padding(paddingInsets(CarGuidanceView.Padding.ZERO)).build())
         }
     }
 
@@ -143,7 +229,7 @@ class AtlixCarSession : Session() {
     private var mapScreen: CarMapScreen? = null
 
     init {
-        mapboxMapInstaller()
+        val carMap = mapboxMapInstaller()
             .onCreated(renderer)
             .install { carContext ->
                 CarBridge.init(carContext)
@@ -159,6 +245,31 @@ class AtlixCarSession : Session() {
                 }
                 MapInitOptions(carContext)
             }
+        // Head-unit drags and flings move the map through the extension's
+        // default handler; stop following so the next GPS fix doesn't snap
+        // the map back to the vehicle. Recenter resumes following.
+        val defaultGestures = com.mapbox.maps.extension.androidauto.DefaultMapboxCarMapGestureHandler()
+        carMap.setGestureHandler(object : com.mapbox.maps.extension.androidauto.MapboxCarMapGestureHandler {
+            override fun onScroll(
+                mapboxCarMapSurface: MapboxCarMapSurface,
+                visibleCenter: com.mapbox.maps.ScreenCoordinate, distanceX: Float, distanceY: Float,
+            ) {
+                renderer.userMovedMap()
+                defaultGestures.onScroll(mapboxCarMapSurface, visibleCenter, distanceX, distanceY)
+            }
+
+            override fun onFling(mapboxCarMapSurface: MapboxCarMapSurface, velocityX: Float, velocityY: Float) {
+                renderer.userMovedMap()
+                defaultGestures.onFling(mapboxCarMapSurface, velocityX, velocityY)
+            }
+
+            override fun onScale(
+                mapboxCarMapSurface: MapboxCarMapSurface, focusX: Float, focusY: Float, scaleFactor: Float,
+            ) {
+                renderer.userMovedMap()
+                defaultGestures.onScale(mapboxCarMapSurface, focusX, focusY, scaleFactor)
+            }
+        })
     }
 
     private fun openSearchScreen(req: NavigateRequest.Search, root: CarMapScreen): NavigateSearchScreen {
@@ -346,6 +457,7 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
         pastRoadEnd = false; routeFresh = (preloadedRoute != null); routeInFlight = false
         nextRouteAttempt = 0L; resetRerouteTracking()
         nav.navigationStarted()
+        renderer.placeVehicleForGuidance()
         // Fetches the road route now, or on the first GPS fix if there is none yet.
         renderer.last?.let { onLocation(it) }
         invalidate()
@@ -467,12 +579,17 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
         routeFresh = false; routeInFlight = false; pastRoadEnd = false
         CarBridge.cancelRouteRequests()
         renderer.guide = emptyList()
+        renderer.endGuidancePlacement()
         invalidate()
     }
 
     private fun setStep(symbol: String, text: String, d: Double, tot: Double, secs: Double, iconOverride: CarIcon? = null) {
         val (type, icon) = CarIcons.forSymbol(carContext, symbol)
-        step = Step.Builder(text).setManeuver(Maneuver.Builder(type).setIcon(iconOverride ?: icon).build()).build()
+        // Longest first; Android Auto shows the first variant that fits, so a
+        // narrow card can drop "onto <road>".
+        val variants = CarGuidanceView.instructionVariants(text)
+        val cue = CarText.Builder(variants.first()).apply { variants.drop(1).forEach { addVariant(it) } }.build()
+        step = Step.Builder(cue).setManeuver(Maneuver.Builder(type).setIcon(iconOverride ?: icon).build()).build()
         stepDistance = d; total = tot; seconds = secs
         invalidate()
     }
@@ -480,7 +597,7 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
     private fun onLocation(here: LatLon) {
         val t = target ?: return
         val toTarget = CarGeo.distance(here, t.pos)
-        if (toTarget < 25) return setStep("arrive", "Arrived at " + t.name, 0.0, 0.0, 0.0)
+        if (toTarget < 25) { route?.let { renderer.guide = listOf(CarGuidanceView.remainingRoute(here, it.geometry), emptyList()) }; return setStep("arrive", "Arrived at " + t.name, 0.0, 0.0, 0.0) }
         wrongWayNow = route?.let { r -> if (routeFresh && !pastRoadEnd) updateWrongWay(here, r) else false } ?: false
         route?.let { if (CarGeo.distanceToLine(here, it.geometry) <= 60 && !wrongWayNow) { backoffIndex = 0; rerouteFailed = false } }
         if (shouldFetchRoute(here)) fetchRoute(here)
@@ -504,7 +621,7 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
             stepIndex = stepIndex.coerceIn(0, max(0, r.steps.size - 1))
             val toRoadEnd = CarGeo.distance(here, r.end)
             val nearRoadEnd = toRoadEnd < 100 && proj.along >= CarGeo.polylineLength(r.geometry) - 200
-            if (nearRoadEnd && r.offRoadMeters <= 50 && toRoadEnd < 40 && onRoute) return setStep("arrive", "Arrived at " + t.name, 0.0, 0.0, 0.0)
+            if (nearRoadEnd && r.offRoadMeters <= 50 && toRoadEnd < 40 && onRoute) { renderer.guide = listOf(CarGuidanceView.remainingRoute(here, r.geometry), emptyList()); return setStep("arrive", "Arrived at " + t.name, 0.0, 0.0, 0.0) }
             if (nearRoadEnd && r.offRoadMeters > 50 && (toRoadEnd < 40 || onRoute)) pastRoadEnd = true
         }
         if (r != null && !pastRoadEnd && r.steps.isNotEmpty()) {
@@ -517,7 +634,8 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
                 val prev = r.steps.getOrNull(stepIndex - 1)
                 val approach = if (prev != null && prev.distance > 0) prev.duration * min(1.0, toStep / prev.distance) else 0.0
                 val secs = approach + ahead.sumOf { it.duration } + r.offRoadMeters / 1.4
-                renderer.guide = listOf(r.geometry, if (r.offRoadMeters > 50) listOf(r.end, t.pos) else emptyList())
+                // Hide the part of the route already driven.
+                renderer.guide = listOf(CarGuidanceView.remainingRoute(here, r.geometry), if (r.offRoadMeters > 50) listOf(r.end, t.pos) else emptyList())
                 val text = if (rerouteWasReroute && routeInFlight) "Recalculating…" else if (rerouteFailed) "Couldn't recalculate, retrying" else s.instruction.ifEmpty { s.road }
                 return setStep(s.symbol, text, toStep, toStep + rest + r.offRoadMeters, secs)
         }

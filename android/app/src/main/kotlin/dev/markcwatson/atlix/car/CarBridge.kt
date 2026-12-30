@@ -1,6 +1,7 @@
 package dev.markcwatson.atlix.car
 
 import android.content.Context
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
@@ -357,5 +358,105 @@ object CarGeo {
     } else {
         val mi = m / 1609.344
         if (mi >= 0.2) String.format("%.1f mi", mi) else (m * 3.28084).roundToInt().toString() + " ft"
+    }
+}
+
+/**
+ * Route line trimming, guidance camera placement and maneuver text for the
+ * Android Auto map. Same rules as CarGuidanceView in ios/Runner/CarBridge.swift.
+ */
+object CarGuidanceView {
+    data class Padding(val top: Double = 0.0, val left: Double = 0.0, val bottom: Double = 0.0, val right: Double = 0.0) {
+        companion object { val ZERO = Padding() }
+    }
+
+    /** Where the vehicle is placed vertically in the open area (below the middle). */
+    const val VERTICAL_FRACTION = 0.60
+    /** When the visible area doesn't reveal the maneuver card, assume it covers this share of the width. */
+    const val FALLBACK_CARD_FRACTION = 0.50
+
+    /**
+     * The part of the route still ahead of the vehicle: from the point on the
+     * route nearest to [here] to the end. Farther than [maxDistance] from the
+     * route (off route), the whole route is returned.
+     */
+    fun remainingRoute(here: LatLon, line: List<LatLon>, maxDistance: Double = 60.0): List<LatLon> {
+        if (line.size < 2) return line
+        val proj = CarGeo.project(here, line)
+        if (proj.distance > maxDistance) return line
+        val i = proj.segmentIndex.coerceIn(0, line.size - 2)
+        val a = line[i]; val b = line[i + 1]
+        val r = 6371000.0; val k = cos(Math.toRadians(here.lat))
+        fun xy(c: LatLon) = Pair(Math.toRadians(c.lon - here.lon) * r * k, Math.toRadians(c.lat - here.lat) * r)
+        val (ax, ay) = xy(a); val (bx, by) = xy(b)
+        val dx = bx - ax; val dy = by - ay; val len2 = dx * dx + dy * dy
+        val t = if (len2 == 0.0) 0.0 else (-(ax * dx + ay * dy) / len2).coerceIn(0.0, 1.0)
+        val snapped = LatLon(a.lat + (b.lat - a.lat) * t, a.lon + (b.lon - a.lon) * t)
+        val out = ArrayList<LatLon>()
+        out.add(snapped)
+        for (j in (i + 1) until line.size) out.add(line[j])
+        while (out.size >= 2 && CarGeo.distance(out[0], out[1]) < 0.3) out.removeAt(0)
+        return if (out.size >= 2) out else emptyList()
+    }
+
+    /**
+     * Padding that puts the vehicle halfway between the trailing edge of the
+     * directions card and the trailing edge of the screen, slightly below the
+     * vertical middle of the open area. [visible] is the surface's visible
+     * area (SurfaceCallback.onVisibleAreaChanged), which Android Auto shrinks
+     * to the part the routing card leaves visible. If it doesn't reveal a
+     * card, the card is estimated on the leading side.
+     */
+    fun guidancePadding(
+        width: Double, height: Double, visible: Rect?, rtl: Boolean = false,
+    ): Padding {
+        if (width <= 1 || height <= 1) return Padding.ZERO
+        var safeLeft = 0.0; var safeTop = 0.0; var safeRight = 0.0; var safeBottom = 0.0
+        if (visible != null && visible.width() > 0 && visible.height() > 0) {
+            safeLeft = visible.left.toDouble().coerceIn(0.0, width)
+            safeTop = visible.top.toDouble().coerceIn(0.0, height)
+            safeRight = (width - visible.right).coerceIn(0.0, width)
+            safeBottom = (height - visible.bottom).coerceIn(0.0, height)
+        }
+        var openLeft = safeLeft
+        var openRight = width - safeRight
+        val cardInset = width * 0.15
+        if (safeLeft < cardInset && safeRight < cardInset) {
+            val card = width * FALLBACK_CARD_FRACTION
+            if (rtl) openRight = min(openRight, width - card) else openLeft = max(openLeft, card)
+        }
+        if (openRight - openLeft < width * 0.2) {
+            openLeft = 0.0
+            openRight = width
+        }
+        val desiredX = (openLeft + openRight) / 2
+        val openTop = safeTop
+        val openBottom = height - safeBottom
+        val desiredY = if (openBottom > openTop) openTop + (openBottom - openTop) * VERTICAL_FRACTION else height * VERTICAL_FRACTION
+        var left = 0.0; var right = 0.0; var top = 0.0; var bottom = 0.0
+        val dx = 2 * desiredX - width
+        if (dx >= 0) left = dx else right = -dx
+        val dy = 2 * desiredY - height
+        if (dy >= 0) top = dy else bottom = -dy
+        return Padding(min(top, height * 0.9), min(left, width * 0.9), min(bottom, height * 0.9), min(right, width * 0.9))
+    }
+
+    /** Screen point where the camera centre is drawn for [p]. */
+    fun cameraPoint(width: Double, height: Double, p: Padding): Pair<Double, Double> =
+        Pair((width + p.left - p.right) / 2, (height + p.top - p.bottom) / 2)
+
+    /** Shorter alternatives for a maneuver instruction, longest first. */
+    fun instructionVariants(text: String): List<String> {
+        val out = mutableListOf(text)
+        val lower = text.lowercase()
+        for (sep in listOf(" onto ", " toward ", " towards ")) {
+            val idx = lower.indexOf(sep)
+            if (idx >= 0) {
+                val head = text.substring(0, idx).trim()
+                if (head.length >= 4 && !out.contains(head)) out.add(head)
+                break
+            }
+        }
+        return out
     }
 }

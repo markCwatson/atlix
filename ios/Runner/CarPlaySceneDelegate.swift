@@ -30,6 +30,9 @@ final class CarMapViewController: UIViewController {
   var cancelables = Set<AnyCancelable>()
   /// Called when the safe area changes (CarPlay panels can change it).
   var onSafeAreaChange: (() -> Void)?
+  /// Called when the map view changes size (different CarPlay screen size).
+  var onLayoutChange: (() -> Void)?
+  private var lastLayoutSize: CGSize = .zero
   /// Screen point of the camera centre when a drag gesture began.
   private var dragAnchor: CGPoint?
   /// Camera padding when the drag began, kept while dragging so the map
@@ -39,6 +42,14 @@ final class CarMapViewController: UIViewController {
   override func viewSafeAreaInsetsDidChange() {
     super.viewSafeAreaInsetsDidChange()
     onSafeAreaChange?()
+  }
+
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    if view.bounds.size != lastLayoutSize {
+      lastLayoutSize = view.bounds.size
+      onLayoutChange?()
+    }
   }
 
   /// Where the camera centre is drawn on screen. With camera padding (the
@@ -54,6 +65,7 @@ final class CarMapViewController: UIViewController {
 
   func dragBegan() {
     guard let mv = mapView else { return }
+    following = false
     mv.viewport.idle()
     // Anchor on the camera centre as drawn, not the view centre: the old
     // anchor made the first drag update jump the map by the padding offset.
@@ -93,18 +105,27 @@ final class CarMapViewController: UIViewController {
     follow()
   }
 
-  func follow() {
+  /// Follows the vehicle. [padding] shifts where the vehicle is drawn (the
+  /// guidance placement beside the directions card); nil centres it.
+  func follow(padding: UIEdgeInsets? = nil) {
     guard let mv = mapView else { return }
+    following = true
     mv.viewport.transition(
       to: mv.viewport.makeFollowPuckViewportState(
-        options: FollowPuckViewportStateOptions(zoom: 15, bearing: .course, pitch: 0)))
+        options: FollowPuckViewportStateOptions(
+          padding: padding, zoom: 15, bearing: .course, pitch: 0)))
   }
+
+  /// True while the camera follows the vehicle (cleared when the user pans
+  /// or zooms, or the preview framing takes over).
+  private(set) var following = true
 
   /// Frames the map so the vehicle and [target] are both visible: zooms out
   /// for a far waypoint, in for a close one. [insets] keep both points clear
   /// of the CarPlay bars and the trip preview card.
   func frame(vehicle: CLLocationCoordinate2D?, target: CLLocationCoordinate2D, insets: UIEdgeInsets) {
     guard let mv = mapView else { return }
+    following = false
     mv.viewport.idle()
     guard let vehicle else {
       mv.camera.ease(to: CameraOptions(center: target, padding: insets, zoom: 14), duration: 0.4)
@@ -120,6 +141,7 @@ final class CarMapViewController: UIViewController {
 
   func zoom(by delta: Double) {
     guard let mv = mapView else { return }
+    following = false
     // Stop following the vehicle first: the follow-puck state keeps zoom 15,
     // so it zoomed straight back in after every zoom out. Following resumes
     // with the recenter button.
@@ -130,6 +152,7 @@ final class CarMapViewController: UIViewController {
 
   func pan(dx: CGFloat, dy: CGFloat) {
     guard let mv = mapView else { return }
+    following = false
     mv.viewport.idle()
     let centre = cameraCenterPoint(mv)
     let c = CGPoint(x: centre.x + dx, y: centre.y + dy)
@@ -170,6 +193,11 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   /// Earliest time for the next Directions request (backoff 5 s .. 60 s).
   private var nextRouteAttempt = Date.distantPast
   private var lastManeuverKey = ""
+  /// Guidance camera: the vehicle is placed beside the directions card when
+  /// directions start and when recenter is pressed, and keeps following
+  /// there until the user pans or zooms away. Never snaps back by itself.
+  private var guidanceFollow = false
+  private var guidancePadding = UIEdgeInsets.zero
 
   // Waypoint preview (selected in the list, before Go)
   private var previewTarget: CarTarget?
@@ -205,10 +233,17 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     window.rootViewController = mapVC
     mapVC.setUp(token: CarBridge.mapboxToken)
     mapVC.onSafeAreaChange = { [weak self] in
-      guard let self, self.previewTarget != nil, self.session == nil,
-        !self.previewUserMovedMap
-      else { return }
+      guard let self else { return }
+      if self.session != nil {
+        self.refreshGuidancePlacement()
+        return
+      }
+      guard self.previewTarget != nil, !self.previewUserMovedMap else { return }
       self.framePreview()
+    }
+    mapVC.onLayoutChange = { [weak self] in
+      guard let self, self.session != nil else { return }
+      self.refreshGuidancePlacement()
     }
     mapTemplate.mapDelegate = self
     mapTemplate.automaticallyHidesNavigationBar = false
@@ -274,7 +309,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     zoomIn.image = sf("plus.magnifyingglass")
     let zoomOut = CPMapButton { [weak self] _ in self?.mapVC.zoom(by: -1) }
     zoomOut.image = sf("minus.magnifyingglass")
-    let recenter = CPMapButton { [weak self] _ in self?.mapVC.follow() }
+    let recenter = CPMapButton { [weak self] _ in self?.recenterTapped() }
     recenter.image = sf("location.fill")
     let pan = CPMapButton { [weak self] _ in
       self?.mapTemplate.showPanningInterface(animated: true)
@@ -330,7 +365,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     zoomIn.image = sf("plus.magnifyingglass")
     let zoomOut = CPMapButton { [weak self] _ in self?.mapVC.zoom(by: -1) }
     zoomOut.image = sf("minus.magnifyingglass")
-    let recenter = CPMapButton { [weak self] _ in self?.mapVC.follow() }
+    let recenter = CPMapButton { [weak self] _ in self?.recenterTapped() }
     recenter.image = sf("location.fill")
     let pan = CPMapButton { [weak self] _ in
       self?.mapTemplate.showPanningInterface(animated: true)
@@ -529,7 +564,14 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     }
     var lines: [PolylineAnnotation] = []
     if let route, !pastRoadEnd {
-      var l = PolylineAnnotation(lineCoordinates: route.geometry)
+      // Hide the part of the route already driven: draw from the vehicle's
+      // snapped position to the end (whole route while off route).
+      let ahead = CarGuidanceView.remainingRoute(from: here, line: route.geometry)
+      guard ahead.count >= 2 else {
+        guideLine?.annotations = []
+        return
+      }
+      var l = PolylineAnnotation(lineCoordinates: ahead)
       l.lineColor = StyleColor(.systemBlue)
       l.lineWidth = 7
       lines.append(l)
@@ -707,6 +749,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     nextRouteAttempt = .distantPast
     resetRerouteTracking()
     updateBarButtons()
+    placeVehicleForGuidance()
     // Fetches the road route now, or on the first GPS fix if there is none yet.
     if let here = lastLocation { onLocation(here) }
   }
@@ -924,7 +967,49 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     CarBridge.shared.cancelRouteRequests()
     mapTemplate.hideTripPreviews()
     guideLine?.annotations = []
+    if guidanceFollow, mapVC.following { mapVC.follow() }
+    guidanceFollow = false
+    guidancePadding = .zero
     updateBarButtons()
+  }
+
+  // MARK: guidance camera placement
+
+  private func computeGuidancePadding() -> UIEdgeInsets {
+    let b = mapVC.view.bounds.isEmpty ? window.bounds : mapVC.view.bounds
+    let safe = mapVC.view.safeAreaInsets
+    let p = CarGuidanceView.guidancePadding(
+      width: b.width, height: b.height,
+      safeTop: safe.top, safeLeft: safe.left, safeBottom: safe.bottom, safeRight: safe.right,
+      rtl: mapVC.view.effectiveUserInterfaceLayoutDirection == .rightToLeft)
+    return UIEdgeInsets(top: p.top, left: p.left, bottom: p.bottom, right: p.right)
+  }
+
+  /// Directions started (or recenter pressed): follow the vehicle placed in
+  /// the open map area beside the directions card.
+  private func placeVehicleForGuidance() {
+    guidancePadding = computeGuidancePadding()
+    guidanceFollow = true
+    mapVC.follow(padding: guidancePadding)
+  }
+
+  private func recenterTapped() {
+    if session != nil {
+      placeVehicleForGuidance()
+    } else {
+      mapVC.follow()
+    }
+  }
+
+  /// Safe area or screen size changed during guidance. Re-place the vehicle
+  /// only while it is still following in the guidance placement; if the user
+  /// panned or zoomed away, leave the map where they put it.
+  private func refreshGuidancePlacement() {
+    guard guidanceFollow, mapVC.following else { return }
+    let p = computeGuidancePadding()
+    guard p != guidancePadding else { return }
+    guidancePadding = p
+    mapVC.follow(padding: p)
   }
 
   private func symbolName(_ s: String) -> String {
@@ -958,6 +1043,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     if toTarget < 25 {
       show(session, trip, key: "arrived", symbol: sf("flag.checkered"),
            text: "Arrived at \(target.name)", stepDist: 0, total: 0, time: 0)
+      drawGuide()
       return
     }
     if let route, routeFresh, !pastRoadEnd {
@@ -1007,6 +1093,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
             pastRoadEnd = true
             show(session, trip, key: "arrived", symbol: sf("flag.checkered"),
                  text: "Arrived at \(target.name)", stepDist: 0, total: 0, time: 0)
+            drawGuide()
             return
           }
         } else if toRoadEnd < 40 || onRoute {
@@ -1074,7 +1161,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     if key != lastManeuverKey || session.upcomingManeuvers.isEmpty {
       let m = CPManeuver()
       m.symbolImage = symbol
-      m.instructionVariants = [text]
+      m.instructionVariants = CarGuidanceView.instructionVariants(text)
       m.initialTravelEstimates = stepEst
       session.upcomingManeuvers = [m]
       lastManeuverKey = key

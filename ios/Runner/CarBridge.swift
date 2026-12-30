@@ -494,3 +494,118 @@ enum CarGeo {
     return mi >= 0.2 ? String(format: "%.1f mi", mi) : "\(Int((meters * 3.28084).rounded())) ft"
   }
 }
+
+/// Route line trimming and guidance camera placement shared by the CarPlay
+/// map (mirrored by CarGuidanceView in the Android Auto code).
+enum CarGuidanceView {
+  /// The part of the route still ahead of the vehicle: starts at the point on
+  /// the route nearest to [here] and runs to the end of the route, so the
+  /// line already driven disappears. When the vehicle is farther than
+  /// [maxDistance] from the route (off route, before a reroute), the whole
+  /// route is returned so the driver can see where to rejoin it.
+  static func remainingRoute(
+    from here: CLLocationCoordinate2D, line: [CLLocationCoordinate2D], maxDistance: Double = 60
+  ) -> [CLLocationCoordinate2D] {
+    guard line.count > 1 else { return line }
+    let proj = CarGeo.project(here, line)
+    guard proj.distance <= maxDistance else { return line }
+    let i = min(max(proj.segmentIndex, 0), line.count - 2)
+    let a = line[i], b = line[i + 1]
+    // Fraction along this segment, in the same planar approximation project() uses.
+    let r = 6_371_000.0, k = cos(here.latitude * .pi / 180)
+    func xy(_ c: CLLocationCoordinate2D) -> (Double, Double) {
+      ((c.longitude - here.longitude) * .pi / 180 * r * k, (c.latitude - here.latitude) * .pi / 180 * r)
+    }
+    let (ax, ay) = xy(a), (bx, by) = xy(b)
+    let dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy
+    let t = len2 == 0 ? 0 : max(0, min(1, -(ax * dx + ay * dy) / len2))
+    let snapped = CLLocationCoordinate2D(
+      latitude: a.latitude + (b.latitude - a.latitude) * t,
+      longitude: a.longitude + (b.longitude - a.longitude) * t)
+    var out: [CLLocationCoordinate2D] = [snapped]
+    out.append(contentsOf: line[(i + 1)...])
+    // Drop a duplicate when the vehicle is right on the next vertex.
+    while out.count >= 2, CarGeo.distance(out[0], out[1]) < 0.3 { out.removeFirst() }
+    return out.count >= 2 ? out : []
+  }
+
+  /// Camera padding, in points.
+  struct Padding: Equatable {
+    var top: Double = 0
+    var left: Double = 0
+    var bottom: Double = 0
+    var right: Double = 0
+    static let zero = Padding()
+  }
+
+  /// Where the vehicle is placed vertically in the open area: a bit below
+  /// the middle, so more of the road ahead is visible.
+  static let verticalFraction = 0.60
+  /// When the safe area doesn't reveal the maneuver card, assume the card
+  /// covers this share of the width on the leading side.
+  static let fallbackCardFraction = 0.50
+
+  /// Padding that puts the followed vehicle halfway between the trailing
+  /// edge of the directions card and the trailing edge of the screen, and
+  /// slightly below the vertical middle of the open area.
+  ///
+  /// [safe*] are the map's safe area insets, which CarPlay shrinks to the
+  /// area the guidance panel leaves visible. If neither side inset is large
+  /// enough to be the card, the card is estimated on the leading side.
+  static func guidancePadding(
+    width: Double, height: Double,
+    safeTop: Double, safeLeft: Double, safeBottom: Double, safeRight: Double,
+    rtl: Bool = false
+  ) -> Padding {
+    guard width > 1, height > 1 else { return .zero }
+    var openLeft = max(0, min(safeLeft, width))
+    var openRight = width - max(0, min(safeRight, width))
+    let cardInset = width * 0.15
+    if safeLeft < cardInset, safeRight < cardInset {
+      let card = width * fallbackCardFraction
+      if rtl { openRight = min(openRight, width - card) } else { openLeft = max(openLeft, card) }
+    }
+    if openRight - openLeft < width * 0.2 {
+      openLeft = 0
+      openRight = width
+    }
+    let desiredX = (openLeft + openRight) / 2
+    let openTop = max(0, min(safeTop, height))
+    let openBottom = height - max(0, min(safeBottom, height))
+    let desiredY =
+      openBottom > openTop
+      ? openTop + (openBottom - openTop) * verticalFraction : height * verticalFraction
+    var p = Padding()
+    let dx = 2 * desiredX - width
+    if dx >= 0 { p.left = dx } else { p.right = -dx }
+    let dy = 2 * desiredY - height
+    if dy >= 0 { p.top = dy } else { p.bottom = -dy }
+    p.left = min(p.left, width * 0.9)
+    p.right = min(p.right, width * 0.9)
+    p.top = min(p.top, height * 0.9)
+    p.bottom = min(p.bottom, height * 0.9)
+    return p
+  }
+
+  /// Screen point where the camera centre (the vehicle, while following) is
+  /// drawn for [p]. Inverse of the padding above; used by tests.
+  static func cameraPoint(width: Double, height: Double, padding p: Padding) -> (x: Double, y: Double) {
+    ((width + p.left - p.right) / 2, (height + p.top - p.bottom) / 2)
+  }
+
+  /// Shorter alternatives for a maneuver instruction, longest first. CarPlay
+  /// and Android Auto pick the variant that fits, so a narrow card can show
+  /// "Turn left" instead of "Turn left onto Lucasville Road.".
+  static func instructionVariants(_ text: String) -> [String] {
+    var out = [text]
+    let lower = text.lowercased()
+    for sep in [" onto ", " toward ", " towards "] {
+      if let r = lower.range(of: sep) {
+        let head = String(text[..<r.lowerBound]).trimmingCharacters(in: .whitespaces)
+        if head.count >= 4, !out.contains(head) { out.append(head) }
+        break
+      }
+    }
+    return out
+  }
+}
