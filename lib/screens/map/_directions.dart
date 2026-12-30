@@ -288,11 +288,16 @@ extension _MapScreenDirections on _MapScreenState {
             },
             facing: () => _heading ?? _mapBearing,
             onPositionTick: (lat, lon) {
-              _waypointDirections.updatePosition(
-                lat,
-                lon,
-                units: context.units,
-              );
+              // read, not watch: this runs from a timer outside build, where
+              // context.units (watch) throws in debug builds and silently
+              // stopped all guidance updates.
+              Units units;
+              try {
+                units = context.read<UnitsCubit>().state;
+              } on ProviderNotFoundException {
+                units = Units.imperial;
+              }
+              _waypointDirections.updatePosition(lat, lon, units: units);
             },
             onSwitchMode: (mode) {
               final lat = _effectiveLat;
