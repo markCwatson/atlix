@@ -1,6 +1,5 @@
 package dev.markcwatson.atlix.car
 
-import androidx.car.app.FailureResponse
 import androidx.car.app.OnDoneCallback
 import androidx.car.app.model.Action
 import androidx.car.app.model.Row
@@ -19,8 +18,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class CarNavigateScreensTest {
-    private val noOpDone = object : OnDoneCallback {
-        override fun onDone() {}
+    private val noOpDone = object : OnDoneCallback {}
         override fun onError(response: FailureResponse) {}
     }
 
@@ -41,7 +39,7 @@ class CarNavigateScreensTest {
             onPick = { picked = it },
             searchProvider = { _, _, _, cb -> deliveredCallback = cb },
         )
-        ScreenController(screen).moveLifecycleToState(Lifecycle.State.RESUMED)
+        ScreenController(screen).moveToState(Lifecycle.State.RESUMED)
 
         val loadingTpl = screen.onGetTemplate() as PlaceListNavigationTemplate
         assertTrue(loadingTpl.isLoading)
@@ -82,7 +80,7 @@ class CarNavigateScreensTest {
             onPick = {},
             searchProvider = { _, _, _, cb -> cb(CarPlaceSearchOutcome.Success(emptyList())) },
         )
-        ScreenController(screen).moveLifecycleToState(Lifecycle.State.RESUMED)
+        ScreenController(screen).moveToState(Lifecycle.State.RESUMED)
 
         val tpl = screen.onGetTemplate() as PlaceListNavigationTemplate
         assertFalse(tpl.isLoading)
@@ -113,7 +111,7 @@ class CarNavigateScreensTest {
                 }
             },
         )
-        ScreenController(screen).moveLifecycleToState(Lifecycle.State.RESUMED)
+        ScreenController(screen).moveToState(Lifecycle.State.RESUMED)
 
         val errTpl = screen.onGetTemplate() as PlaceListNavigationTemplate
         assertEquals("You appear to be offline.", errTpl.itemList!!.noItemsMessage.toString())
@@ -147,7 +145,7 @@ class CarNavigateScreensTest {
             onStartNavigation = { t, r -> startedTarget = t; startedRoute = r },
             routeProvider = { _, _, cb -> cb(fakeRoute, true) },
         )
-        ScreenController(screen).moveLifecycleToState(Lifecycle.State.RESUMED)
+        ScreenController(screen).moveToState(Lifecycle.State.RESUMED)
 
         val tpl = screen.onGetTemplate() as RoutePreviewNavigationTemplate
         assertFalse(tpl.isLoading)
@@ -173,7 +171,7 @@ class CarNavigateScreensTest {
             onStartNavigation = { _, r -> started = true; assertNull(r) },
             routeProvider = { _, _, cb -> cb(null, false) },
         )
-        ScreenController(screen).moveLifecycleToState(Lifecycle.State.RESUMED)
+        ScreenController(screen).moveToState(Lifecycle.State.RESUMED)
 
         val tpl = screen.onGetTemplate() as RoutePreviewNavigationTemplate
         assertFalse(tpl.isLoading)
