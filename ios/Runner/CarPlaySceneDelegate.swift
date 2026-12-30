@@ -884,7 +884,8 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
         self.wrongWayFixes = 0
         self.recentFixes = []
         self.backoffIndex = 0
-        self.nextRouteAttempt = Date().addingTimeInterval(5)
+        // At least 15 s between successful reroutes (avoids route churn).
+        self.nextRouteAttempt = Date().addingTimeInterval(15)
       } else {
         // Failed / offline: keep (or adopt) the cached route, retry later.
         if self.route == nil, let r { self.route = r; self.stepIndex = 0 }

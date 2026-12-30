@@ -413,7 +413,9 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
             if (fresh && r != null) {
                 route = r; routeFresh = true; stepIndex = 0; pastRoadEnd = false
                 rerouteFailed = false; offRouteFixes = 0; wrongWayFixes = 0; recentFixes.clear()
-                backoffIndex = 0; nextRouteAttempt = System.currentTimeMillis() + 5_000L
+                backoffIndex = 0
+                // At least 15 s between successful reroutes (avoids route churn).
+                nextRouteAttempt = System.currentTimeMillis() + 15_000L
             } else {
                 if (route == null && r != null) {
                     route = r; stepIndex = 0 // cached copy until a fresh one arrives

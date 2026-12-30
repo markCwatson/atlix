@@ -219,6 +219,31 @@ void main() {
     expect(d.cubit.state.rerouteStatus, WaypointRerouteStatus.none);
   });
 
+  test('continuing the wrong way after a reroute waits >= 15 s between reroutes', () async {
+    final d = await startDrive();
+    addTearDown(d.cubit.close);
+    // Miss the turn and keep driving east, away from the route.
+    final rerouteAt = <int>[];
+    var last = d.calls();
+    for (var x = 0.0; x <= 2400; x += 15) {
+      await d.follow([p(x, 0)]);
+      if (d.calls() != last) {
+        rerouteAt.add(d.sec - 1);
+        last = d.calls();
+      }
+    }
+    expect(rerouteAt.length, greaterThanOrEqualTo(2), reason: d.log.join('\n'));
+    // First reroute is prompt: within ~60 m + 3 fixes of the corner at 800 m.
+    expect(rerouteAt.first, lessThanOrEqualTo(66), reason: '$rerouteAt');
+    for (var i = 1; i < rerouteAt.length; i++) {
+      expect(
+        rerouteAt[i] - rerouteAt[i - 1],
+        greaterThanOrEqualTo(kMinSecondsBetweenReroutes),
+        reason: 'reroutes at $rerouteAt',
+      );
+    }
+  });
+
   test('pastRoadEnd does not permanently disable rerouting', () async {
     final d = await startDrive(offRoad: true);
     addTearDown(d.cubit.close);

@@ -98,6 +98,9 @@ const Duration kWrongWayWindow = Duration(seconds: 10);
 /// Retry delays after reroute attempts while still off route (seconds).
 const List<int> kRerouteBackoffSeconds = [5, 10, 20, 40, 60];
 
+/// Minimum gap between two successful reroutes (seconds).
+const int kMinSecondsBetweenReroutes = 15;
+
 class _Fix {
   final double lat, lon, along;
   final DateTime at;
@@ -380,9 +383,13 @@ class WaypointDirectionsCubit extends Cubit<WaypointDirectionsState> {
         _wrongWayFixes = 0;
         _recent.clear();
         _backoffIndex = 0;
-        // Don't immediately reroute again if the new route starts a little
-        // away from the driver (snapped to a road).
-        _nextRerouteAt = now.add(const Duration(seconds: 5));
+        // Keep at least kMinSecondsBetweenReroutes between successful
+        // reroutes. Without this, a driver who keeps going the wrong way
+        // after a reroute got a new route every ~5 s (route churn). The
+        // first reroute after leaving the route is not delayed.
+        _nextRerouteAt = now.add(
+            const Duration(seconds: kMinSecondsBetweenReroutes),
+        );
         emit(
           state.copyWith(
             route: route,
