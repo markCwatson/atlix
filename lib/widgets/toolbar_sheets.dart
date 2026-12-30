@@ -611,6 +611,9 @@ class LayersMenuSheet extends StatelessWidget {
   final bool huntingUnitOverlayEnabled;
   final bool trailsEnabled;
   final bool campsitesEnabled;
+
+  /// Topographic contour lines (free for everyone).
+  final bool contoursEnabled;
   final VoidCallback onLandOverlay;
   final VoidCallback onSetbacks;
   final VoidCallback onPropertyLines;
@@ -621,6 +624,7 @@ class LayersMenuSheet extends StatelessWidget {
 
   /// Same shared campsites layer state as the toggle in the Camping sheet.
   final VoidCallback onCampsites;
+  final VoidCallback onContours;
   final VoidCallback onUpgrade;
 
   /// Turns off every overlay that is on. The button is disabled when none
@@ -637,12 +641,14 @@ class LayersMenuSheet extends StatelessWidget {
     required this.huntingUnitOverlayEnabled,
     required this.trailsEnabled,
     required this.campsitesEnabled,
+    this.contoursEnabled = false,
     required this.onLandOverlay,
     required this.onSetbacks,
     required this.onPropertyLines,
     required this.onHuntingUnits,
     required this.onTrails,
     required this.onCampsites,
+    required this.onContours,
     required this.onUpgrade,
     this.onRemoveAll,
   });
@@ -655,6 +661,7 @@ class LayersMenuSheet extends StatelessWidget {
     huntingUnitOverlayEnabled,
     trailsEnabled,
     campsitesEnabled,
+    contoursEnabled,
   ].where((on) => on).length;
 
   @override
@@ -687,6 +694,17 @@ class LayersMenuSheet extends StatelessWidget {
         ),
       ),
       children: [
+        ToolbarSheetOption(
+          key: const Key('layers-option-contours'),
+          icon: Icons.landscape_outlined,
+          color: const Color(0xFFFFF8E7),
+          label: 'Contour Lines',
+          subtitle: contoursEnabled
+              ? 'On · Tap to hide topographic contour lines'
+              : 'Show topographic contour lines with elevations',
+          active: contoursEnabled,
+          onTap: onContours,
+        ),
         ToolbarSheetOption(
           key: const Key('layers-option-land'),
           icon: Icons.layers,

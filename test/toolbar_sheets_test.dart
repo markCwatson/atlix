@@ -325,6 +325,7 @@ void main() {
           onHuntingUnits: () => tapped.add('hunting'),
           onTrails: () => tapped.add('trails'),
           onCampsites: () => tapped.add('campsites'),
+          onContours: () => tapped.add('contours'),
           onUpgrade: () => fail('Pro user must not see paywall'),
         ),
       );
@@ -337,6 +338,7 @@ void main() {
         'Hunting Units',
         'Trails',
         'Campsites',
+        'Contour Lines',
       ]) {
         expect(find.text(label), findsOneWidget);
         await tester.ensureVisible(find.text(label));
@@ -349,6 +351,7 @@ void main() {
         'hunting',
         'trails',
         'campsites',
+        'contours',
       ]);
     });
 
@@ -356,6 +359,7 @@ void main() {
       'free user taps route to upgrade and non-hunting hides hunting layers',
       (tester) async {
         var upgrades = 0;
+        var contourTaps = 0;
         await _open(
           tester,
           (_) => LayersMenuSheet(
@@ -373,6 +377,7 @@ void main() {
             onHuntingUnits: () => fail('locked'),
             onTrails: () => fail('locked'),
             onCampsites: () => fail('locked'),
+            onContours: () => contourTaps++,
             onUpgrade: () => upgrades++,
           ),
         );
@@ -386,6 +391,11 @@ void main() {
         await tester.tap(find.text('Trails'));
         await tester.ensureVisible(find.text('Campsites'));
         await tester.tap(find.text('Campsites'));
+        expect(upgrades, 4);
+        // Contour lines are free: a free user can turn them on.
+        await tester.ensureVisible(find.text('Contour Lines'));
+        await tester.tap(find.text('Contour Lines'));
+        expect(contourTaps, 1);
         expect(upgrades, 4);
       },
     );

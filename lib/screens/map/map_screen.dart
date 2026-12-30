@@ -49,6 +49,7 @@ import '../../services/gpx/route_edit_controller.dart';
 import '../../services/gpx/route_edit_geometry.dart';
 import '../../widgets/gpx/route_edit_banner.dart';
 import '../../services/units.dart';
+import '../../services/contour_layer.dart';
 import '../../widgets/calibrated_sigma_builder.dart';
 import '../../widgets/gpx/active_route_card.dart';
 import '../gpx_routes_screen.dart';
@@ -193,6 +194,7 @@ part '_trail_overlay.dart';
 part '_parcel_overlay.dart';
 part '_backcountry.dart';
 part '_terrain.dart';
+part '_contours.dart';
 part '_activity_profile.dart';
 part '_hiker_tools.dart';
 part '_ai_placement.dart';
@@ -406,6 +408,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// Bumped on every Trails toggle so in-flight adds/removes can tell they
   /// were superseded by a newer toggle.
   int _trailOverlayGeneration = 0;
+
+  // ── Topographic contour lines ─────────────────────────────────────
+  bool _contourOverlayEnabled = false;
+  /// Serialises contour layer add / remove operations.
+  Future<void> _contourLayerQueue = Future<void>.value();
+
+  /// The saved-choice restore, started once (from initState or style load).
+  Future<void>? _contourPrefRestore;
+  bool _contourToggledByUser = false;
   /// Generation that added (or last claimed) each pack in [_trailPackIds].
   final Map<String, int> _trailPackGenerations = {};
   /// Packs whose layers a stale add is still removing; a newer add of the
@@ -478,6 +489,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     LowPowerPrefs.instance.addListener(_onLowPowerChanged);
     unawaited(LowPowerPrefs.instance.load());
+    unawaited(_restoreContourPreference());
     _resolveInitialCamera();
     _initLocation();
     _initSharedWaypointLinks();
@@ -490,6 +502,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _unitsSub = context.read<UnitsCubit>().stream.listen((units) {
       final map = _mapboxMap;
       if (mounted && map != null) _applyMapOrnaments(map, units);
+      // Contour elevation labels follow the feet / metres setting.
+      if (mounted) unawaited(_refreshContourLabels());
     });
     _compassSub = FlutterCompass.events?.listen((event) {
       if (mounted && event.heading != null) {
@@ -967,6 +981,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final savedPlayback = _savedPlayback;
     if (savedPlayback != null) unawaited(_drawSavedArea(savedPlayback));
     if (_campingOverlayEnabled) unawaited(_refreshCampingLayer(fetchOnline: false));
+    // Style (re)loads drop the contour layers too. Waits for the saved
+    // on/off choice, which may still be loading on a cold start.
+    unawaited(_restoreContourPreference());
     // Style (re)loads drop the saved-route and route-edit layers too.
     unawaited(_restoreRouteEditAfterStyleReload());
     // Style (re)loads drop the shown saved hike layers too.
