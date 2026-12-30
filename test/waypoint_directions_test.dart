@@ -258,7 +258,7 @@ void main() {
   });
 
   group('WaypointDirectionsCubit off-route rerouting & cooldown', () {
-    test('reroutes after 3 consecutive off-route fixes and backs off 5s', () async {
+    test('reroutes after 3 consecutive off-route fixes and waits 15 s between successful reroutes', () async {
       var calls = 0;
       final client = MockClient((_) async {
         calls++;
@@ -292,13 +292,14 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(calls, 2);
       // The returned route is the original one, so the driver is still off
-      // it; the next reroute waits for the 5 s backoff.
-      for (var i = 3; i <= 6; i++) {
+      // it; the next reroute waits for the 15 s minimum gap between
+      // successful reroutes (reroute #2 happened at t0 + 2 s).
+      for (var i = 3; i <= 16; i++) {
         cubit.updatePosition(44.6525, -63.5950, now: t0.add(Duration(seconds: i)));
       }
       await Future<void>.delayed(Duration.zero);
       expect(calls, 2);
-      for (var i = 7; i <= 9; i++) {
+      for (var i = 17; i <= 19; i++) {
         cubit.updatePosition(44.6530, -63.5950, now: t0.add(Duration(seconds: i)));
       }
       await Future<void>.delayed(Duration.zero);
