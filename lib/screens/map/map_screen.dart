@@ -328,6 +328,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   Future<void> Function(List<String>? picked)? _spotWindPickComplete;
   Offset? _spotWindPickScreenCenter;
   double _spotWindPickBearingDeg = 0;
+  int _spotWindPickSyncGen = 0;
   // On-map parking-spot pick mode
   Poi? _spotParkingPickStand;
   PointAnnotation? _poiMovePin; // the pin being moved
@@ -1284,6 +1285,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       onTap: (annotation) {
         // While a pin is being moved, taps place it instead of opening pins.
         if (!mounted || _poiMove.active) return;
+        // The good-wind ring is modal: ignore pin taps underneath it.
+        if (_spotWindPickActive) return;
         // Mapbox consumes annotation taps when Dart listens to them, so
         // while a route is being edited hand the tap to the route editor.
         if (_routeEditController.active) {
@@ -1292,6 +1295,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         }
         final poi = _poiAnnotations[annotation.id];
         if (poi == null) return;
+        if (_spotParkingPickStand != null) {
+          unawaited(_handleSpotParkingPoiTap(poi));
+          return;
+        }
         // While dropping a camping trip waypoint, a pin tap drops beside it.
         if (_campingTrip.pickTripId != null) {
           unawaited(_handleCampingWaypointPick(poi.latitude, poi.longitude));
@@ -2031,6 +2038,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       // Keep the vertex drag handle over its vertex.
                       if (_routeEditController.active) {
                         _scheduleRouteEditHandleSync();
+                      }
+                      // Keep the good-wind ring locked on the stand while
+                      // the map pans, zooms or rotates.
+                      if (_spotWindPickActive) {
+                        unawaited(_syncSpotWindPickScreenCenter());
                       }
                       if (_windEnabled ||
                           _is3DEnabled ||

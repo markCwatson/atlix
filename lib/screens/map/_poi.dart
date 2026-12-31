@@ -154,7 +154,11 @@ extension _MapScreenPoi on _MapScreenState {
     );
 
     if (preview != null) await _poiManager?.delete(preview);
-    if (map != null && previousCamera != null) {
+    // A follow-up hunting-spot action (good winds on the map, walk-in,
+    // parking) moves the camera itself, so don't fly back first.
+    final followUp =
+        result != null && result.action != WaypointEditorAction.save;
+    if (map != null && previousCamera != null && !followUp) {
       map.flyTo(
         CameraOptions(
           center: previousCamera.center,
@@ -220,7 +224,10 @@ extension _MapScreenPoi on _MapScreenState {
             (spot.walkInRouteId != null
                 ? routes.where((r) => r.id == spot.walkInRouteId).firstOrNull
                 : null) ??
-            routes.where((r) => r.targetPoiId == poi.id).firstOrNull;
+            // A walk-in the hunter deliberately cleared stays cleared.
+            (spot.walkInRouteDetached
+                ? null
+                : routes.where((r) => r.targetPoiId == poi.id).firstOrNull);
         walkInName = route?.name;
         if (spot.parkingPoiId != null) {
           final allPois = await _poiService.loadAll();

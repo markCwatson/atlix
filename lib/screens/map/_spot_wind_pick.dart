@@ -13,9 +13,18 @@ extension _MapScreenSpotWindPick on _MapScreenState {
       initialGoodWinds: stand.goodWinds,
       onComplete: (picked) async {
         if (picked == null) return;
-        final updated = stand.copyWith(goodWinds: picked);
+        // Re-read the stand so edits made while the picker was open (a move,
+        // a rename from another sheet) are not overwritten by this snapshot.
+        final latest =
+            (await _poiService.loadAll())
+                .where((p) => p.id == stand.id)
+                .firstOrNull ??
+            stand;
+        final updated = latest.copyWith(goodWinds: picked);
         await _poiService.update(updated);
-        await HuntingSpotService.instance.ensureSpotForStand(updated);
+        await HuntingSpotService.instance.runSafely(
+          () => HuntingSpotService.instance.ensureSpotForStand(updated),
+        );
         await _redrawPoiPins();
         if (_standWindConesEnabled) {
           unawaited(_refreshStandWindCones());
@@ -83,12 +92,16 @@ extension _MapScreenSpotWindPick on _MapScreenState {
     final lat = _spotWindPickLat;
     final lon = _spotWindPickLon;
     if (map == null || lat == null || lon == null) return;
+    // Camera-change events can overlap; only the newest projection wins.
+    final gen = ++_spotWindPickSyncGen;
     try {
       final px = await map.pixelForCoordinate(
         Point(coordinates: Position(lon, lat)),
       );
       final cam = await map.getCameraState();
-      if (!mounted || !_spotWindPickActive) return;
+      if (!mounted || !_spotWindPickActive || gen != _spotWindPickSyncGen) {
+        return;
+      }
       setState(() {
         _spotWindPickScreenCenter = Offset(px.x.toDouble(), px.y.toDouble());
         _spotWindPickBearingDeg = cam.bearing;
@@ -97,6 +110,8 @@ extension _MapScreenSpotWindPick on _MapScreenState {
   }
 
   Future<void> _finishGoodWindMapPicker({required bool save}) async {
+    // Ignore a second Done/Cancel tap while the first is still closing.
+    if (!_spotWindPickActive) return;
     final cb = _spotWindPickComplete;
     final picked = List<String>.from(_spotWindPickSelected);
     setState(() {
@@ -301,15 +316,39 @@ extension _MapScreenSpotWindPick on _MapScreenState {
       lon,
       name: '${stand.displayName} Parking',
     );
-    final spot = await HuntingSpotService.instance.ensureSpotForStand(stand);
-    if (spot != null) {
-      await HuntingSpotService.instance.setParkingPoi(spot.id, parkingPoi.id);
-    }
+    await _linkParkingToStand(stand, parkingPoi);
+  }
+
+  /// Links [parking] as the parking spot of [stand]'s hunting spot.
+  Future<void> _linkParkingToStand(Poi stand, Poi parking) async {
+    await HuntingSpotService.instance.runSafely(() async {
+      final spot = await HuntingSpotService.instance.ensureSpotForStand(stand);
+      if (spot != null) {
+        await HuntingSpotService.instance.setParkingPoi(spot.id, parking.id);
+      }
+      return null;
+    });
     if (!mounted) return;
     AppNotification.success(
       context,
-      'Saved parking spot for ${stand.displayName}',
+      'Saved parking spot ${parking.displayName} for ${stand.displayName}',
     );
+  }
+
+  /// While picking a parking spot, tapping an existing waypoint links that
+  /// waypoint instead of dropping a new parking pin on top of it.
+  Future<void> _handleSpotParkingPoiTap(Poi poi) async {
+    final stand = _spotParkingPickStand;
+    if (stand == null) return;
+    if (poi.id == stand.id) {
+      AppNotification.info(
+        context,
+        'That is the stand itself. Tap where you park for ${stand.displayName}.',
+      );
+      return;
+    }
+    setState(() => _spotParkingPickStand = null);
+    await _linkParkingToStand(stand, poi);
   }
 
   void _cancelSpotParkingPick() {

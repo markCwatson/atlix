@@ -140,12 +140,25 @@ extension _MapScreenTrip on _MapScreenState {
     if (tripId != null) await _tripSession.attachRoute(tripId, route.id);
     final targetPoiId = route.targetPoiId;
     if (targetPoiId != null) {
-      final spot = await HuntingSpotService.instance.getByStandPoiId(
-        targetPoiId,
-      );
-      if (spot != null) {
-        await HuntingSpotService.instance.setWalkInRoute(spot.id, route.id);
-      }
+      await HuntingSpotService.instance.runSafely(() async {
+        var spot = await HuntingSpotService.instance.getByStandPoiId(
+          targetPoiId,
+        );
+        if (spot == null) {
+          // The stand may not have a spot yet (e.g. just converted to a
+          // stand type); create one so the saved walk-in is not lost.
+          final stand = (await _poiService.loadAll())
+              .where((p) => p.id == targetPoiId)
+              .firstOrNull;
+          if (stand != null) {
+            spot = await HuntingSpotService.instance.ensureSpotForStand(stand);
+          }
+        }
+        if (spot != null) {
+          await HuntingSpotService.instance.setWalkInRoute(spot.id, route.id);
+        }
+        return null;
+      });
     }
     m.stop();
     if (!mounted) return;
