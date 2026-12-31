@@ -228,6 +228,18 @@ Map<String, List<dynamic>> collectShareRecords(
         if (folderId is String && folderId.isNotEmpty) {
           add('waypoint_folders', folderId);
         }
+        // Pull in any saved walk-in routes linked to this stand/waypoint.
+        for (final rt in index['gpx_routes']!.entries) {
+          if (ShareDomains.recordOf('gpx_routes', rt.value)['targetPoiId'] ==
+              id) {
+            add('gpx_routes', rt.key);
+          }
+        }
+      case 'gpx_routes':
+        final targetPoiId = r['targetPoiId'];
+        if (targetPoiId is String && targetPoiId.isNotEmpty) {
+          add('waypoints', targetPoiId);
+        }
       case 'hikes':
         for (final child in const ['waypoints', 'track_ids', 'plant_ids']) {
           for (final c in index[child]!.entries) {

@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/poi.dart';
 import '../models/waypoint_colors.dart';
 import '../models/waypoint_folder.dart';
+import '../blocs/gpx_route_cubit.dart';
 import '../services/backup/share_data.dart';
+import '../services/gpx/gpx_files.dart';
+import '../services/gpx/gpx_parser.dart';
+import '../services/gpx/gpx_waypoint_importer.dart';
 import '../services/poi_service.dart';
 import '../services/waypoint_folder_service.dart';
 import '../widgets/share_selection.dart';
@@ -236,6 +241,53 @@ class _WaypointsScreenState extends State<WaypointsScreen>
     await _load();
     widget.onChanged?.call();
     return folder;
+  }
+
+  Future<void> _importGpx() async {
+    final fs = _folderService ?? WaypointFolderService();
+    try {
+      final picked = await GpxFiles.pick();
+      if (picked == null || !mounted) return;
+      final bundle = GpxParser.parseBundle(
+        picked.text,
+        fallbackName: picked.fallbackName,
+      );
+      GpxRouteCubit? routeCubit;
+      try {
+        routeCubit = context.read<GpxRouteCubit>();
+      } catch (_) {
+        routeCubit = null;
+      }
+      final summary = await GpxWaypointImporter.importBundle(
+        bundle,
+        poiService: _service,
+        folderService: fs,
+        saveRoute: routeCubit == null
+            ? null
+            : (r) async {
+                await routeCubit!.saveRoute(r, activate: false);
+              },
+      );
+      await _load();
+      widget.onChanged?.call();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(summary.describe())),
+        );
+      }
+    } on GpxFormatException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not import that GPX file.')),
+        );
+      }
+    }
   }
 
   Future<void> _deleteFolder(WaypointFolder folder) async {
@@ -473,6 +525,12 @@ class _WaypointsScreenState extends State<WaypointsScreen>
               backgroundColor: Colors.grey[850],
               foregroundColor: Colors.white,
               actions: [
+                IconButton(
+                  key: const Key('waypoints-import-gpx'),
+                  tooltip: 'Import GPX (onX / HuntStand)',
+                  icon: const Icon(Icons.file_open_outlined),
+                  onPressed: _importGpx,
+                ),
                 IconButton(
                   key: const Key('waypoints-new-folder'),
                   tooltip: 'New folder',

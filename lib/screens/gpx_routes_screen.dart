@@ -7,6 +7,9 @@ import '../blocs/units_cubit.dart';
 import '../models/gpx_route.dart';
 import '../services/gpx/gpx_files.dart';
 import '../services/gpx/gpx_parser.dart';
+import '../services/gpx/gpx_waypoint_importer.dart';
+import '../services/poi_service.dart';
+import '../services/waypoint_folder_service.dart';
 import '../services/gpx/route_math.dart';
 import '../services/backup/share_data.dart';
 import '../widgets/app_notification.dart';
@@ -148,16 +151,26 @@ Future<bool> importGpxRoute(BuildContext context) async {
   try {
     final picked = await GpxFiles.pick();
     if (picked == null) return false;
-    final route = await cubit.importGpx(
+    final bundle = GpxParser.parseBundle(
       picked.text,
       fallbackName: picked.fallbackName,
+    );
+    var first = true;
+    final summary = await GpxWaypointImporter.importBundle(
+      bundle,
+      poiService: PoiService(),
+      folderService: WaypointFolderService(),
+      saveRoute: (r) async {
+        await cubit.saveRoute(r, activate: first);
+        first = false;
+      },
     );
     AppNotification.showOn(
       messenger,
       AppNotificationKind.success,
-      'Imported "${route.name}"',
+      summary.describe(),
     );
-    return true;
+    return summary.routesImported > 0 || summary.waypointsImported > 0;
   } on GpxFormatException catch (e) {
     AppNotification.showOn(messenger, AppNotificationKind.error, e.message);
   } catch (e) {
