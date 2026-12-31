@@ -588,6 +588,20 @@ extension _MapScreenStandWind on _MapScreenState {
                 ),
               ),
               OutlinedButton.icon(
+                key: const ValueKey('stand-detail-linked-pois'),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  unawaited(_manageSpotLinkedPois(poi));
+                },
+                icon: const Icon(Icons.link, size: 15),
+                label: const Text('Linked POIs'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.amberAccent,
+                  side: const BorderSide(color: Colors.white24),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+              OutlinedButton.icon(
                 onPressed: () {
                   Navigator.of(context).pop();
                   unawaited(_toggleStandWindCones());
@@ -608,6 +622,91 @@ extension _MapScreenStandWind on _MapScreenState {
         ],
       ),
     );
+  }
+
+  Future<void> _manageSpotLinkedPois(Poi stand) async {
+    final spot = await HuntingSpotService.instance.ensureSpotForStand(stand);
+    if (!mounted || spot == null) return;
+    final allPois = await _poiService.loadAll();
+    if (!mounted) return;
+    final updatedIds = await showLinkPoisToSpotSheet(
+      context,
+      spot: spot,
+      stand: stand,
+      allPois: allPois,
+    );
+    if (!mounted || updatedIds == null) return;
+    await HuntingSpotService.instance.save(
+      spot.copyWith(linkedPoiIds: updatedIds, updatedAt: DateTime.now()),
+    );
+    if (!mounted) return;
+    AppNotification.success(
+      context,
+      'Updated linked waypoints (${updatedIds.length}) for ${stand.displayName}',
+    );
+  }
+
+  Future<void> _saveMapShotToSpot(
+    ShotSolution solution, {
+    String? lineId,
+    String? profileId,
+  }) async {
+    final spot = await showHuntingSpotPickerSheet(
+      context,
+      title: 'Save Shot Solution to Hunting Spot',
+      subtitle: 'Saves this ballistics calculation and shot line to the spot.',
+    );
+    if (!mounted || spot == null) return;
+    String? rifleName;
+    if (profileId != null) {
+      final pState = context.read<ProfileCubit>().state;
+      if (pState is ProfileLoaded) {
+        rifleName = pState.profiles
+            .where((p) => p.id == profileId)
+            .firstOrNull
+            ?.name;
+      }
+    }
+    final rangeStr = '${solution.rangeYards.round()} yd';
+    final defaultLabel = rifleName != null ? '$rifleName @ $rangeStr' : 'Shot @ $rangeStr';
+    final label = await showSaveToSpotLabelDialog(
+      context,
+      title: 'Save Shot Solution',
+      defaultLabel: defaultLabel,
+    );
+    if (!mounted || label == null) return;
+    SavedLine? savedLine;
+    if (lineId != null) {
+      final lines = await _lineService.loadAll();
+      savedLine = lines.where((l) => l.id == lineId).firstOrNull;
+    }
+    final entry = SpotBallisticSolution(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      label: label,
+      rifleName: rifleName,
+      profileId: profileId,
+      rangeYards: solution.rangeYards,
+      shotAngleDeg: solution.shotAngleDeg,
+      dropInches: solution.dropInches,
+      dropMoa: solution.dropMoa,
+      dropClicks: solution.dropClicks,
+      windDriftInches: solution.windDriftInches,
+      windDriftMoa: solution.windDriftMoa,
+      windDriftClicks: solution.windDriftClicks,
+      headwindMph: solution.headwindMph,
+      crosswindMph: solution.crosswindMph,
+      velocityAtTargetFps: solution.velocityAtTargetFps,
+      energyAtTargetFtLbs: solution.energyAtTargetFtLbs,
+      timeOfFlightSec: solution.timeOfFlightSec,
+      shooterLat: savedLine?.shooterLat,
+      shooterLon: savedLine?.shooterLon,
+      targetLat: savedLine?.targetLat,
+      targetLon: savedLine?.targetLon,
+      createdAt: DateTime.now(),
+    );
+    await HuntingSpotService.instance.addBallisticSolution(spot.id, entry);
+    if (!mounted) return;
+    AppNotification.success(context, 'Saved "$label" to hunting spot');
   }
 }
 

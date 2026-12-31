@@ -75,6 +75,12 @@ class WaypointDetailSheet extends StatelessWidget {
   /// Plan a brand-new walk-in route when one already exists.
   final VoidCallback? onPlanNewWalkInRoute;
 
+  /// Link this non-stand waypoint to one or more hunting spots.
+  final VoidCallback? onLinkToHuntingSpot;
+
+  /// Names of hunting spots this waypoint is currently linked to.
+  final List<String> linkedSpotNames;
+
   /// Defaults to popping the sheet.
   final VoidCallback? onClose;
 
@@ -98,6 +104,8 @@ class WaypointDetailSheet extends StatelessWidget {
     this.onWalkInRoute,
     this.savedWalkInRouteName,
     this.onPlanNewWalkInRoute,
+    this.onLinkToHuntingSpot,
+    this.linkedSpotNames = const [],
     this.onClose,
   });
 
@@ -386,6 +394,18 @@ class WaypointDetailSheet extends StatelessWidget {
           ),
           const SizedBox(height: 10),
         ],
+      ],
+      if (onLinkToHuntingSpot != null) ...[
+        _actionButton(
+          key: const ValueKey('waypoint-link-hunting-spot-btn'),
+          icon: Icons.forest_outlined,
+          label: linkedSpotNames.isEmpty
+              ? 'Link to Hunting Spot'
+              : 'Linked Spots: ${linkedSpotNames.join(', ')}',
+          color: Colors.amberAccent,
+          onTap: onLinkToHuntingSpot!,
+        ),
+        const SizedBox(height: 8),
       ],
       _actionButton(
         icon: Icons.directions,

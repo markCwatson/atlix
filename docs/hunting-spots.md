@@ -41,3 +41,13 @@ There is one hunting spot per stand. When an imported or merged spot refers to a
   - For all stand/blind waypoint types, the inline `GoodWindPicker` is replaced by a **Hunting Spot** section with summaries and action buttons for **Good Winds (Set/Edit on map)**, **Walk-in Route (Set/Change)**, and **Parking Spot (Set/Change)**.
   - Setting a parking spot lets the hunter either tap the map to drop a new `parking` waypoint and link it, choose an existing waypoint, or clear the link.
   - Saving a planned walk-in route automatically attaches it to `HuntingSpot.walkInRouteId`.
+
+## Linked POIs, Saved Measurements & Ballistics (Part C)
+
+- **Linking Waypoints (`hunting_spot_pickers.dart`, `_poi.dart`, `_stand_wind.dart`)**:
+  - Any non-stand waypoint's detail sheet offers **Link to Hunting Spot** (or displays the names of spots it is linked to), opening a multi-select sheet of hunting spots.
+  - Any stand's detail card offers **Linked POIs** to check/uncheck tracks, scrapes, trail cams, food plots, or other POIs associated with that spot.
+- **Saving Distance Measurements (`MeasurePanel`, `_hiker_tools.dart`)**:
+  - Once 2+ points are measured, `MeasurePanel` shows a bookmark button (**Save to Hunting Spot**) that picks a spot, prompts for an optional label, and appends a `SpotMeasurement` (points, elevations, total meters, bearing).
+- **Saving Ballistics Calculations (`BallisticCalculatorScreen`, `SolutionCard`, `_stand_wind.dart`)**:
+  - Both the standalone **Ballistic Calculator** (`Save to Hunting Spot`) and the map **Solution Card** (`Save to Spot`, also capturing shooter/target map coordinates) save a `SpotBallisticSolution` to the chosen `HuntingSpot`.
