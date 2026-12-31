@@ -646,7 +646,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   /// ("Stand", "Blind", ...), or "Truck" / "Camp" for Back to Truck / Camp.
   /// Never the name itself.
   private func previewAddress(_ t: CarTarget) -> String {
-    if t.isCamp { return snap.campKind == "camp" ? "Camp" : "Truck" }
+    if t.isCamp { return CarPlayPreviewCard.campAddress(kind: snap.campKind, name: t.name) }
     let type = snap.waypoints.first(where: { $0.id == t.id })?.type ?? ""
     return CarPlayPreviewCard.address(type: type, name: t.name)
   }
@@ -1458,6 +1458,16 @@ enum CarPlayPreviewCard {
       return "Waypoint"
     }
     return t
+  }
+
+  /// Back to Truck / Camp. An unnamed saved target is titled just "Truck"
+  /// or "Camp", so its grey line must say something else.
+  static func campAddress(kind: String, name: String) -> String {
+    let label = kind == "camp" ? "Camp" : "Truck"
+    if label.caseInsensitiveCompare(name.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame {
+      return "Saved location"
+    }
+    return label
   }
 
   struct Estimates {

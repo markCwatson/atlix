@@ -1,3 +1,5 @@
+import CarPlay
+import MapKit
 import CoreLocation
 import Flutter
 @testable import Runner
@@ -222,5 +224,47 @@ class RunnerTests: XCTestCase {
       straightLineMeters: 100, routeMeters: nil, routeSeconds: nil, offRoadMeters: nil,
       metric: false)
     XCTAssertEqual(short.distance.unit, .feet)
+  }
+  func testGoCardTruckAndCampAddressNeverRepeatsTheName() {
+    XCTAssertEqual(CarPlayPreviewCard.campAddress(kind: "truck", name: "Truck · Hike start"), "Truck")
+    XCTAssertEqual(CarPlayPreviewCard.campAddress(kind: "camp", name: "Camp · Marked spot"), "Camp")
+    XCTAssertEqual(CarPlayPreviewCard.campAddress(kind: "truck", name: "Truck"), "Saved location")
+    XCTAssertEqual(CarPlayPreviewCard.campAddress(kind: "camp", name: " camp "), "Saved location")
+  }
+
+  func testGoCardAppleObjectsKeepDestinationAddressAndUnknownTime() {
+    guard #available(iOS 26.0, *) else { return }
+    let address = MKAddress(fullAddress: "Stand", shortAddress: "Stand")
+    XCTAssertEqual(address?.fullAddress, "Stand")
+    XCTAssertEqual(address?.shortAddress, "Stand")
+    let e = CarPlayPreviewCard.estimates(
+      straightLineMeters: 91_000, routeMeters: nil, routeSeconds: nil, offRoadMeters: nil,
+      metric: true)
+    let item = MKMapItem(location: CLLocation(latitude: 44.65, longitude: -63.57), address: address)
+    item.name = "S2E4"
+    XCTAssertEqual(item.name, "S2E4")
+    XCTAssertEqual(item.address?.fullAddress, "Stand")
+    let estimates = CPTravelEstimates(distanceRemaining: e.distance, timeRemaining: e.time)
+    XCTAssertEqual(estimates.timeRemaining, -1)
+    XCTAssertEqual(estimates.distanceRemaining.value, 91.0, accuracy: 0.001)
+    if #available(iOS 26.4, *) {
+      let origin = CPNavigationWaypoint(
+        centerPoint: CPLocationCoordinate3D(latitude: 44.65, longitude: -63.57, altitude: 0),
+        locationThreshold: nil, nameVariants: ["Current Location"], addressVariants: [],
+        entryPoints: [], timeZone: nil)
+      let destination = CPNavigationWaypoint(
+        centerPoint: CPLocationCoordinate3D(latitude: 44.7, longitude: -63.6, altitude: 0),
+        locationThreshold: nil, nameVariants: ["S2E4"], addressVariants: ["Stand"],
+        entryPoints: [], timeZone: nil)
+      let choice = CPRouteChoice(
+        summaryVariants: ["91.0 km straight line"], additionalInformationVariants: ["Road + off-road"],
+        selectionSummaryVariants: ["91.0 km"])
+      let trip = CPTrip(originWaypoint: origin, destinationWaypoint: destination, routeChoices: [choice])
+      XCTAssertEqual(trip.destinationWaypoint.centerPoint.latitude, 44.7, accuracy: 0.0001)
+      if #available(iOS 27.0, *) {
+        XCTAssertEqual(trip.destinationWaypoint.nameVariants, ["S2E4"])
+        XCTAssertEqual(trip.destinationWaypoint.addressVariants, ["Stand"])
+      }
+    }
   }
 }
