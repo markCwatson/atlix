@@ -179,6 +179,10 @@ void main() {
           'color': '#22AA66',
         },
       ];
+      await (await Hive.openBox<String>('waypoint_folders')).put(
+        'folders',
+        jsonEncode([waypointFolderJson('folder-1', name: 'North 40')]),
+      );
       await (await Hive.openBox<String>('poi_pins')).put(
         'pins',
         jsonEncode(pois),

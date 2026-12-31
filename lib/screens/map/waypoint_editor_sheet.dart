@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../blocs/units_cubit.dart';
 import '../../models/waypoint_colors.dart';
+import '../../models/waypoint_folder.dart';
 import '../../models/waypoint_types.dart';
 import '../../services/elevation_service.dart';
 import '../../services/measure_controller.dart' show ElevationLookup;
@@ -42,6 +43,12 @@ class WaypointEditResult {
   /// Chosen icon colour as "#RRGGBB" (null keeps the default orange).
   final String? colorHex;
 
+  /// Chosen folder id, or null for Unfiled.
+  final String? folderId;
+
+  /// Tags assigned to the waypoint.
+  final List<String> tags;
+
   const WaypointEditResult({
     required this.name,
     required this.typeId,
@@ -52,6 +59,8 @@ class WaypointEditResult {
     this.keptPhotoPaths = const [],
     this.newPhotoPaths = const [],
     this.colorHex,
+    this.folderId,
+    this.tags = const [],
   });
 
   /// True when the photo list differs from what the sheet opened with.
@@ -225,6 +234,17 @@ class WaypointEditorSheet extends StatefulWidget {
   final List<WaypointTripOption> trips;
   final Set<String> initialTripIds;
 
+  /// Available folders for organising waypoints, plus the initial selection.
+  final List<WaypointFolder> folders;
+  final String? initialFolderId;
+
+  /// Callback to create a new folder inline from the editor.
+  final Future<WaypointFolder?> Function(String name)? onCreateFolder;
+
+  /// Initial tags on this waypoint and suggested existing tags.
+  final List<String> initialTags;
+  final List<String> suggestedTags;
+
   const WaypointEditorSheet({
     super.key,
     required this.initialName,
@@ -247,6 +267,11 @@ class WaypointEditorSheet extends StatefulWidget {
     this.pickPhoto = _defaultPickPhoto,
     this.trips = const [],
     this.initialTripIds = const {},
+    this.folders = const [],
+    this.initialFolderId,
+    this.onCreateFolder,
+    this.initialTags = const [],
+    this.suggestedTags = const [],
   });
 
   static const double topBarHeight = 56;
@@ -282,6 +307,11 @@ class WaypointEditorSheet extends StatefulWidget {
     WaypointPhotoPicker? pickPhoto,
     List<WaypointTripOption> trips = const [],
     Set<String> initialTripIds = const {},
+    List<WaypointFolder> folders = const [],
+    String? initialFolderId,
+    Future<WaypointFolder?> Function(String name)? onCreateFolder,
+    List<String> initialTags = const [],
+    List<String> suggestedTags = const [],
   }) {
     return showGeneralDialog<WaypointEditResult>(
       context: context,
@@ -374,9 +404,14 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
   }
 
   late final Set<String> _tripIds = {...widget.initialTripIds};
+  late final List<WaypointFolder> _folders = [...widget.folders];
+  late String? _folderId = widget.initialFolderId;
+  late final List<String> _tags = [...widget.initialTags];
+  final TextEditingController _tagInput = TextEditingController();
 
   @override
   void dispose() {
+    _tagInput.dispose();
     _name.dispose();
     _search.dispose();
     _note.dispose();
@@ -456,7 +491,175 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
         ],
         newPhotoPaths: newPhotos,
         colorHex: _customColor ? WaypointColors.toHex(_color) : null,
+        folderId: _folderId,
+        tags: _tags,
       ),
+    );
+  }
+
+  void _addTagFromInput() {
+    final raw = _tagInput.text.trim();
+    if (raw.isEmpty) return;
+    final parts = raw.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty);
+    setState(() {
+      for (final p in parts) {
+        if (!_tags.any((t) => t.toLowerCase() == p.toLowerCase())) {
+          _tags.add(p);
+        }
+      }
+      _tagInput.clear();
+    });
+  }
+
+  Future<void> _promptNewFolder() async {
+    final onCreate = widget.onCreateFolder;
+    if (onCreate == null) return;
+    final ctrl = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.grey[850],
+        title: const Text('New Folder', style: TextStyle(color: Colors.white)),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          style: const TextStyle(color: Colors.white),
+          decoration: const InputDecoration(
+            hintText: 'Property or hunting area name',
+            hintStyle: TextStyle(color: Colors.white38),
+          ),
+          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (name == null || name.isEmpty) return;
+    final created = await onCreate(name);
+    if (created != null && mounted) {
+      setState(() {
+        if (!_folders.any((f) => f.id == created.id)) {
+          _folders.add(created);
+        }
+        _folderId = created.id;
+      });
+    }
+  }
+
+  Widget _folderAndTagsSection() {
+    final suggestions = [
+      for (final s in widget.suggestedTags)
+        if (!_tags.any((t) => t.toLowerCase() == s.toLowerCase())) s,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Folder', style: _sectionTitle),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            ChoiceChip(
+              key: const ValueKey('waypoint-folder-unfiled'),
+              label: const Text('Unfiled'),
+              selected: _folderId == null,
+              selectedColor: kWaypointAccent.withAlpha(120),
+              onSelected: (_) => setState(() => _folderId = null),
+            ),
+            for (final f in _folders)
+              ChoiceChip(
+                key: ValueKey('waypoint-folder-${f.id}'),
+                avatar: Icon(Icons.folder, size: 16, color: f.color),
+                label: Text(f.name),
+                selected: _folderId == f.id,
+                selectedColor: f.color.withAlpha(120),
+                onSelected: (_) => setState(() => _folderId = f.id),
+              ),
+            if (widget.onCreateFolder != null)
+              ActionChip(
+                key: const ValueKey('waypoint-folder-new'),
+                avatar: const Icon(Icons.create_new_folder_outlined, size: 16),
+                label: const Text('New'),
+                onPressed: _promptNewFolder,
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        const Text('Tags', style: _sectionTitle),
+        const SizedBox(height: 8),
+        if (_tags.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final t in _tags)
+                  InputChip(
+                    key: ValueKey('waypoint-tag-chip-$t'),
+                    label: Text('#$t'),
+                    onDeleted: () => setState(() => _tags.remove(t)),
+                  ),
+              ],
+            ),
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                key: const ValueKey('waypoint-tag-input'),
+                controller: _tagInput,
+                style: const TextStyle(color: Colors.white, fontSize: 14),
+                decoration: InputDecoration(
+                  hintText: 'Add tag (e.g. rut, north-wind)',
+                  hintStyle: const TextStyle(color: Colors.white38),
+                  isDense: true,
+                  filled: true,
+                  fillColor: Colors.grey[850],
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _addTagFromInput(),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              key: const ValueKey('waypoint-tag-add'),
+              tooltip: 'Add tag',
+              icon: const Icon(Icons.add_circle_outline, color: Colors.white70),
+              onPressed: _addTagFromInput,
+            ),
+          ],
+        ),
+        if (suggestions.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final s in suggestions.take(8))
+                ActionChip(
+                  label: Text('+$s', style: const TextStyle(fontSize: 12)),
+                  onPressed: () => setState(() => _tags.add(s)),
+                ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 
@@ -680,6 +883,10 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                 sliver: SliverToBoxAdapter(child: _noteField()),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                sliver: SliverToBoxAdapter(child: _folderAndTagsSection()),
               ),
               if (widget.trips.isNotEmpty)
                 SliverPadding(

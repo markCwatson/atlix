@@ -79,6 +79,9 @@ void main() {
   }
 
   Future<void> seed() async {
+    await putList('waypoint_folders', 'folders', [
+      waypointFolderJson('folder-1', name: 'North 40'),
+    ]);
     await putList('poi_pins', 'pins', [
       {
         ...poiJson(

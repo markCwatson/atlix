@@ -5,6 +5,17 @@ import 'dart:convert';
 import 'package:atlix/models/rifle_profile.dart';
 import 'package:atlix/models/shotgun_setup.dart';
 
+Map<String, dynamic> waypointFolderJson(
+  String id, {
+  String name = 'North 40',
+  String color = '#2E7D32',
+}) => {
+  'id': id,
+  'name': name,
+  'color': color,
+  'createdAt': '2026-10-01T09:00:00.000',
+};
+
 Map<String, dynamic> poiJson(
   String id, {
   String name = 'Pin',

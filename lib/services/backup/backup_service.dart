@@ -87,6 +87,12 @@ class BackupDomains {
 
   static const lists = <BackupListDomain>[
     BackupListDomain(
+      id: 'waypoint_folders',
+      label: 'Waypoint folders',
+      box: 'waypoint_folders',
+      key: 'folders',
+    ),
+    BackupListDomain(
       id: 'waypoints',
       label: 'Waypoints',
       box: 'poi_pins',

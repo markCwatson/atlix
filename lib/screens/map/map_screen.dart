@@ -57,6 +57,7 @@ import '../gpx_routes_screen.dart';
 import '../../models/pattern_result.dart';
 import '../../models/plant_result.dart';
 import '../../models/poi.dart';
+import '../../models/waypoint_folder.dart';
 import '../../models/waypoint_colors.dart';
 import '../../models/waypoint_types.dart';
 import '../../models/rifle_profile.dart';
@@ -80,6 +81,7 @@ import '../../widgets/upgrade_sheet.dart';
 import '../../services/line_service.dart';
 import '../../services/hike_permissions.dart';
 import '../../services/poi_service.dart';
+import '../../services/waypoint_folder_service.dart';
 import '../../services/waypoint_recents_service.dart';
 import '../../services/waypoint_link_service.dart';
 import '../../services/waypoint_share_codec.dart';
@@ -2256,6 +2258,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 // Camping trip on the map, or its drop-waypoint banner
                 if (!_poiMove.active && !_aiPlacement.active)
                   ..._campingTripOverlayWidgets(context),
+
+                // Active waypoint folder/tag filter pill
+                _waypointFilterBanner(context),
 
                 // "Move waypoint" card (drag the pin or tap the map)
                 _poiMoveBanner(context),

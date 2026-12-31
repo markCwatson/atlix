@@ -508,6 +508,10 @@ extension _MapScreenHiking on _MapScreenState {
       MaterialPageRoute(
         builder: (_) => WaypointsScreen(
           service: _poiService,
+          folderService: _waypointFolderService,
+          initialFilter: _waypointFilter,
+          onApplyFilter: _applyWaypointFilter,
+          onChanged: () => unawaited(_redrawPoiPins()),
           preselect: preselect,
           onOpen: (poi) {
             _mapboxMap?.flyTo(
