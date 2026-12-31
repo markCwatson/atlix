@@ -26,8 +26,11 @@ extension _MapScreenSpotWindPick on _MapScreenState {
           () => HuntingSpotService.instance.ensureSpotForStand(updated),
         );
         await _redrawPoiPins();
-        if (_standWindConesEnabled) {
+        if (_standWindOverlayActive) {
           unawaited(_refreshStandWindCones());
+        }
+        if (_activeHuntingSpot != null) {
+          await _refreshActiveHuntingSpot();
         }
         if (!mounted) return;
         AppNotification.success(
