@@ -25,7 +25,8 @@ void main() {
         (id: 'satellite', type: 'raster'),
         (id: 'road-label', type: 'symbol'),
       ];
-      expect(ReliefLayer.insertBelowLayerId(base), isNull);
+      // Base-map labels stay above the shading.
+      expect(ReliefLayer.insertBelowLayerId(base), 'road-label');
 
       expect(
         ReliefLayer.insertBelowLayerId([
@@ -33,7 +34,8 @@ void main() {
           (id: SlopeLayer.usgsLayerId, type: 'raster'),
           (id: ContourLayer.casingLayerId, type: 'line'),
         ]),
-        SlopeLayer.usgsLayerId,
+        // road-label is a base-map label below the slope layer.
+        'road-label',
       );
 
       expect(
@@ -42,7 +44,7 @@ void main() {
           (id: ContourLayer.casingLayerId, type: 'line'),
           (id: 'hike-track-line', type: 'line'),
         ]),
-        ContourLayer.casingLayerId,
+        'road-label',
       );
 
       expect(
@@ -51,7 +53,7 @@ void main() {
           (id: ReliefLayer.layerId, type: 'hillshade'),
           (id: 'parcel-pack-fill', type: 'fill'),
         ]),
-        'parcel-pack-fill',
+        'road-label',
       );
     });
   });
@@ -62,7 +64,7 @@ void main() {
       expect(SlopeLayer.usgsTileUrl, contains('{bbox-epsg-3857}'));
       expect(SlopeLayer.usgsTileUrl, contains('Slope%20Map'));
 
-      expect(SlopeLayer.nrcanTileUrl, contains('datacube.services.geo.ca/ows/elevation'));
+      expect(SlopeLayer.nrcanTileUrl, contains('datacube.services.geo.ca/wrapper/ogc/elevation-hrdem-mosaic'));
       expect(SlopeLayer.nrcanTileUrl, contains('LAYERS=dtm-slope'));
       expect(SlopeLayer.nrcanTileUrl, contains('{bbox-epsg-3857}'));
 
@@ -70,7 +72,23 @@ void main() {
         SlopeLayer.usgsLayerId,
         SlopeLayer.nrcanLayerId,
       ]);
-      expect(SlopeLayer.legendStops, hasLength(4));
+      expect(SlopeLayer.usgsLegendStops, hasLength(4));
+      expect(SlopeLayer.nrcanLegendStops, hasLength(5));
+      // Use the endpoint that serves tiles directly (no 308 redirect).
+      expect(
+        SlopeLayer.nrcanTileUrl,
+        startsWith('https://datacube.services.geo.ca/wrapper/ogc/elevation-hrdem-mosaic?'),
+      );
+    });
+
+    test('insertBelowLayerId keeps relief and slope below base-map labels', () {
+      final style = [
+        (id: 'satellite', type: 'raster'),
+        (id: 'road-label', type: 'symbol'),
+        (id: 'settlement-label', type: 'symbol'),
+      ];
+      expect(ReliefLayer.insertBelowLayerId(style), 'road-label');
+      expect(SlopeLayer.insertBelowLayerId(style), 'road-label');
     });
 
     test('insertBelowLayerId places slope above relief and below contours/app layers', () {

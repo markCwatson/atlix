@@ -343,7 +343,49 @@ extension _MapScreenTerrainOverlays on _MapScreenState {
     }
   }
 
+  Widget _slopeLegendRow(
+    String source,
+    List<({String label, int color})> stops,
+  ) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 70,
+          child: Text(
+            source,
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        for (final stop in stops) ...[
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              color: Color(stop.color),
+              borderRadius: BorderRadius.circular(2),
+              border: Border.all(color: Colors.white24, width: 0.5),
+            ),
+          ),
+          const SizedBox(width: 3),
+          Text(
+            stop.label,
+            style: const TextStyle(color: Colors.white, fontSize: 10),
+          ),
+          const SizedBox(width: 6),
+        ],
+      ],
+    );
+  }
+
   /// Compact slope-angle legend chip displayed while Slope Angle is active.
+  ///
+  /// The USGS 3DEP and NRCan HRDEM slope maps use different colour ramps, so
+  /// both are shown.
   Widget _slopeLegendChip() {
     return Container(
       key: const Key('slope-legend-chip'),
@@ -353,34 +395,13 @@ extension _MapScreenTerrainOverlays on _MapScreenState {
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: Colors.white24),
       ),
-      child: Row(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Slope',
-            style: TextStyle(
-              color: Colors.white70,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(width: 8),
-          for (final stop in SlopeLayer.legendStops) ...[
-            Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(
-                color: Color(stop.color),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(width: 3),
-            Text(
-              stop.label,
-              style: const TextStyle(color: Colors.white, fontSize: 10),
-            ),
-            const SizedBox(width: 6),
-          ],
+          _slopeLegendRow('USGS', SlopeLayer.usgsLegendStops),
+          const SizedBox(height: 3),
+          _slopeLegendRow('Canada lidar', SlopeLayer.nrcanLegendStops),
         ],
       ),
     );

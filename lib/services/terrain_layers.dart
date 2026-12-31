@@ -61,8 +61,16 @@ class ReliefLayer {
 
   static const layerIds = [layerId];
 
-  /// Inserts shaded relief below slope layers, contour lines, and all app /
-  /// annotation layers so terrain shading sits cleanly beneath them.
+  /// True for a base-map label (symbol) layer, which terrain shading should
+  /// stay beneath so place, road and water names remain readable.
+  static bool isBaseLabelLayer(String id, String type) =>
+      type == 'symbol' &&
+      !ContourLayer.layerIds.contains(id) &&
+      !ContourLayer.isAppLayer(id, type);
+
+  /// Inserts shaded relief below slope layers, contour lines, base-map labels
+  /// and all app / annotation layers so terrain shading sits cleanly beneath
+  /// them.
   static String? insertBelowLayerId(
     List<({String id, String type})> layersBottomToTop,
   ) {
@@ -70,6 +78,7 @@ class ReliefLayer {
       if (l.id == layerId) continue;
       if (SlopeLayer.layerIds.contains(l.id) ||
           ContourLayer.layerIds.contains(l.id) ||
+          isBaseLabelLayer(l.id, l.type) ||
           ContourLayer.isAppLayer(l.id, l.type)) {
         return l.id;
       }
@@ -106,8 +115,13 @@ class SlopeLayer {
       '&renderingRule=%7B%22rasterFunction%22%3A%22Slope%20Map%22%7D&f=image';
 
   /// NRCan HRDEM Mosaic lidar slope WMS (1–2 m bare-earth DTM).
+  ///
+  /// The older `/ows/elevation` path now answers with a 308 redirect to this
+  /// wrapper endpoint; tile loaders don't reliably follow redirects, so the
+  /// final URL is used directly.
   static const nrcanTileUrl =
-      'https://datacube.services.geo.ca/ows/elevation?SERVICE=WMS&VERSION=1.3.0'
+      'https://datacube.services.geo.ca/wrapper/ogc/elevation-hrdem-mosaic'
+      '?SERVICE=WMS&VERSION=1.3.0'
       '&REQUEST=GetMap&LAYERS=dtm-slope&STYLES=slope_color&FORMAT=image/png'
       '&TRANSPARENT=true&CRS=EPSG:3857&WIDTH=256&HEIGHT=256'
       '&BBOX={bbox-epsg-3857}';
@@ -127,22 +141,42 @@ class SlopeLayer {
   static const layerIds = [usgsLayerId, nrcanLayerId];
   static const sourceIds = [usgsSourceId, nrcanSourceId];
 
-  /// Compact legend stops matching USGS/HRDEM slope coloring.
-  static const List<({String label, int color})> legendStops = [
-    (label: '0°', color: 0xFF22C55E),
-    (label: '15°', color: 0xFFEAB308),
-    (label: '30°', color: 0xFFF97316),
-    (label: '45°+', color: 0xFFEF4444),
+  /// USGS 3DEP "Slope Map" colours, sampled from rendered tiles and compared
+  /// with slope computed from the same DEM (flat cream → brown cliffs).
+  static const List<({String label, int color})> usgsLegendStops = [
+    (label: '0°', color: 0xFFF8F4C4),
+    (label: '10°', color: 0xFFFFBE00),
+    (label: '20°', color: 0xFFFE7200),
+    (label: '30°+', color: 0xFFA24A1B),
   ];
 
-  /// Inserts slope layers below contour lines and app / annotation layers,
-  /// and above shaded relief.
+  /// NRCan HRDEM slope colours, from the service's published legend
+  /// (legend_elevation_slope_color.png).
+  static const List<({String label, int color})> nrcanLegendStops = [
+    (label: '0°', color: 0xFF000000),
+    (label: '5°', color: 0xFFC022FE),
+    (label: '15°', color: 0xFFF2E600),
+    (label: '30°', color: 0xFFF28C1E),
+    (label: '48°+', color: 0xFFE02020),
+  ];
+
+  /// True when [lat]/[lon] is inside the NRCan HRDEM bounding box, where the
+  /// Canadian lidar slope is drawn on top of the USGS layer.
+  static bool inNrcanBounds(double lat, double lon) =>
+      lon >= nrcanBounds[0] &&
+      lat >= nrcanBounds[1] &&
+      lon <= nrcanBounds[2] &&
+      lat <= nrcanBounds[3];
+
+  /// Inserts slope layers below contour lines, base-map labels and app /
+  /// annotation layers, and above shaded relief.
   static String? insertBelowLayerId(
     List<({String id, String type})> layersBottomToTop,
   ) {
     for (final l in layersBottomToTop) {
       if (layerIds.contains(l.id)) continue;
       if (ContourLayer.layerIds.contains(l.id) ||
+          ReliefLayer.isBaseLabelLayer(l.id, l.type) ||
           ContourLayer.isAppLayer(l.id, l.type)) {
         return l.id;
       }
