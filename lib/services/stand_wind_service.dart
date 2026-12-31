@@ -356,6 +356,46 @@ class StandWindService {
     return jsonEncode({'type': 'FeatureCollection', 'features': features});
   }
 
+  /// Builds a GeoJSON FeatureCollection of good-wind ticks: one point
+  /// feature per picked good-wind direction, located at its stand.
+  ///
+  /// Each feature carries `bearing`, the direction the wind comes FROM in
+  /// degrees clockwise from north, and `current`, true when that direction is
+  /// the 8-point compass sector of [windDirectionDeg]. The map draws each
+  /// tick on the upwind side of the stand marker, pointing in toward it.
+  ///
+  /// Only stand/blind types are included, and only stands with at least one
+  /// good wind. Pass [windDirectionDeg] as null when no wind is known, and no
+  /// tick is marked current.
+  static String goodWindTicksGeoJson(
+    Iterable<Poi> stands, {
+    double? windDirectionDeg,
+  }) {
+    final currentLabel = windDirectionDeg == null
+        ? null
+        : compassForDeg(windDirectionDeg);
+    final features = <Map<String, dynamic>>[];
+    for (final stand in stands) {
+      if (!isStand(stand)) continue;
+      for (final dir in normalizeGoodWinds(stand.goodWinds)) {
+        features.add({
+          'type': 'Feature',
+          'properties': {
+            'id': stand.id,
+            'dir': dir,
+            'bearing': directionDegrees[dir]!,
+            'current': dir == currentLabel,
+          },
+          'geometry': {
+            'type': 'Point',
+            'coordinates': [stand.longitude, stand.latitude],
+          },
+        });
+      }
+    }
+    return jsonEncode({'type': 'FeatureCollection', 'features': features});
+  }
+
   static List<List<double>> _wedgeRing({
     required double lat,
     required double lon,
@@ -404,5 +444,35 @@ class StandWindService {
           cosD - sinLat1 * math.sin(lat2),
         );
     return (lat2 * 180.0 / math.pi, lon2 * 180.0 / math.pi);
+  }
+}
+
+/// Runs stand overlay refreshes and removals one at a time, in order.
+class StandWindLayerQueue {
+  Future<void> _tail = Future<void>.value();
+  Future<void>? _queuedRefresh;
+
+  Future<void> _add(Future<void> Function() action) {
+    final run = _tail.then((_) => action());
+    _tail = run.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return run;
+  }
+
+  /// Queues a refresh, or joins one that is queued but has not started yet.
+  /// The refresh reads the latest waypoints and wind when it starts.
+  Future<void> refresh(Future<void> Function() action) {
+    final existing = _queuedRefresh;
+    if (existing != null) return existing;
+    return _queuedRefresh = _add(() {
+      _queuedRefresh = null;
+      return action();
+    });
+  }
+
+  /// Removes the overlay after any refresh already running or queued.
+  Future<void> clear(Future<void> Function() action) {
+    // A later refresh must not join one queued before this removal.
+    _queuedRefresh = null;
+    return _add(action);
   }
 }

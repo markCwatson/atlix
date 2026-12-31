@@ -52,15 +52,19 @@ void main() {
     await tester.pumpAndSettle();
 
     for (final dir in ['NW', 'W', 'N']) {
-      final chip = tester.widget<FilterChip>(
+      final slice = tester.widget<Semantics>(
         find.byKey(ValueKey('good-wind-$dir')),
       );
-      expect(chip.selected, isTrue, reason: '$dir should be preselected');
+      expect(
+        slice.properties.selected,
+        isTrue,
+        reason: '$dir should be preselected',
+      );
     }
-    final east = tester.widget<FilterChip>(
+    final east = tester.widget<Semantics>(
       find.byKey(const ValueKey('good-wind-E')),
     );
-    expect(east.selected, isFalse);
+    expect(east.properties.selected, isFalse);
     final folderChip = find.byKey(const ValueKey('waypoint-folder-f1'));
     await tester.scrollUntilVisible(
       folderChip,

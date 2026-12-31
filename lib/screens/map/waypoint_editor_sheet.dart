@@ -252,6 +252,10 @@ class WaypointEditorSheet extends StatefulWidget {
   /// Existing good wind directions (for stand/blind waypoints).
   final List<String> initialGoodWinds;
 
+  /// Current wind direction (degrees, wind FROM) shown on the good-wind
+  /// compass, or null when no wind is known.
+  final double? currentWindDirectionDeg;
+
   const WaypointEditorSheet({
     super.key,
     required this.initialName,
@@ -280,6 +284,7 @@ class WaypointEditorSheet extends StatefulWidget {
     this.initialTags = const [],
     this.suggestedTags = const [],
     this.initialGoodWinds = const [],
+    this.currentWindDirectionDeg,
   });
 
   static const double topBarHeight = 56;
@@ -321,6 +326,7 @@ class WaypointEditorSheet extends StatefulWidget {
     List<String> initialTags = const [],
     List<String> suggestedTags = const [],
     List<String> initialGoodWinds = const [],
+    double? currentWindDirectionDeg,
   }) {
     return showGeneralDialog<WaypointEditResult>(
       context: context,
@@ -356,6 +362,7 @@ class WaypointEditorSheet extends StatefulWidget {
         initialTags: initialTags,
         suggestedTags: suggestedTags,
         initialGoodWinds: initialGoodWinds,
+        currentWindDirectionDeg: currentWindDirectionDeg,
       ),
     );
   }
@@ -897,6 +904,7 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
                   sliver: SliverToBoxAdapter(
                     child: GoodWindPicker(
                       selected: _goodWinds,
+                      currentWindDirectionDeg: widget.currentWindDirectionDeg,
                       onChanged: (v) => setState(() => _goodWinds = v),
                     ),
                   ),
