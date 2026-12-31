@@ -51,3 +51,11 @@ There is one hunting spot per stand. When an imported or merged spot refers to a
   - Once 2+ points are measured, `MeasurePanel` shows a bookmark button (**Save to Hunting Spot**) that picks a spot, prompts for an optional label, and appends a `SpotMeasurement` (points, elevations, total meters, bearing).
 - **Saving Ballistics Calculations (`BallisticCalculatorScreen`, `SolutionCard`, `_stand_wind.dart`)**:
   - Both the standalone **Ballistic Calculator** (`Save to Hunting Spot`) and the map **Solution Card** (`Save to Spot`, also capturing shooter/target map coordinates) save a `SpotBallisticSolution` to the chosen `HuntingSpot`.
+
+## Stands Page → Hunting Spot Map Card (Part D)
+
+- Selecting a stand on **Tools → Stands (Best Stands Now)** closes the tools menu and opens **`HuntingSpotMapCard`** (`lib/widgets/stands/hunting_spot_map_card.dart`, `lib/screens/map/_hunting_spot_map.dart`).
+- **Camera focus**: fits the map camera to the bounding box of all visible spot assets (stand, parking, walk-in route, linked POIs, saved measurements, and ballistics shot lines).
+- **Conditions summary**: shows current wind speed/direction, wind suitability status badge, downwind scent drift direction, today's Deer or Coyote hunt forecast score, and local sunrise/sunset times.
+- **Layer controls**: one-tap **Show All / Hide All** chip plus individual persisted toggles for **Cone**, **Ticks**, **Walk-in**, **Parking**, **POIs**, **Measures**, and **Shots**, rendered live on the map via Mapbox GeoJSON layers.
+- **Expandable Assets drawer**: lists walk-in route, parking spot, linked waypoints (with Manage), saved measurements, and saved ballistics solutions, plus quick buttons for **Edit Winds**, **Refocus**, and **Export Hunting Spot (`.atlix`)**.

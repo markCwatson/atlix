@@ -101,9 +101,11 @@ import '../../services/hunt_forecast_service.dart';
 import '../../services/location_weather_service.dart';
 import '../../services/hunting_spot_service.dart';
 import '../../services/stand_wind_service.dart';
+import '../../services/sun_moon_calc.dart';
 import '../../widgets/stands/best_stands_sheet.dart';
 import '../../models/hunting_spot.dart';
 import '../../widgets/stands/hunting_spot_pickers.dart';
+import '../../widgets/stands/hunting_spot_map_card.dart';
 import '../../widgets/stands/map_good_wind_overlay.dart';
 import '../../services/saved_weather_area.dart';
 import '../../services/region_lookup.dart';
@@ -228,6 +230,7 @@ part '_my_camp_pick.dart';
 part '_route_edit.dart';
 part '_stand_wind.dart';
 part '_spot_wind_pick.dart';
+part '_hunting_spot_map.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key, this.debugBannerSlot});
@@ -333,6 +336,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   int _spotWindPickSyncGen = 0;
   // On-map parking-spot pick mode
   Poi? _spotParkingPickStand;
+  // Active Hunting Spot map card state
+  HuntingSpot? _activeHuntingSpot;
+  Poi? _activeHuntingSpotStand;
+  Poi? _activeHuntingSpotParking;
+  GpxRoute? _activeHuntingSpotWalkIn;
+  List<Poi> _activeHuntingSpotLinkedPois = const [];
+  StandWindRating? _activeHuntingSpotRating;
+  HuntForecastDay? _activeHuntingSpotForecast;
+  SunTimes? _activeHuntingSpotSunTimes;
   PointAnnotation? _poiMovePin; // the pin being moved
   final _HikerTools _hikerTools = _HikerTools(); // AI pins + measuring
   bool _windEnabled = false;
@@ -2373,6 +2385,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
                 // "Move waypoint" card (drag the pin or tap the map)
                 _poiMoveBanner(context),
+
+                // Active Hunting Spot map card (opened from Stands page)
+                _huntingSpotMapCardOverlay(context),
 
                 // On-map good-wind selector and parking-spot pick banner
                 _spotParkingPickBanner(context),

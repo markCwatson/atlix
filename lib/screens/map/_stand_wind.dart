@@ -430,19 +430,8 @@ extension _MapScreenStandWind on _MapScreenState {
           unawaited(_toggleStandWindCones());
         },
         onSelectStand: (stand) {
-          if (!_standWindConesEnabled) {
-            unawaited(_toggleStandWindCones());
-          }
-          _noteStartupExplicitTarget();
-          _mapboxMap?.flyTo(
-            CameraOptions(
-              center: Point(
-                coordinates: Position(stand.longitude, stand.latitude),
-              ),
-              zoom: 15.5,
-            ),
-            MapAnimationOptions(duration: 600),
-          );
+          _closeMapMenu();
+          unawaited(_openHuntingSpotOnMap(stand));
         },
         onEditGoodWinds: (stand) => unawaited(_startGoodWindMapPicker(stand)),
       ),
