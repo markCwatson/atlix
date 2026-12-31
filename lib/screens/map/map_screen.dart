@@ -51,6 +51,7 @@ import '../../services/gpx/route_edit_geometry.dart';
 import '../../widgets/gpx/route_edit_banner.dart';
 import '../../services/units.dart';
 import '../../services/contour_layer.dart';
+import '../../services/terrain_layers.dart';
 import '../../widgets/calibrated_sigma_builder.dart';
 import '../../widgets/gpx/active_route_card.dart';
 import '../gpx_routes_screen.dart';
@@ -200,6 +201,7 @@ part '_parcel_overlay.dart';
 part '_backcountry.dart';
 part '_terrain.dart';
 part '_contours.dart';
+part '_terrain_overlays.dart';
 part '_activity_profile.dart';
 part '_hiker_tools.dart';
 part '_ai_placement.dart';
@@ -422,6 +424,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// The saved-choice restore, started once (from initState or style load).
   Future<void>? _contourPrefRestore;
   bool _contourToggledByUser = false;
+
+  // ── Shaded relief, slope angle & US NAIP aerial imagery ───────────
+  bool _reliefOverlayEnabled = false;
+  bool _slopeOverlayEnabled = false;
+  bool _naipOverlayEnabled = false;
+  Future<void> _terrainOverlayQueue = Future<void>.value();
+  Future<void>? _terrainOverlayPrefRestore;
+  bool _reliefToggledByUser = false;
+  bool _slopeToggledByUser = false;
+  bool _naipToggledByUser = false;
   /// Generation that added (or last claimed) each pack in [_trailPackIds].
   final Map<String, int> _trailPackGenerations = {};
   /// Packs whose layers a stale add is still removing; a newer add of the
@@ -495,6 +507,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     LowPowerPrefs.instance.addListener(_onLowPowerChanged);
     unawaited(LowPowerPrefs.instance.load());
     unawaited(_restoreContourPreference());
+    unawaited(_restoreTerrainOverlayPreferences());
     _resolveInitialCamera();
     _initLocation();
     _initSharedWaypointLinks();
@@ -987,9 +1000,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final savedPlayback = _savedPlayback;
     if (savedPlayback != null) unawaited(_drawSavedArea(savedPlayback));
     if (_campingOverlayEnabled) unawaited(_refreshCampingLayer(fetchOnline: false));
-    // Style (re)loads drop the contour layers too. Waits for the saved
-    // on/off choice, which may still be loading on a cold start.
+    // Style (re)loads drop the contour and terrain overlay layers too.
     unawaited(_restoreContourPreference());
+    unawaited(_restoreTerrainOverlayPreferences());
     // Style (re)loads drop the saved-route and route-edit layers too.
     unawaited(_restoreRouteEditAfterStyleReload());
     // Style (re)loads drop the shown saved hike layers too.
@@ -2239,6 +2252,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
+                  ),
+
+                // Slope-angle legend chip while Slope Angle is active
+                if (_slopeOverlayEnabled)
+                  Positioned(
+                    top: MediaQuery.of(context).padding.top + 82 + _gpsHudBand,
+                    left: 12,
+                    child: _slopeLegendChip(),
                   ),
 
                 // Distance / elevation measuring read-out

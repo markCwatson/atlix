@@ -326,6 +326,9 @@ void main() {
           onTrails: () => tapped.add('trails'),
           onCampsites: () => tapped.add('campsites'),
           onContours: () => tapped.add('contours'),
+          onRelief: () => tapped.add('relief'),
+          onSlope: () => tapped.add('slope'),
+          onNaipImagery: () => tapped.add('naip'),
           onUpgrade: () => fail('Pro user must not see paywall'),
         ),
       );
@@ -339,9 +342,13 @@ void main() {
         'Trails',
         'Campsites',
         'Contour Lines',
+        'Shaded Relief',
+        'Slope Angle (Lidar)',
+        'High-Res Aerial (US)',
       ]) {
         expect(find.text(label), findsOneWidget);
         await tester.ensureVisible(find.text(label));
+        await tester.pumpAndSettle();
         await tester.tap(find.text(label));
       }
       expect(tapped, [
@@ -352,6 +359,9 @@ void main() {
         'trails',
         'campsites',
         'contours',
+        'relief',
+        'slope',
+        'naip',
       ]);
     });
 
@@ -378,6 +388,9 @@ void main() {
             onTrails: () => fail('locked'),
             onCampsites: () => fail('locked'),
             onContours: () => contourTaps++,
+            onRelief: () => contourTaps++,
+            onSlope: () => fail('locked'),
+            onNaipImagery: () => fail('locked'),
             onUpgrade: () => upgrades++,
           ),
         );
@@ -385,18 +398,27 @@ void main() {
         expect(find.text('Property Lines'), findsOneWidget);
         expect(find.text('Setbacks'), findsNothing);
         expect(find.text('Hunting Units'), findsNothing);
-        await tester.tap(find.text('Land Overlay'));
-        await tester.tap(find.text('Property Lines'));
-        await tester.ensureVisible(find.text('Trails'));
-        await tester.tap(find.text('Trails'));
-        await tester.ensureVisible(find.text('Campsites'));
-        await tester.tap(find.text('Campsites'));
-        expect(upgrades, 4);
-        // Contour lines are free: a free user can turn them on.
-        await tester.ensureVisible(find.text('Contour Lines'));
-        await tester.tap(find.text('Contour Lines'));
-        expect(contourTaps, 1);
-        expect(upgrades, 4);
+        for (final label in [
+          'Land Overlay',
+          'Property Lines',
+          'Trails',
+          'Campsites',
+          'Slope Angle (Lidar)',
+          'High-Res Aerial (US)',
+        ]) {
+          await tester.ensureVisible(find.text(label));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(label));
+        }
+        expect(upgrades, 6);
+        // Contour lines and Shaded Relief are free.
+        for (final label in ['Contour Lines', 'Shaded Relief']) {
+          await tester.ensureVisible(find.text(label));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(label));
+        }
+        expect(contourTaps, 2);
+        expect(upgrades, 6);
       },
     );
   });

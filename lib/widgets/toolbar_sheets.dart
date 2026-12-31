@@ -614,6 +614,15 @@ class LayersMenuSheet extends StatelessWidget {
 
   /// Topographic contour lines (free for everyone).
   final bool contoursEnabled;
+
+  /// Shaded relief / hillshade from terrain DEM (free, works offline).
+  final bool reliefEnabled;
+
+  /// Lidar-derived slope angle overlay (Pro).
+  final bool slopeEnabled;
+
+  /// High-resolution US aerial imagery from USDA/USGS NAIP (Pro).
+  final bool naipImageryEnabled;
   final VoidCallback onLandOverlay;
   final VoidCallback onSetbacks;
   final VoidCallback onPropertyLines;
@@ -625,6 +634,9 @@ class LayersMenuSheet extends StatelessWidget {
   /// Same shared campsites layer state as the toggle in the Camping sheet.
   final VoidCallback onCampsites;
   final VoidCallback onContours;
+  final VoidCallback? onRelief;
+  final VoidCallback? onSlope;
+  final VoidCallback? onNaipImagery;
   final VoidCallback onUpgrade;
 
   /// Turns off every overlay that is on. The button is disabled when none
@@ -642,6 +654,9 @@ class LayersMenuSheet extends StatelessWidget {
     required this.trailsEnabled,
     required this.campsitesEnabled,
     this.contoursEnabled = false,
+    this.reliefEnabled = false,
+    this.slopeEnabled = false,
+    this.naipImageryEnabled = false,
     required this.onLandOverlay,
     required this.onSetbacks,
     required this.onPropertyLines,
@@ -649,6 +664,9 @@ class LayersMenuSheet extends StatelessWidget {
     required this.onTrails,
     required this.onCampsites,
     required this.onContours,
+    this.onRelief,
+    this.onSlope,
+    this.onNaipImagery,
     required this.onUpgrade,
     this.onRemoveAll,
   });
@@ -662,6 +680,9 @@ class LayersMenuSheet extends StatelessWidget {
     trailsEnabled,
     campsitesEnabled,
     contoursEnabled,
+    reliefEnabled,
+    slopeEnabled,
+    naipImageryEnabled,
   ].where((on) => on).length;
 
   @override
@@ -705,6 +726,48 @@ class LayersMenuSheet extends StatelessWidget {
           active: contoursEnabled,
           onTap: onContours,
         ),
+        if (onRelief != null)
+          ToolbarSheetOption(
+            key: const Key('layers-option-relief'),
+            icon: Icons.filter_hdr_outlined,
+            color: const Color(0xFFD6C7A9),
+            label: 'Shaded Relief',
+            subtitle: reliefEnabled
+                ? 'On · Tap to hide terrain hillshade'
+                : 'Terrain shading for drains, ridges & creek beds (works offline)',
+            active: reliefEnabled,
+            onTap: onRelief!,
+          ),
+        if (onSlope != null)
+          ToolbarSheetOption(
+            key: const Key('layers-option-slope'),
+            icon: Icons.show_chart,
+            color: const Color(0xFFF97316),
+            label: 'Slope Angle (Lidar)',
+            subtitle: isPro
+                ? (slopeEnabled
+                      ? 'On · Tap to hide lidar slope angle shading'
+                      : 'USGS 3DEP & NRCan HRDEM lidar slope steepness')
+                : 'Pro: USGS 3DEP & NRCan HRDEM lidar slope steepness',
+            locked: !isPro,
+            active: slopeEnabled,
+            onTap: isPro ? onSlope! : onUpgrade,
+          ),
+        if (onNaipImagery != null)
+          ToolbarSheetOption(
+            key: const Key('layers-option-naip'),
+            icon: Icons.satellite_alt,
+            color: const Color(0xFF34D399),
+            label: 'High-Res Aerial (US)',
+            subtitle: isPro
+                ? (naipImageryEnabled
+                      ? 'On · Tap to return to standard satellite'
+                      : 'USDA/USGS NAIP 0.6 m orthophotos (contiguous US)')
+                : 'Pro: USDA/USGS NAIP 0.6 m orthophotos (contiguous US)',
+            locked: !isPro,
+            active: naipImageryEnabled,
+            onTap: isPro ? onNaipImagery! : onUpgrade,
+          ),
         ToolbarSheetOption(
           key: const Key('layers-option-land'),
           icon: Icons.layers,
