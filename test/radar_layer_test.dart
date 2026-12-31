@@ -61,6 +61,153 @@ void main() {
       expect(latest, DateTime.utc(2026, 12, 31, 0, 36));
     });
 
+    test('builds NOAA nowCOAST CONUS WMS tile URL with the ECCC frame time', () {
+      final url = RadarLayer.noaaTileUrlForTime(
+        DateTime.utc(2026, 12, 31, 0, 36),
+      );
+      expect(
+        url,
+        startsWith(
+          'https://nowcoast.noaa.gov/geoserver/observations/weather_radar/ows?',
+        ),
+      );
+      expect(url, contains('LAYERS=conus_base_reflectivity_mosaic'));
+      expect(url, contains('VERSION=1.3.0'));
+      expect(url, contains('CRS=EPSG:3857'));
+      expect(url, contains('BBOX={bbox-epsg-3857}'));
+      expect(url, contains('TRANSPARENT=true'));
+      expect(url, contains('TIME=2026-12-31T00%3A36%3A00Z'));
+      // Same TIME as the Canadian frame, so the animations stay in step.
+      expect(
+        Uri.parse(url).queryParameters['TIME'],
+        Uri.parse(
+          RadarLayer.tileUrlForTime(DateTime.utc(2026, 12, 31, 0, 36)),
+        ).queryParameters['TIME'],
+      );
+    });
+
+    test('US source ids are distinct from the ECCC ids and all cleaned up', () {
+      final ids = <String>{
+        ...RadarLayer.allLayerIds,
+        ...RadarLayer.allUsLayerIds,
+      };
+      expect(ids, hasLength(RadarLayer.frameCount * 2));
+      expect(RadarLayer.allRadarLayerIds.toSet(), ids);
+      expect(
+        RadarLayer.allUsSourceIds.toSet().intersection(
+          RadarLayer.allSourceIds.toSet(),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('insertBelowLayerId ignores NOAA radar layers too', () {
+      final layers = [
+        (id: 'satellite', type: 'raster'),
+        (id: RadarLayer.usLayerIdFor(3), type: 'raster'),
+        (id: RadarLayer.layerIdFor(3), type: 'raster'),
+        (id: 'hike-track-line', type: 'line'),
+      ];
+      expect(RadarLayer.insertBelowLayerId(layers), 'hike-track-line');
+    });
+
+    test('continental US outline classifies US and Canadian cities', () {
+      const us = {
+        'Seattle': [47.61, -122.33],
+        'Boulder': [40.01, -105.27],
+        'Houston': [29.76, -95.37],
+        'Miami': [25.76, -80.19],
+        'Bangor': [44.80, -68.77],
+        'Buffalo': [42.89, -78.88],
+        'Detroit': [42.33, -83.05],
+        'Port Huron': [42.97, -82.45],
+        'Cleveland': [41.50, -81.69],
+        'Minneapolis': [44.98, -93.27],
+        'Northwest Angle': [49.35, -95.0],
+        'San Diego': [32.72, -117.16],
+      };
+      const notUs = {
+        'Vancouver': [49.28, -123.12],
+        'Victoria': [48.43, -123.37],
+        'Calgary': [51.05, -114.07],
+        'Toronto': [43.65, -79.38],
+        'Windsor': [42.30, -83.02],
+        'Sarnia': [42.97, -82.38],
+        'Amherstburg': [42.10, -83.08],
+        'London ON': [42.98, -81.25],
+        'Montreal': [45.50, -73.57],
+        'Halifax': [44.65, -63.58],
+        'Anchorage': [61.22, -149.90],
+        'Honolulu': [21.31, -157.86],
+        'Monterrey': [25.69, -100.32],
+      };
+      us.forEach((name, p) {
+        expect(RadarLayer.isInContinentalUs(p[0], p[1]), isTrue, reason: name);
+        expect(
+          RadarLayer.useUsSourceForCenter(p[0], p[1]),
+          isTrue,
+          reason: name,
+        );
+      });
+      notUs.forEach((name, p) {
+        expect(RadarLayer.isInContinentalUs(p[0], p[1]), isFalse, reason: name);
+        expect(
+          RadarLayer.useUsSourceForCenter(p[0], p[1]),
+          isFalse,
+          reason: name,
+        );
+      });
+    });
+
+    test('source choice has hysteresis near the border', () {
+      // Just north of the 49th parallel in BC (~0.1° outside the US).
+      const lat = 49.10, lon = -120.0;
+      expect(RadarLayer.isInContinentalUs(lat, lon), isFalse);
+      // Coming from the US side, stay on NOAA until clearly in Canada.
+      expect(
+        RadarLayer.useUsSourceForCenter(lat, lon, currentlyUs: true),
+        isTrue,
+      );
+      // Coming from the Canadian side, stay on ECCC.
+      expect(
+        RadarLayer.useUsSourceForCenter(lat, lon, currentlyUs: false),
+        isFalse,
+      );
+      // Just south of the 49th parallel (~0.1° inside the US): coming from
+      // Canada, hold ECCC while within the margin.
+      expect(RadarLayer.isInContinentalUs(48.90, -120.0), isTrue);
+      expect(
+        RadarLayer.useUsSourceForCenter(48.90, -120.0, currentlyUs: false),
+        isFalse,
+      );
+      expect(
+        RadarLayer.useUsSourceForCenter(48.90, -120.0, currentlyUs: true),
+        isTrue,
+      );
+      // Beyond ~0.3° from the border the outline decides regardless.
+      expect(
+        RadarLayer.distanceToConusOutlineDegrees(49.45, -120.0),
+        greaterThan(RadarLayer.sourceSwitchMarginDegrees),
+      );
+      expect(
+        RadarLayer.useUsSourceForCenter(49.45, -120.0, currentlyUs: true),
+        isFalse,
+      );
+      expect(
+        RadarLayer.useUsSourceForCenter(48.55, -120.0, currentlyUs: false),
+        isTrue,
+      );
+      // Well inside either country the choice follows the outline.
+      expect(
+        RadarLayer.useUsSourceForCenter(47.6, -122.3, currentlyUs: false),
+        isTrue,
+      );
+      expect(
+        RadarLayer.useUsSourceForCenter(51.0, -114.0, currentlyUs: true),
+        isFalse,
+      );
+    });
+
     test('insertBelowLayerId places radar above contours and below app layers', () {
       final layers = [
         (id: 'satellite', type: 'raster'),

@@ -107,3 +107,68 @@ Coyote:
 - Wind, cold and snow effects on calling success come mostly from hunter experience and agency advice, not controlled studies, so they are labelled as such in the app. Snow depth on the ground is not in the hourly forecast, so only falling snow is scored.
 
 The in-app survival Field Manual is a fixed set of 46 survival guides with diagrams (enforced by its tests), so these citations live here and in the comments of `lib/services/hunt_forecast_service.dart` rather than as a new Field Manual guide.
+
+## Rain Radar (Pro)
+
+Animated precipitation radar overlay on the map. Pro only; toggled from
+Layers → Rain Radar or from the weather sheet's "Animated Rain Radar" switch.
+The choice is remembered in the Hive `settings` box (`rain_radar_enabled`).
+
+### Sources
+
+| Region shown                         | Source                                                                 | Product |
+| ------------------------------------ | ---------------------------------------------------------------------- | ------- |
+| Canada, Alaska and everywhere else   | Environment and Climate Change Canada (ECCC) MSC GeoMet WMS            | `RADAR_1KM_RRAI` 1 km North American composite, 6-minute cadence, 3-hour window |
+| Continental US (map centre in CONUS) | NOAA nowCOAST GeoServer WMS (`nowcoast.noaa.gov/geoserver/observations/weather_radar/ows`) | `conus_base_reflectivity_mosaic`, NWS/OAR MRMS base reflectivity, 1 km, ~4-minute updates, ~8-hour window |
+
+The US source was added so continental-US users have NOAA's own MRMS radar
+mosaic; ECCC stays the source for Canada.
+
+### Terms of use
+
+- **ECCC GeoMet:** Open Government Licence – Canada. Commercial use permitted
+  with attribution.
+- **NOAA nowCOAST:** the GetCapabilities document declares `Fees: NONE` and
+  `AccessConstraints: NONE`, and no API key is needed. nowCOAST is an NOAA
+  National Ocean Service service; NWS web information is in the public domain
+  and "may be used without charge for any lawful purpose" provided you do not
+  claim it as your own, do not imply NOAA/NWS endorsement or affiliation, and
+  do not present modified content as official government material
+  (https://www.weather.gov/disclaimer). NWS may block clients whose request
+  volume it considers abusive, so Atlix mounts only the 8 animation frames.
+- RainViewer was rejected earlier because its free tier is personal-use only.
+  No paid radar source is used.
+
+### How the two sources are combined
+
+- Each of the 8 animation frames mounts two raster sources: the ECCC frame and
+  the NOAA frame for the same timestamp. Both sources are requested with the
+  ECCC frame time; nowCOAST's time dimension is `nearestValue="1"`, so it
+  returns the MRMS scan closest to that time (checked 2026-12-30: a request for
+  02:24:00Z returned the 02:24:07Z scan, and 02:12:00Z returned 02:11:34Z).
+  Frame times therefore line up to within about 2 minutes.
+- Only one source is visible at a time. The visible source is chosen from the
+  map centre: NOAA when the centre is inside a simplified continental-US
+  outline (`RadarLayer.conusOutline`), ECCC otherwise. While the centre is within ~0.3° of the outline
+  (`RadarLayer.distanceToConusOutlineDegrees`), the current source is held,
+  which stops flicker when the centre sits on the border. The playback bar
+  shows which source is active ("NOAA/NWS (US)" or "ECCC").
+- Why not draw both at once: both mosaics contain cross-border precipitation,
+  and overlapping them at 65 % opacity darkens shared precipitation. Mapbox
+  raster layers cannot be clipped to a polygon, so a geographic split drawn at
+  the same time is not possible. The trade-off is that a view straddling the
+  border shows one source across the whole view; both sources carry
+  precipitation on the other side of the border, so coverage is continuous.
+- Outside the continental outline (Alaska, Hawaii, Canada, Mexico) the ECCC
+  source is shown. nowCOAST also publishes Alaska and Hawaii mosaics, but they
+  are not used yet.
+- Playback controls, Pro gating, the saved toggle and offline behaviour are
+  unchanged: when offline, tiles simply do not load.
+
+### Code
+
+| Component | File |
+| --------- | ---- |
+| Sources, frame times, tile URLs, US outline test | `lib/services/radar_layer.dart` |
+| Layer mounting, playback, source switching | `lib/screens/map/_radar.dart` |
+| Tests | `test/radar_layer_test.dart` |
