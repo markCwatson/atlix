@@ -4,6 +4,7 @@ import '../../models/location_weather.dart';
 import '../../models/poi.dart';
 import '../../screens/map/waypoint_editor_sheet.dart' show WaypointGlyph;
 import '../../services/stand_wind_service.dart';
+import '../../services/hunt_forecast_service.dart';
 
 /// Time slot options in the Best Stands sheet.
 enum BestStandsSlot {
@@ -142,7 +143,16 @@ class _BestStandsSheetState extends State<BestStandsSheet> {
     final goodCount = summaries
         .where((s) => s.currentRating.status == StandWindStatus.good)
         .length;
-    final hunt = summaries.isNotEmpty ? summaries.first.huntForecast : null;
+    HuntForecastDay? huntOf(HuntSpecies sp) {
+      for (final s in summaries) {
+        final h = s.huntForecast;
+        if (h != null && h.species == sp) return h;
+      }
+      return null;
+    }
+
+    final deerHunt = huntOf(HuntSpecies.deer);
+    final coyoteHunt = huntOf(HuntSpecies.coyote);
 
     return SafeArea(
       top: false,
@@ -221,8 +231,9 @@ class _BestStandsSheetState extends State<BestStandsSheet> {
                       ),
                     ),
                   ),
-                  if (hunt != null)
+                  for (final hunt in [?deerHunt, ?coyoteHunt])
                     Container(
+                      margin: const EdgeInsets.only(left: 4),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
                         vertical: 3,
@@ -232,7 +243,7 @@ class _BestStandsSheetState extends State<BestStandsSheet> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
-                        'Hunt ${hunt.overallScore}',
+                        '${hunt.species.label} ${hunt.overallScore}',
                         style: const TextStyle(
                           color: Colors.orangeAccent,
                           fontSize: 11.5,

@@ -8,10 +8,14 @@ class HuntForecastCard extends StatefulWidget {
   final HuntForecastDay forecast;
   final HuntPeriod? initialPeriod;
 
+  /// When set, shows a Deer/Coyote toggle; called with the new choice.
+  final ValueChanged<HuntSpecies>? onSpeciesChanged;
+
   const HuntForecastCard({
     super.key,
     required this.forecast,
     this.initialPeriod,
+    this.onSpeciesChanged,
   });
 
   @override
@@ -69,9 +73,11 @@ class _HuntForecastCardState extends State<HuntForecastCard> {
             children: [
               Icon(Icons.track_changes, color: overallColor, size: 18),
               const SizedBox(width: 6),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Hunt Movement Forecast',
+                  f.species == HuntSpecies.coyote
+                      ? 'Coyote Hunt Forecast'
+                      : 'Deer Movement Forecast',
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 14,
@@ -98,6 +104,29 @@ class _HuntForecastCardState extends State<HuntForecastCard> {
               ),
             ],
           ),
+          if (widget.onSpeciesChanged != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                for (final sp in HuntSpecies.values) ...[
+                  if (sp != HuntSpecies.deer) const SizedBox(width: 6),
+                  ChoiceChip(
+                    key: ValueKey('hunt-species-${sp.name}'),
+                    label: Text(sp.label),
+                    selected: f.species == sp,
+                    onSelected: (_) => widget.onSpeciesChanged!(sp),
+                    visualDensity: VisualDensity.compact,
+                    selectedColor: Colors.orangeAccent.withValues(alpha: 0.3),
+                    labelStyle: TextStyle(
+                      color: f.species == sp ? Colors.orangeAccent : Colors.white70,
+                      fontSize: 12,
+                    ),
+                    backgroundColor: Colors.grey[800],
+                  ),
+                ],
+              ],
+            ),
+          ],
           const SizedBox(height: 10),
           Row(
             children: [
@@ -151,8 +180,10 @@ class _HuntForecastCardState extends State<HuntForecastCard> {
             const SizedBox(height: 8),
             for (final factor in active.factors) _factorRow(factor),
             const SizedBox(height: 6),
-            const Text(
-              HuntForecastService.disclaimer,
+            Text(
+              f.species == HuntSpecies.coyote
+                  ? HuntForecastService.coyoteDisclaimer
+                  : HuntForecastService.disclaimer,
               style: TextStyle(
                 color: Colors.white38,
                 fontSize: 11,

@@ -94,7 +94,7 @@ void main() {
       );
       expect(forecast, isNotNull);
       expect(forecast!.overallScore, greaterThanOrEqualTo(75));
-      expect(forecast.morning.factors.length, 5);
+      expect(forecast.morning.factors.length, 6);
       expect(forecast.evening.score, greaterThan(forecast.midday.score));
       final maxSum = forecast.evening.factors.fold<int>(
         0,
@@ -119,8 +119,23 @@ void main() {
         longitude: -63.57,
       );
       expect(forecast, isNotNull);
-      expect(forecast!.overallScore, lessThan(50));
-      expect(forecast.rating, anyOf(HuntRating.poor, HuntRating.fair));
+      expect(forecast, isNotNull);
+      // With research-based weights, time of day and the rut dominate, so bad
+      // weather lowers the score without making a rut-season day "Poor".
+      final good = HuntForecastService.forDay(
+        weather: _buildTwoDayWeather(
+          day1TempF: 52,
+          day2TempF: 38,
+          day1Pressure: 29.85,
+          day2Pressure: 30.25,
+          day2WindMph: 7,
+        ),
+        dateKey: '2026-11-15',
+        latitude: 44.65,
+        longitude: -63.57,
+      )!;
+      expect(forecast!.overallScore, lessThan(good.overallScore - 8));
+      expect(forecast.midday.score, lessThan(forecast.morning.score));
     });
 
     test('returns null for dateKey with no hourly data', () {
@@ -170,7 +185,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Hunt Movement Forecast'), findsOneWidget);
+      expect(find.text('Deer Movement Forecast'), findsOneWidget);
       expect(find.byKey(const ValueKey('hunt-period-morning')), findsOneWidget);
       expect(find.byKey(const ValueKey('hunt-period-midday')), findsOneWidget);
       expect(find.byKey(const ValueKey('hunt-period-evening')), findsOneWidget);
@@ -186,7 +201,142 @@ void main() {
       expect(find.text('Wind & Precipitation'), findsOneWidget);
       expect(find.text('Moon Phase & Transit'), findsOneWidget);
       expect(find.text('Daylight Window'), findsOneWidget);
+      expect(find.text('Season & Rut'), findsOneWidget);
       expect(find.textContaining('not a scientific prediction'), findsOneWidget);
+    });
+  });
+
+  group('Research-based weights and coyote species', () {
+    final weather = _buildTwoDayWeather(
+      day1TempF: 52,
+      day2TempF: 38,
+      day1Pressure: 29.85,
+      day2Pressure: 30.25,
+      day2WindMph: 7,
+    );
+
+    HuntForecastDay day(HuntSpecies sp, [String key = '2026-11-15']) =>
+        HuntForecastService.forDay(
+          weather: weather,
+          dateKey: key,
+          latitude: 44.65,
+          longitude: -63.57,
+          species: sp,
+        )!;
+
+    test('weight sets sum to 100 and favour well-supported factors', () {
+      expect(HuntForecastService.deerWeights.total, 100);
+      final c = HuntForecastService.coyoteWeights;
+      expect(c.total + HuntForecastService.coyotePrecipWeight, 100);
+      final d = HuntForecastService.deerWeights;
+      expect(d.daylight, greaterThan(d.pressure + d.moon));
+      expect(d.season, greaterThan(d.moon));
+      expect(c.wind, greaterThan(c.temperature));
+    });
+
+    test('deer breakdown uses reweighted maxima', () {
+      final f = day(HuntSpecies.deer);
+      expect(f.species, HuntSpecies.deer);
+      final maxes = {
+        for (final x in f.morning.factors) x.id: x.maxPoints,
+      };
+      expect(maxes, {
+        'daylight': 40,
+        'season': 18,
+        'temperature': 14,
+        'wind': 12,
+        'pressure': 8,
+        'moon': 8,
+      });
+      for (final p in [f.morning, f.midday, f.evening]) {
+        expect(p.factors.fold<int>(0, (a, x) => a + x.points), p.score);
+      }
+    });
+
+    test('coyote breakdown uses coyote factors and maxima', () {
+      final f = day(HuntSpecies.coyote);
+      expect(f.species, HuntSpecies.coyote);
+      final maxes = {
+        for (final x in f.morning.factors) x.id: x.maxPoints,
+      };
+      expect(maxes, {
+        'daylight': 35,
+        'season': 20,
+        'wind': 20,
+        'precip': 9,
+        'temperature': 8,
+        'moon': 8,
+      });
+      expect(f.morning.score, greaterThan(f.midday.score));
+    });
+
+    test('coyote calm wind scores higher than strong wind', () {
+      HuntForecastDay coy(double wind) => HuntForecastService.forDay(
+        weather: _buildTwoDayWeather(
+          day1TempF: 30,
+          day2TempF: 25,
+          day1Pressure: 30.0,
+          day2Pressure: 30.0,
+          day2WindMph: wind,
+        ),
+        dateKey: '2026-11-15',
+        latitude: 44.65,
+        longitude: -63.57,
+        species: HuntSpecies.coyote,
+      )!;
+      int windPts(HuntForecastDay f) =>
+          f.morning.factors.firstWhere((x) => x.id == 'wind').points;
+      expect(windPts(coy(1)), greaterThan(windPts(coy(20))));
+    });
+
+    test('season factor peaks in the rut for deer and breeding for coyote', () {
+      int season(HuntForecastDay f) =>
+          f.morning.factors.firstWhere((x) => x.id == 'season').points;
+      // Fixture only covers Nov 14-15; check labels via direct scoring by
+      // comparing November (rut) with the same weather is not possible, so
+      // verify November is the deer peak label at Nova Scotia latitude.
+      final nov = day(HuntSpecies.deer);
+      expect(
+        nov.morning.factors.firstWhere((x) => x.id == 'season').reading,
+        'Peak rut window',
+      );
+      expect(season(nov), 18);
+      expect(
+        day(HuntSpecies.coyote).morning.factors
+            .firstWhere((x) => x.id == 'season')
+            .reading,
+        'Dispersal / young coyotes',
+      );
+    });
+
+    test('stand types map to species', () {
+      expect(HuntSpecies.forStandType('coyote_stand'), HuntSpecies.coyote);
+      for (final t in ['tree_stand', 'stand', 'blind', 'prepped_tree']) {
+        expect(HuntSpecies.forStandType(t), HuntSpecies.deer);
+      }
+    });
+
+    testWidgets('species toggle reports the choice', (tester) async {
+      HuntSpecies? picked;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HuntForecastCard(
+                forecast: day(HuntSpecies.coyote),
+                onSpeciesChanged: (sp) => picked = sp,
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Coyote Hunt Forecast'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hunt-species-deer')));
+      expect(picked, HuntSpecies.deer);
+      await tester.tap(find.byKey(const ValueKey('hunt-forecast-toggle-factors')));
+      await tester.pumpAndSettle();
+      expect(find.text('Wind (sound & scent)'), findsOneWidget);
+      expect(find.textContaining('calling success'), findsOneWidget);
     });
   });
 }

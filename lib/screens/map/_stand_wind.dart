@@ -301,6 +301,7 @@ extension _MapScreenStandWind on _MapScreenState {
             dateKey: weather.dayKeys.first,
             latitude: poi.latitude,
             longitude: poi.longitude,
+            species: HuntSpecies.forStandType(poi.typeId),
           )
         : null;
 
@@ -361,7 +362,7 @@ extension _MapScreenStandWind on _MapScreenState {
           if (hunt != null) ...[
             const SizedBox(height: 6),
             Text(
-              'Today\'s Hunt Forecast: ${hunt.overallScore}/100 (${hunt.rating.label}) · Best: ${hunt.bestPeriod.label}',
+              'Today\'s ${hunt.species.label} Forecast: ${hunt.overallScore}/100 (${hunt.rating.label}) · Best: ${hunt.bestPeriod.label}',
               style: const TextStyle(
                 color: Colors.orangeAccent,
                 fontSize: 12,

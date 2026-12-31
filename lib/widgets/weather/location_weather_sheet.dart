@@ -9,6 +9,7 @@ import '../../services/location_weather_service.dart';
 import '../../services/region_lookup.dart';
 import '../../services/sun_moon_calc.dart';
 import '../../services/hunt_forecast_service.dart';
+import '../../services/hunt_forecast_prefs.dart';
 import 'hunt_forecast_card.dart';
 
 /// Called when the user flips the animated wind overlay switch.
@@ -140,6 +141,7 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
   late bool _radarOn = widget.rainRadarActive;
   DateTime? _selectedHour;
   bool _saving = false;
+  HuntSpecies _huntSpecies = HuntForecastPrefs.loadSpecies();
   bool get _savedMode => widget.savedProfile != null;
   late final DateTime _now = _initialNow();
   late final SunTimes _sun = SunMoonCalc.sunTimes(
@@ -601,6 +603,7 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
       dateKey: selected,
       latitude: widget.latitude,
       longitude: widget.longitude,
+      species: _huntSpecies,
     );
     if (forecast == null) return const [];
     final isToday = selected == days.first;
@@ -608,6 +611,10 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
       const SizedBox(height: 14),
       HuntForecastCard(
         forecast: forecast,
+        onSpeciesChanged: (sp) {
+          HuntForecastPrefs.saveSpecies(sp);
+          setState(() => _huntSpecies = sp);
+        },
         initialPeriod: isToday
             ? HuntForecastService.activePeriodFor(widget.now ?? DateTime.now())
             : forecast.bestPeriod,

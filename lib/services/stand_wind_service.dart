@@ -232,18 +232,26 @@ class StandWindService {
               .toList();
 
     // Compute one day forecast for the area if weather is available.
-    HuntForecastDay? dayForecast;
-    if (weather != null && weather.dayKeys.isNotEmpty) {
-      final targetKey = LocationWeather.dateKeyOf(refTime);
-      final key = weather.dayKeys.contains(targetKey)
-          ? targetKey
-          : weather.dayKeys.first;
-      dayForecast = HuntForecastService.forDay(
-        weather: weather,
-        dateKey: key,
-        latitude: weather.latitude,
-        longitude: weather.longitude,
-      );
+    // Hunt forecast per species: coyote stands use the coyote score, other
+    // stands and blinds use the deer score.
+    final dayForecasts = <HuntSpecies, HuntForecastDay?>{};
+    HuntForecastDay? forecastForStand(Poi stand) {
+      if (weather == null || weather.dayKeys.isEmpty) return null;
+      final species = HuntSpecies.forStandType(stand.typeId);
+      if (!dayForecasts.containsKey(species)) {
+        final targetKey = LocationWeather.dateKeyOf(refTime);
+        final key = weather.dayKeys.contains(targetKey)
+            ? targetKey
+            : weather.dayKeys.first;
+        dayForecasts[species] = HuntForecastService.forDay(
+          weather: weather,
+          dateKey: key,
+          latitude: weather.latitude,
+          longitude: weather.longitude,
+          species: species,
+        );
+      }
+      return dayForecasts[species];
     }
 
     final summaries = <StandForecastSummary>[];
@@ -273,7 +281,7 @@ class StandWindService {
           goodHoursInWindow: goodCount,
           windowHours: upcoming.length,
           nextGoodHour: nextGood,
-          huntForecast: dayForecast,
+          huntForecast: forecastForStand(stand),
         ),
       );
     }
