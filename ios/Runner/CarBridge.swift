@@ -351,7 +351,7 @@ final class CarBridge {
     let seq = routeSeq
     var done = false
     let finish: (CarRouteData?, Bool) -> Void = { [weak self] r, fresh in
-      guard let self, !done, seq == self.routeSeq else { return }
+      guard !done, seq == self.routeSeq else { return }
       done = true
       completion(r, fresh)
     }
@@ -394,7 +394,7 @@ final class CarBridge {
       DispatchQueue.main.async {
         // A reply for a replaced or cancelled request must not change the
         // current trip's status or its offline cache.
-        guard let self, !done, seq == self.routeSeq else { return }
+        guard !done, seq == self.routeSeq else { return }
         if let route, let routeData {
           Self.writeData(routeData, "route.json")
           self.straightLineStatus = nil
