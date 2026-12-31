@@ -236,8 +236,15 @@ extension _MapScreenRadar on _MapScreenState {
     final last = _radarSourceCheckAt;
     if (last != null &&
         now.difference(last) < const Duration(milliseconds: 400)) {
+      // Throttled: make sure the final camera position is still checked.
+      _radarSourceCheckTimer?.cancel();
+      _radarSourceCheckTimer = Timer(const Duration(milliseconds: 450), () {
+        _radarSourceCheckAt = null;
+        _onRadarCameraChanged();
+      });
       return;
     }
+    _radarSourceCheckTimer?.cancel();
     _radarSourceCheckAt = now;
     unawaited(() async {
       final useUs = await _radarUsSourceForCurrentCenter();

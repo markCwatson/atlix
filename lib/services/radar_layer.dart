@@ -17,7 +17,7 @@ import 'terrain_layers.dart';
 ///   attribution).
 /// * Continental US: NOAA nowCOAST WMS, layer
 ///   `conus_base_reflectivity_mosaic` (NWS/OAR MRMS CONUS base reflectivity,
-///   1 km, `4-minute updates, `8-hour rolling window).
+///   1 km, ~4-minute updates, ~8-hour rolling window).
 ///   NWS information is in the public domain and may be used without charge
 ///   for any lawful purpose with attribution and without implying NOAA/NWS
 ///   endorsement (https://www.weather.gov/disclaimer). No API key.
