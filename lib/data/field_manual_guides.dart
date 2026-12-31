@@ -939,10 +939,11 @@ const List<FieldGuide> kFieldGuides = [
       B.subarcticTundra:
           'Declination is large (15–20°+) — always correct for it. Whiteouts erase features.',
       B.mountainAlpine:
-          'Contour lines are your best friend; plan descents to avoid cliffs.',
+          'Stack Atlix Contour Lines and Shaded Relief (both work offline) with Pro Lidar Slope Angle (USGS 3DEP / NRCan HRDEM) and High-Res Aerial (US NAIP) to read benches, drains, and cliffs.',
     },
     seasonNotes: {
-      S.winter: 'Snow hides trails; use ridges and streams as handrails.',
+      S.winter:
+          'Snow hides trails; use ridges, Shaded Relief, and streams as handrails, and check Atlix 10-day Weather & Pro Rain Radar before heading in.',
     },
     mistakes: [
       'Ignoring declination.',

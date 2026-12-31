@@ -623,6 +623,9 @@ class LayersMenuSheet extends StatelessWidget {
 
   /// High-resolution US aerial imagery from USDA/USGS NAIP (Pro).
   final bool naipImageryEnabled;
+
+  /// Animated North American rain radar overlay (Pro).
+  final bool radarEnabled;
   final VoidCallback onLandOverlay;
   final VoidCallback onSetbacks;
   final VoidCallback onPropertyLines;
@@ -637,6 +640,7 @@ class LayersMenuSheet extends StatelessWidget {
   final VoidCallback? onRelief;
   final VoidCallback? onSlope;
   final VoidCallback? onNaipImagery;
+  final VoidCallback? onRadar;
   final VoidCallback onUpgrade;
 
   /// Turns off every overlay that is on. The button is disabled when none
@@ -657,6 +661,7 @@ class LayersMenuSheet extends StatelessWidget {
     this.reliefEnabled = false,
     this.slopeEnabled = false,
     this.naipImageryEnabled = false,
+    this.radarEnabled = false,
     required this.onLandOverlay,
     required this.onSetbacks,
     required this.onPropertyLines,
@@ -667,6 +672,7 @@ class LayersMenuSheet extends StatelessWidget {
     this.onRelief,
     this.onSlope,
     this.onNaipImagery,
+    this.onRadar,
     required this.onUpgrade,
     this.onRemoveAll,
   });
@@ -683,6 +689,7 @@ class LayersMenuSheet extends StatelessWidget {
     reliefEnabled,
     slopeEnabled,
     naipImageryEnabled,
+    radarEnabled,
   ].where((on) => on).length;
 
   @override
@@ -767,6 +774,21 @@ class LayersMenuSheet extends StatelessWidget {
             locked: !isPro,
             active: naipImageryEnabled,
             onTap: isPro ? onNaipImagery! : onUpgrade,
+          ),
+        if (onRadar != null)
+          ToolbarSheetOption(
+            key: const Key('layers-option-radar'),
+            icon: Icons.radar,
+            color: Colors.lightBlueAccent,
+            label: 'Rain Radar',
+            subtitle: isPro
+                ? (radarEnabled
+                      ? 'On · Tap to hide animated rain radar'
+                      : 'Animated North American precipitation radar (ECCC / NOAA)')
+                : 'Pro: animated North American precipitation radar',
+            locked: !isPro,
+            active: radarEnabled,
+            onTap: isPro ? onRadar! : onUpgrade,
           ),
         ToolbarSheetOption(
           key: const Key('layers-option-land'),

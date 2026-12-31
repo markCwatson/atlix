@@ -329,6 +329,7 @@ void main() {
           onRelief: () => tapped.add('relief'),
           onSlope: () => tapped.add('slope'),
           onNaipImagery: () => tapped.add('naip'),
+          onRadar: () => tapped.add('radar'),
           onUpgrade: () => fail('Pro user must not see paywall'),
         ),
       );
@@ -345,6 +346,7 @@ void main() {
         'Shaded Relief',
         'Slope Angle (Lidar)',
         'High-Res Aerial (US)',
+        'Rain Radar',
       ]) {
         expect(find.text(label), findsOneWidget);
         await tester.ensureVisible(find.text(label));
@@ -362,6 +364,7 @@ void main() {
         'relief',
         'slope',
         'naip',
+        'radar',
       ]);
     });
 
@@ -391,6 +394,7 @@ void main() {
             onRelief: () => contourTaps++,
             onSlope: () => fail('locked'),
             onNaipImagery: () => fail('locked'),
+            onRadar: () => fail('locked'),
             onUpgrade: () => upgrades++,
           ),
         );
@@ -405,12 +409,13 @@ void main() {
           'Campsites',
           'Slope Angle (Lidar)',
           'High-Res Aerial (US)',
+          'Rain Radar',
         ]) {
           await tester.ensureVisible(find.text(label));
           await tester.pumpAndSettle();
           await tester.tap(find.text(label));
         }
-        expect(upgrades, 6);
+        expect(upgrades, 7);
         // Contour lines and Shaded Relief are free.
         for (final label in ['Contour Lines', 'Shaded Relief']) {
           await tester.ensureVisible(find.text(label));
@@ -418,7 +423,7 @@ void main() {
           await tester.tap(find.text(label));
         }
         expect(contourTaps, 2);
-        expect(upgrades, 6);
+        expect(upgrades, 7);
       },
     );
   });

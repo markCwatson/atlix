@@ -114,6 +114,7 @@ bool isValidSettingValue(String box, String key, Object? value) {
       case 'settings/shaded_relief_enabled':
       case 'settings/slope_angle_enabled':
       case 'settings/naip_imagery_enabled':
+      case 'settings/rain_radar_enabled':
         return value is bool;
       case 'profiles/active_index':
         return value is String && (int.tryParse(value) ?? -1) >= 0;

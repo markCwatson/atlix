@@ -148,7 +148,7 @@ void main() {
       expect(await s.fetch(45.36, -63.28), isNotNull);
       final q = lastUri.queryParameters;
       expect(lastUri.host, 'api.open-meteo.com');
-      expect(q['forecast_days'], '7');
+      expect(q['forecast_days'], '10');
       expect(q['timezone'], 'auto');
       expect(q['current'], contains('apparent_temperature'));
       expect(q['current'], contains('is_day'));
