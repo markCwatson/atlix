@@ -455,6 +455,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   /// True while the NOAA nowCOAST US source is the visible radar source.
   bool _radarUseUsSource = false;
+  bool _radarOpacityDirty = false;
   DateTime? _radarSourceCheckAt;
   Timer? _radarSourceCheckTimer;
   Timer? _radarAnimTimer;

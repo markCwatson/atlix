@@ -29,7 +29,12 @@ extension _MapScreenRadar on _MapScreenState {
   Future<void> _toggleRadarOverlay() async {
     _radarToggledByUser = true;
     final enable = !_radarOverlayEnabled;
-    if (!enable) _stopRadarAnimation();
+    if (!enable) {
+      _stopRadarAnimation();
+      _radarSourceCheckTimer?.cancel();
+      _radarSourceCheckTimer = null;
+      _radarSourceCheckAt = null;
+    }
     setState(() => _radarOverlayEnabled = enable);
     unawaited(RadarLayer.saveEnabled(enable));
     await _syncRadarLayers();
@@ -57,7 +62,9 @@ extension _MapScreenRadar on _MapScreenState {
   }
 
   Future<void> _addRadarLayers(StyleManager style) async {
+    final noaaTimesFuture = RadarLayer.fetchNoaaFrameTimes();
     final latest = await RadarLayer.fetchLatestFrameTime();
+    final noaaTimes = await noaaTimesFuture;
     if (!mounted || !_radarOverlayEnabled) return;
     final frames = RadarLayer.buildFrameTimes(latest);
     final activeIdx = frames.length - 1;
@@ -71,9 +78,7 @@ extension _MapScreenRadar on _MapScreenState {
 
     final order = await _styleLayerOrder(style);
     final below = RadarLayer.insertBelowLayerId(order);
-    _radarUseUsSource = await _radarUsSourceForCurrentCenter(
-      hysteresis: false,
-    );
+    _radarUseUsSource = await _radarUsSourceForCurrentCenter(hysteresis: false);
 
     for (var i = 0; i < frames.length; i++) {
       if (!_radarOverlayEnabled) {
@@ -99,7 +104,11 @@ extension _MapScreenRadar on _MapScreenState {
       await style.addSource(
         RasterSource(
           id: usSrcId,
-          tiles: [RadarLayer.noaaTileUrlForTime(frames[i])],
+          tiles: [
+            RadarLayer.noaaTileUrlForTime(
+              RadarLayer.matchNoaaFrameTime(frames[i], noaaTimes),
+            ),
+          ],
           tileSize: 256,
           minzoom: RadarLayer.minZoom,
           maxzoom: RadarLayer.maxZoom,
@@ -134,6 +143,10 @@ extension _MapScreenRadar on _MapScreenState {
         below,
       );
     }
+    // The camera may have moved while the layers were being added, including
+    // before the first frames existed and camera checks were ignored.
+    _radarOpacityDirty = false;
+    await _reconcileRadarSource();
   }
 
   Future<void> _removeRadarLayers(StyleManager style) async {
@@ -146,7 +159,10 @@ extension _MapScreenRadar on _MapScreenState {
         debugPrint('[Radar] remove layer $id: $e');
       }
     }
-    for (final id in [...RadarLayer.allSourceIds, ...RadarLayer.allUsSourceIds]) {
+    for (final id in [
+      ...RadarLayer.allSourceIds,
+      ...RadarLayer.allUsSourceIds,
+    ]) {
       try {
         if (await style.styleSourceExists(id)) {
           await style.removeStyleSource(id);
@@ -209,9 +225,7 @@ extension _MapScreenRadar on _MapScreenState {
 
   /// Whether the current map centre is over the continental US. Keeps the
   /// previous choice if the camera cannot be read.
-  Future<bool> _radarUsSourceForCurrentCenter({
-    bool hysteresis = true,
-  }) async {
+  Future<bool> _radarUsSourceForCurrentCenter({bool hysteresis = true}) async {
     final map = _mapboxMap;
     if (map == null) return _radarUseUsSource;
     try {
@@ -246,29 +260,34 @@ extension _MapScreenRadar on _MapScreenState {
     }
     _radarSourceCheckTimer?.cancel();
     _radarSourceCheckAt = now;
-    unawaited(() async {
-      final useUs = await _radarUsSourceForCurrentCenter();
-      if (!mounted || !_radarOverlayEnabled || useUs == _radarUseUsSource) {
-        return;
+    // Always queue the check. Comparing against the current source here,
+    // outside the queue, can discard the final camera position when an earlier
+    // switch or the initial layer mount has not finished yet.
+    unawaited(
+      _queueRadarOp(_reconcileRadarSource).catchError((Object e) {
+        debugPrint('[Radar] source switch failed: $e');
+      }),
+    );
+  }
+
+  /// Must run inside the radar operation queue.
+  Future<void> _reconcileRadarSource() async {
+    final style = _mapboxMap?.style;
+    if (style == null || !mounted || !_radarOverlayEnabled) return;
+    try {
+      final latestUs = await _radarUsSourceForCurrentCenter();
+      if (!mounted || !_radarOverlayEnabled) return;
+      if (latestUs == _radarUseUsSource && !_radarOpacityDirty) return;
+      _radarUseUsSource = latestUs;
+      setState(() {});
+      if (_radarFrames.isNotEmpty) {
+        _radarOpacityDirty = true;
+        await _setRadarFrameOpacity(style, _radarFrameIndex, true);
+        _radarOpacityDirty = false;
       }
-      await _queueRadarOp(() async {
-        final style = _mapboxMap?.style;
-        if (style == null || !mounted || !_radarOverlayEnabled) return;
-        try {
-          // Recompute from the camera now, in case it moved while queued.
-          final latestUs = await _radarUsSourceForCurrentCenter();
-          if (!mounted || !_radarOverlayEnabled) return;
-          if (latestUs == _radarUseUsSource) return;
-          _radarUseUsSource = latestUs;
-          if (mounted) setState(() {});
-          if (_radarFrames.isNotEmpty) {
-            await _setRadarFrameOpacity(style, _radarFrameIndex, true);
-          }
-        } catch (e) {
-          debugPrint('[Radar] source switch failed: $e');
-        }
-      });
-    }());
+    } catch (e) {
+      debugPrint('[Radar] source switch failed: $e');
+    }
   }
 
   void _toggleRadarPlayback() {
@@ -317,9 +336,9 @@ extension _MapScreenRadar on _MapScreenState {
         : 0;
     final isLatest = hasFrames && idx == _radarFrames.length - 1;
     final timeText = hasFrames
-        ? MaterialLocalizations.of(context).formatTimeOfDay(
-            TimeOfDay.fromDateTime(_radarFrames[idx].toLocal()),
-          )
+        ? MaterialLocalizations.of(
+            context,
+          ).formatTimeOfDay(TimeOfDay.fromDateTime(_radarFrames[idx].toLocal()))
         : 'Loading...';
     return Container(
       key: const Key('radar-control-bar'),

@@ -142,11 +142,13 @@ mosaic; ECCC stays the source for Canada.
 ### How the two sources are combined
 
 - Each of the 8 animation frames mounts two raster sources: the ECCC frame and
-  the NOAA frame for the same timestamp. Both sources are requested with the
-  ECCC frame time; nowCOAST's time dimension is `nearestValue="1"`, so it
-  returns the MRMS scan closest to that time (checked 2026-12-30: a request for
-  02:24:00Z returned the 02:24:07Z scan, and 02:12:00Z returned 02:11:34Z).
-  Frame times therefore line up to within about 2 minutes.
+  the nearest published NOAA scan. Both capabilities documents are fetched in
+  parallel. The two services publish at different times, so the difference can
+  exceed a few minutes (checked 2026-12-30 at 23:08 AT: ECCC 03:06:00Z, NOAA
+  02:59:49Z). Frames outside NOAA's available range use its first or last scan,
+  because nowCOAST returns a blank image for requests roughly 20 minutes or
+  more outside that range. If NOAA capabilities cannot be fetched, the ECCC
+  frame time is sent and nowCOAST chooses the nearest scan itself.
 - Only one source is visible at a time. The visible source is chosen from the
   map centre: NOAA when the centre is inside a simplified continental-US
   outline (`RadarLayer.conusOutline`), ECCC otherwise. While the centre is within ~0.3° of the outline

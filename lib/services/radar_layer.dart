@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:http/http.dart' as http;
+import 'package:xml/xml.dart';
 
 import 'contour_layer.dart';
 import 'terrain_layers.dart';
@@ -17,14 +18,15 @@ import 'terrain_layers.dart';
 ///   attribution).
 /// * Continental US: NOAA nowCOAST WMS, layer
 ///   `conus_base_reflectivity_mosaic` (NWS/OAR MRMS CONUS base reflectivity,
-///   1 km, ~4-minute updates, ~8-hour rolling window).
+///   1 km, ~4-minute updates, ~6-hour rolling window).
 ///   NWS information is in the public domain and may be used without charge
 ///   for any lawful purpose with attribution and without implying NOAA/NWS
 ///   endorsement (https://www.weather.gov/disclaimer). No API key.
 ///
 /// Both sources are mounted for every frame and share the ECCC frame
-/// timeline; nowCOAST snaps each requested time to its nearest MRMS scan
-/// (its time dimension is declared `nearestValue="1"`). Only one source is
+/// timeline; each NOAA frame uses the nearest published MRMS scan from
+/// nowCOAST's capabilities. If those capabilities are unavailable, nowCOAST
+/// snaps the requested time itself. Only one source is
 /// visible at a time, chosen from the map centre ([useUsSourceForCenter]),
 /// because stacking them would darken precipitation where both have data and
 /// Mapbox raster layers cannot be clipped to a polygon.
@@ -80,7 +82,12 @@ class RadarLayer {
   /// Builds a Mapbox `RasterSource` tile URL template for one NOAA nowCOAST
   /// CONUS frame at [frameUtc] (snapped server-side to the nearest scan).
   static String noaaTileUrlForTime(DateTime frameUtc) {
-    final t = Uri.encodeQueryComponent(formatWmsTime(frameUtc));
+    // Preserve the seconds of an actual MRMS scan.
+    final u = frameUtc.toUtc();
+    final exact =
+        '${formatWmsTime(u).substring(0, 17)}'
+        '${u.second.toString().padLeft(2, '0')}Z';
+    final t = Uri.encodeQueryComponent(exact);
     return '$noaaWmsBaseUrl?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap'
         '&LAYERS=$noaaWmsLayer&STYLES=&FORMAT=image/png&TRANSPARENT=true'
         '&CRS=EPSG:3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}&TIME=$t';
@@ -93,7 +100,6 @@ class RadarLayer {
   /// which radar source to show, so small deviations near the border are
   /// harmless: both sources carry cross-border precipitation.
   static const List<List<double>> conusOutline = [
-    [-124.73, 48.38],
     [-123.32, 48.16],
     [-123.12, 48.55],
     [-123.25, 49.00],
@@ -292,25 +298,35 @@ class RadarLayer {
     [-69.23, 47.46],
     [-67.79, 47.07],
     [-67.79, 45.60],
+    // Atlantic and Gulf coasts: keep the outline offshore so coastal US
+    // towns and islands use NOAA.
     [-66.95, 44.80],
-    [-69.00, 43.30],
-    [-70.50, 41.30],
-    [-73.50, 40.20],
-    [-75.30, 38.00],
-    [-75.90, 35.20],
+    [-66.88, 44.75],
+    [-67.20, 44.30],
+    [-68.20, 43.80],
+    [-68.80, 43.30],
+    [-69.60, 41.60],
+    [-69.60, 40.90],
+    [-71.50, 40.80],
+    [-73.50, 40.00],
+    [-75.00, 37.80],
+    [-75.10, 35.10],
+    [-76.30, 34.20],
     [-78.50, 33.00],
-    [-80.50, 31.50],
-    [-81.30, 29.50],
-    [-80.00, 26.00],
-    [-80.50, 24.70],
-    [-82.00, 24.40],
-    [-83.00, 27.50],
-    [-84.50, 29.50],
-    [-87.00, 29.80],
-    [-89.50, 28.70],
-    [-92.00, 29.20],
-    [-94.50, 29.00],
-    [-97.00, 27.50],
+    [-80.30, 31.50],
+    [-80.50, 29.50],
+    [-79.80, 27.00],
+    [-79.80, 25.50],
+    [-80.50, 24.20],
+    [-82.20, 24.10],
+    [-83.20, 27.20],
+    [-84.50, 29.10],
+    [-87.00, 29.60],
+    [-89.00, 28.50],
+    [-92.00, 28.80],
+    [-94.50, 28.70],
+    [-96.50, 27.30],
+    [-96.85, 25.84],
     [-97.38, 25.84],
     [-99.20, 26.50],
     [-101.40, 29.77],
@@ -321,15 +337,20 @@ class RadarLayer {
     [-108.21, 31.33],
     [-111.07, 31.33],
     [-114.72, 32.72],
+    // Pacific coast, offshore; ends at the Strait of Juan de Fuca.
     [-117.12, 32.53],
-    [-118.50, 33.20],
-    [-120.60, 34.40],
-    [-122.00, 36.60],
-    [-123.00, 38.00],
-    [-124.10, 40.30],
-    [-124.40, 43.00],
-    [-123.95, 45.60],
-    [-124.10, 46.90],
+    [-117.60, 32.45],
+    [-119.00, 32.90],
+    [-121.00, 33.80],
+    [-122.20, 36.40],
+    [-123.50, 38.00],
+    [-124.60, 40.30],
+    [-125.00, 43.00],
+    [-124.60, 45.60],
+    [-125.00, 47.00],
+    [-125.00, 48.42],
+    [-124.65, 48.42],
+    [-124.40, 48.36],
   ];
 
   /// True when [lon], [lat] is inside [conusOutline] (ray casting).
@@ -449,9 +470,8 @@ class RadarLayer {
   /// Extracts the latest published timestamp from GeoMet's GetCapabilities XML
   /// (`<Dimension name="time" ... default="2026-12-31T00:36:00Z">`).
   static DateTime? parseLatestTimeFromCapabilities(String xml) {
-    final match = RegExp(
-      r'<Dimension[^>]*name="time"[^>]*default="([^"]+)"',
-    ).firstMatch(xml);
+    final match = RegExp(r'<Dimension[^>]*name="time"[^>]*default="([^"]+)"')
+        .firstMatch(xml);
     if (match == null) return null;
     return DateTime.tryParse(match.group(1)!)?.toUtc();
   }
@@ -478,6 +498,85 @@ class RadarLayer {
       // Offline or slow capabilities response: use deterministic fallback.
     }
     return fallbackLatestTime(now);
+  }
+
+  /// Published MRMS scan times for the CONUS layer. Other nowCOAST mosaics
+  /// (Alaska, Hawaii, ...) have their own time dimensions and are ignored.
+  static List<DateTime> parseNoaaTimesFromCapabilities(String xml) {
+    try {
+      final doc = XmlDocument.parse(xml);
+      for (final layer in doc.descendantElements) {
+        if (layer.name.local != 'Layer') continue;
+        final name = layer.childElements
+            .where((e) => e.name.local == 'Name')
+            .map((e) => e.innerText.trim());
+        if (!name.contains(noaaWmsLayer)) continue;
+        for (final dim in layer.childElements) {
+          if (dim.name.local != 'Dimension' ||
+              dim.getAttribute('name') != 'time') {
+            continue;
+          }
+          final times = <DateTime>[];
+          for (final value in dim.innerText.split(',')) {
+            final text = value.trim();
+            final parsed = DateTime.tryParse(text);
+            if (parsed != null) times.add(parsed.toUtc());
+          }
+          if (times.isEmpty) {
+            final fallback = DateTime.tryParse(
+              dim.getAttribute('default') ?? '',
+            );
+            if (fallback != null) times.add(fallback.toUtc());
+          }
+          times.sort();
+          return times;
+        }
+      }
+    } catch (_) {
+      // Malformed capabilities: let the server choose the nearest scan.
+    }
+    return const [];
+  }
+
+  /// Fetches NOAA's published scan times. An empty list means offline or
+  /// unavailable, in which case tile requests keep the ECCC frame times.
+  static Future<List<DateTime>> fetchNoaaFrameTimes({
+    http.Client? client,
+  }) async {
+    try {
+      final uri = Uri.parse(
+        '$noaaWmsBaseUrl?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetCapabilities',
+      );
+      final resp = await (client != null ? client.get(uri) : http.get(uri))
+          .timeout(const Duration(seconds: 4));
+      if (resp.statusCode == 200) {
+        return parseNoaaTimesFromCapabilities(resp.body);
+      }
+    } catch (_) {
+      // Fall back to server-side nearest-time matching.
+    }
+    return const [];
+  }
+
+  /// The published NOAA scan closest to [frameUtc]. nowCOAST returns a blank
+  /// image when the requested time is roughly 20 minutes or more outside its
+  /// available range, so out-of-range frames are clamped to the first or last
+  /// available scan. Ties choose the earlier scan.
+  static DateTime matchNoaaFrameTime(
+    DateTime frameUtc,
+    List<DateTime> available,
+  ) {
+    if (available.isEmpty) return frameUtc;
+    var best = available.first;
+    var bestDiff = (best.difference(frameUtc)).abs();
+    for (final t in available.skip(1)) {
+      final diff = (t.difference(frameUtc)).abs();
+      if (diff < bestDiff || (diff == bestDiff && t.isBefore(best))) {
+        best = t;
+        bestDiff = diff;
+      }
+    }
+    return best.toUtc();
   }
 
   /// Places radar frames above satellite/relief/slope/contours and below
