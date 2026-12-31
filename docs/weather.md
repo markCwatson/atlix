@@ -51,3 +51,15 @@ Ballistics: cubit.compute(..., windSpeedMph, windDirectionDeg) → solver uses o
 | Wind overlay     | `lib/widgets/wind_overlay.dart`               | Ticker-driven CustomPainter rendering particles          |
 | Saved weather UI | `lib/screens/saved_weather_screen.dart`       | Browse, apply, or delete saved weather profiles          |
 | Map weather tab  | `lib/screens/map/_weather.dart`               | Wind sheet, manual entry, live fetch, forecast picker    |
+
+## Hunt Movement Forecast
+
+Inside the Location Weather sheet (and summarized on stand/blind waypoint detail cards), Atlix computes a transparent 0–100 **Hunt Movement Forecast** for Morning, Midday, and Evening using the existing Open-Meteo hourly forecast plus on-device `SunMoonCalc` and `AstronomyEngine` calculations (no extra API calls):
+
+- **Barometric Pressure & 6h Trend (0–28 pts):** Rising post-front pressure and high steady pressure score highest; low flat pressure scores lowest.
+- **Temperature & 24h Fronts (0–24 pts):** Sharp 24-hour temperature drops (cold fronts) and crisp temperatures score highest; warm spikes score lowest.
+- **Wind Speed & Precipitation (0–20 pts):** Light steady wind (3–10 mph) scores highest; calm swirling air, high winds, and heavy precipitation score lower.
+- **Moon Phase & Rise/Set/Transit (0–16 pts):** Dark-moon phases and moonrise/moonset/transit overlapping the hunting window add points.
+- **Daylight / Twilight Window (0–12 pts):** Dawn and dusk windows score higher than midday.
+
+The UI includes an expandable breakdown of every factor and an explicit disclaimer that this is a weather/moon rule-of-thumb index, not a scientific prediction. Today's Hunt Forecast is free; future days follow the existing Pro day-tab gating.

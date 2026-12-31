@@ -178,6 +178,7 @@ extension _MapScreenPoi on _MapScreenState {
       colorHex: result.colorHex,
       folderId: result.folderId,
       tags: result.tags,
+      goodWinds: result.goodWinds,
     );
     final tripIds = result.tripIds;
     if (tripIds != null && tripIds.isNotEmpty && mounted) {
@@ -225,6 +226,7 @@ extension _MapScreenPoi on _MapScreenState {
       initialNote: poi.note,
       initialPhotoPaths: poi.photoPaths,
       initialColorHex: poi.colorHex,
+      initialGoodWinds: poi.goodWinds,
       trips: trips,
       initialTripIds: inTrips,
       folders: folders,
@@ -247,6 +249,7 @@ extension _MapScreenPoi on _MapScreenState {
       folderId: result.folderId,
       clearFolder: result.folderId == null,
       tags: result.tags,
+      goodWinds: result.goodWinds,
     );
     if (result.photosChangedFrom(poi.photoPaths)) {
       // Saves new photos first, then deletes stored copies that were removed.
@@ -305,6 +308,7 @@ extension _MapScreenPoi on _MapScreenState {
     String? colorHex,
     String? folderId,
     List<String> tags = const [],
+    List<String> goodWinds = const [],
   }) async {
     final id = DateTime.now().millisecondsSinceEpoch.toString();
     final hikeId = context.read<HikeTrackCubit>().activeHikeId;
@@ -328,10 +332,14 @@ extension _MapScreenPoi on _MapScreenState {
       hikeId: hikeId,
       folderId: folderId,
       tags: tags,
+      goodWinds: goodWinds,
     );
 
     await _poiService.save(poi);
     await _addPoiAnnotation(poi);
+    if (_standWindConesEnabled && StandWindService.isStand(poi)) {
+      unawaited(_refreshStandWindCones());
+    }
     return poi;
   }
 
@@ -419,6 +427,7 @@ extension _MapScreenPoi on _MapScreenState {
                 Navigator.pop(ctx);
                 unawaited(_planWalkInRouteTo(poi));
               },
+        standWindSection: _buildStandWindSection(poi, annotationId),
         timestampLabel: _formatTimestamp(poi.timestamp),
         backcountrySection: _pinBackcountrySection(ctx, poi),
         onPhotoTapAt: poi.photoPaths.isEmpty
@@ -531,6 +540,7 @@ extension _MapScreenPoi on _MapScreenState {
   }
 
   void _refreshPoiAnnotations() {
+    if (_standWindConesEnabled) unawaited(_refreshStandWindCones());
     _poiManager?.deleteAll();
     _poiAnnotations.clear();
     _poiPinById.clear();

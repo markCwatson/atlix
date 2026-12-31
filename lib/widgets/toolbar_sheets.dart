@@ -626,6 +626,8 @@ class LayersMenuSheet extends StatelessWidget {
 
   /// Animated North American rain radar overlay (Pro).
   final bool radarEnabled;
+  /// Stand & blind downwind scent cones (free for current/manual wind).
+  final bool standWindConesEnabled;
   final VoidCallback onLandOverlay;
   final VoidCallback onSetbacks;
   final VoidCallback onPropertyLines;
@@ -641,6 +643,7 @@ class LayersMenuSheet extends StatelessWidget {
   final VoidCallback? onSlope;
   final VoidCallback? onNaipImagery;
   final VoidCallback? onRadar;
+  final VoidCallback? onStandWindCones;
   final VoidCallback onUpgrade;
 
   /// Turns off every overlay that is on. The button is disabled when none
@@ -662,6 +665,7 @@ class LayersMenuSheet extends StatelessWidget {
     this.slopeEnabled = false,
     this.naipImageryEnabled = false,
     this.radarEnabled = false,
+    this.standWindConesEnabled = false,
     required this.onLandOverlay,
     required this.onSetbacks,
     required this.onPropertyLines,
@@ -673,6 +677,7 @@ class LayersMenuSheet extends StatelessWidget {
     this.onSlope,
     this.onNaipImagery,
     this.onRadar,
+    this.onStandWindCones,
     required this.onUpgrade,
     this.onRemoveAll,
   });
@@ -690,6 +695,7 @@ class LayersMenuSheet extends StatelessWidget {
     slopeEnabled,
     naipImageryEnabled,
     radarEnabled,
+    standWindConesEnabled,
   ].where((on) => on).length;
 
   @override
@@ -790,6 +796,18 @@ class LayersMenuSheet extends StatelessWidget {
             active: radarEnabled,
             onTap: isPro ? onRadar! : onUpgrade,
           ),
+        if (onStandWindCones != null)
+          ToolbarSheetOption(
+            key: const Key('layers-option-stand-wind-cones'),
+            icon: Icons.air,
+            color: const Color(0xFF4CAF50),
+            label: 'Stand Wind Cones',
+            subtitle: standWindConesEnabled
+                ? 'On · Showing downwind scent cones & stand status'
+                : 'Show downwind scent cones on stand & blind pins',
+            active: standWindConesEnabled,
+            onTap: onStandWindCones!,
+        ),
         ToolbarSheetOption(
           key: const Key('layers-option-land'),
           icon: Icons.layers,

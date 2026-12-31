@@ -305,6 +305,7 @@ extension _MapScreenWeather on _MapScreenState {
         _windForecastTime = null;
       });
       _syncCamera();
+      if (_standWindConesEnabled) unawaited(_refreshStandWindCones());
     } catch (_) {
       if (!mounted) return;
       setState(() => _windLoading = false);

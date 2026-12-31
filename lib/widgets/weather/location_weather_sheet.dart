@@ -8,6 +8,8 @@ import '../../models/weather_profile.dart';
 import '../../services/location_weather_service.dart';
 import '../../services/region_lookup.dart';
 import '../../services/sun_moon_calc.dart';
+import '../../services/hunt_forecast_service.dart';
+import 'hunt_forecast_card.dart';
 
 /// Called when the user flips the animated wind overlay switch.
 typedef WindOverlayChanged =
@@ -264,6 +266,7 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
                 const SizedBox(height: 18),
                 _dailySection(_weather!),
               ],
+              ..._huntForecastSection(_weather!),
             ],
             const SizedBox(height: 18),
             _windTools(),
@@ -589,6 +592,28 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
     );
   }
 
+  List<Widget> _huntForecastSection(LocationWeather w) {
+    final days = w.dayKeys;
+    if (days.isEmpty) return const [];
+    final selected = days.contains(_selectedDay) ? _selectedDay! : days.first;
+    final forecast = HuntForecastService.forDay(
+      weather: w,
+      dateKey: selected,
+      latitude: widget.latitude,
+      longitude: widget.longitude,
+    );
+    if (forecast == null) return const [];
+    final isToday = selected == days.first;
+    return [
+      const SizedBox(height: 14),
+      HuntForecastCard(
+        forecast: forecast,
+        initialPeriod: isToday
+            ? HuntForecastService.activePeriodFor(widget.now ?? DateTime.now())
+            : forecast.bestPeriod,
+      ),
+    ];
+  }
   Widget _hourlySection(LocationWeather w) {
     final days = w.dayKeys;
     if (days.isEmpty) return const SizedBox.shrink();

@@ -70,6 +70,8 @@ extension _MapScreenMenus on _MapScreenState {
         MapOverlayToggle(
           isOn: () => mounted && _radarOverlayEnabled,
           toggle: _toggleRadarOverlay,
+          isOn: () => mounted && _standWindConesEnabled,
+          toggle: _toggleStandWindCones,
         ),
       ],
       onStarted: (_) {
@@ -139,7 +141,8 @@ extension _MapScreenMenus on _MapScreenState {
         _reliefOverlayEnabled ||
         _slopeOverlayEnabled ||
         _naipOverlayEnabled ||
-        _radarOverlayEnabled;
+        _radarOverlayEnabled ||
+        _standWindConesEnabled;
     return SizedBox(
       width: 44,
       height: 44,
@@ -191,6 +194,7 @@ extension _MapScreenMenus on _MapScreenState {
         slopeEnabled: _slopeOverlayEnabled,
         naipImageryEnabled: _naipOverlayEnabled,
         radarEnabled: _radarOverlayEnabled,
+        standWindConesEnabled: _standWindConesEnabled,
         onRemoveAll: () {
           Navigator.pop(ctx);
           _closeMapMenu();
@@ -254,6 +258,10 @@ extension _MapScreenMenus on _MapScreenState {
           Navigator.pop(ctx);
           _closeMapMenu();
           _toggleRadarOverlay();
+        onStandWindCones: () {
+          Navigator.pop(ctx);
+          _closeMapMenu();
+          unawaited(_toggleStandWindCones());
         },
         onUpgrade: () {
           Navigator.pop(ctx);
@@ -312,6 +320,32 @@ extension _MapScreenMenus on _MapScreenState {
         label: 'Weather',
         button: _weatherButton(),
       ),
+      // Best Stands Now (stand wind cones + hunt forecast ranking)
+      if (_activityProfile.showSetback)
+        MapMenuEntry(
+          id: 'best-stands',
+          collapseOnTap: mapMenuCollapsesOnTap('best-stands'),
+          label: 'Stands',
+          button: SizedBox(
+            width: 44,
+            height: 44,
+            child: FloatingActionButton(
+              key: const Key('left-tool-best-stands'),
+              heroTag: 'best_stands',
+              mini: true,
+              tooltip: 'Best Stands Now',
+              backgroundColor: _standWindConesEnabled
+                  ? Colors.orangeAccent
+                  : Colors.black87,
+              onPressed: () => unawaited(_openBestStandsSheet()),
+              child: Icon(
+                Icons.explore,
+                color: _standWindConesEnabled ? Colors.black : Colors.white,
+                size: 20,
+              ),
+            ),
+          ),
+        ),
       // Night Sky (Pro): Tonight's Sky card & point-at-the-sky Star Finder
       MapMenuEntry(
         id: 'night-sky',

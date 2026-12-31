@@ -77,6 +77,9 @@ class Poi extends Equatable {
     }
     return List.unmodifiable(out);
   }
+  /// Preferred 8-point compass wind directions (wind FROM, e.g. ['NW', 'W'])
+  /// for hunting stand/blind waypoints. Empty when not configured.
+  final List<String> goodWinds;
 
   Poi({
     required this.id,
@@ -98,6 +101,10 @@ class Poi extends Equatable {
            ? folderId.trim()
            : null,
        tags = normalizeTags(tags);
+    List<String>? goodWinds,
+  }) : photoPaths = List.unmodifiable(photoPaths ?? [?photoPath]),
+       colorHex = WaypointColors.normalize(colorHex),
+       goodWinds = List.unmodifiable(goodWinds ?? const []);
 
   WaypointType get waypointType => WaypointTypes.byId(typeId);
 
@@ -127,6 +134,7 @@ class Poi extends Equatable {
     String? colorHex,
     String? folderId,
     Iterable<String>? tags,
+    List<String>? goodWinds,
     bool clearPhoto = false,
     bool clearNote = false,
     bool clearColor = false,
@@ -149,6 +157,7 @@ class Poi extends Equatable {
     hikeId: hikeId,
     folderId: clearFolder ? null : (folderId ?? this.folderId),
     tags: tags ?? this.tags,
+    goodWinds: goodWinds ?? this.goodWinds,
   );
 
   Map<String, dynamic> toJson() => {
@@ -169,6 +178,7 @@ class Poi extends Equatable {
     if (hikeId != null) 'hikeId': hikeId,
     if (folderId != null) 'folderId': folderId,
     if (tags.isNotEmpty) 'tags': tags,
+    if (goodWinds.isNotEmpty) 'goodWinds': goodWinds,
   };
 
   /// True for stored JSON written before waypoint types existed.
@@ -199,6 +209,19 @@ class Poi extends Equatable {
     final raw = json['tags'];
     if (raw is! List) return const [];
     return [for (final e in raw) if (e is String) e];
+      goodWinds: _goodWindsFromJson(json),
+    );
+  }
+
+  static List<String> _goodWindsFromJson(Map<String, dynamic> json) {
+    final list = json['goodWinds'];
+    if (list is List) {
+      return [
+        for (final e in list)
+          if (e is String && e.trim().isNotEmpty) e.trim().toUpperCase(),
+      ];
+    }
+    return const [];
   }
 
   /// `photoPaths` when present, else the legacy single `photoPath`.

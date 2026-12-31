@@ -43,6 +43,9 @@ class WaypointDetailSheet extends StatelessWidget {
   final Poi poi;
   final String timestampLabel;
 
+  /// Stand wind status, good winds, and hunt forecast card for stand/blind pins.
+  final Widget? standWindSection;
+
   /// Sun/moon + Truck/Camp + Share Trip Plan section, if any.
   final Widget? backcountrySection;
 
@@ -86,6 +89,7 @@ class WaypointDetailSheet extends StatelessWidget {
     required this.onDirections,
     required this.onShare,
     required this.onDelete,
+    this.standWindSection,
     this.backcountrySection,
     this.onPhotoTap,
     this.onPhotoTapAt,
@@ -323,6 +327,10 @@ class WaypointDetailSheet extends StatelessWidget {
             style: const TextStyle(color: Colors.white, fontSize: 15),
           ),
         ),
+      ],
+      if (standWindSection != null) ...[
+        const SizedBox(height: 16),
+        standWindSection!,
       ],
       if (backcountrySection != null) ...[
         const SizedBox(height: 16),
