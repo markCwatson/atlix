@@ -98,6 +98,7 @@ class CarBridge {
   final List<StreamSubscription<dynamic>> _subs = [];
   Timer? _debounce;
   bool _disposed = false;
+  RoadRouteCancellation? _carRouteCancellation;
   final Stopwatch _sinceRecordingPush = Stopwatch();
   String? _lastSnapshot;
   String? _lastRecording;
@@ -153,6 +154,7 @@ class CarBridge {
 
   void dispose() {
     _disposed = true;
+    _carRouteCancellation?.cancel();
     _debounce?.cancel();
     _debounce = null;
     for (final s in _subs) {
@@ -325,7 +327,12 @@ class CarBridge {
   /// Returns route JSON, or a straight-line status JSON
   /// ({"straightLine": true, "cause": ..., "reason": ...}) when no road
   /// route can be shown, or null for bad arguments.
-  Future<String?> fetchRoute(Object? args) async {
+  Future<String?> fetchRoute(Object? args) => _fetchRoute(args);
+
+  Future<String?> _fetchRoute(
+    Object? args, {
+    RoadRouteCancellation? cancellation,
+  }) async {
     if (args is! Map) return null;
     double? d(String k) {
       final v = args[k];
@@ -347,9 +354,18 @@ class CarBridge {
       toLon: toLon,
       targetId: tid,
       token: _token,
+      cancellation: cancellation,
     );
     final route = result.route;
-    if (route != null) return jsonEncode(route.toJson());
+    if (route != null) {
+      return jsonEncode({
+        ...route.toJson(),
+        // Native caches use this to reject a route to an older truck, camp
+        // or moved waypoint that has the same target id.
+        'targetLat': toLat,
+        'targetLon': toLon,
+      });
+    }
     _log('directions: straight line (${result.causeCode})');
     return jsonEncode({
       'targetId': tid,
@@ -367,7 +383,21 @@ class CarBridge {
         await push();
         return true;
       case 'requestRoute':
-        return fetchRoute(call.arguments);
+        // The car screens only use the latest request.
+        _carRouteCancellation?.cancel();
+        final cancellation = RoadRouteCancellation();
+        _carRouteCancellation = cancellation;
+        try {
+          return await _fetchRoute(call.arguments, cancellation: cancellation);
+        } finally {
+          if (identical(_carRouteCancellation, cancellation)) {
+            _carRouteCancellation = null;
+          }
+        }
+      case 'cancelRoute':
+        _carRouteCancellation?.cancel();
+        _carRouteCancellation = null;
+        return true;
       case 'requestPhoneDirections':
         await pushPhoneDirections(force: true);
         return true;

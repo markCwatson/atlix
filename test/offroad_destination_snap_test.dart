@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -217,6 +218,182 @@ void main() {
           targetName: 'Stand', mode: WaypointTravelMode.walking);
       expect(route.isStraightLineFallback, isFalse);
       expect(selfProfiles, ['walking']);
+    });
+
+    testWidgets('slow first response is kept when the retry is sent', (
+      tester,
+    ) async {
+      var calls = 0;
+      final slow = Completer<http.Response>();
+      final retry = Completer<http.Response>();
+      final client = MockClient((r) {
+        calls++;
+        return calls == 1 ? slow.future : retry.future;
+      });
+      RoadRouteResult? result;
+      unawaited(
+        lookupRoadRoute(
+          client,
+          fromLat: fromLat,
+          fromLon: fromLon,
+          toLat: toLat,
+          toLon: toLon,
+          targetId: 'stand',
+          token: 'pk.t',
+        ).then((r) => result = r),
+      );
+      await tester.pump(const Duration(seconds: 6));
+      expect(calls, 2);
+      await tester.pump(const Duration(seconds: 2));
+      slow.complete(http.Response(okRoute(), 200));
+      await tester.pump();
+      expect(result?.route, isNotNull);
+      retry.complete(http.Response(okRoute(), 200));
+      await tester.pump(const Duration(seconds: 13));
+      expect(calls, 2);
+    });
+
+    testWidgets('hanging requests stop after two attempts within 12 seconds', (
+      tester,
+    ) async {
+      var calls = 0;
+      var aborted = 0;
+      final client = MockClient.streaming((r, body) {
+        calls++;
+        final done = Completer<http.StreamedResponse>();
+        (r as http.Abortable).abortTrigger!.then((_) {
+          aborted++;
+          if (!done.isCompleted) {
+            done.completeError(http.RequestAbortedException(r.url));
+          }
+        });
+        return done.future;
+      });
+      RoadRouteResult? result;
+      unawaited(
+        lookupRoadRoute(
+          client,
+          fromLat: fromLat,
+          fromLon: fromLon,
+          toLat: toLat,
+          toLon: toLon,
+          targetId: 'stand',
+          token: 'pk.t',
+        ).then((r) => result = r),
+      );
+      await tester.pump(const Duration(seconds: 12));
+      await tester.pump();
+      expect(calls, 2);
+      expect(aborted, 2);
+      expect(result?.cause, StraightLineCause.offline);
+    });
+
+    test('cancelled lookup aborts and sends no further requests', () async {
+      var calls = 0;
+      final started = Completer<void>();
+      final client = MockClient((r) {
+        calls++;
+        if (!started.isCompleted) started.complete();
+        return Completer<http.Response>().future;
+      });
+      final cancellation = RoadRouteCancellation();
+      final pending = lookupRoadRoute(
+        client,
+        fromLat: fromLat,
+        fromLon: fromLon,
+        toLat: toLat,
+        toLon: toLon,
+        targetId: 'stand',
+        token: 'pk.t',
+        cancellation: cancellation,
+      );
+      await started.future;
+      cancellation.cancel();
+      final result = await pending.timeout(const Duration(seconds: 1));
+      expect(result.isStraightLine, isTrue);
+      expect(calls, 1);
+    });
+
+    for (final failure in ['network', 'server']) {
+      test(
+        '$failure failure while locating the nearest road reports offline',
+        () async {
+          final client = MockClient((r) async {
+            if (isSelf(r)) {
+              if (failure == 'network') throw const SocketException('offline');
+              return http.Response('unavailable', 503);
+            }
+            return http.Response(code('NoSegment'), 200);
+          });
+          final res = await lookupRoadRoute(
+            client,
+            fromLat: fromLat,
+            fromLon: fromLon,
+            toLat: toLat,
+            toLon: toLon,
+            targetId: 'stand',
+            token: 'pk.t',
+          );
+          expect(res.cause, StraightLineCause.offline);
+        },
+      );
+    }
+
+    test(
+      'persistent rate limit does not retry another driving profile',
+      () async {
+        var calls = 0;
+        final client = MockClient((r) async {
+          calls++;
+          return http.Response('slow down', 429);
+        });
+        final res = await lookupRoadRoute(
+          client,
+          fromLat: fromLat,
+          fromLon: fromLon,
+          toLat: toLat,
+          toLon: toLon,
+          targetId: 'stand',
+          token: 'pk.t',
+        );
+        expect(calls, 2);
+        expect(res.isStraightLine, isTrue);
+      },
+    );
+
+    test(
+      'walking keeps a trail route more than 5 km from the destination',
+      () async {
+        final client = MockClient(
+          (r) async =>
+              http.Response(okRoute(endLon: -63.0, endLat: 44.65), 200),
+        );
+        final svc = WaypointDirectionsService(
+          httpClient: client,
+          mapboxToken: 'pk.t',
+        );
+        final route = await svc.fetchRoute(
+          fromLat: fromLat,
+          fromLon: fromLon,
+          toLat: toLat,
+          toLon: toLon,
+          targetName: 'Stand',
+          mode: WaypointTravelMode.walking,
+        );
+        expect(route.isStraightLineFallback, isFalse);
+        expect(route.offRoadMeters, greaterThan(5000));
+      },
+    );
+
+    test('CarPlay hands a loading preview request to guidance', () {
+      final swift = File('ios/Runner/CarPlaySceneDelegate.swift')
+          .readAsStringSync();
+      expect(swift, contains('beginSession(trip, reusePreviewRequest: true)'));
+      expect(swift, contains('routeInFlight = handedOver'));
+      expect(
+        swift,
+        contains('routeFresh = preloaded != nil && previewRouteFresh'),
+      );
     });
   });
 }

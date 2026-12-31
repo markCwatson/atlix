@@ -300,6 +300,9 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   func tearDown() {
     if let id = observerId { CarBridge.shared.removeObserver(id) }
     if let id = previewObserverId { CarBridge.shared.removePhoneDirectionsObserver(id) }
+    previewRouteSeq += 1
+    previewHandedOver = false
+    CarBridge.shared.cancelRouteRequests()
     session?.cancelTrip()
     mapVC.cancelables.removeAll()
   }
@@ -661,7 +664,8 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   /// Uses the road route when one for this target is already known,
   /// otherwise the straight-line distance with an unknown time ("--").
   private func previewEstimates(_ t: CarTarget) -> CPTravelEstimates {
-    let knownRoute = (previewRoute ?? route).flatMap { $0.targetId == t.id ? $0 : nil }
+    let knownRoute = previewStraightReason != nil
+      ? nil : (previewRoute ?? route).flatMap { $0.targetId == t.id ? $0 : nil }
     let e = CarPlayPreviewCard.estimates(
       straightLineMeters: lastLocation.map { CarGeo.distance($0, t.coordinate) },
       routeMeters: knownRoute?.distance, routeSeconds: knownRoute?.duration,
@@ -693,18 +697,28 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     drawPreviewHighlight()
     framePreview()
     updateBarButtons()
+    let hadPendingPreview = previewRouteInFlight
     previewRoute = nil
+    previewRouteFresh = false
     previewStraightReason = nil
+    previewRouteSeq += 1
     previewRouteInFlight = false
+    previewPendingTarget = nil
+    previewHandedOver = false
     previewRouteRetryAt = .distantPast
     guideLine?.annotations = []
-    fetchPreviewRoute()
+    if hadPendingPreview, session == nil {
+      CarBridge.shared.cancelRouteRequests()
+    }
+    // Show the card first: a detached Flutter bridge answers synchronously
+    // with its cached route and updates the card right away.
     // The overview map button re-frames the vehicle and the waypoint; Cancel
     // is the leading bar button set by updateBarButtons.
     mapTemplate.showTripPreviews(
       [trip],
       textConfiguration: CPTripPreviewTextConfiguration(
         startButtonTitle: "Go", additionalRoutesButtonTitle: nil, overviewButtonTitle: nil))
+    fetchPreviewRoute()
     updatePreviewEstimates()
   }
 
@@ -712,33 +726,54 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   /// Picking a waypoint used to make no route request at all, so the preview
   /// only ever had the straight-line distance.
   private var previewRoute: CarRouteData?
+  private var previewRouteFresh = false
   private var previewStraightReason: String?
   private var previewRouteSeq = 0
   private var previewRouteInFlight = false
+  private var previewPendingTarget: CarTarget?
+  /// Go was pressed while the preview route was loading; that same request
+  /// now supplies active guidance instead of sending a duplicate.
+  private var previewHandedOver = false
   private var previewRouteRetryAt = Date.distantPast
+
+  private func sameTarget(_ a: CarTarget?, _ b: CarTarget?) -> Bool {
+    guard let a, let b else { return false }
+    return a.id == b.id && a.coordinate.latitude == b.coordinate.latitude
+      && a.coordinate.longitude == b.coordinate.longitude
+  }
 
   private func fetchPreviewRoute() {
     guard let t = previewTarget, session == nil, let here = lastLocation,
       !previewRouteInFlight, Date() >= previewRouteRetryAt
     else { return }
     previewRouteInFlight = true
+    previewPendingTarget = t
     previewRouteSeq += 1
     let seq = previewRouteSeq
     CarBridge.shared.requestRoute(targetId: t.id, from: here, to: t.coordinate) {
       [weak self] r, fresh in
-      guard let self, self.previewTarget?.id == t.id, self.session == nil,
-        seq == self.previewRouteSeq
-      else { return }
+      guard let self, seq == self.previewRouteSeq else { return }
+      if self.previewHandedOver {
+        self.previewHandedOver = false
+        self.previewRouteInFlight = false
+        self.previewPendingTarget = nil
+        guard self.session != nil, self.sameTarget(self.target, t) else { return }
+        self.applyGuidanceRoute(r, fresh: fresh)
+        return
+      }
+      guard self.sameTarget(self.previewTarget, t), self.session == nil else { return }
       self.previewRouteInFlight = false
+      self.previewPendingTarget = nil
       if let r, r.straightLineReason == nil, !r.geometry.isEmpty {
         self.previewRoute = r
+        self.previewRouteFresh = fresh
         self.previewStraightReason = nil
-      } else if !fresh {
+      } else {
+        self.previewRouteFresh = false
         let status = CarBridge.shared.straightLineStatus
         self.previewStraightReason = status?.targetId == t.id ? status?.reason : nil
-        if let r, !r.geometry.isEmpty { self.previewRoute = r }  // cached road route
         // Nothing usable yet (channel failure, timeout): try again later.
-        if self.previewRoute == nil && self.previewStraightReason == nil {
+        if self.previewStraightReason == nil {
           self.previewRouteRetryAt = Date().addingTimeInterval(10)
         }
       }
@@ -885,8 +920,14 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     guard previewTarget != nil else { return }
     previewTarget = nil
     previewRoute = nil
+    previewRouteFresh = false
     previewStraightReason = nil
     previewRouteSeq += 1
+    if previewRouteInFlight, session == nil {
+      CarBridge.shared.cancelRouteRequests()
+    }
+    previewRouteInFlight = false
+    previewPendingTarget = nil
     guideLine?.annotations = []
     previewUserMovedMap = false
     target = nil
@@ -912,19 +953,30 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     previewUserMovedMap = false
     sessionFromPhone = false
     drawPreviewHighlight()
-    beginSession(trip)
+    beginSession(trip, reusePreviewRequest: true)
   }
 
-  private func beginSession(_ trip: CPTrip) {
+  private func beginSession(_ trip: CPTrip, reusePreviewRequest: Bool = false) {
     session = mapTemplate.startNavigationSession(for: trip)
     let preloaded = previewRoute.flatMap { $0.targetId == target?.id ? $0 : nil }
+    let handedOver = reusePreviewRequest && preloaded == nil && previewRouteInFlight
+      && sameTarget(previewPendingTarget, target)
     previewRoute = nil
-    previewStraightReason = nil
     route = preloaded
-    routeFresh = preloaded != nil
+    // A cached preview route stays not fresh, so guidance retries for a new one.
+    routeFresh = preloaded != nil && previewRouteFresh
+    previewRouteFresh = false
+    previewStraightReason = nil
+    previewHandedOver = handedOver
+    if !handedOver {
+      if previewRouteInFlight { CarBridge.shared.cancelRouteRequests() }
+      previewRouteSeq += 1
+      previewRouteInFlight = false
+      previewPendingTarget = nil
+    }
     stepIndex = 0
     pastRoadEnd = false
-    routeInFlight = false
+    routeInFlight = handedOver
     nextRouteAttempt = .distantPast
     resetRerouteTracking()
     updateBarButtons()
@@ -1095,6 +1147,11 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     CarBridge.shared.requestRoute(targetId: target.id, from: here, to: target.coordinate) {
       [weak self] r, fresh in
       guard let self, self.target?.id == target.id else { return }
+      self.applyGuidanceRoute(r, fresh: fresh)
+    }
+  }
+
+  private func applyGuidanceRoute(_ r: CarRouteData?, fresh: Bool) {
       self.routeInFlight = false
       if fresh, let r {
         self.route = r
@@ -1116,7 +1173,6 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
       }
       self.lastManeuverKey = ""
       if let here = self.lastLocation { self.onLocation(here) }
-    }
   }
 
   private func endNavigation() {
@@ -1143,6 +1199,13 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     routeFresh = false
     routeInFlight = false
     pastRoadEnd = false
+    previewRouteSeq += 1
+    previewRoute = nil
+    previewRouteFresh = false
+    previewStraightReason = nil
+    previewRouteInFlight = false
+    previewPendingTarget = nil
+    previewHandedOver = false
     CarBridge.shared.cancelRouteRequests()
     mapTemplate.hideTripPreviews()
     guideLine?.annotations = []

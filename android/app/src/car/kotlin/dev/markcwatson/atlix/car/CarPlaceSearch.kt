@@ -238,28 +238,49 @@ object CarPlaceSearch {
             get() = networkError || status >= 500 || status == 429
     }
 
-    private fun get(urlStr: String): Reply = try {
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
+    // Each native lookup has its own deadline, matching the Flutter lookup,
+    // so a retry and a nearest-road fallback finish before the car's 20 s timeout.
+    private const val LOOKUP_BUDGET_MS = 18_000L
+    private const val ATTEMPT_BUDGET_MS = 9_000L
+    private val deadlineTimer = Executors.newSingleThreadScheduledExecutor { task ->
+        Thread(task, "atlix-car-directions-deadline").apply { isDaemon = true }
+    }
+
+    private fun get(urlStr: String, deadline: Long): Reply {
+        val remaining = deadline - System.nanoTime() / 1_000_000L
+        if (remaining <= 0) return Reply(0, null, true)
+        val attemptMs = minOf(remaining, ATTEMPT_BUDGET_MS).toInt().coerceAtLeast(1)
+        return try {
+            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = minOf(CONNECT_TIMEOUT_MS, attemptMs)
+                readTimeout = minOf(READ_TIMEOUT_MS, attemptMs)
+            }
+            val expired = java.util.concurrent.atomic.AtomicBoolean(false)
+            val timer = deadlineTimer.schedule(Runnable {
+                expired.set(true)
+                conn.disconnect()
+            }, attemptMs.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS)
+            try {
+                val status = conn.responseCode
+                val stream = if (status == 200) conn.inputStream else conn.errorStream
+                val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                if (expired.get()) Reply(0, null, true) else Reply(status, body, false)
+            } finally {
+                timer.cancel(false)
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+            Reply(0, null, true)
         }
-        try {
-            val status = conn.responseCode
-            val stream = if (status == 200) conn.inputStream else conn.errorStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-            Reply(status, body, false)
-        } finally {
-            conn.disconnect()
-        }
-    } catch (_: Exception) {
-        Reply(0, null, true)
     }
 
     /** GET with one retry on a transient failure (network, timeout, 5xx). */
-    private fun getWithRetry(urlStr: String): Reply {
-        val first = get(urlStr)
-        return if (first.transient) get(urlStr) else first
+    private fun getWithRetry(urlStr: String, deadline: Long): Reply {
+        val first = get(urlStr, deadline)
+        if (!first.transient) return first
+        if (System.nanoTime() / 1_000_000L >= deadline) return first
+        return get(urlStr, deadline)
     }
 
     private fun directionsUrl(token: String, profile: String, from: LatLon, to: LatLon, steps: Boolean) =
@@ -271,8 +292,8 @@ object CarPlaceSearch {
         )
 
     /** Nearest routable road point to [p]: a route from p to itself snaps onto the road network. */
-    private fun nearestRoad(token: String, p: LatLon): Pair<LatLon, Double>? {
-        val r = getWithRetry(directionsUrl(token, "driving", p, p, false))
+    private fun nearestRoad(token: String, p: LatLon, deadline: Long): Pair<LatLon, Double>? {
+        val r = getWithRetry(directionsUrl(token, "driving", p, p, false), deadline)
         if (r.status != 200 || r.code != "Ok") return null
         return try {
             val w = JSONObject(r.body!!).optJSONArray("waypoints")?.optJSONObject(0) ?: return null
@@ -289,12 +310,14 @@ object CarPlaceSearch {
      */
     fun fetchDirectionsSync(token: String, target: CarTarget, from: LatLon): CarRouteData? {
         if (token.isBlank()) return null
+        val deadline = System.nanoTime() / 1_000_000L + LOOKUP_BUDGET_MS
         val profiles = listOf("driving-traffic", "driving")
         var noSegment = false
         var noRoute = false
         for (profile in profiles) {
-            val r = getWithRetry(directionsUrl(token, profile, from, target.pos, true))
+            val r = getWithRetry(directionsUrl(token, profile, from, target.pos, true), deadline)
             if (r.networkError) return null
+            if (r.status == 429) return null
             if (r.status != 200) continue
             if (r.code == "Ok") {
                 val parsed = parseMapboxDirectionsResponse(r.body!!, target.id, target.pos) ?: continue
@@ -304,10 +327,10 @@ object CarPlaceSearch {
             if (r.code == "NoRoute") noRoute = true
         }
         if (!noSegment && !noRoute) return null
-        val snap = nearestRoad(token, target.pos) ?: return null
+        val snap = nearestRoad(token, target.pos, deadline) ?: return null
         if (snap.second > MAX_ROAD_SNAP_M) return null
         for (profile in profiles) {
-            val r = getWithRetry(directionsUrl(token, profile, from, snap.first, true))
+            val r = getWithRetry(directionsUrl(token, profile, from, snap.first, true), deadline)
             if (r.networkError) return null
             if (r.status == 200 && r.code == "Ok") {
                 val parsed = parseMapboxDirectionsResponse(r.body!!, target.id, target.pos) ?: continue

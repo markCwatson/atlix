@@ -359,6 +359,15 @@ final class CarBridge {
       guard let j = Self.readJSON("route.json"), let r = CarRouteData(json: j),
         r.targetId == targetId
       else { return nil }
+      if let lat = j["targetLat"] as? Double, let lon = j["targetLon"] as? Double {
+        let saved = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+        return CarGeo.distance(saved, to) <= 10 ? r : nil
+      }
+      // Older caches don't record the destination. Truck and camp share one
+      // id, so reuse such a route only if its geometry still fits the target.
+      if targetId == "__camp__" {
+        return abs(CarGeo.distance(r.end, to) - r.offRoadMeters) <= 10 ? r : nil
+      }
       return r
     }
     guard let channel else { return finish(cached(), false) }
@@ -369,6 +378,7 @@ final class CarBridge {
     DispatchQueue.main.asyncAfter(deadline: .now() + 20) { finish(cached(), false) }
     channel.invokeMethod("requestRoute", arguments: args) { r in
       var route: CarRouteData?
+      var routeData: Data?
       var straightReason: String?
       if let s = r as? String, let data = s.data(using: .utf8),
         let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -377,18 +387,20 @@ final class CarBridge {
         if let why = parsed.straightLineReason {
           straightReason = why
         } else {
-          Self.writeData(data, "route.json")
+          routeData = data
           route = parsed
         }
       }
       DispatchQueue.main.async {
-        if let route {
+        // A reply for a replaced or cancelled request must not change the
+        // current trip's status or its offline cache.
+        guard let self, !done, seq == self.routeSeq else { return }
+        if let route, let routeData {
+          Self.writeData(routeData, "route.json")
           self.straightLineStatus = nil
           finish(route, true)
         } else {
-          if let straightReason {
-            self.straightLineStatus = (targetId, straightReason)
-          }
+          self.straightLineStatus = straightReason.map { (targetId: targetId, reason: $0) }
           finish(cached(), false)
         }
       }
@@ -396,7 +408,10 @@ final class CarBridge {
   }
 
   /// Drops any pending route reply (navigation ended).
-  func cancelRouteRequests() { routeSeq += 1 }
+  func cancelRouteRequests() {
+    routeSeq += 1
+    channel?.invokeMethod("cancelRoute", arguments: nil)
+  }
 
   // MARK: storage
 

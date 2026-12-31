@@ -254,7 +254,20 @@ object CarBridge {
         val finish = { r: CarRouteData?, fresh: Boolean ->
             if (!finished && seq == routeSeq) { finished = true; done(r, fresh) }
         }
-        val cached = { CarRouteData.parse(read("route.json"))?.takeIf { it.targetId == target.id } }
+        val cached = {
+            val json = read("route.json")
+            CarRouteData.parse(json)?.takeIf { r ->
+                if (r.targetId != target.id) false
+                else runCatching {
+                    val j = JSONObject(json!!)
+                    if (j.has("targetLat") && j.has("targetLon")) {
+                        CarGeo.distance(LatLon(j.getDouble("targetLat"), j.getDouble("targetLon")), target.pos) <= 10.0
+                    } else if (target.id == "__camp__") {
+                        kotlin.math.abs(CarGeo.distance(r.end, target.pos) - r.offRoadMeters) <= 10.0
+                    } else true
+                }.getOrDefault(false)
+            }
+        }
         val ch = channel
         if (ch == null) {
             val fallback = fallbackRouteFetcher ?: return finish(cached(), false)
@@ -269,13 +282,16 @@ object CarBridge {
         main.postDelayed({ finish(cached(), false) }, ROUTE_TIMEOUT_MS)
         ch.invokeMethod("requestRoute", args, object : MethodChannel.Result {
             override fun success(result: Any?) {
+                // Ignore replaced, cancelled or timed-out replies before
+                // changing shared status or the offline cache.
+                if (finished || seq != routeSeq) return
                 val s = result as? String
                 val parsed = CarRouteData.parse(s)
                 if (parsed != null && s != null) {
                     straightLineStatus = null
                     write("route.json", s); finish(parsed, true)
                 } else {
-                    straightLineReason(s)?.let { straightLineStatus = Pair(target.id, it) }
+                    straightLineStatus = straightLineReason(s)?.let { Pair(target.id, it) }
                     finish(cached(), false)
                 }
             }
@@ -285,7 +301,19 @@ object CarBridge {
     }
 
     /** Drops any pending route reply (navigation ended). */
-    fun cancelRouteRequests() { routeSeq++ }
+    fun cancelRouteRequests() {
+        routeSeq++
+        val ch = channel ?: return
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            ch.invokeMethod("cancelRoute", null)
+        } else {
+            // Flutter channels must be called on the main thread.
+            val cancelledAt = routeSeq
+            main.post {
+                if (routeSeq == cancelledAt) ch.invokeMethod("cancelRoute", null)
+            }
+        }
+    }
 
     /** Atomic write: temp file, then rename over the old one. */
     private fun write(name: String, s: String) {

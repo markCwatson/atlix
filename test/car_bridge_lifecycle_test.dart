@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:atlix/blocs/gpx_route_cubit.dart';
@@ -144,6 +145,84 @@ void main() {
       expect(outgoing, isEmpty);
       await b.push();
       expect(outgoing, isEmpty);
+    },
+  );
+
+  test(
+    'native car requests cancel superseded lookups and record the destination',
+    () async {
+      var calls = 0;
+      final firstStarted = Completer<void>();
+      final b = make(
+        token: 'pk.t',
+        client: MockClient((req) async {
+          calls++;
+          if (calls == 1 || calls == 3) {
+            if (!firstStarted.isCompleted) firstStarted.complete();
+            return Completer<http.Response>().future;
+          }
+          return http.Response(
+            jsonEncode({
+              'code': 'Ok',
+              'routes': [
+                {
+                  'distance': 1000.0,
+                  'duration': 60.0,
+                  'geometry': {
+                    'coordinates': [
+                      [-63.57, 44.65],
+                      [-63.50, 44.70],
+                    ],
+                  },
+                  'legs': [],
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+      await b.start();
+      Map<String, Object> args(String id) => {
+        'fromLat': 44.65,
+        'fromLon': -63.57,
+        'toLat': 44.70,
+        'toLon': -63.50,
+        'targetId': id,
+      };
+      Map<String, dynamic> decode(ByteData? data) {
+        final value =
+            const StandardMethodCodec().decodeEnvelope(data!) as String;
+        return jsonDecode(value) as Map<String, dynamic>;
+      }
+
+      try {
+        final first = nativeCalls('requestRoute', args('first'));
+        await firstStarted.future;
+        final second = await nativeCalls('requestRoute', args('second'));
+        final firstJson = decode(
+          await first.timeout(const Duration(seconds: 2)),
+        );
+        expect(firstJson['straightLine'], isTrue);
+        expect(firstJson['targetId'], 'first');
+        final secondJson = decode(second);
+        expect(secondJson['targetId'], 'second');
+        expect(secondJson['targetLat'], 44.70);
+        expect(secondJson['targetLon'], -63.50);
+
+        final third = nativeCalls('requestRoute', args('third'));
+        while (calls < 3) {
+          await Future<void>.delayed(const Duration(milliseconds: 1));
+        }
+        await nativeCalls('cancelRoute');
+        final thirdJson = decode(
+          await third.timeout(const Duration(seconds: 2)),
+        );
+        expect(thirdJson['straightLine'], isTrue);
+        expect(calls, 3);
+      } finally {
+        b.dispose();
+      }
     },
   );
 
