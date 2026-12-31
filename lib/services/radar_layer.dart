@@ -2,6 +2,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:http/http.dart' as http;
 
 import 'contour_layer.dart';
+import 'terrain_layers.dart';
 
 /// Pure logic and tile-URL builder for the animated North American Rain Radar
 /// overlay (Pro).
@@ -121,15 +122,19 @@ class RadarLayer {
     return fallbackLatestTime(now);
   }
 
-  /// Places radar frames above satellite/relief/slope/contours and below app
-  /// overlays & annotations so waypoints, routes and tracks stay readable.
+  /// Places radar frames above satellite/relief/slope/contours and below
+  /// base-map labels, app overlays & annotations so names, waypoints, routes
+  /// and tracks stay readable.
   static String? insertBelowLayerId(
     List<({String id, String type})> layersBottomToTop,
   ) {
     final radarSet = allLayerIds.toSet();
     for (final l in layersBottomToTop) {
       if (radarSet.contains(l.id)) continue;
-      if (ContourLayer.isAppLayer(l.id, l.type)) return l.id;
+      if (ReliefLayer.isBaseLabelLayer(l.id, l.type) ||
+          ContourLayer.isAppLayer(l.id, l.type)) {
+        return l.id;
+      }
     }
     return null;
   }
