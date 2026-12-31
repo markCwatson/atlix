@@ -30,6 +30,8 @@ extension _MapScreenStandWind on _MapScreenState {
       // Wait for any in-flight refresh so it cannot recreate the layers
       // after they have been removed.
       await _standWindLayerQueue.clear(_clearStandWindLayers);
+      // An open Hunting Spot card may still want this stand's cone or ticks.
+      if (_spotCardWantsStandWind) await _refreshStandWindCones();
       return;
     }
     // Ensure we have wind data; reuse active wind or fetch live weather.
@@ -110,8 +112,37 @@ extension _MapScreenStandWind on _MapScreenState {
       _standWindLayerQueues[this] ??= StandWindLayerQueue();
 
   /// Serializes overlay updates; bursts of changes share one pending refresh.
+  /// The overlay is drawn when the Layers toggle is on, or while a Hunting
+  /// Spot card wants this spot's cone or ticks shown.
+  bool get _standWindOverlayActive =>
+      _standWindConesEnabled || _spotCardWantsStandWind;
+
+  bool get _spotCardWantsStandWind {
+    final spot = _activeHuntingSpot;
+    if (spot == null || _activeHuntingSpotStand == null) return false;
+    return spot.visibility.showScentCone || spot.visibility.showGoodWindTicks;
+  }
+
+  bool _isActiveSpotStand(Poi s) =>
+      _activeHuntingSpot != null && _activeHuntingSpotStand?.id == s.id;
+
+  /// Scent cones: all stands when the Layers toggle is on; while a spot card
+  /// is open its stand follows the card's Cone toggle.
+  bool _standConeShown(Poi s) {
+    if (_isActiveSpotStand(s)) return _activeHuntingSpot!.visibility.showScentCone;
+    return _standWindConesEnabled;
+  }
+
+  /// Good-wind ticks, same rule with the card's Ticks toggle.
+  bool _standTicksShown(Poi s) {
+    if (_isActiveSpotStand(s)) {
+      return _activeHuntingSpot!.visibility.showGoodWindTicks;
+    }
+    return _standWindConesEnabled;
+  }
+
   Future<void> _refreshStandWindCones() {
-    if (_mapboxMap == null || !_standWindConesEnabled) {
+    if (_mapboxMap == null || !_standWindOverlayActive) {
       return Future<void>.value();
     }
     return _standWindLayerQueue.refresh(_refreshStandWindConesNow);
@@ -120,14 +151,18 @@ extension _MapScreenStandWind on _MapScreenState {
   /// Updates (or creates) the Mapbox GeoJSON scent cones & stand status rings.
   Future<void> _refreshStandWindConesNow() async {
     final map = _mapboxMap;
-    if (map == null || !_standWindConesEnabled) return;
+    if (map == null || !_standWindOverlayActive) return;
     final pois = await _poiService.loadAll();
-    if (!mounted || !_standWindConesEnabled) return;
+    if (!mounted || !_standWindOverlayActive) return;
     final stands = [for (final p in pois) if (StandWindService.isStand(p)) p];
     if (!_standWindKnown) {
       // Cones and status rings need a wind, but the saved good winds do not.
       await _clearStandWindLayers(keepTicks: true);
-      await _updateGoodWindTicks(map, stands, windDirectionDeg: null);
+      await _updateGoodWindTicks(
+        map,
+        [for (final s in stands) if (_standTicksShown(s)) s],
+        windDirectionDeg: null,
+      );
       if (mounted) {
         AppNotification.warning(
           context,
@@ -139,7 +174,8 @@ extension _MapScreenStandWind on _MapScreenState {
     final wind = _activeStandWindVector();
     final ratings = [
       for (final s in stands)
-        StandWindService.rateStand(
+        if (_standConeShown(s))
+          StandWindService.rateStand(
           stand: s,
           windDirectionDeg: wind.dir,
           windSpeedMph: wind.speed,
@@ -241,7 +277,11 @@ extension _MapScreenStandWind on _MapScreenState {
     }
     // Draw ticks after the cones so a cone never covers a tick.
     await _raiseGoodWindTicks(map);
-    await _updateGoodWindTicks(map, stands, windDirectionDeg: wind.dir);
+    await _updateGoodWindTicks(
+      map,
+      [for (final s in stands) if (_standTicksShown(s)) s],
+      windDirectionDeg: wind.dir,
+    );
   }
 
   /// Moves cone layers below the ticks if the ticks were already created,

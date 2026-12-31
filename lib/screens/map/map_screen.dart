@@ -345,6 +345,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   StandWindRating? _activeHuntingSpotRating;
   HuntForecastDay? _activeHuntingSpotForecast;
   SunTimes? _activeHuntingSpotSunTimes;
+  int? _activeHuntingSpotUtcOffsetSec;
+  int _huntingSpotOpenGen = 0;
   PointAnnotation? _poiMovePin; // the pin being moved
   final _HikerTools _hikerTools = _HikerTools(); // AI pins + measuring
   bool _windEnabled = false;
@@ -1066,7 +1068,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Style (re)loads drop the shown saved hike layers too.
     unawaited(_restoreShownHikeAfterStyleLoad());
     unawaited(_restoreCampingTripAfterStyleLoad());
-    if (_standWindConesEnabled) unawaited(_refreshStandWindCones());
+    if (_standWindConesEnabled || _activeHuntingSpot != null) {
+      unawaited(_refreshStandWindCones());
+    }
+    // Style (re)loads drop the hunting spot route, measurement and ring layers.
+    if (_activeHuntingSpot != null) {
+      unawaited(_renderActiveHuntingSpotLayers());
+    }
     await _applyStartupCamera();
     final applied = _startupCamera.appliedTarget;
     if (applied == null || !mounted) return;

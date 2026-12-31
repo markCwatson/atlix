@@ -23,11 +23,13 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
     _cancelSpotParkingPick();
     if (_hikerTools.measure.active) _stopMeasureMode();
 
+    final gen = ++_huntingSpotOpenGen;
     final spot = await HuntingSpotService.instance.ensureSpotForStand(stand);
-    if (!mounted || spot == null) return;
+    if (!mounted || spot == null || gen != _huntingSpotOpenGen) return;
     final allPois = await _poiService.loadAll();
     final windData = await _ensureStandWindWeather();
-    if (!mounted) return;
+    // Closed, or another spot opened, while loading.
+    if (!mounted || gen != _huntingSpotOpenGen) return;
 
     final poiById = {for (final p in allPois) p.id: p};
     final freshStand = poiById[stand.id] ?? stand;
@@ -41,7 +43,10 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
         (spot.walkInRouteId != null
             ? routes.where((r) => r.id == spot.walkInRouteId).firstOrNull
             : null) ??
-        routes.where((r) => r.targetPoiId == freshStand.id).firstOrNull;
+        // A walk-in the hunter deliberately cleared stays cleared.
+        (spot.walkInRouteDetached
+            ? null
+            : routes.where((r) => r.targetPoiId == freshStand.id).firstOrNull);
 
     final weather =
         windData.weather ??
@@ -81,6 +86,7 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
       _activeHuntingSpotRating = rating;
       _activeHuntingSpotForecast = forecast;
       _activeHuntingSpotSunTimes = sunTimes;
+      _activeHuntingSpotUtcOffsetSec = weather?.utcOffsetSeconds;
     });
 
     await _renderActiveHuntingSpotLayers();
@@ -102,6 +108,7 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
   }
 
   Future<void> _closeHuntingSpotOnMap() async {
+    _huntingSpotOpenGen++;
     if (_activeHuntingSpot == null) return;
     setState(() {
       _activeHuntingSpot = null;
@@ -112,8 +119,71 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
       _activeHuntingSpotRating = null;
       _activeHuntingSpotForecast = null;
       _activeHuntingSpotSunTimes = null;
+      _activeHuntingSpotUtcOffsetSec = null;
     });
     await _clearHuntingSpotMapLayers();
+    // Put the cone and tick overlay back to what the Layers toggle says.
+    if (_standWindConesEnabled) {
+      await _refreshStandWindCones();
+    } else {
+      await _standWindLayerQueue.clear(_clearStandWindLayers);
+    }
+  }
+
+  /// Reloads the open card's stand, parking, linked waypoints and walk-in
+  /// after they change (good winds edited, links managed, waypoints moved).
+  Future<void> _refreshActiveHuntingSpot() async {
+    final stand = _activeHuntingSpotStand;
+    if (_activeHuntingSpot == null || stand == null) return;
+    final gen = _huntingSpotOpenGen;
+    final allPois = await _poiService.loadAll();
+    final freshStand = allPois.where((p) => p.id == stand.id).firstOrNull;
+    final spot = await HuntingSpotService.instance.getByStandPoiId(stand.id);
+    if (!mounted || gen != _huntingSpotOpenGen || _activeHuntingSpot == null) {
+      return;
+    }
+    if (freshStand == null || !StandWindService.isStand(freshStand)) {
+      await _closeHuntingSpotOnMap();
+      return;
+    }
+    if (spot == null) return;
+    final poiById = {for (final p in allPois) p.id: p};
+    final routes = context.read<GpxRouteCubit>().state.routes;
+    final walkIn =
+        (spot.walkInRouteId != null
+            ? routes.where((r) => r.id == spot.walkInRouteId).firstOrNull
+            : null) ??
+        (spot.walkInRouteDetached
+            ? null
+            : routes.where((r) => r.targetPoiId == freshStand.id).firstOrNull);
+    final wind = _activeStandWindVector();
+    final hasWind =
+        _standWindWeather != null ||
+        _standWindUserWindActive ||
+        LocationWeatherService.instance.peek(
+              freshStand.latitude,
+              freshStand.longitude,
+            ) !=
+            null;
+    setState(() {
+      _activeHuntingSpot = spot;
+      _activeHuntingSpotStand = freshStand;
+      _activeHuntingSpotParking =
+          spot.parkingPoiId != null ? poiById[spot.parkingPoiId!] : null;
+      _activeHuntingSpotLinkedPois = [
+        for (final id in spot.linkedPoiIds)
+          if (poiById[id] != null) poiById[id]!,
+      ];
+      _activeHuntingSpotWalkIn = walkIn;
+      _activeHuntingSpotRating = hasWind
+          ? StandWindService.rateStand(
+              stand: freshStand,
+              windDirectionDeg: wind.dir,
+              windSpeedMph: wind.speed,
+            )
+          : null;
+    });
+    await _renderActiveHuntingSpotLayers();
   }
 
   Future<void> _focusActiveHuntingSpotCamera() async {
@@ -214,13 +284,11 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
     if (map == null || spot == null || stand == null) return;
     final vis = spot.visibility;
 
-    // 1. Scent cone / good-wind ticks: sync with the stand-wind overlay.
-    final wantConesOrTicks = vis.showScentCone || vis.showGoodWindTicks;
-    if (wantConesOrTicks && !_standWindConesEnabled) {
-      setState(() => _standWindConesEnabled = true);
+    // 1. Scent cone / good-wind ticks. The card's Cone and Ticks toggles only
+    // affect this stand; the Layers toggle for all stands is left as it was.
+    if (_standWindOverlayActive) {
       await _refreshStandWindCones();
-    } else if (!wantConesOrTicks && _standWindConesEnabled) {
-      setState(() => _standWindConesEnabled = false);
+    } else if (!_standWindConesEnabled) {
       await _standWindLayerQueue.clear(_clearStandWindLayers);
     }
 
@@ -433,13 +501,14 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
         windRating: _activeHuntingSpotRating,
         huntForecast: _activeHuntingSpotForecast,
         sunTimes: _activeHuntingSpotSunTimes,
+        utcOffsetSeconds: _activeHuntingSpotUtcOffsetSec,
         onVisibilityChanged: (v) => unawaited(_updateActiveSpotVisibility(v)),
         onFocusSpot: () => unawaited(_focusActiveHuntingSpotCamera()),
         onEditGoodWinds: () => unawaited(_startGoodWindMapPicker(stand)),
         onManageLinkedPois: () async {
           await _manageSpotLinkedPois(stand);
           if (mounted && _activeHuntingSpot != null) {
-            await _openHuntingSpotOnMap(stand);
+            await _refreshActiveHuntingSpot();
           }
         },
         onShareSpot: () => unawaited(

@@ -22,6 +22,10 @@ class HuntingSpotMapCard extends StatefulWidget {
   final StandWindRating? windRating;
   final HuntForecastDay? huntForecast;
   final SunTimes? sunTimes;
+
+  /// UTC offset of the stand's location, so sunrise/sunset show in its local
+  /// time. Null falls back to the phone's time zone.
+  final int? utcOffsetSeconds;
   final ValueChanged<HuntingSpotVisibility> onVisibilityChanged;
   final VoidCallback onFocusSpot;
   final VoidCallback onEditGoodWinds;
@@ -47,6 +51,7 @@ class HuntingSpotMapCard extends StatefulWidget {
     this.windRating,
     this.huntForecast,
     this.sunTimes,
+    this.utcOffsetSeconds,
     this.onDeleteMeasurement,
     this.onDeleteBallistic,
   });
@@ -59,7 +64,10 @@ class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
   bool _expanded = false;
 
   String _fmtClock(DateTime dt) {
-    final local = dt.toLocal();
+    final offset = widget.utcOffsetSeconds;
+    final local = offset == null
+        ? dt.toLocal()
+        : dt.toUtc().add(Duration(seconds: offset));
     final h12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
     final min = local.minute.toString().padLeft(2, '0');
     final ampm = local.hour < 12 ? 'AM' : 'PM';

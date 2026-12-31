@@ -170,4 +170,63 @@ void main() {
     expect(shared, 1);
     expect(closed, 1);
   });
+
+  testWidgets('sunrise and sunset use the stand location UTC offset', (
+    tester,
+  ) async {
+    final stand = Poi(
+      id: 'stand_tz',
+      typeId: 'tree_stand',
+      name: 'West Ridge',
+      latitude: 44.651,
+      longitude: -63.569,
+      timestamp: DateTime.utc(2026, 10, 1),
+    );
+    final spot = HuntingSpot(
+      id: 'spot_tz',
+      standPoiId: 'stand_tz',
+      createdAt: DateTime.utc(2026, 10, 1),
+      updatedAt: DateTime.utc(2026, 10, 1),
+    );
+    final sunTimes = SunTimes(
+      solarNoon: DateTime.utc(2026, 10, 15, 15, 45),
+      sunrise: DateTime.utc(2026, 10, 15, 10, 30),
+      sunset: DateTime.utc(2026, 10, 15, 21, 5),
+    );
+
+    Future<void> pumpWithOffset(int offset) => tester.pumpWidget(
+      BlocProvider(
+        create: (_) => UnitsCubit(UnitsService()),
+        child: MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: HuntingSpotMapCard(
+              spot: spot,
+              stand: stand,
+              sunTimes: sunTimes,
+              utcOffsetSeconds: offset,
+              onVisibilityChanged: (_) {},
+              onFocusSpot: () {},
+              onEditGoodWinds: () {},
+              onManageLinkedPois: () {},
+              onShareSpot: () {},
+              onClose: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    String sunText() => tester
+        .widget<Text>(find.byKey(const ValueKey('spot-card-sun-times')))
+        .data!;
+
+    await pumpWithOffset(-3 * 3600);
+    expect(sunText(), contains('7:30 AM'));
+    expect(sunText(), contains('6:05 PM'));
+
+    await pumpWithOffset(-7 * 3600);
+    expect(sunText(), contains('3:30 AM'));
+    expect(sunText(), contains('2:05 PM'));
+  });
 }
