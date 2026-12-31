@@ -19,6 +19,9 @@ class _GpxMapLayer {
 
   /// Draft line drawn over the saved route while it is edited.
   List<List<GpxPoint>>? drawnDraft;
+
+  /// Pre-dawn red-light night-vision follow mode.
+  bool nightMode = false;
 }
 
 final _gpxMapLayers = Expando<_GpxMapLayer>('gpxMapLayer');
@@ -133,8 +136,11 @@ extension _MapScreenGpxRoute on _MapScreenState {
       LineLayer(
         id: _line,
         sourceId: _src,
-        lineColor: Colors.deepOrangeAccent.toARGB32(),
-        lineWidth: 3.5,
+        lineColor: (g.nightMode
+                ? const Color(0xFFFF2A2A)
+                : Colors.deepOrangeAccent)
+            .toARGB32(),
+        lineWidth: g.nightMode ? 4.5 : 3.5,
         lineJoin: LineJoin.ROUND,
         lineCap: LineCap.ROUND,
       ),
@@ -189,6 +195,26 @@ extension _MapScreenGpxRoute on _MapScreenState {
         if (s.length > 1) '[${s.map((p) => '[${p.lon},${p.lat}]').join(',')}]',
     ];
     return '{"type":"Feature","geometry":{"type":"MultiLineString","coordinates":[${lines.join(',')}]},"properties":{}}';
+  }
+
+  Future<void> _toggleGpxNightMode() async {
+    final g = _gpx;
+    g.nightMode = !g.nightMode;
+    if (mounted) setState(() {});
+    final map = _mapboxMap;
+    if (map == null || !g.ready) return;
+    try {
+      await map.style.setStyleLayerProperty(
+        _line,
+        'line-color',
+        g.nightMode ? '#FF2A2A' : '#FF6E40',
+      );
+      await map.style.setStyleLayerProperty(
+        _line,
+        'line-width',
+        g.nightMode ? 4.5 : 3.5,
+      );
+    } catch (_) {}
   }
 
   Future<void> _setGpxRouteLine(List<List<GpxPoint>> segments) async {
@@ -384,6 +410,8 @@ extension _MapScreenGpxRoute on _MapScreenState {
               onClose: cubit.clearActive,
               onDownload: () => cubit.downloadOffline(route.id),
               onScrub: _showGpxScrub,
+              nightMode: _gpx.nightMode,
+              onToggleNightMode: _toggleGpxNightMode,
               onEdit: _routeEditController.active
                   ? null
                   : () => _startRouteEdit(),

@@ -128,10 +128,10 @@ extension _MapScreenTrip on _MapScreenState {
     final m = _hikerTools.measure;
     if (!m.canSave) return;
     final now = DateTime.now();
-    final name = await showRouteNameDialog(
-      context,
-      MeasureController.defaultRouteName(now, tripName: m.tripName),
-    );
+    final defaultName = m.targetPoiName != null
+        ? 'Walk-in: ${m.targetPoiName}'
+        : MeasureController.defaultRouteName(now, tripName: m.tripName);
+    final name = await showRouteNameDialog(context, defaultName);
     if (name == null || !mounted) return;
     final tripId = m.tripId;
     final tripName = m.tripName;
