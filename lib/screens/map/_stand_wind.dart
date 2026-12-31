@@ -138,7 +138,6 @@ extension _MapScreenStandWind on _MapScreenState {
     final pointsJson = ratings.isEmpty
         ? _emptyFc
         : StandWindService.standStatusPointsGeoJson(ratings);
-    await _updateGoodWindTicks(map, stands, windDirectionDeg: wind.dir);
     try {
       final style = map.style;
       final hasConeSrc = await style.styleSourceExists(_coneSrcId);
@@ -226,6 +225,30 @@ extension _MapScreenStandWind on _MapScreenState {
       }
     } catch (e) {
       debugPrint('[StandWind] layer update failed: $e');
+    }
+    // Draw ticks after the cones so a cone never covers a tick.
+    await _raiseGoodWindTicks(map);
+    await _updateGoodWindTicks(map, stands, windDirectionDeg: wind.dir);
+  }
+
+  /// Moves cone layers below the ticks if the ticks were already created,
+  /// for example when ticks were drawn before any wind was known.
+  Future<void> _raiseGoodWindTicks(MapboxMap map) async {
+    final style = map.style;
+    try {
+      if (!await style.styleLayerExists(_tickLayerId)) return;
+      final layers = await style.getStyleLayers();
+      final ids = [for (final l in layers) if (l != null) l.id];
+      final tick = ids.indexOf(_tickLayerId);
+      if (tick < 0) return;
+      for (final id in [_coneFillId, _coneLineId, _statusCircleId]) {
+        final i = ids.indexOf(id);
+        if (i > tick) {
+          await style.moveStyleLayer(id, LayerPosition(below: _tickLayerId));
+        }
+      }
+    } catch (e) {
+      debugPrint('[StandWind] layer ordering failed: $e');
     }
   }
 
