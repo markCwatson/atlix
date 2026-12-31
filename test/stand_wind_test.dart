@@ -205,21 +205,37 @@ void main() {
   });
 
   group('Stand UI widgets', () {
-    testWidgets('GoodWindPicker toggles directions and clears', (tester) async {
-      List<String> current = ['NW'];
+    Future<List<String>> pumpPicker(
+      WidgetTester tester, {
+      List<String> initial = const [],
+      double? wind,
+    }) async {
+      final current = [...initial];
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             backgroundColor: Colors.grey[900],
             body: StatefulBuilder(
-              builder: (ctx, setState) => GoodWindPicker(
-                selected: current,
-                onChanged: (next) => setState(() => current = next),
+              builder: (ctx, setState) => SingleChildScrollView(
+                child: GoodWindPicker(
+                  selected: current,
+                  currentWindDirectionDeg: wind,
+                  onChanged: (next) => setState(() {
+                    current
+                      ..clear()
+                      ..addAll(next);
+                  }),
+                ),
               ),
             ),
           ),
         ),
       );
+      return current;
+    }
+
+    testWidgets('GoodWindPicker toggles directions and clears', (tester) async {
+      final current = await pumpPicker(tester, initial: ['NW']);
       await tester.tap(find.byKey(const ValueKey('good-wind-W')));
       await tester.pumpAndSettle();
       expect(current, ['W', 'NW']);
@@ -227,6 +243,89 @@ void main() {
       await tester.tap(find.text('Clear'));
       await tester.pumpAndSettle();
       expect(current, isEmpty);
+    });
+
+    testWidgets('GoodWindPicker loads saved winds as selected slices', (
+      tester,
+    ) async {
+      await pumpPicker(tester, initial: ['nw', 'W', 'N'], wind: 270);
+      final handle = tester.ensureSemantics();
+      for (final dir in ['N', 'W', 'NW']) {
+        expect(
+          tester.getSemantics(find.byKey(ValueKey('good-wind-$dir'))),
+          matchesSemantics(
+            isButton: true,
+            hasSelectedState: true,
+            isSelected: true,
+            hasTapAction: true,
+          ),
+          reason: dir,
+        );
+      }
+      for (final dir in ['NE', 'E', 'SE', 'S', 'SW']) {
+        expect(
+          tester.getSemantics(find.byKey(ValueKey('good-wind-$dir'))),
+          matchesSemantics(
+            isButton: true,
+            hasSelectedState: true,
+            isSelected: false,
+            hasTapAction: true,
+          ),
+          reason: dir,
+        );
+      }
+      expect(
+        find.text('Good winds: N, W, NW · Current wind W'),
+        findsOneWidget,
+      );
+      handle.dispose();
+    });
+
+    testWidgets('GoodWindPicker supports multi-select and deselect', (
+      tester,
+    ) async {
+      final current = await pumpPicker(tester);
+      for (final dir in ['S', 'SE', 'E']) {
+        await tester.tap(find.byKey(ValueKey('good-wind-$dir')));
+        await tester.pumpAndSettle();
+      }
+      expect(current, ['E', 'SE', 'S']);
+      await tester.tap(find.byKey(const ValueKey('good-wind-SE')));
+      await tester.pumpAndSettle();
+      expect(current, ['E', 'S']);
+      expect(find.text('Good winds: E, S'), findsOneWidget);
+    });
+
+    testWidgets('GoodWindPicker wedge taps toggle the slice under the finger', (
+      tester,
+    ) async {
+      final current = await pumpPicker(tester);
+      final rose = tester.getRect(find.byType(CustomPaint).last);
+      final c = rose.center;
+      final r = rose.width / 2 * 0.85;
+      // Tap the outer part of the east wedge, away from its label target.
+      await tester.tapAt(Offset(c.dx + r, c.dy));
+      await tester.pumpAndSettle();
+      expect(current, ['E']);
+      // Tap the outer part of the south-west wedge.
+      await tester.tapAt(Offset(c.dx - r * 0.7071, c.dy + r * 0.7071));
+      await tester.pumpAndSettle();
+      expect(current, ['E', 'SW']);
+      // The centre hub does nothing.
+      await tester.tapAt(c);
+      await tester.pumpAndSettle();
+      expect(current, ['E', 'SW']);
+    });
+
+    testWidgets('GoodWindPicker slice targets are at least 44 pt', (
+      tester,
+    ) async {
+      await pumpPicker(tester);
+      for (final dir in StandWindService.compassDirections) {
+        final size = tester.getSize(find.byKey(ValueKey('good-wind-$dir')));
+        expect(size.width, greaterThanOrEqualTo(44), reason: dir);
+        expect(size.height, greaterThanOrEqualTo(44), reason: dir);
+      }
     });
 
     testWidgets('BestStandsSheet ranks stands and Pro-gates forecast slots', (
@@ -261,6 +360,96 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('best-stands-slot-tomorrowAm')));
       await tester.pumpAndSettle();
       expect(upgraded, isTrue);
+    });
+  });
+
+  group('goodWindTicksGeoJson', () {
+    List<Map<String, dynamic>> features(String json) => [
+      for (final f in (jsonDecode(json)['features'] as List))
+        Map<String, dynamic>.from(f as Map),
+    ];
+
+    test('emits one tick per picked good wind, on that wind bearing', () {
+      final json = StandWindService.goodWindTicksGeoJson([
+        _stand('1', 'Oak Ridge', goodWinds: ['NW', 'W', 'N']),
+      ]);
+      final fs = features(json);
+      expect(fs, hasLength(3));
+      final byDir = {for (final f in fs) f['properties']['dir'] as String: f};
+      expect(byDir.keys.toSet(), {'N', 'NW', 'W'});
+      expect(byDir['N']!['properties']['bearing'], 0);
+      expect(byDir['NW']!['properties']['bearing'], 315);
+      expect(byDir['W']!['properties']['bearing'], 270);
+      for (final f in fs) {
+        expect(f['properties']['id'], '1');
+        expect(f['geometry']['coordinates'], [-63.57, 44.65]);
+      }
+    });
+
+    test('marks only the tick matching the current wind sector', () {
+      final stands = [
+        _stand('1', 'Oak Ridge', goodWinds: ['NW', 'W', 'N']),
+      ];
+      // 280 degrees is a west wind (sector 247.5 to 292.5).
+      final fs = features(
+        StandWindService.goodWindTicksGeoJson(stands, windDirectionDeg: 280),
+      );
+      final current = [
+        for (final f in fs)
+          if (f['properties']['current'] == true) f['properties']['dir'],
+      ];
+      expect(current, ['W']);
+
+      // A south wind matches none of this stand's good winds.
+      final south = features(
+        StandWindService.goodWindTicksGeoJson(stands, windDirectionDeg: 180),
+      );
+      expect(south.every((f) => f['properties']['current'] == false), isTrue);
+    });
+
+    test('marks no tick current when the wind is unknown', () {
+      final fs = features(
+        StandWindService.goodWindTicksGeoJson([
+          _stand('1', 'Oak Ridge', goodWinds: ['N']),
+        ]),
+      );
+      expect(fs.single['properties']['current'], isFalse);
+    });
+
+    test('skips stands without good winds and non-stand waypoints', () {
+      final fs = features(
+        StandWindService.goodWindTicksGeoJson([
+          _stand('1', 'New Blind', typeId: 'blind'),
+          _stand('2', 'Truck', typeId: 'parking', goodWinds: ['N']),
+          _stand(
+            '3',
+            'Coyote',
+            typeId: 'coyote_stand',
+            goodWinds: ['ne', 'NE'],
+          ),
+        ], windDirectionDeg: 45),
+      );
+      expect(fs, hasLength(1));
+      expect(fs.single['properties']['id'], '3');
+      expect(fs.single['properties']['dir'], 'NE');
+      expect(fs.single['properties']['current'], isTrue);
+    });
+
+    test('reflects edited good winds', () {
+      final before = _stand('1', 'Oak Ridge', goodWinds: ['N']);
+      final after = before.copyWith(goodWinds: ['S', 'SE']);
+      expect(
+        features(
+          StandWindService.goodWindTicksGeoJson([before]),
+        ).map((f) => f['properties']['dir']),
+        ['N'],
+      );
+      expect(
+        features(
+          StandWindService.goodWindTicksGeoJson([after]),
+        ).map((f) => f['properties']['dir']),
+        ['SE', 'S'],
+      );
     });
   });
 }

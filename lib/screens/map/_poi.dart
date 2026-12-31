@@ -130,6 +130,7 @@ extension _MapScreenPoi on _MapScreenState {
       userLatitude: _effectiveLat,
       userLongitude: _effectiveLon,
       onDirections: () => _startInAppDirections(lat, lon),
+      currentWindDirectionDeg: _editorWindDirectionDeg(lat, lon),
       trips: trips,
       initialTripIds: {?defaultTrip},
       folders: folders,
@@ -227,6 +228,10 @@ extension _MapScreenPoi on _MapScreenState {
       initialPhotoPaths: poi.photoPaths,
       initialColorHex: poi.colorHex,
       initialGoodWinds: poi.goodWinds,
+      currentWindDirectionDeg: _editorWindDirectionDeg(
+        poi.latitude,
+        poi.longitude,
+      ),
       trips: trips,
       initialTripIds: inTrips,
       folders: folders,

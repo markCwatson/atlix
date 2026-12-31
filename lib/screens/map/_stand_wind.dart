@@ -11,6 +11,16 @@ extension _MapScreenStandWind on _MapScreenState {
   static const _statusSrcId = 'stand-wind-status-src';
   static const _statusCircleId = 'stand-wind-status-ring';
   static const _emptyFc = '{"type":"FeatureCollection","features":[]}';
+  static const _tickSrcId = 'stand-good-wind-ticks-src';
+  static const _tickLayerId = 'stand-good-wind-ticks';
+  static const _tickImageId = 'stand-good-wind-tick';
+  static const _tickCurrentImageId = 'stand-good-wind-tick-current';
+
+  /// Distance in points from the stand's coordinate (the pin tip) to the
+  /// centre of each good-wind tick. The pin is 62 pt tall at icon size 0.9
+  /// and stays upright on screen, so a ring this wide clears the pin whichever
+  /// way the map is rotated.
+  static const double _tickRingRadius = 64.0;
 
   /// Toggles the Stand Wind Cones overlay on/off.
   Future<void> _toggleStandWindCones() async {
@@ -84,6 +94,16 @@ extension _MapScreenStandWind on _MapScreenState {
     return (dir: _windBearingDeg, speed: _windSpeedMph);
   }
 
+  /// Current wind direction (wind FROM) for the good-wind compass in the
+  /// waypoint editor, or null when no wind is known. Uses the same wind as
+  /// the stand card: a wind set on the map wins, otherwise the loaded or
+  /// cached forecast for this spot.
+  double? _editorWindDirectionDeg(double lat, double lon) {
+    if (_standWindUserWindActive) return _windBearingDeg;
+    final weather = _standWindWeather ?? LocationWeatherService.instance.peek(lat, lon);
+    return weather?.current.windDirectionDeg;
+  }
+
   /// Updates (or creates) the Mapbox GeoJSON scent cones & stand status rings.
   Future<void> _refreshStandWindCones() async {
     final map = _mapboxMap;
@@ -92,7 +112,9 @@ extension _MapScreenStandWind on _MapScreenState {
     if (!mounted || !_standWindConesEnabled) return;
     final stands = [for (final p in pois) if (StandWindService.isStand(p)) p];
     if (!_standWindKnown) {
-      await _clearStandWindLayers();
+      // Cones and status rings need a wind, but the saved good winds do not.
+      await _clearStandWindLayers(keepTicks: true);
+      await _updateGoodWindTicks(map, stands, windDirectionDeg: null);
       if (mounted) {
         AppNotification.warning(
           context,
@@ -116,6 +138,7 @@ extension _MapScreenStandWind on _MapScreenState {
     final pointsJson = ratings.isEmpty
         ? _emptyFc
         : StandWindService.standStatusPointsGeoJson(ratings);
+    await _updateGoodWindTicks(map, stands, windDirectionDeg: wind.dir);
     try {
       final style = map.style;
       final hasConeSrc = await style.styleSourceExists(_coneSrcId);
@@ -206,18 +229,138 @@ extension _MapScreenStandWind on _MapScreenState {
     }
   }
 
-  Future<void> _clearStandWindLayers() async {
+  /// Draws or updates the good-wind ticks around stand markers.
+  Future<void> _updateGoodWindTicks(
+    MapboxMap map,
+    List<Poi> stands, {
+    required double? windDirectionDeg,
+  }) async {
+    final visible = [
+      for (final s in stands)
+        if (!_poiPinHidden(s)) s,
+    ];
+    final json = StandWindService.goodWindTicksGeoJson(
+      visible,
+      windDirectionDeg: windDirectionDeg,
+    );
+    try {
+      final style = map.style;
+      if (await style.styleSourceExists(_tickSrcId)) {
+        final src = await style.getSource(_tickSrcId) as GeoJsonSource;
+        await src.updateGeoJSON(json);
+        if (await style.styleLayerExists(_tickLayerId)) return;
+      } else {
+        await style.addSource(GeoJsonSource(id: _tickSrcId, data: json));
+      }
+      await _ensureGoodWindTickImages(style);
+      await style.addLayer(
+        SymbolLayer(
+          id: _tickLayerId,
+          sourceId: _tickSrcId,
+          iconImageExpression: [
+            'case',
+            ['get', 'current'],
+            _tickCurrentImageId,
+            _tickImageId,
+          ],
+          iconRotateExpression: ['get', 'bearing'],
+          iconRotationAlignment: IconRotationAlignment.MAP,
+          iconPitchAlignment: IconPitchAlignment.MAP,
+          // Offset is applied in the icon's rotated frame, so a negative y
+          // moves each tick out along its own good-wind bearing.
+          iconOffset: [0.0, -_tickRingRadius],
+          iconAllowOverlap: true,
+          iconIgnorePlacement: true,
+        ),
+      );
+    } catch (e) {
+      debugPrint('[StandWind] good-wind ticks update failed: $e');
+    }
+  }
+
+  /// Registers the two tick arrow images (normal and current wind) if the
+  /// style does not already have them.
+  Future<void> _ensureGoodWindTickImages(StyleManager style) async {
+    for (final current in [false, true]) {
+      final id = current ? _tickCurrentImageId : _tickImageId;
+      try {
+        if (await style.hasStyleImage(id)) continue;
+      } catch (_) {}
+      final img = await _renderGoodWindTickImage(current: current);
+      await style.addStyleImage(
+        id,
+        3.0,
+        MbxImage(width: img.width, height: img.height, data: img.png),
+        false,
+        [],
+        [],
+        null,
+      );
+    }
+  }
+
+  /// Draws a small arrow pointing down (toward the stand once rotated and
+  /// offset onto the upwind side), with a dark outline so it reads on both
+  /// satellite and topo maps. The current-wind tick is larger and amber.
+  static Future<({int width, int height, Uint8List png})>
+  _renderGoodWindTickImage({required bool current}) async {
+    const pixelRatio = 3.0;
+    final logicalW = current ? 20.0 : 16.0;
+    final logicalH = current ? 22.0 : 18.0;
+    final w = (logicalW * pixelRatio).round();
+    final h = (logicalH * pixelRatio).round();
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(
+      recorder,
+      Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+    );
+    canvas.scale(pixelRatio);
+    // Arrow pointing down: tip at the bottom centre.
+    final path = Path()
+      ..moveTo(logicalW / 2, logicalH - 1.5)
+      ..lineTo(logicalW - 1.5, 2.0)
+      ..lineTo(logicalW / 2, logicalH * 0.38)
+      ..lineTo(1.5, 2.0)
+      ..close();
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.0
+        ..strokeJoin = StrokeJoin.round
+        ..color = const Color(0xE6000000),
+    );
+    canvas.drawPath(
+      path,
+      Paint()..color = current ? const Color(0xFFFFD54F) : Colors.white,
+    );
+    final image = await recorder.endRecording().toImage(w, h);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    return (width: w, height: h, png: bytes!.buffer.asUint8List());
+  }
+
+  Future<void> _clearStandWindLayers({bool keepTicks = false}) async {
     final map = _mapboxMap;
     if (map == null) return;
     final style = map.style;
-    for (final layerId in [_statusCircleId, _coneLineId, _coneFillId]) {
+    for (final layerId in [
+      if (!keepTicks) _tickLayerId,
+      _statusCircleId,
+      _coneLineId,
+      _coneFillId,
+    ]) {
       try {
         if (await style.styleLayerExists(layerId)) {
           await style.removeStyleLayer(layerId);
         }
       } catch (_) {}
     }
-    for (final srcId in [_statusSrcId, _coneSrcId]) {
+    for (final srcId in [
+      if (!keepTicks) _tickSrcId,
+      _statusSrcId,
+      _coneSrcId,
+    ]) {
       try {
         if (await style.styleSourceExists(srcId)) {
           await style.removeStyleSource(srcId);

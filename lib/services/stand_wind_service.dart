@@ -356,6 +356,46 @@ class StandWindService {
     return jsonEncode({'type': 'FeatureCollection', 'features': features});
   }
 
+  /// Builds a GeoJSON FeatureCollection of good-wind ticks: one point
+  /// feature per picked good-wind direction, located at its stand.
+  ///
+  /// Each feature carries `bearing`, the direction the wind comes FROM in
+  /// degrees clockwise from north, and `current`, true when that direction is
+  /// the 8-point compass sector of [windDirectionDeg]. The map draws each
+  /// tick on the upwind side of the stand marker, pointing in toward it.
+  ///
+  /// Only stand/blind types are included, and only stands with at least one
+  /// good wind. Pass [windDirectionDeg] as null when no wind is known, and no
+  /// tick is marked current.
+  static String goodWindTicksGeoJson(
+    Iterable<Poi> stands, {
+    double? windDirectionDeg,
+  }) {
+    final currentLabel = windDirectionDeg == null
+        ? null
+        : compassForDeg(windDirectionDeg);
+    final features = <Map<String, dynamic>>[];
+    for (final stand in stands) {
+      if (!isStand(stand)) continue;
+      for (final dir in normalizeGoodWinds(stand.goodWinds)) {
+        features.add({
+          'type': 'Feature',
+          'properties': {
+            'id': stand.id,
+            'dir': dir,
+            'bearing': directionDegrees[dir]!,
+            'current': dir == currentLabel,
+          },
+          'geometry': {
+            'type': 'Point',
+            'coordinates': [stand.longitude, stand.latitude],
+          },
+        });
+      }
+    }
+    return jsonEncode({'type': 'FeatureCollection', 'features': features});
+  }
+
   static List<List<double>> _wedgeRing({
     required double lat,
     required double lon,
