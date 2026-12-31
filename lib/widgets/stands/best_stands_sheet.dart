@@ -87,7 +87,17 @@ class _BestStandsSheetState extends State<BestStandsSheet> {
   BestStandsSlot _slot = BestStandsSlot.now;
 
   ({double dir, double speed, DateTime time, String note}) _windForSlot() {
-    final now = widget.now ?? DateTime.now();
+    // Forecast hours are the location's wall clock; compare against the
+    // location's current wall clock, not the device's.
+    final deviceNow = widget.now ?? DateTime.now();
+    final weather = widget.weather;
+    var now = weather == null || widget.now != null
+        ? deviceNow
+        : deviceNow.toUtc().add(Duration(seconds: weather.utcOffsetSeconds));
+    final nowWall = DateTime(
+      now.year, now.month, now.day, now.hour, now.minute, now.second,
+    );
+    now = nowWall;
     if (_slot == BestStandsSlot.now || widget.weather == null) {
       return (
         dir: widget.windDirectionDeg,
