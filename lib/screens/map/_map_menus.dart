@@ -70,6 +70,8 @@ extension _MapScreenMenus on _MapScreenState {
         MapOverlayToggle(
           isOn: () => mounted && _radarOverlayEnabled,
           toggle: _toggleRadarOverlay,
+        ),
+        MapOverlayToggle(
           isOn: () => mounted && _standWindConesEnabled,
           toggle: _toggleStandWindCones,
         ),
@@ -258,6 +260,7 @@ extension _MapScreenMenus on _MapScreenState {
           Navigator.pop(ctx);
           _closeMapMenu();
           _toggleRadarOverlay();
+        },
         onStandWindCones: () {
           Navigator.pop(ctx);
           _closeMapMenu();
