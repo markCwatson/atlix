@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../config.dart';
 import 'car/car_directions.dart';
+import 'road_route_lookup.dart';
 import 'units.dart';
 
 /// Travel mode for in-app waypoint directions.
@@ -410,78 +411,42 @@ class WaypointDirectionsService {
     WaypointTravelMode mode = WaypointTravelMode.driving,
     DateTime? now,
   }) async {
-    if (_token.isEmpty) {
-      return WaypointDirectionsRoute.straightLine(
-        targetName: targetName,
-        targetLat: toLat,
-        targetLon: toLon,
-        originLat: fromLat,
-        originLon: fromLon,
-        mode: mode,
-        reason: 'Direct bearing (offline)',
-        now: now,
-      );
-    }
-
     final profiles = mode == WaypointTravelMode.driving
         ? const ['driving-traffic', 'driving']
         : [mode.profile];
-
-    try {
-      for (final profile in profiles) {
-        final uri = carDirectionsUri(
-          fromLat: fromLat,
-          fromLon: fromLon,
-          toLat: toLat,
-          toLon: toLon,
-          token: _token,
-          profile: profile,
-        );
-        final res = await _http.get(uri).timeout(const Duration(seconds: 12));
-        if (res.statusCode == 200) {
-          final parsed = parseCarDirections(
-            res.body,
-            targetId: targetName,
-            targetLat: toLat,
-            targetLon: toLon,
-            now: now,
-          );
-          if (parsed != null) {
-            return WaypointDirectionsRoute.fromCarRoute(
-              parsed,
-              targetName: targetName,
-              targetLat: toLat,
-              targetLon: toLon,
-              originLat: fromLat,
-              originLon: fromLon,
-              mode: mode,
-            );
-          }
-        }
-      }
-      return WaypointDirectionsRoute.straightLine(
+    final result = await lookupRoadRoute(
+      _http,
+      fromLat: fromLat,
+      fromLon: fromLon,
+      toLat: toLat,
+      toLon: toLon,
+      targetId: targetName,
+      token: _token,
+      profiles: profiles,
+      now: now,
+    );
+    final parsed = result.route;
+    if (parsed != null) {
+      return WaypointDirectionsRoute.fromCarRoute(
+        parsed,
         targetName: targetName,
         targetLat: toLat,
         targetLon: toLon,
         originLat: fromLat,
         originLon: fromLon,
         mode: mode,
-        reason: 'No road route — showing direct bearing',
-        now: now,
-      );
-    } catch (_) {
-      // Never log exception text: http.ClientException includes the URI with access_token.
-      return WaypointDirectionsRoute.straightLine(
-        targetName: targetName,
-        targetLat: toLat,
-        targetLon: toLon,
-        originLat: fromLat,
-        originLon: fromLon,
-        mode: mode,
-        reason: 'Offline — showing direct bearing',
-        now: now,
       );
     }
+    return WaypointDirectionsRoute.straightLine(
+      targetName: targetName,
+      targetLat: toLat,
+      targetLon: toLon,
+      originLat: fromLat,
+      originLon: fromLon,
+      mode: mode,
+      reason: result.reason,
+      now: now,
+    );
   }
 
   void dispose() {

@@ -38,8 +38,23 @@ struct CarRouteData {
   let maneuvers: [CarManeuverStep]
   let end: CLLocationCoordinate2D
   let offRoadMeters: Double
+  /// Set when Flutter answered that no road route can be shown (offline, or
+  /// no road within 5 km). Geometry is then empty and nothing is cached.
+  let straightLineReason: String?
 
   init?(json: [String: Any]) {
+    if json["straightLine"] as? Bool == true {
+      targetId = json["targetId"] as? String ?? ""
+      distance = 0
+      duration = 0
+      geometry = []
+      maneuvers = []
+      end = CLLocationCoordinate2D(latitude: 0, longitude: 0)
+      offRoadMeters = 0
+      straightLineReason = json["reason"] as? String ?? "No road route"
+      return
+    }
+    straightLineReason = nil
     guard let geo = json["geometry"] as? [[Double]], !geo.isEmpty,
       let endLat = json["endLat"] as? Double, let endLon = json["endLon"] as? Double
     else { return nil }
@@ -207,6 +222,8 @@ final class CarBridge {
   /// recording-only updates, so the map isn't redrawn every few seconds).
   private var observers: [UUID: (CarSnapshot, Bool) -> Void] = [:]
   private var routeSeq = 0
+  /// Reason from the latest straight-line answer, for the target it was for.
+  private(set) var straightLineStatus: (targetId: String, reason: String)?
   /// Latest phone directions. Kept in memory only, so a relaunched app
   /// never revives an old trip.
   private(set) var phoneDirections = CarPhoneDirections.inactive
@@ -342,6 +359,15 @@ final class CarBridge {
       guard let j = Self.readJSON("route.json"), let r = CarRouteData(json: j),
         r.targetId == targetId
       else { return nil }
+      if let lat = j["targetLat"] as? Double, let lon = j["targetLon"] as? Double {
+        let saved = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+        return CarGeo.distance(saved, to) <= 10 ? r : nil
+      }
+      // Older caches don't record the destination. Truck and camp share one
+      // id, so reuse such a route only if its geometry still fits the target.
+      if targetId == "__camp__" {
+        return abs(CarGeo.distance(r.end, to) - r.offRoadMeters) <= 10 ? r : nil
+      }
       return r
     }
     guard let channel else { return finish(cached(), false) }
@@ -352,21 +378,40 @@ final class CarBridge {
     DispatchQueue.main.asyncAfter(deadline: .now() + 20) { finish(cached(), false) }
     channel.invokeMethod("requestRoute", arguments: args) { r in
       var route: CarRouteData?
+      var routeData: Data?
+      var straightReason: String?
       if let s = r as? String, let data = s.data(using: .utf8),
         let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
         let parsed = CarRouteData(json: j)
       {
-        Self.writeData(data, "route.json")
-        route = parsed
+        if let why = parsed.straightLineReason {
+          straightReason = why
+        } else {
+          routeData = data
+          route = parsed
+        }
       }
       DispatchQueue.main.async {
-        if let route { finish(route, true) } else { finish(cached(), false) }
+        // A reply for a replaced or cancelled request must not change the
+        // current trip's status or its offline cache.
+        guard !done, seq == self.routeSeq else { return }
+        if let route, let routeData {
+          Self.writeData(routeData, "route.json")
+          self.straightLineStatus = nil
+          finish(route, true)
+        } else {
+          self.straightLineStatus = straightReason.map { (targetId: targetId, reason: $0) }
+          finish(cached(), false)
+        }
       }
     }
   }
 
   /// Drops any pending route reply (navigation ended).
-  func cancelRouteRequests() { routeSeq += 1 }
+  func cancelRouteRequests() {
+    routeSeq += 1
+    channel?.invokeMethod("cancelRoute", arguments: nil)
+  }
 
   // MARK: storage
 
