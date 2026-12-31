@@ -95,15 +95,13 @@ class Poi extends Equatable {
     this.hikeId,
     String? folderId,
     Iterable<String>? tags,
+    List<String>? goodWinds,
   }) : photoPaths = List.unmodifiable(photoPaths ?? [?photoPath]),
        colorHex = WaypointColors.normalize(colorHex),
        folderId = (folderId != null && folderId.trim().isNotEmpty)
            ? folderId.trim()
            : null,
-       tags = normalizeTags(tags);
-    List<String>? goodWinds,
-  }) : photoPaths = List.unmodifiable(photoPaths ?? [?photoPath]),
-       colorHex = WaypointColors.normalize(colorHex),
+       tags = normalizeTags(tags),
        goodWinds = List.unmodifiable(goodWinds ?? const []);
 
   WaypointType get waypointType => WaypointTypes.byId(typeId);
@@ -202,6 +200,7 @@ class Poi extends Equatable {
       hikeId: json['hikeId'] as String?,
       folderId: json['folderId'] as String?,
       tags: _tagsFromJson(json),
+      goodWinds: _goodWindsFromJson(json),
     );
   }
 
@@ -209,8 +208,6 @@ class Poi extends Equatable {
     final raw = json['tags'];
     if (raw is! List) return const [];
     return [for (final e in raw) if (e is String) e];
-      goodWinds: _goodWindsFromJson(json),
-    );
   }
 
   static List<String> _goodWindsFromJson(Map<String, dynamic> json) {
