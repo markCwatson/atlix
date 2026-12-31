@@ -161,7 +161,6 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(CarGuidanceView.instructionVariants("Recalculating…"), ["Recalculating…"])
   }
 
-}
 
   // MARK: CarPlay Go card (trip preview)
 
@@ -224,3 +223,4 @@ class RunnerTests: XCTestCase {
       metric: false)
     XCTAssertEqual(short.distance.unit, .feet)
   }
+}
