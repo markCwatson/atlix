@@ -113,9 +113,19 @@ class _Reply {
       networkError || (status != null && (status! >= 500 || status == 429));
 }
 
+// Keep the whole lookup inside the car screens' 20 s route timeout.
+final Object _budgetKey = Object();
+
 Future<_Reply> _get(http.Client client, Uri uri) async {
   try {
-    final res = await client.get(uri).timeout(kDirectionsTimeout);
+    var timeout = kDirectionsTimeout;
+    final watch = Zone.current[_budgetKey];
+    if (watch is Stopwatch) {
+      final left = const Duration(seconds: 18) - watch.elapsed;
+      if (left <= Duration.zero) return const _Reply.network();
+      if (left < timeout) timeout = left;
+    }
+    final res = await client.get(uri).timeout(timeout);
     return _Reply(res.statusCode, res.body);
   } catch (_) {
     // Never surface exception text: it can contain the URI with the token.
@@ -180,6 +190,34 @@ Future<({double lat, double lon, double distance})?> nearestRoadPoint(
 ///    road nearby.
 /// 4. Straight line only when offline, or when no road route can be found.
 Future<RoadRouteResult> lookupRoadRoute(
+  http.Client client, {
+  required double fromLat,
+  required double fromLon,
+  required double toLat,
+  required double toLon,
+  required String targetId,
+  required String token,
+  List<String> profiles = const ['driving-traffic', 'driving'],
+  DateTime? now,
+}) async {
+  final watch = Stopwatch()..start();
+  return runZoned(
+    () => _lookupRoadRoute(
+      client,
+      fromLat: fromLat,
+      fromLon: fromLon,
+      toLat: toLat,
+      toLon: toLon,
+      targetId: targetId,
+      token: token,
+      profiles: profiles,
+      now: now,
+    ),
+    zoneValues: {_budgetKey: watch},
+  );
+}
+
+Future<RoadRouteResult> _lookupRoadRoute(
   http.Client client, {
   required double fromLat,
   required double fromLon,
