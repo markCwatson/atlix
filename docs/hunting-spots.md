@@ -30,3 +30,14 @@ Each `HuntingSpot` references:
 ## Import Merging
 
 There is one hunting spot per stand. When an imported or merged spot refers to a stand that already has a spot, its linked waypoints, measurements and ballistics are combined with the existing spot. The existing spot keeps its id, visibility and previously chosen single values. Sharing a spot includes only that spot's own assets and the metadata of their folders.
+
+## On-Map Good Wind Selector & Stand Editor Controls (Part B)
+
+- **On-Map Good Wind Selector (`MapGoodWindOverlay`, `_spot_wind_pick.dart`)**:
+  - Selecting good wind directions now happens directly on the live map around the stand pin instead of inside the waypoint editor, so every compass direction is visible in context over the real terrain.
+  - The translucent 8-sector ring (`N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`) locks to the stand's projected screen coordinate and rotates with `-mapBearingDeg` so North always aligns with true map North.
+  - Selected sectors highlight translucent green with inward wind chevrons (showing wind blowing FROM that sector toward the stand); an amber rim marker shows the current wind direction when known.
+- **Stand Editor Hunting Spot Section (`waypoint_editor_sheet.dart`)**:
+  - For all stand/blind waypoint types, the inline `GoodWindPicker` is replaced by a **Hunting Spot** section with summaries and action buttons for **Good Winds (Set/Edit on map)**, **Walk-in Route (Set/Change)**, and **Parking Spot (Set/Change)**.
+  - Setting a parking spot lets the hunter either tap the map to drop a new `parking` waypoint and link it, choose an existing waypoint, or clear the link.
+  - Saving a planned walk-in route automatically attaches it to `HuntingSpot.walkInRouteId`.

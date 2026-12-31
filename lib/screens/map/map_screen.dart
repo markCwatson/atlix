@@ -102,6 +102,7 @@ import '../../services/location_weather_service.dart';
 import '../../services/hunting_spot_service.dart';
 import '../../services/stand_wind_service.dart';
 import '../../widgets/stands/best_stands_sheet.dart';
+import '../../widgets/stands/map_good_wind_overlay.dart';
 import '../../services/saved_weather_area.dart';
 import '../../services/region_lookup.dart';
 import '../../services/startup_camera_controller.dart';
@@ -224,6 +225,7 @@ part '_night_sky.dart';
 part '_my_camp_pick.dart';
 part '_route_edit.dart';
 part '_stand_wind.dart';
+part '_spot_wind_pick.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key, this.debugBannerSlot});
@@ -317,6 +319,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   final Map<String, Poi> _poiAnnotations = {};
   final Map<String, PointAnnotation> _poiPinById = {}; // poi id -> pin
   final PoiMoveController _poiMove = PoiMoveController(); // Move waypoint mode
+  // On-map good-wind selector state
+  bool _spotWindPickActive = false;
+  double? _spotWindPickLat;
+  double? _spotWindPickLon;
+  String _spotWindPickName = '';
+  List<String> _spotWindPickSelected = const [];
+  Future<void> Function(List<String>? picked)? _spotWindPickComplete;
+  Offset? _spotWindPickScreenCenter;
+  double _spotWindPickBearingDeg = 0;
+  // On-map parking-spot pick mode
+  Poi? _spotParkingPickStand;
   PointAnnotation? _poiMovePin; // the pin being moved
   final _HikerTools _hikerTools = _HikerTools(); // AI pins + measuring
   bool _windEnabled = false;
@@ -1475,6 +1488,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
 
+    if (_spotWindPickActive) return;
+
+    if (_spotParkingPickStand != null) {
+      unawaited(_handleSpotParkingMapTap(lat, lon));
+      return;
+    }
+
     // Moving a waypoint: a long-press places it like a tap.
     if (_poiMove.active) {
       _placePoiMove(lat, lon);
@@ -1536,6 +1556,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Skip POI picker if a line annotation was just tapped
     if (_lineTapped) {
       _lineTapped = false;
+      return;
+    }
+
+    if (_spotWindPickActive) return;
+
+    if (_spotParkingPickStand != null) {
+      _lineTapped = false;
+      unawaited(_handleSpotParkingMapTap(lat, lon));
       return;
     }
 
@@ -2020,6 +2048,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _onRadarCameraChanged();
                     },
                     onMapIdleListener: (_) {
+                    if (_spotWindPickActive) {
+                      unawaited(_syncSpotWindPickScreenCenter());
+                    }
                       _zoomScale.onMapIdle();
                       if (_savedPlayback != null) _updateSavedCamCenter();
                       _scheduleViewportSave();
@@ -2328,6 +2359,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
                 // "Move waypoint" card (drag the pin or tap the map)
                 _poiMoveBanner(context),
+
+                // On-map good-wind selector and parking-spot pick banner
+                _spotParkingPickBanner(context),
+                _spotWindPickOverlay(context),
 
                 // Route editing: step instructions, Undo / Cancel / Save
                 _routeEditBanner(context),

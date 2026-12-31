@@ -138,6 +138,15 @@ extension _MapScreenTrip on _MapScreenState {
     final route = m.toGpxRoute(id: const Uuid().v4(), name: name, now: now);
     await context.read<GpxRouteCubit>().saveRoute(route);
     if (tripId != null) await _tripSession.attachRoute(tripId, route.id);
+    final targetPoiId = route.targetPoiId;
+    if (targetPoiId != null) {
+      final spot = await HuntingSpotService.instance.getByStandPoiId(
+        targetPoiId,
+      );
+      if (spot != null) {
+        await HuntingSpotService.instance.setWalkInRoute(spot.id, route.id);
+      }
+    }
     m.stop();
     if (!mounted) return;
     AppNotification.success(

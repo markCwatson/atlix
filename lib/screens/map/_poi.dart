@@ -186,6 +186,8 @@ extension _MapScreenPoi on _MapScreenState {
       await context.read<TripSessionCubit>().setWaypointTrips(poi.id, tripIds);
     }
     if (onSaved != null) await onSaved(poi);
+    if (!mounted) return;
+    await _handleWaypointEditorAction(result.action, poi);
   }
 
   /// Trips offered in the waypoint sheet's "Add to trip" row.
@@ -208,6 +210,27 @@ extension _MapScreenPoi on _MapScreenState {
     final inTrips = await session.trips.tripsForWaypoint(poi.id);
     final folders = await _waypointFolderService.loadAll();
     final suggestedTags = await _poiService.allTags();
+    String? walkInName;
+    String? parkingName;
+    if (StandWindService.isStand(poi)) {
+      final spot = await HuntingSpotService.instance.ensureSpotForStand(poi);
+      if (spot != null && mounted) {
+        final routes = context.read<GpxRouteCubit>().state.routes;
+        final route =
+            (spot.walkInRouteId != null
+                ? routes.where((r) => r.id == spot.walkInRouteId).firstOrNull
+                : null) ??
+            routes.where((r) => r.targetPoiId == poi.id).firstOrNull;
+        walkInName = route?.name;
+        if (spot.parkingPoiId != null) {
+          final allPois = await _poiService.loadAll();
+          parkingName = allPois
+              .where((p) => p.id == spot.parkingPoiId)
+              .firstOrNull
+              ?.displayName;
+        }
+      }
+    }
     if (!mounted) return;
     final result = await WaypointEditorSheet.show(
       context,
@@ -232,6 +255,8 @@ extension _MapScreenPoi on _MapScreenState {
         poi.latitude,
         poi.longitude,
       ),
+      initialWalkInRouteName: walkInName,
+      initialParkingName: parkingName,
       trips: trips,
       initialTripIds: inTrips,
       folders: folders,
@@ -274,6 +299,24 @@ extension _MapScreenPoi on _MapScreenState {
     // Changing a stand to another type keeps its hunting-spot data, so
     // changing it back restores measurements, links and ballistics.
     _refreshPoiAnnotations();
+    if (!mounted) return;
+    await _handleWaypointEditorAction(result.action, edited);
+  }
+
+  Future<void> _handleWaypointEditorAction(
+    WaypointEditorAction action,
+    Poi poi,
+  ) async {
+    switch (action) {
+      case WaypointEditorAction.save:
+        return;
+      case WaypointEditorAction.pickGoodWindsOnMap:
+        await _startGoodWindMapPicker(poi);
+      case WaypointEditorAction.setWalkInRoute:
+        await _planWalkInRouteTo(poi);
+      case WaypointEditorAction.setParkingSpot:
+        await _pickParkingForStand(poi);
+    }
   }
 
   /// Let the user choose camera or gallery.
