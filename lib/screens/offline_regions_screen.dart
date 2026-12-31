@@ -194,7 +194,7 @@ class _OfflineRegionsScreenState extends State<OfflineRegionsScreen> {
 
   void _onPreviewMapCreated(MapboxMap map) {
     _previewMap = map;
-    applyScaleBarUnits(map, context.units);
+    applyScaleBarUnits(map, context.readUnits);
   }
 
   Future<void> _syncBoundsFromPreview() async {

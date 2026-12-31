@@ -105,6 +105,7 @@ import '../../services/sun_moon_calc.dart';
 import '../../widgets/stands/best_stands_sheet.dart';
 import '../../models/hunting_spot.dart';
 import '../../widgets/stands/hunting_spot_pickers.dart';
+import '../../widgets/stands/save_measurement_to_spot.dart';
 import '../../widgets/stands/hunting_spot_map_card.dart';
 import '../../widgets/stands/map_good_wind_overlay.dart';
 import '../../services/saved_weather_area.dart';
