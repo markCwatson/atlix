@@ -229,35 +229,89 @@ object CarPlaceSearch {
         }
     }
 
+    private const val MAX_ROAD_SNAP_M = 5000.0
+
+    private class Reply(val status: Int, val body: String?, val networkError: Boolean) {
+        val code: String?
+            get() = try { body?.let { JSONObject(it).optString("code") } } catch (_: Exception) { null }
+        val transient: Boolean
+            get() = networkError || status >= 500 || status == 429
+    }
+
+    private fun get(urlStr: String): Reply = try {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+        }
+        try {
+            val status = conn.responseCode
+            val stream = if (status == 200) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            Reply(status, body, false)
+        } finally {
+            conn.disconnect()
+        }
+    } catch (_: Exception) {
+        Reply(0, null, true)
+    }
+
+    /** GET with one retry on a transient failure (network, timeout, 5xx). */
+    private fun getWithRetry(urlStr: String): Reply {
+        val first = get(urlStr)
+        return if (first.transient) get(urlStr) else first
+    }
+
+    private fun directionsUrl(token: String, profile: String, from: LatLon, to: LatLon, steps: Boolean) =
+        String.format(
+            Locale.US,
+            "https://api.mapbox.com/directions/v5/mapbox/%s/%.6f,%.6f;%.6f,%.6f?geometries=geojson&overview=full&steps=%s&alternatives=false&radiuses=unlimited;unlimited&access_token=%s",
+            profile, from.lon, from.lat, to.lon, to.lat, if (steps) "true" else "false",
+            URLEncoder.encode(token, "UTF-8"),
+        )
+
+    /** Nearest routable road point to [p]: a route from p to itself snaps onto the road network. */
+    private fun nearestRoad(token: String, p: LatLon): Pair<LatLon, Double>? {
+        val r = getWithRetry(directionsUrl(token, "driving", p, p, false))
+        if (r.status != 200 || r.code != "Ok") return null
+        return try {
+            val w = JSONObject(r.body!!).optJSONArray("waypoints")?.optJSONObject(0) ?: return null
+            val loc = w.optJSONArray("location") ?: return null
+            Pair(LatLon(loc.getDouble(1), loc.getDouble(0)), w.optDouble("distance", Double.MAX_VALUE))
+        } catch (_: Exception) { null }
+    }
+
+    /**
+     * Same rules as lookupRoadRoute in lib/services/road_route_lookup.dart:
+     * retry transient failures once; on NoSegment / NoRoute route to the
+     * nearest road point and keep the off-road leg; straight line (null)
+     * only offline or when no road is within 5 km.
+     */
     fun fetchDirectionsSync(token: String, target: CarTarget, from: LatLon): CarRouteData? {
         if (token.isBlank()) return null
-        for (profile in listOf("driving-traffic", "driving")) {
-            val urlStr = String.format(
-                Locale.US,
-                "https://api.mapbox.com/directions/v5/mapbox/%s/%.6f,%.6f;%.6f,%.6f?geometries=geojson&overview=full&steps=true&alternatives=false&access_token=%s",
-                profile,
-                from.lon,
-                from.lat,
-                target.pos.lon,
-                target.pos.lat,
-                URLEncoder.encode(token, "UTF-8"),
-            )
-            try {
-                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = CONNECT_TIMEOUT_MS
-                    readTimeout = READ_TIMEOUT_MS
-                }
-                val body = try {
-                    if (conn.responseCode != 200) continue
-                    conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                } finally {
-                    conn.disconnect()
-                }
-                val parsed = parseMapboxDirectionsResponse(body, target.id, target.pos)
-                if (parsed != null) return parsed
-            } catch (_: Exception) {
-                return null
+        val profiles = listOf("driving-traffic", "driving")
+        var noSegment = false
+        var noRoute = false
+        for (profile in profiles) {
+            val r = getWithRetry(directionsUrl(token, profile, from, target.pos, true))
+            if (r.networkError) return null
+            if (r.status != 200) continue
+            if (r.code == "Ok") {
+                val parsed = parseMapboxDirectionsResponse(r.body!!, target.id, target.pos) ?: continue
+                return if (parsed.offRoadMeters > MAX_ROAD_SNAP_M) null else parsed
+            }
+            if (r.code == "NoSegment") noSegment = true
+            if (r.code == "NoRoute") noRoute = true
+        }
+        if (!noSegment && !noRoute) return null
+        val snap = nearestRoad(token, target.pos) ?: return null
+        if (snap.second > MAX_ROAD_SNAP_M) return null
+        for (profile in profiles) {
+            val r = getWithRetry(directionsUrl(token, profile, from, snap.first, true))
+            if (r.networkError) return null
+            if (r.status == 200 && r.code == "Ok") {
+                val parsed = parseMapboxDirectionsResponse(r.body!!, target.id, target.pos) ?: continue
+                return if (parsed.offRoadMeters > MAX_ROAD_SNAP_M) null else parsed
             }
         }
         return null

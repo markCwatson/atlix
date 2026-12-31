@@ -38,8 +38,23 @@ struct CarRouteData {
   let maneuvers: [CarManeuverStep]
   let end: CLLocationCoordinate2D
   let offRoadMeters: Double
+  /// Set when Flutter answered that no road route can be shown (offline, or
+  /// no road within 5 km). Geometry is then empty and nothing is cached.
+  let straightLineReason: String?
 
   init?(json: [String: Any]) {
+    if json["straightLine"] as? Bool == true {
+      targetId = json["targetId"] as? String ?? ""
+      distance = 0
+      duration = 0
+      geometry = []
+      maneuvers = []
+      end = CLLocationCoordinate2D(latitude: 0, longitude: 0)
+      offRoadMeters = 0
+      straightLineReason = json["reason"] as? String ?? "No road route"
+      return
+    }
+    straightLineReason = nil
     guard let geo = json["geometry"] as? [[Double]], !geo.isEmpty,
       let endLat = json["endLat"] as? Double, let endLon = json["endLon"] as? Double
     else { return nil }
@@ -207,6 +222,8 @@ final class CarBridge {
   /// recording-only updates, so the map isn't redrawn every few seconds).
   private var observers: [UUID: (CarSnapshot, Bool) -> Void] = [:]
   private var routeSeq = 0
+  /// Reason from the latest straight-line answer, for the target it was for.
+  private(set) var straightLineStatus: (targetId: String, reason: String)?
   /// Latest phone directions. Kept in memory only, so a relaunched app
   /// never revives an old trip.
   private(set) var phoneDirections = CarPhoneDirections.inactive
@@ -352,15 +369,28 @@ final class CarBridge {
     DispatchQueue.main.asyncAfter(deadline: .now() + 20) { finish(cached(), false) }
     channel.invokeMethod("requestRoute", arguments: args) { r in
       var route: CarRouteData?
+      var straightReason: String?
       if let s = r as? String, let data = s.data(using: .utf8),
         let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
         let parsed = CarRouteData(json: j)
       {
-        Self.writeData(data, "route.json")
-        route = parsed
+        if let why = parsed.straightLineReason {
+          straightReason = why
+        } else {
+          Self.writeData(data, "route.json")
+          route = parsed
+        }
       }
       DispatchQueue.main.async {
-        if let route { finish(route, true) } else { finish(cached(), false) }
+        if let route {
+          self.straightLineStatus = nil
+          finish(route, true)
+        } else {
+          if let straightReason {
+            self.straightLineStatus = (targetId, straightReason)
+          }
+          finish(cached(), false)
+        }
       }
     }
   }

@@ -268,6 +268,11 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
         {
           self.framePreview()
         }
+        if self.previewTarget != nil, self.session == nil, self.previewRoute == nil,
+          self.previewStraightReason == nil
+        {
+          self.fetchPreviewRoute()
+        }
         self.onLocation(l.coordinate)
         self.updatePreviewEstimates()
       }.store(in: &mapVC.cancelables)
@@ -656,7 +661,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   /// Uses the road route when one for this target is already known,
   /// otherwise the straight-line distance with an unknown time ("--").
   private func previewEstimates(_ t: CarTarget) -> CPTravelEstimates {
-    let knownRoute = route.flatMap { $0.targetId == t.id ? $0 : nil }
+    let knownRoute = (previewRoute ?? route).flatMap { $0.targetId == t.id ? $0 : nil }
     let e = CarPlayPreviewCard.estimates(
       straightLineMeters: lastLocation.map { CarGeo.distance($0, t.coordinate) },
       routeMeters: knownRoute?.distance, routeSeconds: knownRoute?.duration,
@@ -688,10 +693,115 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     drawPreviewHighlight()
     framePreview()
     updateBarButtons()
+    previewRoute = nil
+    previewStraightReason = nil
+    previewRouteInFlight = false
+    previewRouteRetryAt = .distantPast
+    guideLine?.annotations = []
+    fetchPreviewRoute()
     // The overview map button re-frames the vehicle and the waypoint; Cancel
     // is the leading bar button set by updateBarButtons.
     mapTemplate.showTripPreviews(
       [trip],
+      textConfiguration: CPTripPreviewTextConfiguration(
+        startButtonTitle: "Go", additionalRoutesButtonTitle: nil, overviewButtonTitle: nil))
+    updatePreviewEstimates()
+  }
+
+  /// Road route for the previewed waypoint, requested when the preview opens.
+  /// Picking a waypoint used to make no route request at all, so the preview
+  /// only ever had the straight-line distance.
+  private var previewRoute: CarRouteData?
+  private var previewStraightReason: String?
+  private var previewRouteSeq = 0
+  private var previewRouteInFlight = false
+  private var previewRouteRetryAt = Date.distantPast
+
+  private func fetchPreviewRoute() {
+    guard let t = previewTarget, session == nil, let here = lastLocation,
+      !previewRouteInFlight, Date() >= previewRouteRetryAt
+    else { return }
+    previewRouteInFlight = true
+    previewRouteSeq += 1
+    let seq = previewRouteSeq
+    CarBridge.shared.requestRoute(targetId: t.id, from: here, to: t.coordinate) {
+      [weak self] r, fresh in
+      guard let self, self.previewTarget?.id == t.id, self.session == nil,
+        seq == self.previewRouteSeq
+      else { return }
+      self.previewRouteInFlight = false
+      if let r, r.straightLineReason == nil, !r.geometry.isEmpty {
+        self.previewRoute = r
+        self.previewStraightReason = nil
+      } else if !fresh {
+        let status = CarBridge.shared.straightLineStatus
+        self.previewStraightReason = status?.targetId == t.id ? status?.reason : nil
+        if let r, !r.geometry.isEmpty { self.previewRoute = r }  // cached road route
+        // Nothing usable yet (channel failure, timeout): try again later.
+        if self.previewRoute == nil && self.previewStraightReason == nil {
+          self.previewRouteRetryAt = Date().addingTimeInterval(10)
+        }
+      }
+      self.drawPreviewRoute()
+      self.updatePreviewRouteChoice()
+    }
+  }
+
+  /// Draws the preview's road route (blue) and off-road leg (yellow), or the
+  /// straight line only when Flutter said no road route can be shown.
+  private func drawPreviewRoute() {
+    guard let t = previewTarget, session == nil else { return }
+    var lines: [PolylineAnnotation] = []
+    if let r = previewRoute, r.geometry.count >= 2 {
+      var l = PolylineAnnotation(lineCoordinates: r.geometry)
+      l.lineColor = StyleColor(.systemBlue)
+      l.lineWidth = 7
+      lines.append(l)
+      if r.offRoadMeters > 50 {
+        var o = PolylineAnnotation(lineCoordinates: [r.end, t.coordinate])
+        o.lineColor = StyleColor(.systemYellow)
+        o.lineWidth = 3
+        lines.append(o)
+      }
+    } else if previewStraightReason != nil, let here = lastLocation {
+      var o = PolylineAnnotation(lineCoordinates: [here, t.coordinate])
+      o.lineColor = StyleColor(.systemYellow)
+      o.lineWidth = 4
+      lines.append(o)
+    }
+    guideLine?.annotations = lines
+  }
+
+  /// Go card summary: the road distance when a road route is known, the
+  /// straight-line distance only when no road route exists, and the plain
+  /// distance while the route is loading.
+  private func updatePreviewRouteChoice() {
+    guard let t = previewTarget, session == nil, self.trip != nil else { return }
+    guard previewRoute != nil || previewStraightReason != nil else { return }
+    let here = lastLocation ?? t.coordinate
+    let straight = CarGeo.format(CarGeo.distance(here, t.coordinate), metric: snap.metric)
+    var summary = [straight]
+    var notes = CarPlayPreviewCard.noteVariants
+    var selected = straight
+    if let r = previewRoute {
+      let off = r.offRoadMeters > 50 ? r.offRoadMeters : 0
+      let road = CarGeo.format(r.distance + off, metric: snap.metric)
+      let time = CarPlayPreviewCard.duration(r.duration + off / 1.4)
+      summary = ["\(road) · \(time)", road]
+      selected = road
+    } else if let why = previewStraightReason {
+      summary = ["\(straight) straight line", straight]
+      notes = CarPlayPreviewCard.straightLineNotes(reason: why)
+    }
+    let choice = CPRouteChoice(
+      summaryVariants: summary,
+      additionalInformationVariants: notes,
+      selectionSummaryVariants: [selected])
+    // CPTrip.routeChoices is read-only: rebuild the trip with the same #115 layout.
+    let updated = previewTrip(from: here, to: t, address: previewAddress(t), choice: choice)
+    self.trip = updated
+    mapTemplate.showTripPreviews(
+      [updated],
       textConfiguration: CPTripPreviewTextConfiguration(
         startButtonTitle: "Go", additionalRoutesButtonTitle: nil, overviewButtonTitle: nil))
     updatePreviewEstimates()
@@ -774,6 +884,10 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   private func cancelPreview() {
     guard previewTarget != nil else { return }
     previewTarget = nil
+    previewRoute = nil
+    previewStraightReason = nil
+    previewRouteSeq += 1
+    guideLine?.annotations = []
     previewUserMovedMap = false
     target = nil
     trip = nil
@@ -803,8 +917,11 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
 
   private func beginSession(_ trip: CPTrip) {
     session = mapTemplate.startNavigationSession(for: trip)
-    route = nil
-    routeFresh = false
+    let preloaded = previewRoute.flatMap { $0.targetId == target?.id ? $0 : nil }
+    previewRoute = nil
+    previewStraightReason = nil
+    route = preloaded
+    routeFresh = preloaded != nil
     stepIndex = 0
     pastRoadEnd = false
     routeInFlight = false
@@ -1196,7 +1313,12 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     let rel = (b - course + 360).truncatingRemainder(dividingBy: 360)
     let displayDist = toTarget >= 50 ? (toTarget / 10).rounded() * 10 : toTarget
     let formattedDist = CarGeo.format(displayDist, metric: snap.metric)
-    let text = "Head \(CarGeo.compass(b)) · \(formattedDist) to \(target.name)"
+    var text = "Head \(CarGeo.compass(b)) · \(formattedDist) to \(target.name)"
+    if route == nil, let status = CarBridge.shared.straightLineStatus,
+      status.targetId == target.id
+    {
+      text += " · \(status.reason)"
+    }
     // Rebuild the maneuver when the arrow moves by ~20° or the displayed distance bucket changes.
     show(session, trip, key: "line-\(Int(rel / 20))-\(formattedDist)", symbol: arrow(rotated: rel),
          text: text, stepDist: toTarget, total: toTarget, time: toTarget / 1.4)
@@ -1441,14 +1563,27 @@ enum CarPlayTemplateStack {
 
 /// Text and travel estimates for the CarPlay trip preview ("Go") card.
 enum CarPlayPreviewCard {
-  /// Summary line: the straight-line distance, with a shorter variant for
-  /// small screens.
+  /// Summary line before the route is known: the plain distance, never
+  /// called a straight line.
   static func summaryVariants(distance: String) -> [String] {
-    ["\(distance) straight line", distance]
+    [distance]
   }
 
   /// Note under the summary, longest first.
   static let noteVariants = ["Road, then off-road", "Road + off-road"]
+
+  /// Why there is no road route. Uses short forms for small screens.
+  static func straightLineNotes(reason: String) -> [String] {
+    var short = reason
+    if let r = short.range(of: " — ") { short = String(short[..<r.lowerBound]) }
+    return [short, short]
+  }
+
+  static func duration(_ seconds: Double) -> String {
+    let m = max(1, Int((seconds / 60).rounded()))
+    if m < 60 { return "\(m) min" }
+    return m % 60 == 0 ? "\(m / 60) hr" : "\(m / 60) hr \(m % 60) min"
+  }
 
   /// Address line under the destination name. The waypoint type, unless it
   /// is empty or repeats the name.

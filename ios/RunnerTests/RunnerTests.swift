@@ -166,10 +166,15 @@ class RunnerTests: XCTestCase {
 
   // MARK: CarPlay Go card (trip preview)
 
-  func testGoCardSummaryKeepsDistanceAndAddsShorterVariant() {
+  func testGoCardLoadingSummaryDoesNotSayStraightLine() {
     XCTAssertEqual(
       CarPlayPreviewCard.summaryVariants(distance: "91.0 km"),
-      ["91.0 km straight line", "91.0 km"])
+      ["91.0 km"])
+    XCTAssertEqual(
+      CarPlayPreviewCard.straightLineNotes(reason: "No road within 5 km — showing direct bearing"),
+      ["No road within 5 km", "No road within 5 km"])
+    XCTAssertEqual(CarPlayPreviewCard.duration(1800), "30 min")
+    XCTAssertEqual(CarPlayPreviewCard.duration(3900), "1 hr 5 min")
   }
 
   func testGoCardNoteIsShortAndHasNoPlaceholder() {

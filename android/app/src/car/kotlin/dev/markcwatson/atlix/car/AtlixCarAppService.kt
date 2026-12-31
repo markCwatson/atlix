@@ -642,7 +642,9 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
         val b = CarGeo.bearing(here, t.pos)
         val rel = ((b - renderer.course + 360) % 360).toFloat()
         renderer.guide = listOf(emptyList(), listOf(here, t.pos))
-        setStep("straight", "Head " + CarGeo.compass(b) + " · " + CarGeo.format(toTarget, metric()) + " to " + t.name,
+        val why = CarBridge.straightLineStatus?.takeIf { route == null && it.first == t.id }?.second
+        setStep("straight", "Head " + CarGeo.compass(b) + " · " + CarGeo.format(toTarget, metric()) + " to " + t.name +
+            (if (why != null) " · $why" else ""),
             toTarget, toTarget, toTarget / 1.4, CarIcons.arrow(carContext, rel))
     }
 

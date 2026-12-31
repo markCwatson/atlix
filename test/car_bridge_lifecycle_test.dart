@@ -166,7 +166,7 @@ void main() {
         'toLon': -63.5,
         'targetId': 'x',
       });
-      expect(r, isNull);
+      expect(r, contains('"straightLine":true'));
     } finally {
       debugPrint = prev;
     }

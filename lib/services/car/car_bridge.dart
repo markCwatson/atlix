@@ -18,7 +18,7 @@ import '../../blocs/units_cubit.dart';
 import '../../config.dart';
 import '../../models/poi.dart';
 import 'car_config.dart';
-import 'car_directions.dart';
+import '../road_route_lookup.dart';
 import 'car_phone_directions.dart';
 import 'car_payloads.dart';
 
@@ -320,8 +320,11 @@ class CarBridge {
     }
   }
 
-  /// Mapbox Directions for the car. Returns route JSON, or null for bad
-  /// arguments, no route, HTTP errors and network failures.
+  /// Mapbox Directions for the car, via the shared road-route lookup
+  /// (retry once, nearest-road fallback for off-road destinations).
+  /// Returns route JSON, or a straight-line status JSON
+  /// ({"straightLine": true, "cause": ..., "reason": ...}) when no road
+  /// route can be shown, or null for bad arguments.
   Future<String?> fetchRoute(Object? args) async {
     if (args is! Map) return null;
     double? d(String k) {
@@ -334,40 +337,26 @@ class CarBridge {
     if (fromLat == null || fromLon == null || toLat == null || toLon == null) {
       return null;
     }
-    final token = _token;
-    if (token.isEmpty) return null;
     final targetId = args['targetId'];
     final tid = targetId is String ? targetId : '';
-    for (final profile in const ['driving-traffic', 'driving']) {
-      final uri = carDirectionsUri(
-        fromLat: fromLat,
-        fromLon: fromLon,
-        toLat: toLat,
-        toLon: toLon,
-        token: token,
-        profile: profile,
-      );
-      try {
-        final res = await _http.get(uri).timeout(const Duration(seconds: 12));
-        if (res.statusCode != 200) {
-          _log('directions ($profile) HTTP ${res.statusCode}');
-          continue;
-        }
-        final route = parseCarDirections(
-          res.body,
-          targetId: tid,
-          targetLat: toLat,
-          targetLon: toLon,
-        );
-        if (route != null) return jsonEncode(route.toJson());
-      } catch (e) {
-        // Never log the exception text: http.ClientException includes the URI
-        // with the access token.
-        _log('directions failed: ${e.runtimeType}');
-        return null;
-      }
-    }
-    return null;
+    final result = await lookupRoadRoute(
+      _http,
+      fromLat: fromLat,
+      fromLon: fromLon,
+      toLat: toLat,
+      toLon: toLon,
+      targetId: tid,
+      token: _token,
+    );
+    final route = result.route;
+    if (route != null) return jsonEncode(route.toJson());
+    _log('directions: straight line (${result.causeCode})');
+    return jsonEncode({
+      'targetId': tid,
+      'straightLine': true,
+      'cause': result.causeCode,
+      'reason': result.reason,
+    });
   }
 
   Future<dynamic> _onCall(MethodCall call) async {

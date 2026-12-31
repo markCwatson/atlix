@@ -240,6 +240,14 @@ object CarBridge {
     /** Optional native route fetcher used when the phone UI / Flutter engine isn't running. */
     var fallbackRouteFetcher: ((CarTarget, LatLon, (CarRouteData?) -> Unit) -> Unit)? = null
 
+    /** Reason from the latest straight-line answer from Flutter: (targetId, reason). */
+    @Volatile var straightLineStatus: Pair<String, String>? = null
+
+    private fun straightLineReason(s: String?): String? = try {
+        val j = JSONObject(s ?: return null)
+        if (j.optBoolean("straightLine", false)) j.optString("reason", "No road route") else null
+    } catch (_: Exception) { null }
+
     fun requestRoute(target: CarTarget, from: LatLon, done: (CarRouteData?, Boolean) -> Unit) {
         val seq = ++routeSeq
         var finished = false
@@ -263,8 +271,13 @@ object CarBridge {
             override fun success(result: Any?) {
                 val s = result as? String
                 val parsed = CarRouteData.parse(s)
-                if (parsed != null && s != null) { write("route.json", s); finish(parsed, true) }
-                else finish(cached(), false)
+                if (parsed != null && s != null) {
+                    straightLineStatus = null
+                    write("route.json", s); finish(parsed, true)
+                } else {
+                    straightLineReason(s)?.let { straightLineStatus = Pair(target.id, it) }
+                    finish(cached(), false)
+                }
             }
             override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) = finish(cached(), false)
             override fun notImplemented() = finish(cached(), false)
