@@ -901,7 +901,7 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
                 style: TextStyle(color: isPro ? Colors.white : Colors.white38),
               ),
               subtitle: Text(
-                'North American 1 km precipitation radar (ECCC / NOAA)',
+                'Radar data: ECCC (Canada) and NOAA/NWS (continental US)',
                 style: TextStyle(
                   color: isPro ? Colors.white54 : Colors.white24,
                   fontSize: 12,

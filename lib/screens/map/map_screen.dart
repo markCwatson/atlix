@@ -452,6 +452,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   int _radarFrameIndex = 0;
   bool _radarPlaying = false;
   int _radarHoldTicks = 0;
+
+  /// True while the NOAA nowCOAST US source is the visible radar source.
+  bool _radarUseUsSource = false;
+  bool _radarOpacityDirty = false;
+  DateTime? _radarSourceCheckAt;
+  Timer? _radarSourceCheckTimer;
   Timer? _radarAnimTimer;
   /// Generation that added (or last claimed) each pack in [_trailPackIds].
   final Map<String, int> _trailPackGenerations = {};
@@ -699,6 +705,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _trailViewTimer?.cancel();
     _campingIdleTimer?.cancel();
     _radarAnimTimer?.cancel();
+    _radarSourceCheckTimer?.cancel();
     _focusWeatherTimer?.cancel();
     _compassSub?.cancel();
     _stopPositionStream();
@@ -2009,6 +2016,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _onCampingMapIdle();
                       _onMyCampPickCameraChanged(e);
                       _scheduleFocusWeather(); // debounced weather pill
+                      _onRadarCameraChanged();
                     },
                     onMapIdleListener: (_) {
                       _zoomScale.onMapIdle();

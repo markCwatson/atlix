@@ -790,7 +790,7 @@ class LayersMenuSheet extends StatelessWidget {
             subtitle: isPro
                 ? (radarEnabled
                       ? 'On · Tap to hide animated rain radar'
-                      : 'Animated North American precipitation radar (ECCC / NOAA)')
+                      : 'Precipitation radar data: ECCC (Canada), NOAA/NWS (continental US)')
                 : 'Pro: animated North American precipitation radar',
             locked: !isPro,
             active: radarEnabled,
