@@ -173,6 +173,12 @@ class BackupDomains {
       photoFields: [BackupPhotoField('photoPaths', isList: true)],
       waypointPhotos: true,
     ),
+    BackupKeyedDomain(
+      id: 'hunting_spots',
+      label: 'Hunting spots',
+      box: 'hunting_spots_v1',
+      prefixes: [],
+    ),
   ];
 
   static const settings = <BackupSetting>[
@@ -1177,6 +1183,8 @@ class BackupService {
       if (d == 'camping_trips') {
         // Opening a trip refreshes its forecast.
         c.remove('weatherByNight');
+        c.remove('updatedAt');
+      } else if (d == 'hunting_spots') {
         c.remove('updatedAt');
       }
       final content = <String, String>{};

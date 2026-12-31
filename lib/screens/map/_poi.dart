@@ -266,6 +266,11 @@ extension _MapScreenPoi on _MapScreenState {
     } else {
       await _poiService.update(edited);
     }
+    if (StandWindService.isStand(edited)) {
+      await HuntingSpotService.instance.ensureSpotForStand(edited);
+    } else if (StandWindService.isStand(poi)) {
+      await HuntingSpotService.instance.deleteByStandPoiId(edited.id);
+    }
     _refreshPoiAnnotations();
   }
 
@@ -341,6 +346,9 @@ extension _MapScreenPoi on _MapScreenState {
     );
 
     await _poiService.save(poi);
+    if (StandWindService.isStand(poi)) {
+      await HuntingSpotService.instance.ensureSpotForStand(poi);
+    }
     await _addPoiAnnotation(poi);
     if (_standWindConesEnabled && StandWindService.isStand(poi)) {
       unawaited(_refreshStandWindCones());
@@ -375,6 +383,15 @@ extension _MapScreenPoi on _MapScreenState {
   Future<void> _loadSavedPois() async {
     final gen = _poiPinGen[this] ?? 0;
     final pois = await _poiService.loadAll();
+    final routes = mounted
+        ? context.read<GpxRouteCubit>().state.routes
+        : const <GpxRoute>[];
+    unawaited(
+      HuntingSpotService.instance.migrateExistingStands(
+        pois: pois,
+        routes: routes,
+      ),
+    );
     for (final poi in pois) {
       // A later redraw superseded this load.
       if ((_poiPinGen[this] ?? 0) != gen) return;
@@ -477,6 +494,7 @@ extension _MapScreenPoi on _MapScreenState {
         onDelete: () async {
           Navigator.pop(ctx);
           await _poiService.delete(poi.id);
+          await HuntingSpotService.instance.pruneDeletedPoi(poi.id);
           if (mounted && _standWindConesEnabled) {
             unawaited(_refreshStandWindCones());
           }

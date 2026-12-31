@@ -114,6 +114,7 @@ extension _MapScreenShare on _MapScreenState {
     Poi poi,
     BuildContext anchor,
   ) async {
+    final isStand = StandWindService.isStand(poi);
     final choice = await showModalBottomSheet<String>(
       context: sheet,
       backgroundColor: Colors.grey[900],
@@ -121,6 +122,19 @@ extension _MapScreenShare on _MapScreenState {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (isStand)
+              ListTile(
+                key: const Key('share-item-hunting-spot'),
+                leading: const Icon(
+                  Icons.forest_outlined,
+                  color: Colors.amberAccent,
+                ),
+                title: const Text('Share hunting spot (opens in Atlix)'),
+                subtitle: const Text(
+                  'Stand, good winds, walk-in route, parking, linked POIs & measurements',
+                ),
+                onTap: () => Navigator.pop(c, 'spot'),
+              ),
             ListTile(
               key: const Key('share-item-waypoints'),
               leading: const Icon(
@@ -151,6 +165,14 @@ extension _MapScreenShare on _MapScreenState {
     );
     if (!mounted || choice == null) return;
     switch (choice) {
+      case 'spot':
+        if (sheet.mounted) Navigator.pop(sheet);
+        final spot = await HuntingSpotService.instance.ensureSpotForStand(poi);
+        if (!mounted || spot == null) return;
+        await openShareItems(
+          context,
+          ShareSelection.of('hunting_spots', [spot.id]),
+        );
       case 'file':
         if (sheet.mounted) Navigator.pop(sheet);
         await openShareItems(context, ShareSelection.of('waypoints', [poi.id]));

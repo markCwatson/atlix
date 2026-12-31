@@ -99,6 +99,7 @@ import '../../services/weather_service.dart';
 import '../../services/last_location_store.dart';
 import '../../services/hunt_forecast_service.dart';
 import '../../services/location_weather_service.dart';
+import '../../services/hunting_spot_service.dart';
 import '../../services/stand_wind_service.dart';
 import '../../widgets/stands/best_stands_sheet.dart';
 import '../../services/saved_weather_area.dart';

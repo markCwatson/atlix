@@ -175,6 +175,9 @@ class _ShareItemsScreenState extends State<ShareItemsScreen> {
     if (domains.length == 1 && domains.single == 'camping_trips') {
       return 'Share trip file (opens in Atlix)';
     }
+    if (domains.length == 1 && domains.single == 'hunting_spots') {
+      return 'Share hunting spot file (opens in Atlix)';
+    }
     return 'Share file (opens in Atlix)';
   }
 

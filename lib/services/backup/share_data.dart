@@ -6,6 +6,7 @@ import '../../models/camping_trip.dart';
 import '../../models/campsite.dart';
 import '../../models/gpx_route.dart';
 import '../../models/hike_track.dart';
+import '../../models/hunting_spot.dart';
 import '../../models/plant_result.dart';
 import '../../models/poi.dart';
 import '../../models/waypoint_folder.dart';
@@ -29,6 +30,7 @@ class ShareDomains {
     'plant_ids',
     'trips',
     'camping_trips',
+    'hunting_spots',
   ];
 
   static bool isShareable(String id) => order.contains(id);
@@ -37,6 +39,7 @@ class ShareDomains {
     'gpx_routes': 'route:',
     'my_camps': '',
     'camping_trips': '',
+    'hunting_spots': '',
   };
 
   static bool isKeyed(String domain) => _keyedPrefixes.containsKey(domain);
@@ -48,6 +51,7 @@ class ShareDomains {
     'gpx_routes': ('route', 'routes'),
     'my_camps': ('camp', 'camps'),
     'camping_trips': ('camping trip', 'camping trips'),
+    'hunting_spots': ('hunting spot', 'hunting spots'),
     'trips': ('trip', 'trips'),
     'track_ids': ('track ID', 'track IDs'),
     'plant_ids': ('plant ID', 'plant IDs'),
@@ -55,6 +59,7 @@ class ShareDomains {
 
   /// Display order for summaries.
   static const summaryOrder = <String>[
+    'hunting_spots',
     'camping_trips',
     'trips',
     'my_camps',
@@ -121,6 +126,7 @@ class ShareDomains {
       'gpx_routes' => GpxRoute.fromJson(copy).toJson(),
       'my_camps' => Campsite.fromJson(copy).toJson(),
       'camping_trips' => CampingTrip.fromJson(copy).toJson(),
+      'hunting_spots' => HuntingSpot.fromJson(copy).toJson(),
       'trips' => Trip.fromJson(copy).toJson(),
       'track_ids' => TrackResult.fromJson(copy).toJson(),
       'plant_ids' => PlantResult.fromJson(copy).toJson(),
@@ -248,6 +254,22 @@ Map<String, List<dynamic>> collectShareRecords(
             }
           }
         }
+      case 'hunting_spots':
+        final standId = r['standPoiId'];
+        if (standId is String && standId.isNotEmpty) {
+          add('waypoints', standId);
+        }
+        final parkingId = r['parkingPoiId'];
+        if (parkingId is String && parkingId.isNotEmpty) {
+          add('waypoints', parkingId);
+        }
+        final routeId = r['walkInRouteId'];
+        if (routeId is String && routeId.isNotEmpty) {
+          add('gpx_routes', routeId);
+        }
+        for (final x in _ids(r['linkedPoiIds'])) {
+          add('waypoints', x);
+        }
     }
   }
 
@@ -284,6 +306,15 @@ Map<String, dynamic> _forSharing(String domain, Map<String, dynamic> r) {
   }
   if (domain == 'trips' && r.containsKey('offlineRegionNames')) {
     r['offlineRegionNames'] = <String>[];
+  }
+  if (domain == 'hunting_spots') {
+    r.remove('visibility');
+    final solutions = r['ballisticSolutions'];
+    if (solutions is List) {
+      for (final s in solutions) {
+        if (s is Map) s.remove('profileId');
+      }
+    }
   }
   return r;
 }
@@ -359,6 +390,31 @@ Map<String, dynamic> remapLinks(
           n['campsiteId'] = c;
         }
       }
+    case 'hunting_spots':
+      final standId = r['standPoiId'];
+      if (standId is String) {
+        final n = map('waypoints', standId);
+        if (n != null) r['standPoiId'] = n;
+      }
+      final parkingId = r['parkingPoiId'];
+      if (parkingId is String) {
+        final n = map('waypoints', parkingId);
+        if (n == null) {
+          r.remove('parkingPoiId');
+        } else {
+          r['parkingPoiId'] = n;
+        }
+      }
+      final routeId = r['walkInRouteId'];
+      if (routeId is String) {
+        final n = map('gpx_routes', routeId);
+        if (n == null) {
+          r.remove('walkInRouteId');
+        } else {
+          r['walkInRouteId'] = n;
+        }
+      }
+      list(r, 'linkedPoiIds', 'waypoints');
   }
   return r;
 }

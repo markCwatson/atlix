@@ -301,6 +301,28 @@ void main() {
         ),
       );
 
+      // Hunting Spots
+      final huntingSpotsBox = await Hive.openBox<String>('hunting_spots_v1');
+      await huntingSpotsBox.put(
+        'spot-1',
+        jsonEncode({
+          'id': 'spot-1',
+          'standPoiId': 'p-1',
+          'name': 'North Oak Stand',
+          'visibility': {
+            'showScentCone': true,
+            'showGoodWindTicks': true,
+            'showWalkInRoute': true,
+            'showParking': true,
+            'showLinkedPois': true,
+            'showMeasurements': true,
+            'showBallistics': true,
+          },
+          'createdAt': '2026-10-01T10:00:00.000Z',
+          'updatedAt': '2026-10-01T10:00:00.000Z',
+        }),
+      );
+
       // Multi-night Camping Trips
       final campTripsBox = await Hive.openBox<String>('camping_trips_v1');
       await campTripsBox.put(
