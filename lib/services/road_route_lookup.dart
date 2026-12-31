@@ -250,7 +250,7 @@ typedef _SnapPoint = ({double lat, double lon, double distance});
 
 /// Nearest routable point to ([lat], [lon]) for [profile]: a route from the
 /// point to itself snaps both ends onto the road network.
-Future<_SnapPoint?> nearestRoadPoint(
+Future<({double lat, double lon, double distance})?> nearestRoadPoint(
   http.Client client, {
   required double lat,
   required double lon,
@@ -350,7 +350,7 @@ Future<RoadRouteResult> lookupRoadRoute(
     ),
     zoneValues: {
       _budgetKey: watch,
-      if (cancellation != null) _cancelKey: cancellation,
+      _cancelKey: ?cancellation,
     },
   );
 }
@@ -366,8 +366,9 @@ Future<RoadRouteResult> _lookupRoadRoute(
   List<String> profiles = const ['driving-traffic', 'driving'],
   DateTime? now,
 }) async {
-  if (token.isEmpty)
+  if (token.isEmpty) {
     return const RoadRouteResult.straight(StraightLineCause.noToken);
+  }
   var sawNoSegment = false;
   var sawNoRoute = false;
   var sawNetwork = false;
@@ -423,8 +424,9 @@ Future<RoadRouteResult> _lookupRoadRoute(
     }
   }
 
-  if (sawNetwork)
+  if (sawNetwork) {
     return const RoadRouteResult.straight(StraightLineCause.offline);
+  }
 
   if (sawNoSegment || sawNoRoute) {
     final snapProfile = profiles.contains('walking') && profiles.length == 1
