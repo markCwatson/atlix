@@ -668,7 +668,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   /// each location update while it is showing).
   private func updatePreviewEstimates() {
     guard let t = previewTarget, let trip, session == nil else { return }
-    mapTemplate.updateTravelEstimates(previewEstimates(t), forTrip: trip)
+    mapTemplate.updateEstimates(previewEstimates(t), for: trip)
   }
 
   private func preview(_ t: CarTarget) {
