@@ -55,6 +55,18 @@ extension _MapScreenMenus on _MapScreenState {
           isOn: () => mounted && _contourOverlayEnabled,
           toggle: _toggleContourOverlay,
         ),
+        MapOverlayToggle(
+          isOn: () => mounted && _reliefOverlayEnabled,
+          toggle: _toggleReliefOverlay,
+        ),
+        MapOverlayToggle(
+          isOn: () => mounted && _slopeOverlayEnabled,
+          toggle: _toggleSlopeOverlay,
+        ),
+        MapOverlayToggle(
+          isOn: () => mounted && _naipOverlayEnabled,
+          toggle: _toggleNaipOverlay,
+        ),
       ],
       onStarted: (_) {
         if (!mounted) return;
@@ -119,7 +131,10 @@ extension _MapScreenMenus on _MapScreenState {
         _huntingUnitOverlayEnabled ||
         _trailOverlayEnabled ||
         _campingOverlayEnabled ||
-        _contourOverlayEnabled;
+        _contourOverlayEnabled ||
+        _reliefOverlayEnabled ||
+        _slopeOverlayEnabled ||
+        _naipOverlayEnabled;
     return SizedBox(
       width: 44,
       height: 44,
@@ -167,6 +182,9 @@ extension _MapScreenMenus on _MapScreenState {
         trailsEnabled: _trailOverlayEnabled,
         campsitesEnabled: _campingOverlayEnabled,
         contoursEnabled: _contourOverlayEnabled,
+        reliefEnabled: _reliefOverlayEnabled,
+        slopeEnabled: _slopeOverlayEnabled,
+        naipImageryEnabled: _naipOverlayEnabled,
         onRemoveAll: () {
           Navigator.pop(ctx);
           _closeMapMenu();
@@ -210,6 +228,21 @@ extension _MapScreenMenus on _MapScreenState {
           Navigator.pop(ctx);
           _closeMapMenu();
           _toggleContourOverlay();
+        },
+        onRelief: () {
+          Navigator.pop(ctx);
+          _closeMapMenu();
+          _toggleReliefOverlay();
+        },
+        onSlope: () {
+          Navigator.pop(ctx);
+          _closeMapMenu();
+          _toggleSlopeOverlay();
+        },
+        onNaipImagery: () {
+          Navigator.pop(ctx);
+          _closeMapMenu();
+          _toggleNaipOverlay();
         },
         onUpgrade: () {
           Navigator.pop(ctx);
@@ -406,6 +439,9 @@ extension _MapScreenMenus on _MapScreenState {
             _trailOverlayEnabled ||
             _campingOverlayEnabled ||
             _contourOverlayEnabled ||
+            _reliefOverlayEnabled ||
+            _slopeOverlayEnabled ||
+            _naipOverlayEnabled ||
             _measuring;
         return MapExpandableMenu(
           side: MapMenuSide.right,

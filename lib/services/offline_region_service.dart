@@ -11,6 +11,7 @@ import 'trail_pack_service.dart';
 import 'parcel_pack_service.dart';
 import 'setback_pack_service.dart';
 import 'contour_layer.dart';
+import 'terrain_layers.dart';
 
 /// Progress callback for offline tile region downloads.
 typedef OfflineProgressCallback =
@@ -184,12 +185,12 @@ class OfflineRegionService {
         pixelRatio: 2.0,
         stylePackOptions: StylePackLoadOptions(acceptExpired: true),
       ),
-      // 3D terrain elevation DEM tiles for offline 3D terrain
+      // Terrain DEM tiles for offline 3D terrain and Shaded Relief
       TilesetDescriptorOptions(
         styleURI: MapboxStyles.SATELLITE_STREETS,
         minZoom: minZoom,
         maxZoom: maxZoom > 14 ? 14 : maxZoom,
-        tilesets: const ['mapbox://mapbox.mapbox-terrain-dem-v1'],
+        tilesets: const [ReliefLayer.demTileset],
       ),
       // Topographic contour lines (Mapbox Terrain v2 vector tiles)
       TilesetDescriptorOptions(
