@@ -170,6 +170,11 @@ void main() {
       });
     });
 
+    test('normalises longitude of repeated world copies', () {
+      expect(RadarLayer.useUsSourceForCenter(40.01, -105.27 + 360), isTrue);
+      expect(RadarLayer.useUsSourceForCenter(44.65, -63.58 - 360), isFalse);
+    });
+
     test('source choice has hysteresis near the border', () {
       // Just north of the 49th parallel in BC (~0.1° outside the US).
       const lat = 49.10, lon = -120.0;

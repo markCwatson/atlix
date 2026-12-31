@@ -381,6 +381,10 @@ class RadarLayer {
     double lon, {
     bool? currentlyUs,
   }) {
+    // Normalise longitudes from repeated world copies of the map.
+    if (lon > 180 || lon < -180) {
+      lon = ((lon + 180) % 360) - 180;
+    }
     final inside = isInContinentalUs(lat, lon);
     if (currentlyUs == null || inside == currentlyUs) return inside;
     if (distanceToConusOutlineDegrees(lat, lon) <= sourceSwitchMarginDegrees) {

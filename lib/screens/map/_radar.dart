@@ -254,9 +254,12 @@ extension _MapScreenRadar on _MapScreenState {
       await _queueRadarOp(() async {
         final style = _mapboxMap?.style;
         if (style == null || !mounted || !_radarOverlayEnabled) return;
-        if (useUs == _radarUseUsSource) return;
         try {
-          _radarUseUsSource = useUs;
+          // Recompute from the camera now, in case it moved while queued.
+          final latestUs = await _radarUsSourceForCurrentCenter();
+          if (!mounted || !_radarOverlayEnabled) return;
+          if (latestUs == _radarUseUsSource) return;
+          _radarUseUsSource = latestUs;
           if (mounted) setState(() {});
           if (_radarFrames.isNotEmpty) {
             await _setRadarFrameOpacity(style, _radarFrameIndex, true);
