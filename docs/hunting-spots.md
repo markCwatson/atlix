@@ -19,8 +19,14 @@ Each `HuntingSpot` references:
 - Every existing stand/blind `Poi` without a `HuntingSpot` automatically gets one with deterministic id `spot_<standPoiId>`.
 - Any existing walk-in `GpxRoute` with `targetPoiId == standPoi.id` is automatically attached as `walkInRouteId`.
 - Deleting a stand `Poi` deletes its `HuntingSpot`; deleting a parking or linked `Poi` (or a walk-in route) prunes the reference cleanly.
+- Migration reads waypoints and routes directly from storage. Automatically choosing among several routes prefers a walk-in route, then the newest one; the other routes remain saved. A route the user explicitly removed stays removed.
+- Automatic synchronization never deletes an orphaned spot. `HuntingSpotService.loadVisible` hides spots whose stand is missing, and they reappear if the stand is restored. Changing a stand to another waypoint type also keeps its spot data.
 
 ## Backups & `.atlix` Sharing
 
 - **Full backups**: registered as keyed domain `hunting_spots` (`hunting_spots_v1`) in `BackupDomains.keyed` and validated in `backup_validation.dart`.
 - **Friend sharing (`.atlix`)**: registered in `ShareDomains`. Selecting a `hunting_spots` record automatically bundles its stand `Poi` (with `goodWinds`, photos, and folder), parking `Poi`, walk-in `GpxRoute`, all linked `Poi`s, and all embedded measurements and ballistics solutions. Local-only `visibility` flags and weapon `profileId` references are stripped on share; IDs are remapped cleanly on import without overwriting the recipient's data.
+
+## Import Merging
+
+There is one hunting spot per stand. When an imported or merged spot refers to a stand that already has a spot, its linked waypoints, measurements and ballistics are combined with the existing spot. The existing spot keeps its id, visibility and previously chosen single values. Sharing a spot includes only that spot's own assets and the metadata of their folders.

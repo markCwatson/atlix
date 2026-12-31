@@ -22,10 +22,10 @@ class ShareDomains {
   /// placed before anything that refers to it.
   static const order = <String>[
     'hikes',
-    'gpx_routes',
     'my_camps',
     'waypoint_folders',
     'waypoints',
+    'gpx_routes',
     'track_ids',
     'plant_ids',
     'trips',
@@ -179,6 +179,39 @@ Map<String, List<dynamic>> collectShareRecords(
   Map<String, List<dynamic>> all,
   ShareSelection selection,
 ) {
+  final spots = selection.items['hunting_spots'];
+  if (spots == null || spots.isEmpty) {
+    return _collectShareRecords(all, selection);
+  }
+  final other = ShareSelection({
+    for (final e in selection.items.entries)
+      if (e.key != 'hunting_spots') e.key: e.value,
+  });
+  final fromSpots = _collectShareRecords(
+    all,
+    ShareSelection({'hunting_spots': spots}),
+    onlySpotAssets: true,
+  );
+  if (other.isEmpty) return fromSpots;
+
+  final fromOther = _collectShareRecords(all, other);
+  final out = <String, List<dynamic>>{};
+  for (final d in ShareDomains.order) {
+    final seen = <String>{};
+    final records = <dynamic>[];
+    for (final e in [...?fromOther[d], ...?fromSpots[d]]) {
+      if (seen.add(ShareDomains.idOf(d, e))) records.add(e);
+    }
+    if (records.isNotEmpty) out[d] = records;
+  }
+  return out;
+}
+
+Map<String, List<dynamic>> _collectShareRecords(
+  Map<String, List<dynamic>> all,
+  ShareSelection selection, {
+  bool onlySpotAssets = false,
+}) {
   final index = <String, Map<String, Object?>>{
     for (final d in ShareDomains.order)
       d: {for (final e in all[d] ?? const []) ShareDomains.idOf(d, e): e},
@@ -224,9 +257,14 @@ Map<String, List<dynamic>> collectShareRecords(
           }
         }
       case 'waypoint_folders':
-        for (final wp in index['waypoints']!.entries) {
-          if (ShareDomains.recordOf('waypoints', wp.value)['folderId'] == id) {
-            add('waypoints', wp.key);
+        // A folder included only as a waypoint's label must not disclose the
+        // other waypoints stored in that folder.
+        if (selection.items['waypoint_folders']?.contains(id) ?? false) {
+          for (final wp in index['waypoints']!.entries) {
+            if (ShareDomains.recordOf('waypoints', wp.value)['folderId'] ==
+                id) {
+              add('waypoints', wp.key);
+            }
           }
         }
       case 'waypoints':
@@ -234,6 +272,8 @@ Map<String, List<dynamic>> collectShareRecords(
         if (folderId is String && folderId.isNotEmpty) {
           add('waypoint_folders', folderId);
         }
+        // A hunting spot includes only the route saved on that spot.
+        if (onlySpotAssets) break;
         // Pull in any saved walk-in routes linked to this stand/waypoint.
         for (final rt in index['gpx_routes']!.entries) {
           if (ShareDomains.recordOf('gpx_routes', rt.value)['targetPoiId'] ==
@@ -242,6 +282,7 @@ Map<String, List<dynamic>> collectShareRecords(
           }
         }
       case 'gpx_routes':
+        if (onlySpotAssets) break;
         final targetPoiId = r['targetPoiId'];
         if (targetPoiId is String && targetPoiId.isNotEmpty) {
           add('waypoints', targetPoiId);
@@ -309,6 +350,7 @@ Map<String, dynamic> _forSharing(String domain, Map<String, dynamic> r) {
   }
   if (domain == 'hunting_spots') {
     r.remove('visibility');
+    r.remove('walkInRouteDetached');
     final solutions = r['ballisticSolutions'];
     if (solutions is List) {
       for (final s in solutions) {
@@ -363,6 +405,17 @@ Map<String, dynamic> remapLinks(
 
   switch (domain) {
     case 'waypoints' || 'track_ids' || 'plant_ids':
+      if (domain == 'waypoints') {
+        final f = r['folderId'];
+        if (f is String) {
+          final n = map('waypoint_folders', f);
+          if (n == null) {
+            r.remove('folderId');
+          } else {
+            r['folderId'] = n;
+          }
+        }
+      }
       final h = r['hikeId'];
       if (h is String) {
         final n = map('hikes', h);
@@ -388,6 +441,16 @@ Map<String, dynamic> remapLinks(
           n.remove('campsiteId');
         } else {
           n['campsiteId'] = c;
+        }
+      }
+    case 'gpx_routes':
+      final target = r['targetPoiId'];
+      if (target is String) {
+        final n = map('waypoints', target);
+        if (n == null) {
+          r.remove('targetPoiId');
+        } else {
+          r['targetPoiId'] = n;
         }
       }
     case 'hunting_spots':

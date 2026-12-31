@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:equatable/equatable.dart';
 
 /// A geographic vertex in a saved hunting-spot measurement.
@@ -6,11 +8,7 @@ class SpotPoint extends Equatable {
   final double lon;
   final double? elevationMeters;
 
-  const SpotPoint({
-    required this.lat,
-    required this.lon,
-    this.elevationMeters,
-  });
+  const SpotPoint({required this.lat, required this.lon, this.elevationMeters});
 
   Map<String, dynamic> toJson() => {
     'lat': lat,
@@ -168,10 +166,8 @@ class SpotBallisticSolution extends Equatable {
     'windDriftClicks': windDriftClicks,
     if (headwindMph != null) 'headwindMph': headwindMph,
     if (crosswindMph != null) 'crosswindMph': crosswindMph,
-    if (velocityAtTargetFps != null)
-      'velocityAtTargetFps': velocityAtTargetFps,
-    if (energyAtTargetFtLbs != null)
-      'energyAtTargetFtLbs': energyAtTargetFtLbs,
+    if (velocityAtTargetFps != null) 'velocityAtTargetFps': velocityAtTargetFps,
+    if (energyAtTargetFtLbs != null) 'energyAtTargetFtLbs': energyAtTargetFtLbs,
     if (timeOfFlightSec != null) 'timeOfFlightSec': timeOfFlightSec,
     if (shooterLat != null) 'shooterLat': shooterLat,
     if (shooterLon != null) 'shooterLon': shooterLon,
@@ -370,6 +366,10 @@ class HuntingSpot extends Equatable {
   /// Per-spot layer visibility flags.
   final HuntingSpotVisibility visibility;
 
+  /// The user removed the walk-in route; automatic migration must not attach
+  /// another one until the user picks a route again.
+  final bool walkInRouteDetached;
+
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -401,6 +401,7 @@ class HuntingSpot extends Equatable {
     List<SpotMeasurement> measurements = const [],
     List<SpotBallisticSolution> ballisticSolutions = const [],
     this.visibility = HuntingSpotVisibility.allOn,
+    this.walkInRouteDetached = false,
     required this.createdAt,
     required this.updatedAt,
   }) : parkingPoiId = (parkingPoiId != null && parkingPoiId.trim().isNotEmpty)
@@ -427,6 +428,7 @@ class HuntingSpot extends Equatable {
     List<SpotMeasurement>? measurements,
     List<SpotBallisticSolution>? ballisticSolutions,
     HuntingSpotVisibility? visibility,
+    bool? walkInRouteDetached,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => HuntingSpot(
@@ -443,9 +445,93 @@ class HuntingSpot extends Equatable {
     measurements: measurements ?? this.measurements,
     ballisticSolutions: ballisticSolutions ?? this.ballisticSolutions,
     visibility: visibility ?? this.visibility,
+    walkInRouteDetached:
+        walkInRouteDetached ??
+        (walkInRouteId != null ? false : this.walkInRouteDetached),
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
+
+  /// Combines another spot for the same stand into this one without dropping
+  /// either spot's data. Local choices win when both set the same single value.
+  HuntingSpot mergedWith(HuntingSpot incoming, {DateTime? now}) {
+    if (incoming.standPoiId != standPoiId) {
+      throw ArgumentError('Cannot merge hunting spots for different stands.');
+    }
+
+    String content(Map<String, dynamic> json) {
+      final copy = {...json}
+        ..remove('id')
+        ..remove('profileId');
+      return jsonEncode(copy);
+    }
+
+    List<Map<String, dynamic>> union(
+      List<Map<String, dynamic>> local,
+      List<Map<String, dynamic>> other,
+    ) {
+      final result = [
+        for (final x in local) {...x},
+      ];
+      for (final x in other) {
+        final duplicate = result.any((y) {
+          if (content(y) != content(x)) return false;
+          final yp = y['profileId'], xp = x['profileId'];
+          return yp == xp || yp == null || xp == null;
+        });
+        if (duplicate) continue;
+        final copy = {...x};
+        final stem = copy['id'] as String;
+        var id = stem;
+        var n = 1;
+        while (result.any((y) => y['id'] == id)) {
+          id = '${stem}_$n';
+          n++;
+        }
+        copy['id'] = id;
+        result.add(copy);
+      }
+      return result;
+    }
+
+    final links = <String>{...linkedPoiIds, ...incoming.linkedPoiIds};
+    final parking = parkingPoiId ?? incoming.parkingPoiId;
+    if (incoming.parkingPoiId != null && incoming.parkingPoiId != parking) {
+      // Keep a different incoming parking pin associated with the spot.
+      links.add(incoming.parkingPoiId!);
+    }
+
+    var route = walkInRouteId;
+    if (route == null &&
+        !walkInRouteDetached &&
+        incoming.walkInRouteId != null) {
+      route = incoming.walkInRouteId;
+    }
+
+    final mergedMeasurements = union(
+      [for (final m in measurements) m.toJson()],
+      [for (final m in incoming.measurements) m.toJson()],
+    );
+    final mergedBallistics = union(
+      [for (final m in ballisticSolutions) m.toJson()],
+      [for (final m in incoming.ballisticSolutions) m.toJson()],
+    );
+
+    final merged = copyWith(
+      name: (name != null && name!.trim().isNotEmpty) ? name : incoming.name,
+      parkingPoiId: parking,
+      walkInRouteId: route,
+      linkedPoiIds: links,
+      measurements: [
+        for (final m in mergedMeasurements) SpotMeasurement.fromJson(m),
+      ],
+      ballisticSolutions: [
+        for (final m in mergedBallistics) SpotBallisticSolution.fromJson(m),
+      ],
+    );
+    if (jsonEncode(merged.toJson()) == jsonEncode(toJson())) return this;
+    return merged.copyWith(updatedAt: now ?? DateTime.now());
+  }
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -459,6 +545,7 @@ class HuntingSpot extends Equatable {
     if (ballisticSolutions.isNotEmpty)
       'ballisticSolutions': [for (final s in ballisticSolutions) s.toJson()],
     'visibility': visibility.toJson(),
+    if (walkInRouteDetached) 'walkInRouteDetached': true,
     'createdAt': createdAt.toUtc().toIso8601String(),
     'updatedAt': updatedAt.toUtc().toIso8601String(),
   };
@@ -481,6 +568,7 @@ class HuntingSpot extends Equatable {
     visibility: HuntingSpotVisibility.fromJson(
       (json['visibility'] as Map?)?.cast<String, dynamic>(),
     ),
+    walkInRouteDetached: json['walkInRouteDetached'] as bool? ?? false,
     createdAt: DateTime.parse(json['createdAt'] as String),
     updatedAt: DateTime.parse(json['updatedAt'] as String),
   );
@@ -496,6 +584,7 @@ class HuntingSpot extends Equatable {
     measurements,
     ballisticSolutions,
     visibility,
+    walkInRouteDetached,
     createdAt,
     updatedAt,
   ];

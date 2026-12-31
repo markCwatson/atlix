@@ -167,7 +167,7 @@ extension _MapScreenShare on _MapScreenState {
     switch (choice) {
       case 'spot':
         if (sheet.mounted) Navigator.pop(sheet);
-        final spot = await HuntingSpotService.instance.ensureSpotForStand(poi);
+        final spot = await HuntingSpotService.instance.prepareForSharing(poi);
         if (!mounted || spot == null) return;
         await openShareItems(
           context,

@@ -267,10 +267,12 @@ extension _MapScreenPoi on _MapScreenState {
       await _poiService.update(edited);
     }
     if (StandWindService.isStand(edited)) {
-      await HuntingSpotService.instance.ensureSpotForStand(edited);
-    } else if (StandWindService.isStand(poi)) {
-      await HuntingSpotService.instance.deleteByStandPoiId(edited.id);
+      await HuntingSpotService.instance.runSafely(
+        () => HuntingSpotService.instance.ensureSpotForStand(edited),
+      );
     }
+    // Changing a stand to another type keeps its hunting-spot data, so
+    // changing it back restores measurements, links and ballistics.
     _refreshPoiAnnotations();
   }
 
@@ -347,7 +349,9 @@ extension _MapScreenPoi on _MapScreenState {
 
     await _poiService.save(poi);
     if (StandWindService.isStand(poi)) {
-      await HuntingSpotService.instance.ensureSpotForStand(poi);
+      await HuntingSpotService.instance.runSafely(
+        () => HuntingSpotService.instance.ensureSpotForStand(poi),
+      );
     }
     await _addPoiAnnotation(poi);
     if (_standWindConesEnabled && StandWindService.isStand(poi)) {
@@ -383,13 +387,9 @@ extension _MapScreenPoi on _MapScreenState {
   Future<void> _loadSavedPois() async {
     final gen = _poiPinGen[this] ?? 0;
     final pois = await _poiService.loadAll();
-    final routes = mounted
-        ? context.read<GpxRouteCubit>().state.routes
-        : const <GpxRoute>[];
     unawaited(
-      HuntingSpotService.instance.migrateExistingStands(
-        pois: pois,
-        routes: routes,
+      HuntingSpotService.instance.runSafely(
+        HuntingSpotService.instance.syncFromStorage,
       ),
     );
     for (final poi in pois) {
@@ -494,7 +494,9 @@ extension _MapScreenPoi on _MapScreenState {
         onDelete: () async {
           Navigator.pop(ctx);
           await _poiService.delete(poi.id);
-          await HuntingSpotService.instance.pruneDeletedPoi(poi.id);
+          await HuntingSpotService.instance.runSafely(
+            () => HuntingSpotService.instance.pruneDeletedPoi(poi.id),
+          );
           if (mounted && _standWindConesEnabled) {
             unawaited(_refreshStandWindCones());
           }

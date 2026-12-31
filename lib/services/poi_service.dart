@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 
 import '../models/poi.dart';
+import 'hunting_spot_service.dart';
 import 'saved_photo_store.dart';
 
 /// Persists point-of-interest pins using Hive.
@@ -187,14 +188,17 @@ class PoiService {
   }
 
   /// Delete a POI by ID.
-  Future<void> delete(String id) async {
-    final all = await loadAll();
-    final match = all.where((p) => p.id == id).firstOrNull;
-    if (match != null) await deletePhotos(match.photoPaths);
-    all.removeWhere((p) => p.id == id);
-    await _saveAll(all);
-  }
-
+  Future<void> delete(String id) =>
+      HuntingSpotService.instance.synchronized(() async {
+        final all = await loadAll();
+        final match = all.where((p) => p.id == id).firstOrNull;
+        if (match != null) await deletePhotos(match.photoPaths);
+        all.removeWhere((p) => p.id == id);
+        await _saveAll(all);
+        await HuntingSpotService.instance.runSafely(
+          () => HuntingSpotService.instance.pruneDeletedPoi(id),
+        );
+      });
 
   /// Bulk-move all waypoints whose ids are in [ids] to [folderId]
   /// (or Unfiled when [folderId] is null). Single atomic Hive write.

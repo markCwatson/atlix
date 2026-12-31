@@ -73,7 +73,13 @@ void decodeKeyedValue(String domainId, String key, Object? value) {
       CampingTrip.fromJson((value as Map).cast<String, dynamic>());
     case 'hunting_spots':
       if (key.isEmpty) throw ArgumentError('empty key');
-      HuntingSpot.fromJson((value as Map).cast<String, dynamic>());
+      final spot = HuntingSpot.fromJson((value as Map).cast<String, dynamic>());
+      if (key != spot.id) {
+        throw ArgumentError('hunting spot key does not match its id');
+      }
+      if (spot.standPoiId.trim().isEmpty) {
+        throw ArgumentError('hunting spot has no stand');
+      }
     default:
       throw ArgumentError('unknown keyed domain $domainId');
   }

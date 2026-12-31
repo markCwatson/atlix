@@ -1,3 +1,9 @@
+import 'dart:convert';
+
+import 'package:atlix/models/waypoint_folder.dart';
+import 'package:atlix/services/backup/backup_validation.dart';
+import 'package:atlix/services/waypoint_folder_service.dart';
+
 import 'dart:io';
 
 import 'package:atlix/models/gpx_route.dart';
@@ -61,68 +67,71 @@ void main() {
   });
 
   group('HuntingSpot model', () {
-    test('JSON round-trip preserves all fields and normalizes linkedPoiIds', () {
-      final spot = HuntingSpot(
-        id: 'spot_1',
-        standPoiId: 'stand_1',
-        name: 'Oak Ridge',
-        parkingPoiId: 'park_1',
-        walkInRouteId: 'route_1',
-        linkedPoiIds: const ['cam_1', 'stand_1', 'cam_1', '  ', 'scrape_1'],
-        measurements: [
-          SpotMeasurement(
-            id: 'm1',
-            label: 'To food plot',
-            points: const [
-              SpotPoint(lat: 44.65, lon: -63.57, elevationMeters: 120),
-              SpotPoint(lat: 44.651, lon: -63.569, elevationMeters: 125),
-            ],
-            totalMeters: 138.4,
-            bearingDeg: 42.5,
-            createdAt: DateTime.utc(2026, 10, 2),
-          ),
-        ],
-        ballisticSolutions: [
-          SpotBallisticSolution(
-            id: 'b1',
-            label: 'Ridge crossing',
-            rifleName: '.308 Win 168gr',
-            profileId: 'local_rifle_1',
-            rangeYards: 225,
-            shotAngleDeg: -4.5,
-            dropInches: -4.8,
-            dropMoa: 2.04,
-            dropClicks: 8,
-            windDriftInches: 3.1,
-            windDriftMoa: 1.32,
-            windDriftClicks: 5,
-            headwindMph: 2.0,
-            crosswindMph: 8.5,
-            velocityAtTargetFps: 2340,
-            energyAtTargetFtLbs: 2042,
-            timeOfFlightSec: 0.28,
-            shooterLat: 44.65,
-            shooterLon: -63.57,
-            targetLat: 44.652,
-            targetLon: -63.568,
-            createdAt: DateTime.utc(2026, 10, 3),
-          ),
-        ],
-        visibility: HuntingSpotVisibility.allOn.copyWith(showParking: false),
-        createdAt: DateTime.utc(2026, 10, 1),
-        updatedAt: DateTime.utc(2026, 10, 3),
-      );
+    test(
+      'JSON round-trip preserves all fields and normalizes linkedPoiIds',
+      () {
+        final spot = HuntingSpot(
+          id: 'spot_1',
+          standPoiId: 'stand_1',
+          name: 'Oak Ridge',
+          parkingPoiId: 'park_1',
+          walkInRouteId: 'route_1',
+          linkedPoiIds: const ['cam_1', 'stand_1', 'cam_1', '  ', 'scrape_1'],
+          measurements: [
+            SpotMeasurement(
+              id: 'm1',
+              label: 'To food plot',
+              points: const [
+                SpotPoint(lat: 44.65, lon: -63.57, elevationMeters: 120),
+                SpotPoint(lat: 44.651, lon: -63.569, elevationMeters: 125),
+              ],
+              totalMeters: 138.4,
+              bearingDeg: 42.5,
+              createdAt: DateTime.utc(2026, 10, 2),
+            ),
+          ],
+          ballisticSolutions: [
+            SpotBallisticSolution(
+              id: 'b1',
+              label: 'Ridge crossing',
+              rifleName: '.308 Win 168gr',
+              profileId: 'local_rifle_1',
+              rangeYards: 225,
+              shotAngleDeg: -4.5,
+              dropInches: -4.8,
+              dropMoa: 2.04,
+              dropClicks: 8,
+              windDriftInches: 3.1,
+              windDriftMoa: 1.32,
+              windDriftClicks: 5,
+              headwindMph: 2.0,
+              crosswindMph: 8.5,
+              velocityAtTargetFps: 2340,
+              energyAtTargetFtLbs: 2042,
+              timeOfFlightSec: 0.28,
+              shooterLat: 44.65,
+              shooterLon: -63.57,
+              targetLat: 44.652,
+              targetLon: -63.568,
+              createdAt: DateTime.utc(2026, 10, 3),
+            ),
+          ],
+          visibility: HuntingSpotVisibility.allOn.copyWith(showParking: false),
+          createdAt: DateTime.utc(2026, 10, 1),
+          updatedAt: DateTime.utc(2026, 10, 3),
+        );
 
-      expect(spot.linkedPoiIds, ['cam_1', 'scrape_1']);
-      expect(spot.visibility.allVisible, isFalse);
-      expect(spot.visibility.anyVisible, isTrue);
-      expect(HuntingSpotVisibility.allOn.allVisible, isTrue);
-      expect(HuntingSpotVisibility.allOff.anyVisible, isFalse);
+        expect(spot.linkedPoiIds, ['cam_1', 'scrape_1']);
+        expect(spot.visibility.allVisible, isFalse);
+        expect(spot.visibility.anyVisible, isTrue);
+        expect(HuntingSpotVisibility.allOn.allVisible, isTrue);
+        expect(HuntingSpotVisibility.allOff.anyVisible, isFalse);
 
-      final roundTrip = HuntingSpot.fromJson(spot.toJson());
-      expect(roundTrip, spot);
-      expect(roundTrip.ballisticSolutions.single.hasMapCoordinates, isTrue);
-    });
+        final roundTrip = HuntingSpot.fromJson(spot.toJson());
+        expect(roundTrip, spot);
+        expect(roundTrip.ballisticSolutions.single.hasMapCoordinates, isTrue);
+      },
+    );
   });
 
   group('HuntingSpotService', () {
@@ -225,7 +234,8 @@ void main() {
       final docs = Directory('${root.path}/Documents')
         ..createSync(recursive: true);
       final tmp = Directory('${root.path}/tmp')..createSync(recursive: true);
-      final support = Directory('${root.path}/support')..createSync(recursive: true);
+      final support = Directory('${root.path}/support')
+        ..createSync(recursive: true);
       final wps = SavedPhotoStore(
         documentsDir: () async => docs,
         tempDir: () async => tmp,
@@ -259,10 +269,19 @@ void main() {
       Hive.init('${devA.path}/hive');
       final svcA = makeService(devA);
       final poiSvcA = PoiService();
-      await poiSvcA.save(_makePoi('stand_1', 'tree_stand', name: 'Oak Stand', goodWinds: ['NW', 'W']));
+      await poiSvcA.save(
+        _makePoi(
+          'stand_1',
+          'tree_stand',
+          name: 'Oak Stand',
+          goodWinds: ['NW', 'W'],
+        ),
+      );
       await poiSvcA.save(_makePoi('park_1', 'parking', name: 'Pullout'));
       await poiSvcA.save(_makePoi('cam_1', 'trail_cam', name: 'South Cam'));
-      await poiSvcA.save(_makePoi('unrelated_1', 'water_source', name: 'Creek'));
+      await poiSvcA.save(
+        _makePoi('unrelated_1', 'water_source', name: 'Creek'),
+      );
       final routeSvcA = GpxRouteService();
       await routeSvcA.save(_makeWalkIn('route_1', targetPoiId: 'stand_1'));
 
@@ -328,7 +347,10 @@ void main() {
       await session.dispose();
 
       expect(result.added['hunting_spots'], 1);
-      expect(result.added['waypoints'], 3); // stand, parking, cam (NOT unrelated_1)
+      expect(
+        result.added['waypoints'],
+        3,
+      ); // stand, parking, cam (NOT unrelated_1)
       expect(result.added['gpx_routes'], 1);
 
       final poisB = await poiSvcB.loadAll();
@@ -340,7 +362,9 @@ void main() {
       expect(importedSpot.name, 'Oak Ridge Spot');
       // Stand ID was remapped to avoid colliding with Device B's 'stand_1'.
       expect(importedSpot.standPoiId, isNot('stand_1'));
-      final importedStand = poisB.firstWhere((p) => p.id == importedSpot.standPoiId);
+      final importedStand = poisB.firstWhere(
+        (p) => p.id == importedSpot.standPoiId,
+      );
       expect(importedStand.name, 'Oak Stand');
       expect(importedStand.goodWinds, ['NW', 'W']);
       expect(importedSpot.parkingPoiId, 'park_1');
@@ -361,4 +385,452 @@ void main() {
       expect(result2.skipped['hunting_spots'], 1);
     });
   });
+
+  group('Review regressions', () {
+    final t0 = DateTime.utc(2026, 10, 1);
+
+    BackupService backups(Directory root) {
+      Directory dir(String name) =>
+          Directory('${root.path}/$name')..createSync(recursive: true);
+      final docs = dir('Documents'), tmp = dir('tmp'), support = dir('support');
+      return BackupService(
+        photos: SavedPhotoStore(
+          documentsDir: () async => docs,
+          tempDir: () async => tmp,
+        ),
+        waypointPhotos: SavedPhotoStore(
+          documentsDir: () async => docs,
+          tempDir: () async => tmp,
+          folder: SavedPhotoStore.waypointFolderName,
+          legacy: SavedPhotoStore.waypointLegacyFolders,
+        ),
+        tempDir: () async => tmp,
+        supportDir: () async => support,
+        kdf: _fastKdf,
+      );
+    }
+
+    HuntingSpot spot(
+      String id,
+      String stand, {
+      String? parking,
+      String? route,
+      List<String> links = const [],
+      List<SpotMeasurement> measurements = const [],
+    }) => HuntingSpot(
+      id: id,
+      standPoiId: stand,
+      parkingPoiId: parking,
+      walkInRouteId: route,
+      linkedPoiIds: links,
+      measurements: measurements,
+      createdAt: t0,
+      updatedAt: t0,
+    );
+
+    SpotMeasurement measurement(String id, double meters) => SpotMeasurement(
+      id: id,
+      points: const [
+        SpotPoint(lat: 44.65, lon: -63.57),
+        SpotPoint(lat: 44.66, lon: -63.57),
+      ],
+      totalMeters: meters,
+      createdAt: t0,
+    );
+
+    test(
+      'sync reads saved routes and chooses a walk-in route deterministically',
+      () async {
+        await PoiService().save(_makePoi('s', 'tree_stand'));
+        final routes = GpxRouteService();
+        await routes.save(
+          _makeWalkIn(
+            'other',
+            targetPoiId: 's',
+          ).copyWith(isWalkIn: false, importedAt: DateTime.utc(2026, 10, 5)),
+        );
+        await routes.save(_makeWalkIn('b', targetPoiId: 's'));
+        await routes.save(_makeWalkIn('a', targetPoiId: 's'));
+
+        final svc = HuntingSpotService.instance;
+        expect(await svc.syncFromStorage(), 1);
+        expect((await svc.getByStandPoiId('s'))!.walkInRouteId, 'a');
+        expect(await svc.syncFromStorage(), 0);
+        expect((await routes.loadAll()).length, 3);
+      },
+    );
+
+    test('cleared walk-in route stays cleared after migration', () async {
+      final stand = _makePoi('s', 'tree_stand');
+      await PoiService().save(stand);
+      await GpxRouteService().save(_makeWalkIn('r', targetPoiId: 's'));
+      final svc = HuntingSpotService.instance;
+      await svc.syncFromStorage();
+      final s = (await svc.getByStandPoiId('s'))!;
+      await svc.setWalkInRoute(s.id, null);
+      await svc.syncFromStorage();
+      await svc.prepareForSharing(stand);
+      expect((await svc.getById(s.id))!.walkInRouteId, isNull);
+
+      await svc.setWalkInRoute(s.id, 'r');
+      expect((await svc.getById(s.id))!.walkInRouteId, 'r');
+      expect((await svc.getById(s.id))!.walkInRouteDetached, isFalse);
+    });
+
+    test(
+      'migration and creation never overwrite a colliding spot id',
+      () async {
+        final svc = HuntingSpotService.instance;
+        final imported = spot('spot_s1', 'different-stand');
+        await svc.save(imported);
+        final box = await Hive.openBox<String>(HuntingSpotService.boxName);
+        await box.put('spot_s2', 'unreadable');
+
+        await svc.migrateExistingStands(pois: [_makePoi('s1', 'tree_stand')]);
+        await svc.ensureSpotForStand(_makePoi('s2', 'blind'));
+
+        expect(await svc.getById('spot_s1'), imported);
+        expect(box.get('spot_s2'), 'unreadable');
+        expect((await svc.getByStandPoiId('s1'))!.id, isNot('spot_s1'));
+        expect((await svc.getByStandPoiId('s2'))!.id, isNot('spot_s2'));
+        await expectLater(svc.save(spot('another', 's1')), throwsStateError);
+        await expectLater(svc.save(spot('spot_s1', 's3')), throwsStateError);
+      },
+    );
+
+    test(
+      'orphan spots stay stored, hidden, and reappear with their stand',
+      () async {
+        final poi = PoiService();
+        final stand = _makePoi('s', 'tree_stand');
+        final park = _makePoi('p', 'parking');
+        await poi.save(stand);
+        await poi.save(park);
+        final svc = HuntingSpotService.instance;
+        final saved = spot('spot_s', 's', parking: 'p');
+        await svc.save(saved);
+
+        // Simulate a restore that has not yet brought the stand back.
+        final pins = await Hive.openBox<String>('poi_pins');
+        final original = pins.get('pins')!;
+        await pins.put('pins', jsonEncode([park.toJson()]));
+        await svc.syncFromStorage();
+        expect(await svc.getById('spot_s'), saved);
+        expect(await svc.loadVisible(), isEmpty);
+        expect(await svc.prepareForSharing(stand), isNull);
+
+        await pins.put('pins', original);
+        await svc.syncFromStorage();
+        expect(await svc.loadVisible(), [saved]);
+      },
+    );
+
+    test('storage-level POI and route deletion prune hunting spots', () async {
+      final poi = PoiService();
+      await poi.save(_makePoi('s', 'tree_stand'));
+      await poi.save(_makePoi('p', 'parking'));
+      await poi.save(_makePoi('l', 'track'));
+      await GpxRouteService().save(_makeWalkIn('r', targetPoiId: 's'));
+      final svc = HuntingSpotService.instance;
+      await svc.save(
+        spot('spot_s', 's', parking: 'p', route: 'r', links: ['l']),
+      );
+
+      await GpxRouteService().delete('r');
+      await poi.delete('p');
+      await poi.delete('l');
+      final after = (await svc.getById('spot_s'))!;
+      expect(after.walkInRouteId, isNull);
+      expect(after.parkingPoiId, isNull);
+      expect(after.linkedPoiIds, isEmpty);
+
+      await poi.delete('s');
+      expect(await svc.loadAll(), isEmpty);
+    });
+
+    test('concurrent edits and migrations keep every change', () async {
+      final svc = HuntingSpotService.instance;
+      final stand = _makePoi('s', 'tree_stand');
+      await Future.wait([
+        svc.migrateExistingStands(pois: [stand]),
+        svc.ensureSpotForStand(stand),
+      ]);
+      final s = (await svc.loadAll()).single;
+      await Future.wait([
+        svc.linkPoi(s.id, 'a'),
+        svc.linkPoi(s.id, 'b'),
+        svc.addMeasurement(s.id, measurement('m', 10)),
+      ]);
+      final after = (await svc.loadAll()).single;
+      expect(after.linkedPoiIds.toSet(), {'a', 'b'});
+      expect(after.measurements.length, 1);
+    });
+
+    test(
+      'hunting spot sharing excludes unrelated folder items and extra routes',
+      () {
+        final folder = WaypointFolder(id: 'f', name: 'Lease', createdAt: t0);
+        final stand = _makePoi('s', 'tree_stand').copyWith(folderId: 'f');
+        final park = _makePoi('p', 'parking').copyWith(folderId: 'f');
+        final linked = _makePoi('l', 'tree_stand').copyWith(folderId: 'f');
+        final privatePin = _makePoi(
+          'private',
+          'tree_stand',
+        ).copyWith(folderId: 'f');
+        Map<String, Object?> route(String id, String target) => {
+          'key': 'route:$id',
+          'value': _makeWalkIn(id, targetPoiId: target).toJson(),
+        };
+        final s = spot('spot_s', 's', parking: 'p', route: 'r', links: ['l']);
+        final all = <String, List<dynamic>>{
+          'waypoint_folders': [folder.toJson()],
+          'waypoints': [
+            stand.toJson(),
+            park.toJson(),
+            linked.toJson(),
+            privatePin.toJson(),
+          ],
+          'gpx_routes': [
+            route('r', 's'),
+            route('extra', 's'),
+            route('linked-extra', 'l'),
+          ],
+          'hunting_spots': [
+            ShareDomains.wrap('hunting_spots', s.id, s.toJson()),
+          ],
+        };
+        Set<String> ids(Map<String, List<dynamic>> out, String d) => {
+          for (final e in out[d] ?? const []) ShareDomains.idOf(d, e),
+        };
+
+        final out = collectShareRecords(
+          all,
+          ShareSelection.of('hunting_spots', [s.id]),
+        );
+        expect(ids(out, 'waypoints'), {'s', 'p', 'l'});
+        expect(ids(out, 'gpx_routes'), {'r'});
+        expect(ids(out, 'waypoint_folders'), {'f'});
+        expect(ids(out, 'hunting_spots'), {s.id});
+
+        final wholeFolder = collectShareRecords(
+          all,
+          ShareSelection.of('waypoint_folders', ['f']),
+        );
+        expect(ids(wholeFolder, 'waypoints'), {'s', 'p', 'l', 'private'});
+
+        final mixed = collectShareRecords(
+          all,
+          const ShareSelection({
+            'hunting_spots': {'spot_s'},
+            'gpx_routes': {'extra'},
+          }),
+        );
+        expect(ids(mixed, 'gpx_routes'), containsAll(['r', 'extra']));
+        expect(ids(mixed, 'waypoints'), isNot(contains('private')));
+      },
+    );
+
+    test(
+      'share import remaps conflicting folders, stands and routes',
+      () async {
+        final svc = backups(hiveDir);
+        final senderFolder = WaypointFolder(
+          id: 'f',
+          name: 'Sender lease',
+          createdAt: t0,
+        );
+        await WaypointFolderService().save(senderFolder);
+        await PoiService().save(
+          _makePoi('s', 'tree_stand', name: 'Sender').copyWith(folderId: 'f'),
+        );
+        await GpxRouteService().save(_makeWalkIn('r', targetPoiId: 's'));
+        await HuntingSpotService.instance.save(
+          spot('sender-spot', 's', route: 'r'),
+        );
+        final file = await svc.export(
+          share: ShareSelection.of('hunting_spots', ['sender-spot']),
+          passphrase: _pass,
+          app: _app,
+          includePhotos: false,
+        );
+
+        await Hive.close();
+        Hive.init('${hiveDir.path}/recipient');
+        final recipient = backups(
+          Directory('${hiveDir.path}/recipient')..createSync(),
+        );
+        final myFolder = WaypointFolder(
+          id: 'f',
+          name: 'My lease',
+          createdAt: t0,
+        );
+        await WaypointFolderService().save(myFolder);
+        await PoiService().save(_makePoi('s', 'tree_stand', name: 'Mine'));
+        await GpxRouteService().save(
+          _makeWalkIn('r', targetPoiId: 's').copyWith(name: 'My route'),
+        );
+        final mine = spot('spot_s', 's', route: 'r');
+        await HuntingSpotService.instance.save(mine);
+
+        var session = await recipient.open(file, _pass);
+        await recipient.importShare(session);
+        await session.dispose();
+
+        final pins = await PoiService().loadAll();
+        final importedPin = pins.singleWhere((p) => p.name == 'Sender');
+        final importedFolder = (await WaypointFolderService().loadAll())
+            .singleWhere((f) => f.name == 'Sender lease');
+        expect(importedPin.id, isNot('s'));
+        expect(importedFolder.id, isNot('f'));
+        expect(importedPin.folderId, importedFolder.id);
+
+        final importedSpot = (await HuntingSpotService.instance.getByStandPoiId(
+          importedPin.id,
+        ))!;
+        final importedRoute = (await GpxRouteService().loadAll()).singleWhere(
+          (r) => r.id == importedSpot.walkInRouteId,
+        );
+        expect(importedRoute.id, isNot('r'));
+        expect(importedRoute.targetPoiId, importedPin.id);
+        expect(await HuntingSpotService.instance.getById('spot_s'), mine);
+
+        session = await recipient.open(file, _pass);
+        final again = await recipient.importShare(session);
+        await session.dispose();
+        expect(again.added.values.every((n) => n == 0), isTrue);
+      },
+    );
+
+    test(
+      'import merges into the existing spot for the same stand once',
+      () async {
+        final svc = backups(hiveDir);
+        final poi = PoiService();
+        await poi.save(_makePoi('s', 'tree_stand'));
+        await poi.save(_makePoi('a', 'track'));
+        await poi.save(_makePoi('b', 'track'));
+        await poi.save(_makePoi('p', 'parking'));
+        final spots = HuntingSpotService.instance;
+        await spots.save(
+          spot(
+            'sender',
+            's',
+            parking: 'p',
+            links: ['b'],
+            measurements: [measurement('m1', 20)],
+          ),
+        );
+        final file = await svc.export(
+          share: ShareSelection.of('hunting_spots', ['sender']),
+          passphrase: _pass,
+          app: _app,
+          includePhotos: false,
+        );
+
+        await spots.delete('sender');
+        final local = spot(
+          'spot_s',
+          's',
+          links: ['a'],
+          measurements: [measurement('m1', 10)],
+        ).copyWith(visibility: HuntingSpotVisibility.allOff);
+        await spots.save(local);
+
+        var session = await svc.open(file, _pass);
+        await svc.importShare(session);
+        await session.dispose();
+        final merged = (await spots.loadAll()).single;
+        expect(merged.id, 'spot_s');
+        expect(merged.standPoiId, 's');
+        expect(merged.parkingPoiId, 'p');
+        expect(merged.linkedPoiIds, ['a', 'b']);
+        expect(merged.measurements.map((m) => m.totalMeters), [10, 20]);
+        expect(merged.measurements.map((m) => m.id).toSet().length, 2);
+        expect(merged.visibility, HuntingSpotVisibility.allOff);
+
+        session = await svc.open(file, _pass);
+        final again = await svc.importShare(session);
+        await session.dispose();
+        expect(again.added['hunting_spots'], 0);
+        expect(await spots.loadAll(), [merged]);
+      },
+    );
+
+    test(
+      'shared spot without its stand never binds to a local stand',
+      () async {
+        final svc = backups(hiveDir);
+        final spots = HuntingSpotService.instance;
+        await PoiService().save(_makePoi('s', 'tree_stand'));
+        final box = await Hive.openBox<String>(HuntingSpotService.boxName);
+        await boxesPut(box, spot('sender', 's'));
+        final pins = await Hive.openBox<String>('poi_pins');
+        final originalPins = pins.get('pins')!;
+        await pins.put('pins', '[]');
+        final file = await svc.export(
+          share: ShareSelection.of('hunting_spots', ['sender']),
+          passphrase: _pass,
+          app: _app,
+          includePhotos: false,
+        );
+        await box.clear();
+        await pins.put('pins', originalPins);
+
+        final session = await svc.open(file, _pass);
+        final result = await svc.importShare(session);
+        await session.dispose();
+        expect(result.added['hunting_spots'] ?? 0, 0);
+        expect(await spots.loadAll(), isEmpty);
+        expect((await PoiService().loadAll()).single.id, 's');
+      },
+    );
+
+    test(
+      'backups reject mismatched hunting spot keys and merge duplicate stands',
+      () async {
+        final svc = backups(hiveDir);
+        await PoiService().save(_makePoi('s', 'tree_stand'));
+        await PoiService().save(_makePoi('a', 'track'));
+        final box = await Hive.openBox<String>(HuntingSpotService.boxName);
+        final incoming = spot('backup-spot', 's', links: ['a']);
+        await box.put('wrong-key', jsonEncode(incoming.toJson()));
+
+        expect(
+          () =>
+              decodeKeyedValue('hunting_spots', 'wrong-key', incoming.toJson()),
+          throwsArgumentError,
+        );
+        decodeKeyedValue('hunting_spots', 'backup-spot', incoming.toJson());
+
+        Future<File> backup() =>
+            svc.export(passphrase: _pass, app: _app, includePhotos: false);
+        final bad = await backup();
+        await expectLater(
+          svc.open(bad, _pass),
+          throwsA(isA<BackupException>()),
+        );
+
+        await box.clear();
+        await box.put(incoming.id, jsonEncode(incoming.toJson()));
+        final good = await backup();
+        await box.clear();
+        await boxesPut(box, spot('spot_s', 's'));
+
+        var session = await svc.open(good, _pass);
+        await svc.apply(session, BackupImportMode.merge);
+        await session.dispose();
+        final merged = (await HuntingSpotService.instance.loadAll()).single;
+        expect(merged.id, 'spot_s');
+        expect(merged.linkedPoiIds, ['a']);
+
+        session = await svc.open(good, _pass);
+        await svc.apply(session, BackupImportMode.replace);
+        await session.dispose();
+        expect(await HuntingSpotService.instance.loadAll(), [incoming]);
+      },
+    );
+  });
 }
+
+Future<void> boxesPut(Box<String> box, HuntingSpot spot) =>
+    box.put(spot.id, jsonEncode(spot.toJson()));
