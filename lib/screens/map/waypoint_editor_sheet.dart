@@ -15,8 +15,15 @@ import '../../services/pin_directions_math.dart';
 import '../../widgets/missing_photo_placeholder.dart';
 import '../../widgets/waypoint_photo_gallery.dart';
 import '../../services/stand_wind_service.dart';
-import '../../widgets/stands/good_wind_picker.dart';
 import 'waypoint_pin_renderer.dart' show kWaypointAccent;
+
+/// Follow-up map action requested from the waypoint editor for a hunting stand.
+enum WaypointEditorAction {
+  save,
+  pickGoodWindsOnMap,
+  setWalkInRoute,
+  setParkingSpot,
+}
 
 /// What the user chose in the Add / Edit Waypoint sheet.
 class WaypointEditResult {
@@ -53,6 +60,9 @@ class WaypointEditResult {
   /// Preferred 8-point compass wind directions (wind FROM) for stand/blind pins.
   final List<String> goodWinds;
 
+  /// Follow-up action requested by the user (defaults to [WaypointEditorAction.save]).
+  final WaypointEditorAction action;
+
   const WaypointEditResult({
     required this.name,
     required this.typeId,
@@ -66,6 +76,7 @@ class WaypointEditResult {
     this.folderId,
     this.tags = const [],
     this.goodWinds = const [],
+    this.action = WaypointEditorAction.save,
   });
 
   /// True when the photo list differs from what the sheet opened with.
@@ -252,9 +263,14 @@ class WaypointEditorSheet extends StatefulWidget {
   /// Existing good wind directions (for stand/blind waypoints).
   final List<String> initialGoodWinds;
 
-  /// Current wind direction (degrees, wind FROM) shown on the good-wind
-  /// compass, or null when no wind is known.
+  /// Current wind direction (degrees, wind FROM), or null when unknown.
   final double? currentWindDirectionDeg;
+
+  /// Name of the walk-in route currently linked to this stand, if any.
+  final String? initialWalkInRouteName;
+
+  /// Name of the parking spot currently linked to this stand, if any.
+  final String? initialParkingName;
 
   const WaypointEditorSheet({
     super.key,
@@ -285,6 +301,8 @@ class WaypointEditorSheet extends StatefulWidget {
     this.suggestedTags = const [],
     this.initialGoodWinds = const [],
     this.currentWindDirectionDeg,
+    this.initialWalkInRouteName,
+    this.initialParkingName,
   });
 
   static const double topBarHeight = 56;
@@ -327,6 +345,8 @@ class WaypointEditorSheet extends StatefulWidget {
     List<String> suggestedTags = const [],
     List<String> initialGoodWinds = const [],
     double? currentWindDirectionDeg,
+    String? initialWalkInRouteName,
+    String? initialParkingName,
   }) {
     return showGeneralDialog<WaypointEditResult>(
       context: context,
@@ -363,6 +383,8 @@ class WaypointEditorSheet extends StatefulWidget {
         suggestedTags: suggestedTags,
         initialGoodWinds: initialGoodWinds,
         currentWindDirectionDeg: currentWindDirectionDeg,
+        initialWalkInRouteName: initialWalkInRouteName,
+        initialParkingName: initialParkingName,
       ),
     );
   }
@@ -430,7 +452,7 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
   late String? _folderId = widget.initialFolderId;
   late final List<String> _tags = [...widget.initialTags];
   final TextEditingController _tagInput = TextEditingController();
-  late List<String> _goodWinds = StandWindService.normalizeGoodWinds(widget.initialGoodWinds);
+  late final List<String> _goodWinds = StandWindService.normalizeGoodWinds(widget.initialGoodWinds);
 
   @override
   void dispose() {
@@ -493,7 +515,7 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
     return '$base · ${context.units.elevation(elev)}';
   }
 
-  void _save() {
+  void _save([WaypointEditorAction action = WaypointEditorAction.save]) {
     final text = _name.text.trim();
     final note = _note.text.trim();
     final newPhotos = [
@@ -517,6 +539,7 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
         folderId: _folderId,
         tags: _tags,
         goodWinds: StandWindService.isStandType(_typeId) ? _goodWinds : const [],
+        action: action,
       ),
     );
   }
@@ -902,11 +925,7 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
                   sliver: SliverToBoxAdapter(
-                    child: GoodWindPicker(
-                      selected: _goodWinds,
-                      currentWindDirectionDeg: widget.currentWindDirectionDeg,
-                      onChanged: (v) => setState(() => _goodWinds = v),
-                    ),
+                    child: _huntingSpotSection(),
                   ),
                 ),
               SliverPadding(
@@ -1182,6 +1201,134 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
 
   /// Horizontal row of colour swatches; the selected one shows a check in
   /// a contrasting colour.
+  Widget _huntingSpotSection() {
+    final windsText = _goodWinds.isEmpty ? 'Not set' : _goodWinds.join(', ');
+    final walkInText =
+        widget.initialWalkInRouteName?.trim().isNotEmpty == true
+        ? widget.initialWalkInRouteName!
+        : 'Not set';
+    final parkingText =
+        widget.initialParkingName?.trim().isNotEmpty == true
+        ? widget.initialParkingName!
+        : 'Not set';
+    return Container(
+      key: const ValueKey('editor-hunting-spot-section'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.forest_outlined, color: Colors.orangeAccent, size: 17),
+              SizedBox(width: 6),
+              Text(
+                'Hunting Spot',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _spotActionRow(
+            buttonKey: const ValueKey('editor-set-good-winds-map'),
+            summaryKey: const ValueKey('editor-good-winds-summary'),
+            icon: Icons.air,
+            title: 'Good Winds',
+            subtitle: windsText,
+            buttonLabel: _goodWinds.isEmpty ? 'Set on map' : 'Edit on map',
+            onPressed: () => _save(WaypointEditorAction.pickGoodWindsOnMap),
+          ),
+          const Divider(color: Colors.white12, height: 18),
+          _spotActionRow(
+            buttonKey: const ValueKey('editor-set-walk-in'),
+            summaryKey: const ValueKey('editor-walk-in-summary'),
+            icon: Icons.route,
+            title: 'Walk-in Route',
+            subtitle: walkInText,
+            buttonLabel: widget.initialWalkInRouteName == null ? 'Set' : 'Change',
+            onPressed: () => _save(WaypointEditorAction.setWalkInRoute),
+          ),
+          const Divider(color: Colors.white12, height: 18),
+          _spotActionRow(
+            buttonKey: const ValueKey('editor-set-parking'),
+            summaryKey: const ValueKey('editor-parking-summary'),
+            icon: Icons.local_parking,
+            title: 'Parking Spot',
+            subtitle: parkingText,
+            buttonLabel: widget.initialParkingName == null ? 'Set' : 'Change',
+            onPressed: () => _save(WaypointEditorAction.setParkingSpot),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _spotActionRow({
+    required Key buttonKey,
+    required Key summaryKey,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required String buttonLabel,
+    required VoidCallback onPressed,
+  }) {
+    return Row(
+      children: [
+        Icon(icon, color: Colors.white70, size: 18),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                subtitle,
+                key: summaryKey,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white60, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        OutlinedButton(
+          key: buttonKey,
+          onPressed: onPressed,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Colors.orangeAccent,
+            side: const BorderSide(color: Colors.orangeAccent),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            minimumSize: const Size(0, 34),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: Text(
+            buttonLabel,
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _colorSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

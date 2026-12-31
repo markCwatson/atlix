@@ -444,7 +444,7 @@ extension _MapScreenStandWind on _MapScreenState {
             MapAnimationOptions(duration: 600),
           );
         },
-        onEditGoodWinds: (stand) => unawaited(_editWaypoint(stand)),
+        onEditGoodWinds: (stand) => unawaited(_startGoodWindMapPicker(stand)),
       ),
     );
   }
@@ -554,6 +554,22 @@ extension _MapScreenStandWind on _MapScreenState {
             spacing: 8,
             runSpacing: 6,
             children: [
+              OutlinedButton.icon(
+                key: const ValueKey('stand-detail-set-good-winds-map'),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  unawaited(_startGoodWindMapPicker(poi));
+                },
+                icon: const Icon(Icons.air, size: 15),
+                label: Text(
+                  goodWinds.isEmpty ? 'Set Good Winds' : 'Edit Good Winds',
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.greenAccent,
+                  side: const BorderSide(color: Colors.white24),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
               OutlinedButton.icon(
                 onPressed: () {
                   Navigator.of(context).pop();
