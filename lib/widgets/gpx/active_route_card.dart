@@ -41,6 +41,12 @@ class ActiveRouteCard extends StatefulWidget {
   /// Starts editing this route (split segments). Null hides the edit button.
   final VoidCallback? onEdit;
 
+  /// Pre-dawn red-light night-vision palette for following in the dark.
+  final bool nightMode;
+
+  /// Toggles red-light night mode on/off.
+  final VoidCallback? onToggleNightMode;
+
   /// How far from the line the user can be and still count as following.
   static const followRadiusMeters = 250.0;
 
@@ -58,6 +64,8 @@ class ActiveRouteCard extends StatefulWidget {
     this.following = false,
     this.onStopFollowing,
     this.onEdit,
+    this.nightMode = false,
+    this.onToggleNightMode,
   });
 
   @override
@@ -67,6 +75,7 @@ class ActiveRouteCard extends StatefulWidget {
 class _ActiveRouteCardState extends State<ActiveRouteCard> {
   late RouteProfile _profile;
   RouteProgress? _progress;
+  RouteProgress? _rawProgress;
   bool _expanded = false;
   Timer? _timer;
 
@@ -106,8 +115,12 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
     final next = following ? p : null;
     if (!mounted) return;
     if (next?.distanceAlongMeters.round() !=
-        _progress?.distanceAlongMeters.round()) {
-      setState(() => _progress = next);
+            _progress?.distanceAlongMeters.round() ||
+        p?.offRouteMeters.round() != _rawProgress?.offRouteMeters.round()) {
+      setState(() {
+        _progress = next;
+        _rawProgress = p;
+      });
     }
   }
 
@@ -118,9 +131,17 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
     final summary = p != null
         ? '${formatRouteDistance(p.distanceToGoMeters, units)} to go'
         : formatRouteDistance(_profile.totalDistanceMeters, units);
+    final night = widget.nightMode;
+    final showWalkInBar = night || widget.route.isWalkIn;
     return Material(
-      color: Colors.black87,
-      borderRadius: BorderRadius.circular(12),
+      key: night ? const Key('active-route-night-surface') : null,
+      color: night ? const Color(0xF00A0000) : Colors.black87,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: night
+            ? const BorderSide(color: Color(0xFFB71C1C), width: 1.2)
+            : BorderSide.none,
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: () => setState(() => _expanded = !_expanded),
@@ -143,6 +164,7 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _header(summary, c.maxWidth, hideEdit: editInBody),
+                      if (showWalkInBar) _walkInStatusBar(units),
                       if (_expanded) ...[
                         if (editInBody) _editInBody(),
                         ..._details(p, units),
@@ -190,8 +212,98 @@ class _ActiveRouteCardState extends State<ActiveRouteCard> {
         ),
       ),
       const SizedBox(height: 4),
+      if (widget.onToggleNightMode != null && !widget.nightMode && !widget.route.isWalkIn)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const Key('route-night-mode-toggle'),
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFFFF5252),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: const Icon(Icons.nightlight_round, size: 15),
+            label: const Text('Red-light night mode', style: TextStyle(fontSize: 12)),
+            onPressed: widget.onToggleNightMode,
+          ),
+        ),
       _downloadRow(),
     ];
+  }
+
+  Widget _walkInStatusBar(Units units) {
+    final night = widget.nightMode;
+    final raw = _rawProgress;
+    final offMeters = raw?.offRouteMeters;
+    final isOff = offMeters != null && offMeters > 25;
+    final offText = offMeters == null
+        ? 'Waiting for GPS'
+        : isOff
+        ? 'Off route · ${formatRouteDistance(offMeters, units)}'
+        : 'On route';
+    final statusColor = night
+        ? (isOff ? const Color(0xFFFF5252) : const Color(0xFFD32F2F))
+        : (isOff ? Colors.amberAccent : Colors.tealAccent);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 0, 6, 6),
+      child: Row(
+        children: [
+          Icon(
+            isOff ? Icons.warning_amber_rounded : Icons.navigation_outlined,
+            size: 14,
+            color: statusColor,
+          ),
+          const SizedBox(width: 5),
+          Expanded(
+            child: Text(
+              offText,
+              key: const Key('route-off-route-readout'),
+              style: TextStyle(
+                color: statusColor,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (widget.onToggleNightMode != null)
+            InkWell(
+              key: const Key('route-night-mode-toggle'),
+              borderRadius: BorderRadius.circular(10),
+              onTap: widget.onToggleNightMode,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: night
+                      ? const Color(0xFF7F0000)
+                      : Colors.white12,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      night ? Icons.wb_sunny_outlined : Icons.nightlight_round,
+                      size: 12,
+                      color: night ? const Color(0xFFFF8A80) : Colors.white70,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      night ? 'Night ON' : 'Night',
+                      style: TextStyle(
+                        color: night ? const Color(0xFFFF8A80) : Colors.white70,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   static const _nameStyle = TextStyle(

@@ -51,7 +51,9 @@ class RouteBuilderPanel extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      c.tripName != null
+                      c.targetPoiName != null
+                          ? 'Walk-in · ${c.targetPoiName}'
+                          : c.tripName != null
                           ? 'Plan route · ${c.tripName}'
                           : 'Plan route',
                       style: const TextStyle(

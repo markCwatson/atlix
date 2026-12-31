@@ -48,6 +48,8 @@ class MeasureController extends ChangeNotifier {
   MeasureMode _mode = MeasureMode.measure;
   String? _tripId;
   String? _tripName;
+  String? _targetPoiId;
+  String? _targetPoiName;
   int? _selected;
   bool _selectingPoint = false;
 
@@ -58,6 +60,10 @@ class MeasureController extends ChangeNotifier {
   /// Trip the planned route will be added to, if launched from a trip.
   String? get tripId => _tripId;
   String? get tripName => _tripName;
+
+  /// Stand/waypoint this planned walk-in route leads to, if any.
+  String? get targetPoiId => _targetPoiId;
+  String? get targetPoiName => _targetPoiName;
 
   /// Index of the vertex picked for moving / deleting, or null.
   int? get selectedIndex => _selected;
@@ -129,14 +135,42 @@ class MeasureController extends ChangeNotifier {
     MeasureMode mode = MeasureMode.measure,
     String? tripId,
     String? tripName,
+    String? targetPoiId,
+    String? targetPoiName,
+    Iterable<GpxPoint>? initialPoints,
   }) {
     _entries.clear();
     _active = true;
     _mode = mode;
     _tripId = tripId;
     _tripName = tripName;
+    _targetPoiId = targetPoiId;
+    _targetPoiName = targetPoiName;
     _selected = null;
     _selectingPoint = false;
+    if (initialPoints != null) {
+      for (final p in initialPoints) {
+        final entry = _Entry(_nextId++, MeasurePoint(p.lat, p.lon));
+        if (p.elevationMeters != null) {
+          entry.elevation = p.elevationMeters;
+        }
+        _entries.add(entry);
+      }
+      // Look up elevation for endpoints/key vertices when missing (throttled
+      // to avoid flooding online lookups on dense walking polylines).
+      final missing = [for (final e in _entries) if (e.elevation == null) e];
+      if (missing.length <= 25) {
+        for (final e in missing) {
+          _fetchElevation(e);
+        }
+      } else {
+        final step = (missing.length / 20).ceil();
+        for (var i = 0; i < missing.length; i += step) {
+          _fetchElevation(missing[i]);
+        }
+        if (missing.last.elevation == null) _fetchElevation(missing.last);
+      }
+    }
     _notify();
   }
 
@@ -154,6 +188,8 @@ class MeasureController extends ChangeNotifier {
     _mode = MeasureMode.measure;
     _tripId = null;
     _tripName = null;
+    _targetPoiId = null;
+    _targetPoiName = null;
     _selected = null;
     _selectingPoint = false;
     _notify();
@@ -342,6 +378,8 @@ class MeasureController extends ChangeNotifier {
       description: 'Planned in Atlix',
       segments: [gpxPoints],
       importedAt: now,
+      targetPoiId: _targetPoiId,
+      isWalkIn: _targetPoiId != null,
     );
   }
 

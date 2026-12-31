@@ -8,6 +8,10 @@ import '../blocs/hike_calorie_prefs_cubit.dart';
 import '../blocs/units_cubit.dart';
 import '../models/hike_calorie_profile.dart';
 import '../models/hike_track.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../blocs/gpx_route_cubit.dart';
+import '../services/gpx/backtrack_route.dart';
 import '../services/gpx/gpx_files.dart';
 import '../services/hike_calorie_calculator.dart';
 import '../services/scale_bar_units.dart';
@@ -361,6 +365,34 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
                       onShown: () =>
                           Navigator.of(context).popUntil((r) => r.isFirst),
                     ),
+                    if (_track.points.length >= 2) ...[
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        key: const Key('hike-backtrack-btn'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.deepOrangeAccent,
+                          side: const BorderSide(color: Colors.deepOrangeAccent),
+                          minimumSize: const Size(double.infinity, 46),
+                        ),
+                        icon: const Icon(Icons.u_turn_left),
+                        label: const Text('Back-Track Out'),
+                        onPressed: () async {
+                          final route = BacktrackRoute.fromHike(_track);
+                          if (route == null) return;
+                          GpxRouteCubit? cubit;
+                          try {
+                            cubit = context.read<GpxRouteCubit>();
+                          } catch (_) {
+                            cubit = null;
+                          }
+                          if (cubit == null) return;
+                          await cubit.saveRoute(route, activate: true);
+                          if (context.mounted) {
+                            Navigator.of(context).popUntil((r) => r.isFirst);
+                          }
+                        },
+                      ),
+                    ],
                   ],
 
                   if (widget.viewOnly)

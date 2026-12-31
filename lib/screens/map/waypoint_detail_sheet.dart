@@ -63,6 +63,15 @@ class WaypointDetailSheet extends StatelessWidget {
   final String? folderName;
   final Color? folderColor;
 
+  /// Walk-in route action (follow saved walk-in route or plan a new one).
+  final VoidCallback? onWalkInRoute;
+
+  /// Name of an already-saved walk-in route linked to this waypoint, if any.
+  final String? savedWalkInRouteName;
+
+  /// Plan a brand-new walk-in route when one already exists.
+  final VoidCallback? onPlanNewWalkInRoute;
+
   /// Defaults to popping the sheet.
   final VoidCallback? onClose;
 
@@ -82,6 +91,9 @@ class WaypointDetailSheet extends StatelessWidget {
     this.onPhotoTapAt,
     this.folderName,
     this.folderColor,
+    this.onWalkInRoute,
+    this.savedWalkInRouteName,
+    this.onPlanNewWalkInRoute,
     this.onClose,
   });
 
@@ -345,6 +357,28 @@ class WaypointDetailSheet extends StatelessWidget {
         onTap: onChangePhoto,
       ),
       const SizedBox(height: 8),
+      if (onWalkInRoute != null) ...[
+        _actionButton(
+          key: const ValueKey('waypoint-walk-in-btn'),
+          icon: Icons.hiking,
+          label: savedWalkInRouteName != null
+              ? 'Follow Walk-In Route'
+              : 'Plan Walk-In Route',
+          color: Colors.deepOrangeAccent,
+          onTap: onWalkInRoute!,
+        ),
+        const SizedBox(height: 10),
+        if (savedWalkInRouteName != null && onPlanNewWalkInRoute != null) ...[
+          _actionButton(
+            key: const ValueKey('waypoint-plan-new-walk-in-btn'),
+            icon: Icons.edit_road,
+            label: 'Plan New Walk-In Route',
+            color: Colors.amberAccent,
+            onTap: onPlanNewWalkInRoute!,
+          ),
+          const SizedBox(height: 10),
+        ],
+      ],
       _actionButton(
         icon: Icons.directions,
         label: 'Get Directions',
@@ -371,12 +405,14 @@ class WaypointDetailSheet extends StatelessWidget {
   }
 
   Widget _actionButton({
+    Key? key,
     required IconData icon,
     required String label,
     required Color color,
     required VoidCallback onTap,
   }) {
     return SizedBox(
+      key: key,
       width: double.infinity,
       height: 48,
       child: ElevatedButton.icon(

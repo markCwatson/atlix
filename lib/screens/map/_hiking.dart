@@ -151,6 +151,9 @@ extension _MapScreenHiking on _MapScreenState {
         context,
         isRecording: true,
         caloriesKcal: hikeState.caloriesKcal,
+        onBacktrack: hikeState.points.length >= 2
+            ? () => _startBacktrackFromPoints(hikeState.points)
+            : null,
         onPause: cubit.pause,
         onStop: cubit.stop,
       );
@@ -162,6 +165,9 @@ extension _MapScreenHiking on _MapScreenState {
         context,
         isRecording: false,
         caloriesKcal: hikeState.caloriesKcal,
+        onBacktrack: hikeState.points.length >= 2
+            ? () => _startBacktrackFromPoints(hikeState.points)
+            : null,
         onResume: () {
           _stopPositionStream();
           cubit.resume();
@@ -271,10 +277,23 @@ extension _MapScreenHiking on _MapScreenState {
     return ok ?? false;
   }
 
+  Future<void> _startBacktrackFromPoints(List<HikePoint> points) async {
+    final route = BacktrackRoute.fromPoints(points);
+    if (route == null || !mounted) return;
+    await context.read<GpxRouteCubit>().saveRoute(route, activate: true);
+    if (mounted) {
+      AppNotification.success(
+        context,
+        'Back-track route ready. Follow the line out to your starting point.',
+      );
+    }
+  }
+
   void _showHikeControlSheet(
     BuildContext context, {
     required bool isRecording,
     required double caloriesKcal,
+    VoidCallback? onBacktrack,
     VoidCallback? onPause,
     VoidCallback? onResume,
     required VoidCallback onStop,
@@ -344,6 +363,17 @@ extension _MapScreenHiking on _MapScreenState {
                 ),
               ),
               const SizedBox(height: 14),
+              if (onBacktrack != null)
+                _hikeActionTile(
+                  icon: Icons.u_turn_left,
+                  label: 'Back-Track Out',
+                  color: Colors.deepOrangeAccent,
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _closeMapMenu();
+                    onBacktrack();
+                  },
+                ),
               if (isRecording && onPause != null)
                 _hikeActionTile(
                   icon: Icons.pause,

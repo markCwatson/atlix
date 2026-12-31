@@ -392,12 +392,33 @@ extension _MapScreenPoi on _MapScreenState {
       folder = folders.where((f) => f.id == poi.folderId).firstOrNull;
     }
     if (!mounted) return;
+    final savedWalkIn = context
+        .read<GpxRouteCubit>()
+        .state
+        .routes
+        .where((r) => r.targetPoiId == poi.id)
+        .firstOrNull;
     showWaypointDetailSheet<void>(
       context,
       builder: (ctx) => WaypointDetailSheet(
         poi: poi,
         folderName: folder?.name,
         folderColor: folder?.color,
+        savedWalkInRouteName: savedWalkIn?.name,
+        onWalkInRoute: () {
+          Navigator.pop(ctx);
+          if (savedWalkIn != null) {
+            context.read<GpxRouteCubit>().activate(savedWalkIn.id);
+          } else {
+            unawaited(_planWalkInRouteTo(poi));
+          }
+        },
+        onPlanNewWalkInRoute: savedWalkIn == null
+            ? null
+            : () {
+                Navigator.pop(ctx);
+                unawaited(_planWalkInRouteTo(poi));
+              },
         timestampLabel: _formatTimestamp(poi.timestamp),
         backcountrySection: _pinBackcountrySection(ctx, poi),
         onPhotoTapAt: poi.photoPaths.isEmpty
@@ -536,6 +557,50 @@ extension _MapScreenPoi on _MapScreenState {
     await _waypointFolderService.save(folder);
     _waypointFolderCache[this] = await _waypointFolderService.loadAll();
     return folder;
+  }
+
+  /// Plans a walk-in route to [stand]: uses Mapbox walking directions online
+  /// where trail/road data exists and appends the final woods leg, or falls
+  /// back to a direct woods line offline. Opens the Route Builder so the user
+  /// can adjust vertices by hand and save the route to the stand.
+  Future<void> _planWalkInRouteTo(Poi stand) async {
+    _closeMapMenu();
+    _cancelPoiMove();
+    final fromLat = _effectiveLat;
+    final fromLon = _effectiveLon;
+    if (fromLat == null || fromLon == null) {
+      _hikerTools.measure.start(
+        mode: MeasureMode.plan,
+        targetPoiId: stand.id,
+        targetPoiName: stand.displayName,
+        initialPoints: [GpxPoint(lat: stand.latitude, lon: stand.longitude)],
+      );
+      if (mounted) {
+        AppNotification.info(
+          context,
+          'Tap the map to draw your walk-in route to ${stand.displayName}.',
+        );
+      }
+      return;
+    }
+    final plan = await WalkInRoutePlanner.buildRoute(
+      fromLat: fromLat,
+      fromLon: fromLon,
+      stand: stand,
+    );
+    if (!mounted) return;
+    _hikerTools.measure.start(
+      mode: MeasureMode.plan,
+      targetPoiId: stand.id,
+      targetPoiName: stand.displayName,
+      initialPoints: plan.points,
+    );
+    AppNotification.info(
+      context,
+      plan.usedWalkingDirections
+          ? 'Trail walk-in ready for ${stand.displayName}. Tap or long-press points to adjust, then Save.'
+          : 'Offline woods route ready for ${stand.displayName}. Tap the map to shape your path, then Save.',
+    );
   }
 
   Future<void> _applyWaypointFilter(WaypointMapFilter filter) async {

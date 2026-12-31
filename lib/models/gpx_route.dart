@@ -96,6 +96,12 @@ class GpxRoute extends Equatable {
   final List<GpxWaypoint> waypoints;
   final DateTime importedAt;
 
+  /// Optional waypoint/stand id this walk-in route leads to.
+  final String? targetPoiId;
+
+  /// True for pre-dawn stand walk-in routes.
+  final bool isWalkIn;
+
   const GpxRoute({
     required this.id,
     required this.name,
@@ -103,6 +109,8 @@ class GpxRoute extends Equatable {
     required this.segments,
     this.waypoints = const [],
     required this.importedAt,
+    this.targetPoiId,
+    this.isWalkIn = false,
   });
 
   /// All segment points in order (segments joined end to end).
@@ -115,14 +123,19 @@ class GpxRoute extends Equatable {
     String? name,
     DateTime? importedAt,
     List<List<GpxPoint>>? segments,
+    String? targetPoiId,
+    bool clearTargetPoi = false,
+    bool? isWalkIn,
   }) => GpxRoute(
     id: id ?? this.id,
     name: name ?? this.name,
     description: description,
     segments: segments ?? this.segments,
-        waypoints: waypoints,
-        importedAt: importedAt ?? this.importedAt,
-      );
+    waypoints: waypoints,
+    importedAt: importedAt ?? this.importedAt,
+    targetPoiId: clearTargetPoi ? null : (targetPoiId ?? this.targetPoiId),
+    isWalkIn: isWalkIn ?? this.isWalkIn,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -133,6 +146,8 @@ class GpxRoute extends Equatable {
     ],
     'waypoints': [for (final w in waypoints) w.toJson()],
     'importedAt': importedAt.toIso8601String(),
+    if (targetPoiId != null) 'targetPoiId': targetPoiId,
+    if (isWalkIn) 'isWalkIn': true,
   };
 
   factory GpxRoute.fromJson(Map<String, dynamic> json) => GpxRoute(
@@ -151,10 +166,19 @@ class GpxRoute extends Equatable {
         GpxWaypoint.fromJson((w as Map).cast<String, dynamic>()),
     ],
     importedAt: DateTime.parse(json['importedAt'] as String),
+    targetPoiId: json['targetPoiId'] as String?,
+    isWalkIn: json['isWalkIn'] == true,
   );
 
   // Segments are left out on purpose: comparing thousands of points on
   // every state change is wasteful, and an id's geometry never changes.
   @override
-  List<Object?> get props => [id, name, description, importedAt];
+  List<Object?> get props => [
+    id,
+    name,
+    description,
+    importedAt,
+    targetPoiId,
+    isWalkIn,
+  ];
 }
