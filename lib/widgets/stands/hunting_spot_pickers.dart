@@ -19,8 +19,9 @@ Future<HuntingSpot?> showHuntingSpotPickerSheet(
   final spotsSvc = spotService ?? HuntingSpotService.instance;
   final poisSvc = poiService ?? PoiService();
   final pois = await poisSvc.loadAll();
-  await spotsSvc.migrateExistingStands(pois: pois);
-  final spots = await spotsSvc.loadAll();
+  await spotsSvc.syncFromStorage();
+  // Only spots whose stand still exists and is a stand (orphans stay hidden).
+  final spots = await spotsSvc.loadVisible(pois: pois);
   if (!context.mounted) return null;
 
   final poiById = {for (final p in pois) p.id: p};
@@ -405,17 +406,51 @@ Future<String?> showSaveToSpotLabelDialog(
   BuildContext context, {
   required String title,
   required String defaultLabel,
-}) async {
-  final controller = TextEditingController(text: defaultLabel);
-  final result = await showDialog<String>(
+}) {
+  return showDialog<String>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) =>
+        _SaveToSpotLabelDialog(title: title, defaultLabel: defaultLabel),
+  );
+}
+
+class _SaveToSpotLabelDialog extends StatefulWidget {
+  final String title;
+  final String defaultLabel;
+
+  const _SaveToSpotLabelDialog({required this.title, required this.defaultLabel});
+
+  @override
+  State<_SaveToSpotLabelDialog> createState() => _SaveToSpotLabelDialogState();
+}
+
+class _SaveToSpotLabelDialogState extends State<_SaveToSpotLabelDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.defaultLabel,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final t = _controller.text.trim();
+    Navigator.pop(context, t.isEmpty ? widget.defaultLabel : t);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
       backgroundColor: Colors.grey[900],
-      title: Text(title, style: const TextStyle(color: Colors.white)),
+      title: Text(widget.title, style: const TextStyle(color: Colors.white)),
       content: TextField(
         key: const ValueKey('save-to-spot-label-field'),
-        controller: controller,
+        controller: _controller,
         autofocus: true,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _submit(),
         style: const TextStyle(color: Colors.white),
         decoration: const InputDecoration(
           labelText: 'Label',
@@ -432,7 +467,7 @@ Future<String?> showSaveToSpotLabelDialog(
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(ctx),
+          onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
         ElevatedButton(
@@ -441,15 +476,10 @@ Future<String?> showSaveToSpotLabelDialog(
             backgroundColor: Colors.orangeAccent,
             foregroundColor: Colors.black,
           ),
-          onPressed: () {
-            final t = controller.text.trim();
-            Navigator.pop(ctx, t.isEmpty ? defaultLabel : t);
-          },
+          onPressed: _submit,
           child: const Text('Save'),
         ),
       ],
-    ),
-  );
-  controller.dispose();
-  return result;
+    );
+  }
 }

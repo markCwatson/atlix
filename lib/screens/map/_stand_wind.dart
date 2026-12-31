@@ -636,9 +636,19 @@ extension _MapScreenStandWind on _MapScreenState {
       allPois: allPois,
     );
     if (!mounted || updatedIds == null) return;
-    await HuntingSpotService.instance.save(
-      spot.copyWith(linkedPoiIds: updatedIds, updatedAt: DateTime.now()),
-    );
+    // Apply only the changes made in the sheet, against the stored spot, so
+    // measurements, ballistics or links saved while it was open are kept.
+    final before = spot.linkedPoiIds.toSet();
+    final after = updatedIds.toSet();
+    await HuntingSpotService.instance.runSafely(() async {
+      for (final id in after.difference(before)) {
+        await HuntingSpotService.instance.linkPoi(spot.id, id);
+      }
+      for (final id in before.difference(after)) {
+        await HuntingSpotService.instance.unlinkPoi(spot.id, id);
+      }
+      return null;
+    });
     if (!mounted) return;
     AppNotification.success(
       context,

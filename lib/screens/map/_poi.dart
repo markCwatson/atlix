@@ -485,8 +485,10 @@ extension _MapScreenPoi on _MapScreenState {
     final isStand = StandWindService.isStand(poi);
     var linkedSpotNames = const <String>[];
     if (!isStand) {
-      final allSpots = await HuntingSpotService.instance.loadAll();
       final allPois = await _poiService.loadAll();
+      final allSpots = await HuntingSpotService.instance.loadVisible(
+        pois: allPois,
+      );
       final poiById = {for (final p in allPois) p.id: p};
       linkedSpotNames = [
         for (final s in allSpots)
@@ -583,8 +585,8 @@ extension _MapScreenPoi on _MapScreenState {
 
   Future<void> _linkPoiToHuntingSpots(Poi poi) async {
     final allPois = await _poiService.loadAll();
-    await HuntingSpotService.instance.migrateExistingStands(pois: allPois);
-    final spots = await HuntingSpotService.instance.loadAll();
+    await HuntingSpotService.instance.syncFromStorage();
+    final spots = await HuntingSpotService.instance.loadVisible(pois: allPois);
     if (!mounted) return;
     final picked = await showLinkPoiToSpotsSheet(
       context,

@@ -3,7 +3,10 @@ import 'package:atlix/models/hunting_spot.dart';
 import 'package:atlix/models/poi.dart';
 import 'package:atlix/models/shot_solution.dart';
 import 'package:atlix/models/weather_data.dart';
+import 'package:atlix/services/gpx/gpx_route_service.dart';
+import 'package:atlix/services/hunting_spot_service.dart';
 import 'package:atlix/services/measure_controller.dart';
+import 'package:atlix/services/poi_service.dart';
 import 'package:atlix/services/units_service.dart';
 import 'package:atlix/widgets/measure_panel.dart';
 import 'package:atlix/widgets/solution_card.dart';
@@ -11,6 +14,8 @@ import 'package:atlix/widgets/stands/hunting_spot_pickers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
+import 'dart:io';
 
 void main() {
   testWidgets('MeasurePanel shows Save to Hunting Spot button only when 2+ points exist', (
@@ -167,5 +172,124 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(result?.toSet(), {'cam_1', 'track_1'});
+  });
+
+  // Review additions: orphan spots stay hidden in the picker, and the label
+// dialog survives its close animation.
+
+  group('review: spot picker and label dialog', () {
+    late Directory hiveDir;
+
+    setUp(() {
+      hiveDir = Directory.systemTemp.createTempSync('atlix_spot_assets_');
+      Hive.init(hiveDir.path);
+    });
+
+    tearDown(() async {
+      await Hive.close();
+      if (hiveDir.existsSync()) hiveDir.deleteSync(recursive: true);
+    });
+
+    testWidgets('spot picker hides orphan spots and spots whose stand changed type', (
+      tester,
+    ) async {
+      final now = DateTime.utc(2026, 10, 1);
+      Poi poi(String id, String type) => Poi(
+        id: id,
+        typeId: type,
+        name: 'Pin $id',
+        latitude: 44.65,
+        longitude: -63.57,
+        timestamp: now,
+      );
+      await tester.runAsync(() async {
+        await GpxRouteService().loadAll();
+        final pois = PoiService();
+        await pois.save(poi('visible', 'tree_stand'));
+        await pois.save(poi('changed', 'trail_cam'));
+        final spots = HuntingSpotService.instance;
+        for (final stand in ['visible', 'changed', 'missing']) {
+          await spots.save(
+            HuntingSpot(
+              id: 'spot_$stand',
+              standPoiId: stand,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+        }
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () =>
+                    showHuntingSpotPickerSheet(context, title: 'Pick'),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 200)),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('pick-spot-spot_visible')), findsOneWidget);
+      expect(find.byKey(const ValueKey('pick-spot-spot_changed')), findsNothing);
+      expect(find.byKey(const ValueKey('pick-spot-spot_missing')), findsNothing);
+    });
+
+    testWidgets('label dialog returns trimmed text and closes without errors', (
+      tester,
+    ) async {
+      String? result = 'unset';
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () async {
+                  result = await showSaveToSpotLabelDialog(
+                    context,
+                    title: 'Save Measurement',
+                    defaultLabel: 'Default label',
+                  );
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('save-to-spot-label-field')),
+        '   ',
+      );
+      await tester.tap(find.byKey(const ValueKey('save-to-spot-confirm')));
+      await tester.pumpAndSettle();
+      expect(result, 'Default label');
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('save-to-spot-label-field')),
+        '  Ridge line ',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(result, 'Ridge line');
+      expect(tester.takeException(), isNull);
+    });
   });
 }
