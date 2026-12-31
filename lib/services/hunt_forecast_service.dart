@@ -857,7 +857,8 @@ class HuntForecastService {
     double latitude,
     int max,
   ) {
-    final m = day.month;
+    // Southern hemisphere seasons are offset by six months.
+    final m = latitude < 0 ? (day.month + 5) % 12 + 1 : day.month;
     if (species == HuntSpecies.coyote) {
       final (frac, label, why) = switch (m) {
         1 || 2 => (
