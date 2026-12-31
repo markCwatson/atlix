@@ -51,6 +51,7 @@ import '../../services/gpx/route_edit_geometry.dart';
 import '../../widgets/gpx/route_edit_banner.dart';
 import '../../services/units.dart';
 import '../../services/contour_layer.dart';
+import '../../services/radar_layer.dart';
 import '../../services/terrain_layers.dart';
 import '../../widgets/calibrated_sigma_builder.dart';
 import '../../widgets/gpx/active_route_card.dart';
@@ -201,6 +202,7 @@ part '_parcel_overlay.dart';
 part '_backcountry.dart';
 part '_terrain.dart';
 part '_contours.dart';
+part '_radar.dart';
 part '_terrain_overlays.dart';
 part '_activity_profile.dart';
 part '_hiker_tools.dart';
@@ -434,6 +436,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool _reliefToggledByUser = false;
   bool _slopeToggledByUser = false;
   bool _naipToggledByUser = false;
+
+  // ── Animated Rain Radar (Pro) ─────────────────────────────────────
+  bool _radarOverlayEnabled = false;
+  Future<void> _radarLayerQueue = Future<void>.value();
+  Future<void>? _radarPrefRestore;
+  bool _radarToggledByUser = false;
+  List<DateTime> _radarFrames = const [];
+  int _radarFrameIndex = 0;
+  bool _radarPlaying = false;
+  int _radarHoldTicks = 0;
+  Timer? _radarAnimTimer;
   /// Generation that added (or last claimed) each pack in [_trailPackIds].
   final Map<String, int> _trailPackGenerations = {};
   /// Packs whose layers a stale add is still removing; a newer add of the
@@ -508,6 +521,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     unawaited(LowPowerPrefs.instance.load());
     unawaited(_restoreContourPreference());
     unawaited(_restoreTerrainOverlayPreferences());
+    unawaited(_restoreRadarPreference());
     _resolveInitialCamera();
     _initLocation();
     _initSharedWaypointLinks();
@@ -678,6 +692,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _huntingUnitViewTimer?.cancel();
     _trailViewTimer?.cancel();
     _campingIdleTimer?.cancel();
+    _radarAnimTimer?.cancel();
     _focusWeatherTimer?.cancel();
     _compassSub?.cancel();
     _stopPositionStream();
@@ -1000,9 +1015,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final savedPlayback = _savedPlayback;
     if (savedPlayback != null) unawaited(_drawSavedArea(savedPlayback));
     if (_campingOverlayEnabled) unawaited(_refreshCampingLayer(fetchOnline: false));
-    // Style (re)loads drop the contour and terrain overlay layers too.
+    // Style (re)loads drop the contour, terrain, and radar layers too.
     unawaited(_restoreContourPreference());
     unawaited(_restoreTerrainOverlayPreferences());
+    unawaited(_restoreRadarPreference());
     // Style (re)loads drop the saved-route and route-edit layers too.
     unawaited(_restoreRouteEditAfterStyleReload());
     // Style (re)loads drop the shown saved hike layers too.
@@ -2260,6 +2276,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     top: MediaQuery.of(context).padding.top + 82 + _gpsHudBand,
                     left: 12,
                     child: _slopeLegendChip(),
+                  ),
+
+                // Rain Radar playback bar while Rain Radar is active
+                if (_radarOverlayEnabled)
+                  Positioned(
+                    bottom: MediaQuery.of(context).padding.bottom + 82,
+                    left: 12,
+                    right: 12,
+                    child: Center(child: _radarControlBar(context)),
                   ),
 
                 // Distance / elevation measuring read-out

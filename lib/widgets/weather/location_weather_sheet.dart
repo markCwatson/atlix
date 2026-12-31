@@ -28,9 +28,11 @@ class LocationWeatherSheet extends StatefulWidget {
 
   final bool windOverlayActive;
   final bool manualWindActive;
+  final bool rainRadarActive;
 
   final VoidCallback onUpgrade;
   final WindOverlayChanged? onWindOverlayChanged;
+  final ValueChanged<bool>? onRainRadarChanged;
   final VoidCallback? onManualWind;
   final VoidCallback? onClearManualWind;
   final VoidCallback? onSavedProfiles;
@@ -64,7 +66,9 @@ class LocationWeatherSheet extends StatefulWidget {
     this.service,
     this.windOverlayActive = false,
     this.manualWindActive = false,
+    this.rainRadarActive = false,
     this.onWindOverlayChanged,
+    this.onRainRadarChanged,
     this.onManualWind,
     this.onClearManualWind,
     this.onSavedProfiles,
@@ -131,6 +135,7 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
   bool _loading = true;
   String? _selectedDay;
   late bool _overlayOn = widget.windOverlayActive;
+  late bool _radarOn = widget.rainRadarActive;
   DateTime? _selectedHour;
   bool _saving = false;
   bool get _savedMode => widget.savedProfile != null;
@@ -255,6 +260,10 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
             if (_weather != null) ...[
               const SizedBox(height: 18),
               _hourlySection(_weather!),
+              if (_weather!.daily.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                _dailySection(_weather!),
+              ],
             ],
             const SizedBox(height: 18),
             _windTools(),
@@ -684,6 +693,124 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
     );
   }
 
+  Widget _dailySection(LocationWeather w) {
+    final days = w.daily;
+    return Column(
+      key: const ValueKey('daily-forecast-section'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${days.length}-Day Forecast',
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          decoration: _card(),
+          child: Column(
+            children: [
+              for (var i = 0; i < days.length; i++) ...[
+                if (i > 0)
+                  const Divider(height: 1, color: Colors.white10),
+                _dailyRow(days[i], i),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _dailyRow(DailyWeather d, int index) {
+    final units = context.units;
+    final condition = WeatherCondition.fromWmo(d.weatherCode);
+    final locked = index > 0 && !widget.isPro && !_savedMode;
+    final selected = _selectedDay == d.dateKey ||
+        (_selectedDay == null && index == 0);
+    return InkWell(
+      key: ValueKey('daily-row-$index'),
+      onTap: () {
+        if (locked) {
+          widget.onUpgrade();
+          return;
+        }
+        setState(() => _selectedDay = d.dateKey);
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 82,
+              child: Text(
+                LocationWeatherSheet.dayLabel(d.dateKey, index),
+                style: TextStyle(
+                  color: locked
+                      ? Colors.white38
+                      : (selected ? Colors.orangeAccent : Colors.white),
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                ),
+              ),
+            ),
+            Icon(
+              condition.icon,
+              color: locked ? Colors.white24 : Colors.orangeAccent,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                d.precipitationIn > 0.005
+                    ? units.precipitationFromInches(d.precipitationIn)
+                    : condition.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: locked ? Colors.white24 : Colors.white54,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+            if (locked)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.white10,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text(
+                  'Pro',
+                  style: TextStyle(color: Colors.white38, fontSize: 10),
+                ),
+              )
+            else
+              Text(
+                '${units.temperatureFromF(d.lowF)} / ${units.temperatureFromF(d.highF)}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _setRadar(bool on) {
+    if (!widget.isPro) {
+      widget.onUpgrade();
+      return;
+    }
+    setState(() => _radarOn = on);
+    widget.onRainRadarChanged?.call(on);
+  }
+
   Widget _windTools() {
     final isPro = widget.isPro;
     return Material(
@@ -730,6 +857,33 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
                 : const Icon(Icons.lock, color: Colors.white24, size: 16),
             onTap: isPro ? () => _setOverlay(!_overlayOn) : widget.onUpgrade,
           ),
+          if (widget.onRainRadarChanged != null)
+            ListTile(
+              key: const ValueKey('rain-radar-tile'),
+              leading: Icon(
+                Icons.radar,
+                color: isPro ? Colors.lightBlueAccent : Colors.white24,
+              ),
+              title: Text(
+                'Animated Rain Radar',
+                style: TextStyle(color: isPro ? Colors.white : Colors.white38),
+              ),
+              subtitle: Text(
+                'North American 1 km precipitation radar (ECCC / NOAA)',
+                style: TextStyle(
+                  color: isPro ? Colors.white54 : Colors.white24,
+                  fontSize: 12,
+                ),
+              ),
+              trailing: isPro
+                  ? Switch(
+                      value: _radarOn,
+                      activeTrackColor: Colors.lightBlueAccent,
+                      onChanged: _setRadar,
+                    )
+                  : const Icon(Icons.lock, color: Colors.white24, size: 16),
+              onTap: isPro ? () => _setRadar(!_radarOn) : widget.onUpgrade,
+            ),
           ListTile(
             leading: const Icon(Icons.edit, color: Colors.orangeAccent),
             title: const Text(

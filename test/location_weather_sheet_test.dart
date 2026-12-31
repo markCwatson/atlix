@@ -9,12 +9,12 @@ import 'package:http/testing.dart';
 
 import 'fixtures/open_meteo_location_weather.dart';
 
-LocationWeatherService _service({bool offline = false}) =>
+LocationWeatherService _service({bool offline = false, int days = 10}) =>
     LocationWeatherService(
       clock: () => DateTime(2026, 12, 11, 14),
       client: MockClient((_) async {
         if (offline) throw http.ClientException('offline');
-        return http.Response(jsonEncode(openMeteoFixture()), 200);
+        return http.Response(jsonEncode(openMeteoFixture(days: days)), 200);
       }),
     );
 
@@ -68,13 +68,15 @@ void main() {
     expect(find.text('H:33°F | L:31°F'), findsOneWidget);
     expect(find.text('Feels like 26°F'), findsOneWidget);
     expect(find.text('N 11 mph'), findsOneWidget);
-    expect(find.text('0.06 in'), findsOneWidget);
+    expect(find.text('0.06 in'), findsWidgets);
     expect(find.text('29.41 inHg'), findsOneWidget);
     expect(find.text('Sunrise'), findsOneWidget);
     expect(find.text('Sunset'), findsOneWidget);
-    expect(find.text('Today'), findsOneWidget);
-    expect(find.text('Tomorrow'), findsOneWidget);
-    expect(find.text('Sun 12/13'), findsOneWidget);
+    expect(find.text('Today'), findsWidgets);
+    expect(find.text('Tomorrow'), findsWidgets);
+    expect(find.text('Sun 12/13'), findsWidgets);
+    expect(find.text('10-Day Forecast'), findsOneWidget);
+    expect(find.byKey(const ValueKey('daily-row-9')), findsOneWidget);
     expect(find.text('2 PM'), findsOneWidget);
   });
 
@@ -83,8 +85,8 @@ void main() {
   ) async {
     await pump(tester, isPro: false);
     expect(find.byKey(const ValueKey('hourly-2026-12-11')), findsOneWidget);
-    // 6 locked day tabs + overlay + forecast time + saved profiles.
-    expect(find.byIcon(Icons.lock), findsNWidgets(9));
+    // 9 locked day tabs (days 2..10) + overlay + forecast time + saved profiles.
+    expect(find.byIcon(Icons.lock), findsNWidgets(12));
 
     await tester.tap(find.byKey(const ValueKey('day-tab-1')));
     await tester.pump();

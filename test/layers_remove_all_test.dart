@@ -19,6 +19,7 @@ LayersMenuSheet _sheet({
   reliefEnabled: on.contains('relief'),
   slopeEnabled: on.contains('slope'),
   naipImageryEnabled: on.contains('naip'),
+  radarEnabled: on.contains('radar'),
   onLandOverlay: () {},
   onSetbacks: () {},
   onPropertyLines: () {},
@@ -29,11 +30,12 @@ LayersMenuSheet _sheet({
   onRelief: () {},
   onSlope: () {},
   onNaipImagery: () {},
+  onRadar: () {},
   onUpgrade: () {},
   onRemoveAll: onRemoveAll,
 );
 
-const _all = ['land', 'setbacks', 'property', 'units', 'trails', 'campsites', 'contours', 'relief', 'slope', 'naip'];
+const _all = ['land', 'setbacks', 'property', 'units', 'trails', 'campsites', 'contours', 'relief', 'slope', 'naip', 'radar'];
 const _button = Key('layers-remove-all');
 
 Future<void> _open(WidgetTester tester, Widget sheet, {Size? size}) async {
@@ -66,7 +68,7 @@ void main() {
     for (final o in _all) {
       expect(_sheet(on: {o}).activeCount, 1, reason: o);
     }
-    expect(_sheet(on: _all.toSet()).activeCount, 10);
+    expect(_sheet(on: _all.toSet()).activeCount, 11);
     expect(_sheet(on: {'units'}, hunting: false).activeCount, 1);
   });
 

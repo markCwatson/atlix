@@ -546,10 +546,15 @@ extension _MapScreenWeather on _MapScreenState {
           isPro: state is SubscriptionPro,
           windOverlayActive: _windEnabled && _windField != null,
           manualWindActive: _windEnabled && _windManual,
+          rainRadarActive: _radarOverlayEnabled,
           onUpgrade: () => _showUpgradeSheet(context),
           onWindOverlayChanged: (on, w) {
             _closeMapMenu();
             on ? _enableWindOverlayAt(lat, lon, w) : _clearWind();
+          },
+          onRainRadarChanged: (on) {
+            _closeMapMenu();
+            unawaited(_setRadarOverlayEnabled(on));
           },
           onManualWind: _showManualWindEntry,
           onClearManualWind: () {

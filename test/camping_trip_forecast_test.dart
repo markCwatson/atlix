@@ -384,14 +384,14 @@ void main() {
     });
   });
 
-  test('camping asks Open-Meteo for 16 days; other screens keep 7', () {
+  test('camping asks Open-Meteo for 16 days; other screens keep 10', () {
     expect(
       LocationWeatherService.buildUri(46.8, -60.8, forecastDays: 16).toString(),
       contains('forecast_days=16'),
     );
     expect(
       LocationWeatherService.buildUri(46.8, -60.8).toString(),
-      contains('forecast_days=7'),
+      contains('forecast_days=10'),
     );
     expect(
       LocationWeatherService.cacheKey(46.8, -60.8, forecastDays: 16),

@@ -6,12 +6,15 @@ import 'package:http/http.dart' as http;
 
 import '../models/location_weather.dart';
 
-/// Current conditions + 7-day hourly forecast for any spot, from Open-Meteo
+/// Current conditions + 10-day hourly & daily forecast for any spot, from Open-Meteo
 /// (free, no API key). Results are cached per ~2 km grid cell for
 /// [cacheTtl] so panning the map or re-opening the sheet doesn't spam the
 /// API. Returns null when offline or on any error.
 class LocationWeatherService {
   static const baseUrl = 'https://api.open-meteo.com/v1/forecast';
+
+  /// Default forecast window (10 days) shown in the weather sheet.
+  static const int defaultForecastDays = 10;
 
   /// Grid cell size (degrees) for the cache key, ~2 km.
   static const double gridDeg = 0.02;
@@ -30,14 +33,18 @@ class LocationWeatherService {
     : _client = client,
       _clock = clock ?? DateTime.now;
 
-  static String cacheKey(double lat, double lon, {int forecastDays = 7}) =>
+  static String cacheKey(
+    double lat,
+    double lon, {
+    int forecastDays = defaultForecastDays,
+  }) =>
       '${(lat / gridDeg).round()}:${(lon / gridDeg).round()}'
-      '${forecastDays == 7 ? '' : ':d$forecastDays'}';
+      '${forecastDays == defaultForecastDays ? '' : ':d$forecastDays'}';
 
   static Uri buildUri(
     double lat,
     double lon, {
-    int forecastDays = 7,
+    int forecastDays = defaultForecastDays,
   }) => Uri.parse(
     '$baseUrl?latitude=${lat.toStringAsFixed(4)}'
     '&longitude=${lon.toStringAsFixed(4)}'
@@ -52,7 +59,11 @@ class LocationWeatherService {
   );
 
   /// Fresh cached weather for the cell containing [lat]/[lon], if any.
-  LocationWeather? peek(double lat, double lon, {int forecastDays = 7}) {
+  LocationWeather? peek(
+    double lat,
+    double lon, {
+    int forecastDays = defaultForecastDays,
+  }) {
     final hit = _cache[cacheKey(lat, lon, forecastDays: forecastDays)];
     if (hit == null) return null;
     if (_clock().difference(hit.at) >= cacheTtl) return null;
@@ -60,12 +71,12 @@ class LocationWeatherService {
   }
 
   /// Fetches (or returns cached) weather. Null when offline / on error.
-  /// [forecastDays] is 7 by default; Open-Meteo allows up to 16. Camping
+  /// [forecastDays] is 10 by default; Open-Meteo allows up to 16. Camping
   /// trips ask for 16.
   Future<LocationWeather?> fetch(
     double lat,
     double lon, {
-    int forecastDays = 7,
+    int forecastDays = defaultForecastDays,
   }) {
     final cached = peek(lat, lon, forecastDays: forecastDays);
     if (cached != null) return Future.value(cached);
@@ -81,7 +92,7 @@ class LocationWeatherService {
     double lat,
     double lon,
     String key, {
-    int forecastDays = 7,
+    int forecastDays = defaultForecastDays,
   }) async {
     try {
       final uri = buildUri(lat, lon, forecastDays: forecastDays);
