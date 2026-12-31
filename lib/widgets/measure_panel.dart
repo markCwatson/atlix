@@ -10,11 +10,13 @@ import '../services/units.dart';
 class MeasurePanel extends StatelessWidget {
   final MeasureController controller;
   final VoidCallback onClose;
+  final VoidCallback? onSaveToSpot;
 
   const MeasurePanel({
     super.key,
     required this.controller,
     required this.onClose,
+    this.onSaveToSpot,
   });
 
   @override
@@ -35,6 +37,17 @@ class MeasurePanel extends StatelessWidget {
               const Icon(Icons.straighten, color: Colors.tealAccent, size: 20),
               const SizedBox(width: 10),
               Expanded(child: _readout(count, units)),
+              if (onSaveToSpot != null && controller.canSave)
+                IconButton(
+                  key: const ValueKey('measure-save-to-spot'),
+                  tooltip: 'Save to Hunting Spot',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onSaveToSpot,
+                  icon: const Icon(
+                    Icons.bookmark_add_outlined,
+                    color: Colors.amberAccent,
+                  ),
+                ),
               IconButton(
                 key: const ValueKey('measure-undo'),
                 tooltip: 'Undo last point',

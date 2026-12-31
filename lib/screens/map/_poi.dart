@@ -482,6 +482,23 @@ extension _MapScreenPoi on _MapScreenState {
         .routes
         .where((r) => r.targetPoiId == poi.id)
         .firstOrNull;
+    final isStand = StandWindService.isStand(poi);
+    var linkedSpotNames = const <String>[];
+    if (!isStand) {
+      final allPois = await _poiService.loadAll();
+      final allSpots = await HuntingSpotService.instance.loadVisible(
+        pois: allPois,
+      );
+      final poiById = {for (final p in allPois) p.id: p};
+      linkedSpotNames = [
+        for (final s in allSpots)
+          if (s.linkedPoiIds.contains(poi.id))
+            (s.name?.trim().isNotEmpty == true
+                ? s.name!
+                : (poiById[s.standPoiId]?.displayName ?? 'Hunting Spot')),
+      ];
+      if (!mounted) return;
+    }
     showWaypointDetailSheet<void>(
       context,
       builder: (ctx) => WaypointDetailSheet(
@@ -504,6 +521,13 @@ extension _MapScreenPoi on _MapScreenState {
                 unawaited(_planWalkInRouteTo(poi));
               },
         standWindSection: _buildStandWindSection(poi, annotationId),
+        linkedSpotNames: linkedSpotNames,
+        onLinkToHuntingSpot: isStand
+            ? null
+            : () {
+                Navigator.pop(ctx);
+                unawaited(_linkPoiToHuntingSpots(poi));
+              },
         timestampLabel: _formatTimestamp(poi.timestamp),
         backcountrySection: _pinBackcountrySection(ctx, poi),
         onPhotoTapAt: poi.photoPaths.isEmpty
@@ -556,6 +580,36 @@ extension _MapScreenPoi on _MapScreenState {
           await _loadSavedPois();
         },
       ),
+    );
+  }
+
+  Future<void> _linkPoiToHuntingSpots(Poi poi) async {
+    final allPois = await _poiService.loadAll();
+    await HuntingSpotService.instance.syncFromStorage();
+    final spots = await HuntingSpotService.instance.loadVisible(pois: allPois);
+    if (!mounted) return;
+    final picked = await showLinkPoiToSpotsSheet(
+      context,
+      poi: poi,
+      spots: spots,
+      allPois: allPois,
+    );
+    if (!mounted || picked == null) return;
+    for (final s in spots) {
+      final shouldLink = picked.contains(s.id);
+      final isLinked = s.linkedPoiIds.contains(poi.id);
+      if (shouldLink && !isLinked) {
+        await HuntingSpotService.instance.linkPoi(s.id, poi.id);
+      } else if (!shouldLink && isLinked) {
+        await HuntingSpotService.instance.unlinkPoi(s.id, poi.id);
+      }
+    }
+    if (!mounted) return;
+    AppNotification.success(
+      context,
+      picked.isEmpty
+          ? 'Unlinked "${poi.displayName}" from hunting spots'
+          : 'Linked "${poi.displayName}" to ${picked.length} hunting spot${picked.length == 1 ? '' : 's'}',
     );
   }
 

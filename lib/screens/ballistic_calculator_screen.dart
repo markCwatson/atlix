@@ -12,12 +12,15 @@ import '../blocs/profile_cubit.dart';
 import '../blocs/shotgun_pattern_cubit.dart';
 import '../blocs/subscription_cubit.dart';
 import '../blocs/units_cubit.dart';
+import '../models/hunting_spot.dart';
 import '../models/rifle_profile.dart';
 import '../models/unit_system.dart';
 import '../models/weather_data.dart';
+import '../services/hunting_spot_service.dart';
 import '../services/units.dart';
 import '../services/weather_service.dart';
 import '../widgets/app_notification.dart';
+import '../widgets/stands/hunting_spot_pickers.dart';
 import 'profile_list_screen.dart';
 import 'profile_screen.dart';
 
@@ -724,10 +727,75 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
             ),
             const SizedBox(height: 12),
             _buildTelemetryRow(result, metric),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const Key('ballistic-calc-save-to-spot'),
+                onPressed: () => _saveCalculationToSpot(result, rangeDisplay),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.amberAccent,
+                  side: BorderSide(color: Colors.amberAccent.withAlpha(150)),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: const Icon(Icons.bookmark_add_outlined, size: 18),
+                label: const Text(
+                  'Save to Hunting Spot',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
           ],
         ],
       ),
     );
+  }
+
+  Future<void> _saveCalculationToSpot(
+    BallisticCalcResult result,
+    String rangeDisplay,
+  ) async {
+    final spot = await showHuntingSpotPickerSheet(
+      context,
+      title: 'Save Ballistics to Hunting Spot',
+      subtitle: 'Attach this firing solution so it travels with the spot.',
+    );
+    if (!mounted || spot == null) return;
+    final rifle = _resolveRifle(context.read<ProfileCubit>().state).rifle;
+    final defaultLabel = '${rifle.name} @ $rangeDisplay';
+    final label = await showSaveToSpotLabelDialog(
+      context,
+      title: 'Save Ballistics Solution',
+      defaultLabel: defaultLabel,
+    );
+    if (!mounted || label == null) return;
+    final s = result.solution;
+    final saved = SpotBallisticSolution(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      label: label,
+      rifleName: rifle.name,
+      profileId: rifle.id,
+      rangeYards: s.rangeYards,
+      shotAngleDeg: s.shotAngleDeg,
+      dropInches: s.dropInches,
+      dropMoa: s.dropMoa,
+      dropClicks: s.dropClicks,
+      windDriftInches: s.windDriftInches,
+      windDriftMoa: s.windDriftMoa,
+      windDriftClicks: s.windDriftClicks,
+      headwindMph: s.headwindMph,
+      crosswindMph: s.crosswindMph,
+      velocityAtTargetFps: s.velocityAtTargetFps,
+      energyAtTargetFtLbs: s.energyAtTargetFtLbs,
+      timeOfFlightSec: s.timeOfFlightSec,
+      createdAt: DateTime.now(),
+    );
+    await HuntingSpotService.instance.addBallisticSolution(spot.id, saved);
+    if (!mounted) return;
+    AppNotification.success(context, 'Saved "$label" to hunting spot');
   }
 
   Widget _buildScopeUnitToggle() {

@@ -102,6 +102,8 @@ import '../../services/location_weather_service.dart';
 import '../../services/hunting_spot_service.dart';
 import '../../services/stand_wind_service.dart';
 import '../../widgets/stands/best_stands_sheet.dart';
+import '../../models/hunting_spot.dart';
+import '../../widgets/stands/hunting_spot_pickers.dart';
 import '../../widgets/stands/map_good_wind_overlay.dart';
 import '../../services/saved_weather_area.dart';
 import '../../services/region_lookup.dart';
@@ -2781,6 +2783,13 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               ? () => _swapShooterAndTarget(state.lineId)
                               : null,
                           onUseGps: () => _useGpsOrigin(lineId: state.lineId),
+                          onSaveToSpot: () => unawaited(
+                            _saveMapShotToSpot(
+                              state.solution,
+                              lineId: state.lineId,
+                              profileId: state.profileId,
+                            ),
+                          ),
                           onOpenCalculator: () => _openBallisticCalculator(
                             initialInput: calcInput,
                             initialRifleId: state.profileId,
@@ -2865,6 +2874,7 @@ class _DismissibleSolutionCard extends StatefulWidget {
   final VoidCallback? onSwap;
   final VoidCallback? onUseGps;
   final VoidCallback? onOpenCalculator;
+  final VoidCallback? onSaveToSpot;
 
   const _DismissibleSolutionCard({
     required this.solution,
@@ -2877,6 +2887,7 @@ class _DismissibleSolutionCard extends StatefulWidget {
     this.onSwap,
     this.onUseGps,
     this.onOpenCalculator,
+    this.onSaveToSpot,
   });
 
   @override
@@ -2915,6 +2926,7 @@ class _DismissibleSolutionCardState extends State<_DismissibleSolutionCard> {
           onSwap: widget.onSwap,
           onUseGps: widget.onUseGps,
           onOpenCalculator: widget.onOpenCalculator,
+          onSaveToSpot: widget.onSaveToSpot,
         ),
       ),
     );
