@@ -161,11 +161,18 @@ class HuntForecastService {
     if (dayHours.isEmpty) return null;
 
     final dayDate = _parseDateKey(dateKey) ?? dayHours.first.time;
-    final localNoon = DateTime(dayDate.year, dayDate.month, dayDate.day, 12);
-    final sun = SunMoonCalc.sunTimes(localNoon, latitude, longitude);
-    final moonInfo = SunMoonCalc.moon(localNoon);
-
     final offset = Duration(seconds: weather.utcOffsetSeconds);
+    // Sun/moon calculations take an instant; use the location's local noon
+    // (wall clock noon minus its UTC offset), not the device's noon.
+    final localNoonUtc = DateTime.utc(
+      dayDate.year,
+      dayDate.month,
+      dayDate.day,
+      12,
+    ).subtract(offset);
+    final sun = SunMoonCalc.sunTimes(localNoonUtc, latitude, longitude);
+    final moonInfo = SunMoonCalc.moon(localNoonUtc);
+
     final dayStartUtc = DateTime.utc(
       dayDate.year,
       dayDate.month,
@@ -201,8 +208,10 @@ class HuntForecastService {
       for (final h in weather.hourly) _hourKey(h.time): h,
     };
 
-    final sunriseHr = sun.sunrise?.toLocal().hour ?? 6;
-    final sunsetHr = sun.sunset?.toLocal().hour ?? 18;
+    // Sun times are UTC instants; convert to the location's wall clock so
+    // the windows line up with the forecast hours (also wall clock).
+    final sunriseHr = toWallClock(sun.sunrise)?.hour ?? 6;
+    final sunsetHr = toWallClock(sun.sunset)?.hour ?? 18;
 
     final morningStart = (sunriseHr - 1).clamp(4, 9);
     final morningEnd = (sunriseHr + 3).clamp(morningStart + 2, 11);
@@ -221,6 +230,7 @@ class HuntForecastService {
       moon: moonSummary,
       fallbackPressureInHg: weather.current.pressureInHg,
       fallbackPressureTrend: weather.pressureTrend,
+      utcOffsetSeconds: weather.utcOffsetSeconds,
     );
 
     final midday = _scorePeriod(
@@ -233,6 +243,7 @@ class HuntForecastService {
       moon: moonSummary,
       fallbackPressureInHg: weather.current.pressureInHg,
       fallbackPressureTrend: weather.pressureTrend,
+      utcOffsetSeconds: weather.utcOffsetSeconds,
     );
 
     final evening = _scorePeriod(
@@ -245,6 +256,7 @@ class HuntForecastService {
       moon: moonSummary,
       fallbackPressureInHg: weather.current.pressureInHg,
       fallbackPressureTrend: weather.pressureTrend,
+      utcOffsetSeconds: weather.utcOffsetSeconds,
     );
 
     final periods = [morning, midday, evening];
@@ -289,6 +301,7 @@ class HuntForecastService {
     required MoonDaySummary moon,
     required double fallbackPressureInHg,
     required PressureTrend fallbackPressureTrend,
+    required int utcOffsetSeconds,
   }) {
     final slice = [
       for (final h in dayHours)
@@ -332,7 +345,11 @@ class HuntForecastService {
       moon: moon,
     );
 
-    final daylightFactor = _scoreDaylight(period: period, sun: sun);
+    final daylightFactor = _scoreDaylight(
+      period: period,
+      sun: sun,
+      utcOffsetSeconds: utcOffsetSeconds,
+    );
 
     final factors = [
       pressureFactor,
@@ -620,7 +637,10 @@ class HuntForecastService {
   static HuntFactor _scoreDaylight({
     required HuntPeriod period,
     required SunTimes sun,
+    required int utcOffsetSeconds,
   }) {
+    DateTime wall(DateTime utc) =>
+        utc.toUtc().add(Duration(seconds: utcOffsetSeconds));
     const maxPts = 12;
     return switch (period) {
       HuntPeriod.morning => HuntFactor(
@@ -629,7 +649,7 @@ class HuntForecastService {
         points: 11,
         maxPoints: maxPts,
         reading: sun.sunrise != null
-            ? 'Sunrise ${_formatTime(sun.sunrise!.toLocal())}'
+            ? 'Sunrise ${_formatTime(wall(sun.sunrise!))}'
             : 'Dawn window',
         explanation:
             'First light around sunrise is a primary natural deer movement window.',
@@ -640,7 +660,7 @@ class HuntForecastService {
         points: 12,
         maxPoints: maxPts,
         reading: sun.sunset != null
-            ? 'Sunset ${_formatTime(sun.sunset!.toLocal())}'
+            ? 'Sunset ${_formatTime(wall(sun.sunset!))}'
             : 'Dusk window',
         explanation:
             'Last light leading into sunset is consistently the peak feeding window.',

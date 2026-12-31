@@ -27,8 +27,10 @@ extension _MapScreenStandWind on _MapScreenState {
 
   /// Ensures we have wind data for stand cones / Best Stands.
   Future<({double dir, double speed, LocationWeather? weather})> _ensureStandWindWeather() async {
-    // If the user already set manual wind or active wind overlay, use it.
-    if (_windEnabled && _windField != null) {
+    // Keep the forecast loaded even when the user set a map wind, so the
+    // Best Stands forecast slots still work.
+    await _fetchStandWindWeather();
+    if (_standWindUserWindActive) {
       return (dir: _windBearingDeg, speed: _windSpeedMph, weather: _standWindWeather);
     }
     final existing = _standWindWeather;
@@ -39,6 +41,10 @@ extension _MapScreenStandWind on _MapScreenState {
         weather: existing,
       );
     }
+    return (dir: _windBearingDeg, speed: _windSpeedMph, weather: null);
+  }
+
+  Future<void> _fetchStandWindWeather() async {
     double lat = 44.65;
     double lon = -63.57;
     if (_effectiveLat != null && _effectiveLon != null) {
@@ -54,17 +60,21 @@ extension _MapScreenStandWind on _MapScreenState {
     final fetched = await LocationWeatherService.instance.fetch(lat, lon);
     if (fetched != null && mounted) {
       setState(() => _standWindWeather = fetched);
-      return (
-        dir: fetched.current.windDirectionDeg,
-        speed: fetched.current.windSpeedMph,
-        weather: fetched,
-      );
     }
-    return (dir: _windBearingDeg, speed: _windSpeedMph, weather: null);
   }
 
+  /// True when the user has a wind set on the map: the animated overlay, a
+  /// forecast hour, saved weather playback, or manual entry (manual wind
+  /// has no animated field, so [_windField] is null for it).
+  bool get _standWindUserWindActive =>
+      _windEnabled && (_windField != null || _windManual);
+
+  /// Whether any wind is known for rating stands.
+  bool get _standWindKnown =>
+      _standWindUserWindActive || _standWindWeather != null;
+
   ({double dir, double speed}) _activeStandWindVector() {
-    if (_windEnabled && _windField != null) {
+    if (_standWindUserWindActive) {
       return (dir: _windBearingDeg, speed: _windSpeedMph);
     }
     final w = _standWindWeather;
@@ -81,6 +91,16 @@ extension _MapScreenStandWind on _MapScreenState {
     final pois = await _poiService.loadAll();
     if (!mounted || !_standWindConesEnabled) return;
     final stands = [for (final p in pois) if (StandWindService.isStand(p)) p];
+    if (!_standWindKnown) {
+      await _clearStandWindLayers();
+      if (mounted) {
+        AppNotification.warning(
+          context,
+          'No wind available. Turn on wind in Weather, or connect to load the forecast.',
+        );
+      }
+      return;
+    }
     final wind = _activeStandWindVector();
     final ratings = [
       for (final s in stands)
@@ -219,6 +239,7 @@ extension _MapScreenStandWind on _MapScreenState {
         windDirectionDeg: windData.dir,
         windSpeedMph: windData.speed,
         weather: windData.weather,
+        windKnown: _standWindKnown,
         isPro: isPro,
         conesEnabled: _standWindConesEnabled,
         onUpgrade: () {
@@ -256,11 +277,11 @@ extension _MapScreenStandWind on _MapScreenState {
     final wind = _activeStandWindVector();
     final weather = _standWindWeather ??
         LocationWeatherService.instance.peek(poi.latitude, poi.longitude);
-    final hasWindData = weather != null || (_windEnabled && _windField != null);
-    final dir = weather != null && !(_windEnabled && _windField != null)
+    final hasWindData = weather != null || _standWindUserWindActive;
+    final dir = weather != null && !_standWindUserWindActive
         ? weather.current.windDirectionDeg
         : wind.dir;
-    final speed = weather != null && !(_windEnabled && _windField != null)
+    final speed = weather != null && !_standWindUserWindActive
         ? weather.current.windSpeedMph
         : wind.speed;
     final rating = hasWindData

@@ -23,6 +23,10 @@ class BestStandsSheet extends StatefulWidget {
   final double windDirectionDeg;
   final double windSpeedMph;
   final LocationWeather? weather;
+
+  /// False when neither a map wind nor a forecast is available, so "Now"
+  /// cannot be rated (instead of rating against a placeholder 0 deg / 0 mph).
+  final bool windKnown;
   final bool isPro;
   final bool conesEnabled;
   final VoidCallback onUpgrade;
@@ -40,6 +44,7 @@ class BestStandsSheet extends StatefulWidget {
     required this.onUpgrade,
     required this.onSelectStand,
     this.weather,
+    this.windKnown = true,
     this.conesEnabled = false,
     this.onEditGoodWinds,
     this.onToggleCones,
@@ -124,6 +129,7 @@ class _BestStandsSheetState extends State<BestStandsSheet> {
   @override
   Widget build(BuildContext context) {
     final w = _windForSlot();
+    final windUnavailable = !widget.windKnown && (_slot == BestStandsSlot.now || widget.weather == null);
     final summaries = StandWindService.rankStands(
       allPois: widget.allPois,
       windDirectionDeg: w.dir,
@@ -205,7 +211,9 @@ class _BestStandsSheetState extends State<BestStandsSheet> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Wind $fromLabel ${w.speed.round()} mph · Scent drifting $toLabel',
+                      windUnavailable
+                          ? 'Wind unavailable. Turn on wind in Weather or connect to load the forecast.'
+                          : 'Wind $fromLabel ${w.speed.round()} mph · Scent drifting $toLabel',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 13,
@@ -270,6 +278,15 @@ class _BestStandsSheetState extends State<BestStandsSheet> {
                       style: TextStyle(color: Colors.white54, fontSize: 13),
                     ),
                   ],
+                ),
+              )
+            else if (windUnavailable)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Text(
+                  'Stands can be rated once the wind is known.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white54, fontSize: 13),
                 ),
               )
             else ...

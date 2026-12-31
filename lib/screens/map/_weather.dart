@@ -262,6 +262,7 @@ extension _MapScreenWeather on _MapScreenState {
       _manualPressureInHg = pressureInHg;
       _manualHumidity = humidity;
     });
+    if (_standWindConesEnabled) unawaited(_refreshStandWindCones());
   }
 
   /// "Now — Current Location" flow: fetch weather at GPS position.
@@ -345,6 +346,7 @@ extension _MapScreenWeather on _MapScreenState {
         _windForecastTime = targetUtc;
       });
       _syncCamera();
+    if (_standWindConesEnabled) unawaited(_refreshStandWindCones());
     } catch (_) {
       if (!mounted) return;
       setState(() => _windLoading = false);
@@ -595,6 +597,7 @@ extension _MapScreenWeather on _MapScreenState {
       _windForecastTime = null;
     });
     _syncCamera();
+    if (_standWindConesEnabled) unawaited(_refreshStandWindCones());
   }
 
   /// Turns off ballistics wind (overlay or manual).
@@ -605,6 +608,7 @@ extension _MapScreenWeather on _MapScreenState {
       _windManual = false;
       _windForecastTime = null;
     });
+    if (_standWindConesEnabled) unawaited(_refreshStandWindCones());
   }
 
   /// "Pick on map" (free): next map tap opens the weather sheet there.
