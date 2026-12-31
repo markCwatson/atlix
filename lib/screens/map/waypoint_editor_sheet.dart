@@ -560,7 +560,9 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
         ],
       ),
     );
-    ctrl.dispose();
+    // Dispose after the dialog's exit animation; disposing now makes the
+    // closing dialog rebuild with a disposed controller.
+    Future<void>.delayed(const Duration(seconds: 1), ctrl.dispose);
     if (name == null || name.isEmpty) return;
     final created = await onCreate(name);
     if (created != null && mounted) {
