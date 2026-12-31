@@ -73,4 +73,14 @@ extension UnitsContext on BuildContext {
       return Units.imperial;
     }
   }
+
+  /// The current [Units] without subscribing, for callbacks, async functions
+  /// and other code that runs outside of build.
+  Units get readUnits {
+    try {
+      return read<UnitsCubit>().state;
+    } on ProviderNotFoundException {
+      return Units.imperial;
+    }
+  }
 }

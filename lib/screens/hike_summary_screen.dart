@@ -113,7 +113,7 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
   }
 
   Future<void> _onMapCreated(MapboxMap map) async {
-    applyScaleBarUnits(map, context.units);
+    applyScaleBarUnits(map, context.readUnits);
     // Fit to track bounds with padding
     if (widget.track.points.length >= 2) {
       final b = _bounds();

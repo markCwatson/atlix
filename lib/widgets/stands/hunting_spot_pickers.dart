@@ -139,7 +139,12 @@ Future<List<String>?> showLinkPoisToSpotSheet(
   required List<Poi> allPois,
 }) async {
   final candidates = allPois
-      .where((p) => p.id != spot.standPoiId && p.id != spot.parkingPoiId)
+      .where(
+        (p) =>
+            p.id != spot.standPoiId &&
+            p.id != spot.parkingPoiId &&
+            !StandWindService.isStand(p),
+      )
       .toList()
     ..sort(
       (a, b) => a.displayName.toLowerCase().compareTo(

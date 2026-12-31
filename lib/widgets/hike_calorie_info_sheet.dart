@@ -44,7 +44,7 @@ Future<HikeCalorieProfile?> showHikeCalorieProfileDialog(
   required HikeCalorieProfile initial,
   String title = 'Hike Calorie Inputs',
 }) async {
-  final units = context.units;
+  final units = context.readUnits;
   final bodyCtrl = TextEditingController(
     text: initial.bodyWeightKg != null
         ? units.weightValueFromKg(initial.bodyWeightKg!).round().toString()
