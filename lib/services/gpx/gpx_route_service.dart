@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 
 import '../../models/gpx_route.dart';
+import '../hunting_spot_service.dart';
 
 /// Persists imported GPX routes using Hive.
 ///
@@ -43,11 +44,15 @@ class GpxRouteService {
     await box.put('$_routePrefix${route.id}', jsonEncode(route.toJson()));
   }
 
-  Future<void> delete(String id) async {
-    final box = await _openBox();
-    await box.delete('$_routePrefix$id');
-    if (box.get(_activeKey) == id) await box.delete(_activeKey);
-  }
+  Future<void> delete(String id) =>
+      HuntingSpotService.instance.synchronized(() async {
+        final box = await _openBox();
+        await box.delete('$_routePrefix$id');
+        if (box.get(_activeKey) == id) await box.delete(_activeKey);
+        await HuntingSpotService.instance.runSafely(
+          () => HuntingSpotService.instance.pruneDeletedRoute(id),
+        );
+      });
 
   Future<String?> loadActiveId() async {
     final box = await _openBox();

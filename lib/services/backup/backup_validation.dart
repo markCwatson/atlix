@@ -9,6 +9,7 @@ import '../../models/campsite.dart';
 import '../../models/gpx_route.dart';
 import '../../models/hike_calorie_profile.dart';
 import '../../models/hike_track.dart';
+import '../../models/hunting_spot.dart';
 import '../../models/plant_result.dart';
 import '../../models/poi.dart';
 import '../../models/waypoint_folder.dart';
@@ -70,6 +71,15 @@ void decodeKeyedValue(String domainId, String key, Object? value) {
     case 'camping_trips':
       if (key.isEmpty) throw ArgumentError('empty key');
       CampingTrip.fromJson((value as Map).cast<String, dynamic>());
+    case 'hunting_spots':
+      if (key.isEmpty) throw ArgumentError('empty key');
+      final spot = HuntingSpot.fromJson((value as Map).cast<String, dynamic>());
+      if (key != spot.id) {
+        throw ArgumentError('hunting spot key does not match its id');
+      }
+      if (spot.standPoiId.trim().isEmpty) {
+        throw ArgumentError('hunting spot has no stand');
+      }
     default:
       throw ArgumentError('unknown keyed domain $domainId');
   }

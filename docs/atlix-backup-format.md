@@ -104,6 +104,7 @@ The **field journal** has no store of its own: it is built from waypoints, plant
 | `pattern_prefs` (`hidden_circles`) | Yes | pattern display preference |
 | `camping_my_camps_v1` + `waypoint_photos/` | Yes | private My Camps pins and photos |
 | `camping_trips_v1` | Yes | multi-night camping trips, packing lists, trip progress and photos |
+| `hunting_spots_v1` | Yes | hunting spots (linked stand, parking, walk-in route, POIs, measurements & ballistics) |
 | `camping_offline_areas_v1`, `camping_offline_sites_v1`, `camping_cache_tiles_v1` | No | re-downloadable offline campsite caches |
 | `settings`: units, activity profile, back-to-camp target, directions app, hike calorie prefs, GPS HUD prefs, Low Power Mode | Yes | user preferences |
 | `file/star_finder_prefs_v1.json` | Yes | Night Sky / Star Finder preferences |

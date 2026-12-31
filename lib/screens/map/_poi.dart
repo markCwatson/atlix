@@ -266,6 +266,13 @@ extension _MapScreenPoi on _MapScreenState {
     } else {
       await _poiService.update(edited);
     }
+    if (StandWindService.isStand(edited)) {
+      await HuntingSpotService.instance.runSafely(
+        () => HuntingSpotService.instance.ensureSpotForStand(edited),
+      );
+    }
+    // Changing a stand to another type keeps its hunting-spot data, so
+    // changing it back restores measurements, links and ballistics.
     _refreshPoiAnnotations();
   }
 
@@ -341,6 +348,11 @@ extension _MapScreenPoi on _MapScreenState {
     );
 
     await _poiService.save(poi);
+    if (StandWindService.isStand(poi)) {
+      await HuntingSpotService.instance.runSafely(
+        () => HuntingSpotService.instance.ensureSpotForStand(poi),
+      );
+    }
     await _addPoiAnnotation(poi);
     if (_standWindConesEnabled && StandWindService.isStand(poi)) {
       unawaited(_refreshStandWindCones());
@@ -375,6 +387,11 @@ extension _MapScreenPoi on _MapScreenState {
   Future<void> _loadSavedPois() async {
     final gen = _poiPinGen[this] ?? 0;
     final pois = await _poiService.loadAll();
+    unawaited(
+      HuntingSpotService.instance.runSafely(
+        HuntingSpotService.instance.syncFromStorage,
+      ),
+    );
     for (final poi in pois) {
       // A later redraw superseded this load.
       if ((_poiPinGen[this] ?? 0) != gen) return;
@@ -477,6 +494,9 @@ extension _MapScreenPoi on _MapScreenState {
         onDelete: () async {
           Navigator.pop(ctx);
           await _poiService.delete(poi.id);
+          await HuntingSpotService.instance.runSafely(
+            () => HuntingSpotService.instance.pruneDeletedPoi(poi.id),
+          );
           if (mounted && _standWindConesEnabled) {
             unawaited(_refreshStandWindCones());
           }

@@ -123,6 +123,26 @@ void main() {
     await photo(wps, 'camp-1.jpg', 6000);
     final campTrips = await Hive.openBox<String>('camping_trips_v1');
     await campTrips.put('ctrip-1', jsonEncode(campingTripJson('ctrip-1')));
+    final spots = await Hive.openBox<String>('hunting_spots_v1');
+    await spots.put(
+      'spot-1',
+      jsonEncode({
+        'id': 'spot-1',
+        'standPoiId': 'p1',
+        'name': 'North Stand Spot',
+        'visibility': {
+          'showScentCone': true,
+          'showGoodWindTicks': true,
+          'showWalkInRoute': true,
+          'showParking': true,
+          'showLinkedPois': true,
+          'showMeasurements': true,
+          'showBallistics': true,
+        },
+        'createdAt': '2026-10-01T10:00:00.000Z',
+        'updatedAt': '2026-10-01T10:00:00.000Z',
+      }),
+    );
     final settings = await Hive.openBox('settings');
     await settings.put('units_system', 'metric');
     await settings.put('units_temperature', 'celsius');

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:atlix/models/camping_trip.dart';
+import 'package:atlix/models/hunting_spot.dart';
 import 'package:atlix/services/backup/backup_service.dart';
 import 'package:atlix/services/backup/backup_validation.dart';
 import 'package:atlix/services/backup/share_data.dart';
@@ -142,6 +143,39 @@ void main() {
     }
 
     walk(r);
+
+    final spot = HuntingSpot(
+      id: 'spot_1',
+      standPoiId: 'stand_1',
+      parkingPoiId: 'park_1',
+      walkInRouteId: 'route_1',
+      linkedPoiIds: const ['track_1', 'cam_1'],
+      ballisticSolutions: [
+        SpotBallisticSolution(
+          id: 'sol_1',
+          profileId: 'local_rifle_1',
+          rifleName: '.308 Win',
+          rangeYards: 200,
+          shotAngleDeg: 0,
+          dropInches: -3.2,
+          dropMoa: 1.5,
+          dropClicks: 6,
+          windDriftInches: 2.1,
+          windDriftMoa: 1.0,
+          windDriftClicks: 4,
+          createdAt: DateTime(2026),
+        ),
+      ],
+      createdAt: DateTime(2026),
+      updatedAt: DateTime(2026),
+    );
+    final spotShared = forSharing('hunting_spots', deepCopy(spot.toJson()));
+    final spotRemapped = remapLinks(
+      'hunting_spots',
+      spotShared,
+      (t, id) => 'new-$id',
+    );
+    walk(spotRemapped);
   });
 
   test(

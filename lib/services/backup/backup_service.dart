@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../models/hunting_spot.dart';
 import '../gps_hud_prefs.dart';
 import '../low_power_prefs.dart';
 import '../saved_photo_store.dart';
@@ -173,6 +174,12 @@ class BackupDomains {
       photoFields: [BackupPhotoField('photoPaths', isList: true)],
       waypointPhotos: true,
     ),
+    BackupKeyedDomain(
+      id: 'hunting_spots',
+      label: 'Hunting spots',
+      box: 'hunting_spots_v1',
+      prefixes: [],
+    ),
   ];
 
   static const settings = <BackupSetting>[
@@ -285,8 +292,9 @@ String stableIdOf(Map<String, dynamic> r) {
 /// build. Bump it and add a step to [BackupMigrations] when it changes.
 const backupSchemaVersion = 1;
 
-typedef BackupMigration =
-    Map<String, List<dynamic>> Function(Map<String, List<dynamic>> domains);
+typedef BackupMigration = Map<String, List<dynamic>> Function(
+  Map<String, List<dynamic>> domains,
+);
 
 /// Upgrades the decoded domain records of an older backup to the current
 /// schema, one version at a time.
@@ -1046,6 +1054,7 @@ class BackupService {
         }
       }
       for (final d in BackupDomains.keyed) {
+        final spotKeys = <String>{};
         for (final r in domains[d.id] ?? const []) {
           if (r is! Map) throw _unreadable;
           final key = r['key'];
@@ -1055,6 +1064,7 @@ class BackupService {
             throw _unreadable;
           }
           decodeKeyedValue(d.id, key, r['value']);
+          if (d.id == 'hunting_spots' && !spotKeys.add(key)) throw _unreadable;
           if (includesPhotos && d.photoFields.isNotEmpty && r['value'] is Map) {
             for (final n in photoNamesForFields(
               d.photoFields,
@@ -1178,6 +1188,8 @@ class BackupService {
         // Opening a trip refreshes its forecast.
         c.remove('weatherByNight');
         c.remove('updatedAt');
+      } else if (d == 'hunting_spots') {
+        c.remove('updatedAt');
       }
       final content = <String, String>{};
       for (final n in photosOf(d, c)) {
@@ -1218,6 +1230,14 @@ class BackupService {
         }
         final r = forSharing(d, deepCopy(ShareDomains.recordOf(d, e)));
         r['id'] = id;
+        if (d == 'hunting_spots') {
+          final stand = r['standPoiId'];
+          // A spot without its shared stand must never attach to a local pin.
+          if (stand is! String || remap['waypoints']?[stand] == null) {
+            skip++;
+            continue;
+          }
+        }
         final same = here[id];
         if (same != null) {
           // The very same item already on this phone, links and all.
@@ -1297,6 +1317,13 @@ class BackupService {
       BackupImportMode.merge,
       onProgress: onProgress,
     );
+    if (out.containsKey('hunting_spots')) {
+      // The restore plan merges spots that share a stand into one spot.
+      final applied = result.added['hunting_spots'] ?? 0;
+      final combined = result.skipped['hunting_spots'] ?? 0;
+      added['hunting_spots'] = applied;
+      skipped['hunting_spots'] = (skipped['hunting_spots'] ?? 0) + combined;
+    }
     return BackupImportResult(added, skipped, result.photosRestored);
   }
 
@@ -1817,6 +1844,10 @@ class BackupService {
         }
         continue;
       }
+      if (d.id == 'hunting_spots') {
+        await _planHuntingSpots(plan, d, box, present[d.id]!, replace);
+        continue;
+      }
       final incomingRecords = <String, Object?>{
         for (final r in present[d.id]!) (r as Map)['key'] as String: r['value'],
       };
@@ -1985,6 +2016,91 @@ class BackupService {
     return plan;
   }
 
+  /// Restores or imports hunting spots while keeping one spot per stand.
+  Future<void> _planHuntingSpots(
+    _Plan plan,
+    BackupKeyedDomain d,
+    Box<dynamic> box,
+    List<dynamic> incoming,
+    bool replace,
+  ) async {
+    final current = <String, String>{};
+    for (final k in _prefixedKeys(box, d)) {
+      final raw = box.get(k);
+      if (raw is String) current[k] = raw;
+    }
+    final result = <String, String>{};
+    final byStand = <String, String>{};
+    HuntingSpot? decode(String? raw) {
+      if (raw == null) return null;
+      try {
+        return HuntingSpot.fromJson(
+          (jsonDecode(raw) as Map).cast<String, dynamic>(),
+        );
+      } catch (_) {
+        return null;
+      }
+    }
+
+    if (!replace) {
+      result.addAll(current);
+      for (final e in current.entries) {
+        final s = decode(e.value);
+        if (s != null) byStand.putIfAbsent(s.standPoiId, () => e.key);
+      }
+    }
+
+    var add = 0, skip = 0;
+    for (final entry in incoming) {
+      final r = entry as Map;
+      final key = r['key'] as String;
+      final value = (r['value'] as Map).cast<String, dynamic>();
+      decodeKeyedValue(d.id, key, value);
+      final spot = HuntingSpot.fromJson(value);
+      final existingKey = byStand[spot.standPoiId];
+      if (existingKey != null) {
+        final existing = decode(result[existingKey])!;
+        final merged = existing.mergedWith(spot);
+        if (identical(merged, existing)) {
+          skip++;
+        } else {
+          // A restored backup keeps the ids used by its own records only when
+          // there is no existing spot for that stand.
+          result[existingKey] = jsonEncode(merged.toJson());
+          add++;
+        }
+        continue;
+      }
+      var target = key;
+      var n = 1;
+      while (result.containsKey(target)) {
+        final stem = key.length > 240 ? key.substring(0, 240) : key;
+        target = '${stem}_$n';
+        n++;
+      }
+      result[target] = target == key
+          ? jsonEncode(value)
+          : jsonEncode(spot.copyWith(id: target).toJson());
+      byStand[spot.standPoiId] = target;
+      add++;
+    }
+
+    if (replace) {
+      for (final k in _prefixedKeys(box, d)) {
+        if (!result.containsKey(k)) {
+          plan.writes.add(_Write.remove(d.box, k));
+        }
+      }
+    }
+    for (final e in result.entries) {
+      if (replace || current[e.key] != e.value) {
+        plan.writes.add(_Write.put(d.box, e.key, e.value));
+      }
+    }
+    plan.added[d.id] = add;
+    plan.skipped[d.id] = skip;
+  }
+
   static void _sortNewestFirst(List<Map<String, dynamic>> list) {
     const fields = ['timestamp', 'startTime', 'startDate', 'createdAt'];
     for (final f in fields) {
@@ -1992,9 +2108,8 @@ class BackupService {
           list.every((r) => DateTime.tryParse('${r[f]}') != null)) {
         final indexed = list.asMap().entries.toList()
           ..sort((a, b) {
-            final c = DateTime.parse(
-              '${b.value[f]}',
-            ).compareTo(DateTime.parse('${a.value[f]}'));
+            final c = DateTime.parse('${b.value[f]}')
+                .compareTo(DateTime.parse('${a.value[f]}'));
             return c != 0 ? c : a.key.compareTo(b.key);
           });
         final sorted = [for (final e in indexed) e.value];
