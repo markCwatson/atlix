@@ -616,12 +616,12 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   ) -> CPTrip {
     if #available(iOS 26.4, *) {
       let origin = CPNavigationWaypoint(
-        centerPoint: CPLocationCoordinate3DMake(here.latitude, here.longitude, 0),
+        centerPoint: CPLocationCoordinate3D(latitude: here.latitude, longitude: here.longitude, altitude: 0),
         locationThreshold: nil, nameVariants: ["Current Location"], addressVariants: [],
         entryPoints: [], timeZone: nil)
       let destination = CPNavigationWaypoint(
-        centerPoint: CPLocationCoordinate3DMake(
-          t.coordinate.latitude, t.coordinate.longitude, 0),
+        centerPoint: CPLocationCoordinate3D(
+          latitude: t.coordinate.latitude, longitude: t.coordinate.longitude, altitude: 0),
         locationThreshold: nil, nameVariants: [t.name], addressVariants: [address],
         entryPoints: [], timeZone: nil)
       return CPTrip(originWaypoint: origin, destinationWaypoint: destination, routeChoices: [choice])
@@ -668,7 +668,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   /// each location update while it is showing).
   private func updatePreviewEstimates() {
     guard let t = previewTarget, let trip, session == nil else { return }
-    mapTemplate.updateTravelEstimates(previewEstimates(t), for: trip)
+    mapTemplate.updateTravelEstimates(previewEstimates(t), forTrip: trip)
   }
 
   private func preview(_ t: CarTarget) {
