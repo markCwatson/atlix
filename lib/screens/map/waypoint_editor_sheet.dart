@@ -350,6 +350,12 @@ class WaypointEditorSheet extends StatefulWidget {
         pickPhoto: pickPhoto ?? _defaultPickPhoto,
         trips: trips,
         initialTripIds: initialTripIds,
+        folders: folders,
+        initialFolderId: initialFolderId,
+        onCreateFolder: onCreateFolder,
+        initialTags: initialTags,
+        suggestedTags: suggestedTags,
+        initialGoodWinds: initialGoodWinds,
       ),
     );
   }
