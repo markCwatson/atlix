@@ -8,6 +8,7 @@ import '../../models/gpx_route.dart';
 import '../../models/hike_track.dart';
 import '../../models/plant_result.dart';
 import '../../models/poi.dart';
+import '../../models/waypoint_folder.dart';
 import '../../models/track_result.dart';
 import '../../models/trip.dart';
 import '../saved_photo_store.dart';
@@ -22,6 +23,7 @@ class ShareDomains {
     'hikes',
     'gpx_routes',
     'my_camps',
+    'waypoint_folders',
     'waypoints',
     'track_ids',
     'plant_ids',
@@ -40,6 +42,7 @@ class ShareDomains {
   static bool isKeyed(String domain) => _keyedPrefixes.containsKey(domain);
 
   static const _nouns = <String, (String, String)>{
+    'waypoint_folders': ('folder', 'folders'),
     'waypoints': ('waypoint', 'waypoints'),
     'hikes': ('hike', 'hikes'),
     'gpx_routes': ('route', 'routes'),
@@ -56,6 +59,7 @@ class ShareDomains {
     'trips',
     'my_camps',
     'hikes',
+    'waypoint_folders',
     'gpx_routes',
     'waypoints',
     'track_ids',
@@ -111,6 +115,7 @@ class ShareDomains {
   static Map<String, dynamic> canonical(String domain, Map<String, dynamic> r) {
     final copy = deepCopy(r);
     final Map<String, dynamic> out = switch (domain) {
+      'waypoint_folders' => WaypointFolder.fromJson(copy).toJson(),
       'waypoints' => Poi.fromJson(copy).toJson(),
       'hikes' => HikeTrack.fromJson(copy).toJson(),
       'gpx_routes' => GpxRoute.fromJson(copy).toJson(),
@@ -211,6 +216,17 @@ Map<String, List<dynamic>> collectShareRecords(
           if (n is Map && n['campsiteId'] is String) {
             add('my_camps', n['campsiteId'] as String);
           }
+        }
+      case 'waypoint_folders':
+        for (final wp in index['waypoints']!.entries) {
+          if (ShareDomains.recordOf('waypoints', wp.value)['folderId'] == id) {
+            add('waypoints', wp.key);
+          }
+        }
+      case 'waypoints':
+        final folderId = r['folderId'];
+        if (folderId is String && folderId.isNotEmpty) {
+          add('waypoint_folders', folderId);
         }
       case 'hikes':
         for (final child in const ['waypoints', 'track_ids', 'plant_ids']) {

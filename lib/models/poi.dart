@@ -57,6 +57,27 @@ class Poi extends Equatable {
   /// pins dropped outside a hike and for pins saved before this field).
   final String? hikeId;
 
+  /// Optional folder id for organising waypoints by property or hunting area.
+  /// Null means "Unfiled" (including all pins saved before folders existed).
+  final String? folderId;
+
+  /// Optional user tags (e.g. "rut", "north-wind", "public-land").
+  final List<String> tags;
+
+  /// Trims, drops empty entries and deduplicates [raw] case-insensitively.
+  static List<String> normalizeTags(Iterable<String>? raw) {
+    if (raw == null) return const [];
+    final seen = <String>{};
+    final out = <String>[];
+    for (final entry in raw) {
+      final t = entry.trim();
+      if (t.isEmpty) continue;
+      final key = t.toLowerCase();
+      if (seen.add(key)) out.add(t);
+    }
+    return List.unmodifiable(out);
+  }
+
   Poi({
     required this.id,
     required this.typeId,
@@ -69,8 +90,14 @@ class Poi extends Equatable {
     List<String>? photoPaths,
     String? colorHex,
     this.hikeId,
+    String? folderId,
+    Iterable<String>? tags,
   }) : photoPaths = List.unmodifiable(photoPaths ?? [?photoPath]),
-       colorHex = WaypointColors.normalize(colorHex);
+       colorHex = WaypointColors.normalize(colorHex),
+       folderId = (folderId != null && folderId.trim().isNotEmpty)
+           ? folderId.trim()
+           : null,
+       tags = normalizeTags(tags);
 
   WaypointType get waypointType => WaypointTypes.byId(typeId);
 
@@ -98,9 +125,12 @@ class Poi extends Equatable {
     String? photoPath,
     List<String>? photoPaths,
     String? colorHex,
+    String? folderId,
+    Iterable<String>? tags,
     bool clearPhoto = false,
     bool clearNote = false,
     bool clearColor = false,
+    bool clearFolder = false,
   }) => Poi(
     id: id,
     typeId: typeId ?? this.typeId,
@@ -117,6 +147,8 @@ class Poi extends Equatable {
                   : this.photoPaths)),
     colorHex: clearColor ? null : (colorHex ?? this.colorHex),
     hikeId: hikeId,
+    folderId: clearFolder ? null : (folderId ?? this.folderId),
+    tags: tags ?? this.tags,
   );
 
   Map<String, dynamic> toJson() => {
@@ -135,6 +167,8 @@ class Poi extends Equatable {
     if (colorHex != null) 'color': colorHex,
     'timestamp': timestamp.toIso8601String(),
     if (hikeId != null) 'hikeId': hikeId,
+    if (folderId != null) 'folderId': folderId,
+    if (tags.isNotEmpty) 'tags': tags,
   };
 
   /// True for stored JSON written before waypoint types existed.
@@ -156,7 +190,15 @@ class Poi extends Equatable {
       colorHex: json['color'] as String?,
       timestamp: DateTime.parse(json['timestamp'] as String),
       hikeId: json['hikeId'] as String?,
+      folderId: json['folderId'] as String?,
+      tags: _tagsFromJson(json),
     );
+  }
+
+  static List<String> _tagsFromJson(Map<String, dynamic> json) {
+    final raw = json['tags'];
+    if (raw is! List) return const [];
+    return [for (final e in raw) if (e is String) e];
   }
 
   /// `photoPaths` when present, else the legacy single `photoPath`.

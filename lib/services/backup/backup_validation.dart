@@ -11,6 +11,7 @@ import '../../models/hike_calorie_profile.dart';
 import '../../models/hike_track.dart';
 import '../../models/plant_result.dart';
 import '../../models/poi.dart';
+import '../../models/waypoint_folder.dart';
 import '../../models/saved_line.dart';
 import '../../models/track_result.dart';
 import '../../models/trip.dart';
@@ -24,6 +25,8 @@ import '../sky/sky_layers.dart';
 /// the app reads it from Hive. Throws when the record can't be read.
 void decodeListRecord(String domain, Map<String, dynamic> r) {
   switch (domain) {
+    case 'waypoint_folders':
+      WaypointFolder.fromJson(r);
     case 'waypoints':
       Poi.fromJson(r);
     case 'track_ids':

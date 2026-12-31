@@ -59,6 +59,10 @@ class WaypointDetailSheet extends StatelessWidget {
   final void Function(BuildContext anchor) onShare;
   final VoidCallback onDelete;
 
+  /// Optional folder name & colour to display as a badge.
+  final String? folderName;
+  final Color? folderColor;
+
   /// Defaults to popping the sheet.
   final VoidCallback? onClose;
 
@@ -76,6 +80,8 @@ class WaypointDetailSheet extends StatelessWidget {
     this.backcountrySection,
     this.onPhotoTap,
     this.onPhotoTapAt,
+    this.folderName,
+    this.folderColor,
     this.onClose,
   });
 
@@ -225,6 +231,70 @@ class WaypointDetailSheet extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ],
+      if ((folderName != null && folderName!.isNotEmpty) ||
+          poi.tags.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            if (folderName != null && folderName!.isNotEmpty)
+              Container(
+                key: const ValueKey('waypoint-detail-folder'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: (folderColor ?? kWaypointAccent).withValues(
+                    alpha: 0.2,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: (folderColor ?? kWaypointAccent).withValues(
+                      alpha: 0.6,
+                    ),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.folder_outlined,
+                      size: 14,
+                      color: folderColor ?? kWaypointAccent,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      folderName!,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            for (final tag in poi.tags)
+              Container(
+                key: ValueKey('waypoint-detail-tag-$tag'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.grey[800],
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '#$tag',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+              ),
+          ],
         ),
       ],
       if (note != null && note.isNotEmpty) ...[

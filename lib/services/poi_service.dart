@@ -195,6 +195,95 @@ class PoiService {
     await _saveAll(all);
   }
 
+
+  /// Bulk-move all waypoints whose ids are in [ids] to [folderId]
+  /// (or Unfiled when [folderId] is null). Single atomic Hive write.
+  Future<int> moveToFolder(Iterable<String> ids, String? folderId) async {
+    final target = ids.toSet();
+    if (target.isEmpty) return 0;
+    final all = await loadAll();
+    var count = 0;
+    for (var i = 0; i < all.length; i++) {
+      if (!target.contains(all[i].id)) continue;
+      if (all[i].folderId == folderId) continue;
+      all[i] = all[i].copyWith(
+        folderId: folderId,
+        clearFolder: folderId == null,
+      );
+      count++;
+    }
+    if (count > 0) await _saveAll(all);
+    return count;
+  }
+
+  /// Moves every waypoint in [folderId] back to Unfiled.
+  Future<int> clearFolder(String folderId) async {
+    final all = await loadAll();
+    var count = 0;
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].folderId != folderId) continue;
+      all[i] = all[i].copyWith(clearFolder: true);
+      count++;
+    }
+    if (count > 0) await _saveAll(all);
+    return count;
+  }
+
+  /// Adds [tag] to every waypoint whose id is in [ids].
+  Future<int> addTag(Iterable<String> ids, String tag) async {
+    final cleaned = tag.trim();
+    if (cleaned.isEmpty) return 0;
+    final target = ids.toSet();
+    if (target.isEmpty) return 0;
+    final all = await loadAll();
+    var count = 0;
+    for (var i = 0; i < all.length; i++) {
+      if (!target.contains(all[i].id)) continue;
+      final next = Poi.normalizeTags([...all[i].tags, cleaned]);
+      if (next.length == all[i].tags.length) continue;
+      all[i] = all[i].copyWith(tags: next);
+      count++;
+    }
+    if (count > 0) await _saveAll(all);
+    return count;
+  }
+
+  /// Removes [tag] (case-insensitively) from every waypoint in [ids].
+  Future<int> removeTag(Iterable<String> ids, String tag) async {
+    final lower = tag.trim().toLowerCase();
+    if (lower.isEmpty) return 0;
+    final target = ids.toSet();
+    if (target.isEmpty) return 0;
+    final all = await loadAll();
+    var count = 0;
+    for (var i = 0; i < all.length; i++) {
+      if (!target.contains(all[i].id)) continue;
+      final next = [
+        for (final t in all[i].tags)
+          if (t.toLowerCase() != lower) t,
+      ];
+      if (next.length == all[i].tags.length) continue;
+      all[i] = all[i].copyWith(tags: next);
+      count++;
+    }
+    if (count > 0) await _saveAll(all);
+    return count;
+  }
+
+  /// Distinct tags across all saved waypoints, sorted alphabetically.
+  Future<List<String>> allTags() async {
+    final all = await loadAll();
+    final seen = <String, String>{};
+    for (final p in all) {
+      for (final t in p.tags) {
+        seen.putIfAbsent(t.toLowerCase(), () => t);
+      }
+    }
+    final out = seen.values.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return out;
+  }
+
   Future<void> _saveAll(List<Poi> pois) async {
     final box = await _openBox();
     final json = jsonEncode(

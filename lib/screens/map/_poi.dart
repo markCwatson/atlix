@@ -110,6 +110,14 @@ extension _MapScreenPoi on _MapScreenState {
       );
     }
 
+    final folders = await _waypointFolderService.loadAll();
+    final suggestedTags = await _poiService.allTags();
+    if (!mounted) return;
+    final defaultFolder =
+        (_waypointFilter.folderId != null &&
+            _waypointFilter.folderId != kUnfiledFolderId)
+        ? _waypointFilter.folderId
+        : null;
     final result = await WaypointEditorSheet.show(
       context,
       initialName: onSaved != null && initialTypeId != WaypointTypes.defaultId
@@ -124,6 +132,10 @@ extension _MapScreenPoi on _MapScreenState {
       onDirections: () => _startInAppDirections(lat, lon),
       trips: trips,
       initialTripIds: {?defaultTrip},
+      folders: folders,
+      initialFolderId: defaultFolder,
+      suggestedTags: suggestedTags,
+      onCreateFolder: _createWaypointFolderInline,
       onTypeChanged: (type) async {
         previewType = type.id;
         final pin = preview;
@@ -164,6 +176,8 @@ extension _MapScreenPoi on _MapScreenState {
       note: result.note,
       tempPhotoPaths: result.newPhotoPaths,
       colorHex: result.colorHex,
+      folderId: result.folderId,
+      tags: result.tags,
     );
     final tripIds = result.tripIds;
     if (tripIds != null && tripIds.isNotEmpty && mounted) {
@@ -190,6 +204,8 @@ extension _MapScreenPoi on _MapScreenState {
     if (!mounted) return;
     final session = context.read<TripSessionCubit>();
     final inTrips = await session.trips.tripsForWaypoint(poi.id);
+    final folders = await _waypointFolderService.loadAll();
+    final suggestedTags = await _poiService.allTags();
     if (!mounted) return;
     final result = await WaypointEditorSheet.show(
       context,
@@ -211,6 +227,11 @@ extension _MapScreenPoi on _MapScreenState {
       initialColorHex: poi.colorHex,
       trips: trips,
       initialTripIds: inTrips,
+      folders: folders,
+      initialFolderId: poi.folderId,
+      initialTags: poi.tags,
+      suggestedTags: suggestedTags,
+      onCreateFolder: _createWaypointFolderInline,
     );
     if (result == null) return;
     await recents.markUsed(result.typeId);
@@ -223,6 +244,9 @@ extension _MapScreenPoi on _MapScreenState {
       clearNote: result.note == null,
       colorHex: result.colorHex,
       clearColor: result.colorHex == null,
+      folderId: result.folderId,
+      clearFolder: result.folderId == null,
+      tags: result.tags,
     );
     if (result.photosChangedFrom(poi.photoPaths)) {
       // Saves new photos first, then deletes stored copies that were removed.
@@ -279,6 +303,8 @@ extension _MapScreenPoi on _MapScreenState {
     String? note,
     List<String> tempPhotoPaths = const [],
     String? colorHex,
+    String? folderId,
+    List<String> tags = const [],
   }) async {
     final id = DateTime.now().millisecondsSinceEpoch.toString();
     final hikeId = context.read<HikeTrackCubit>().activeHikeId;
@@ -300,6 +326,8 @@ extension _MapScreenPoi on _MapScreenState {
       photoPaths: photoPaths,
       colorHex: colorHex,
       hikeId: hikeId,
+      folderId: folderId,
+      tags: tags,
     );
 
     await _poiService.save(poi);
@@ -357,11 +385,19 @@ extension _MapScreenPoi on _MapScreenState {
     }
   }
 
-  void _showPoiDetail(Poi poi, String annotationId) {
+  Future<void> _showPoiDetail(Poi poi, String annotationId) async {
+    WaypointFolder? folder;
+    if (poi.folderId != null) {
+      final folders = await _waypointFolderService.loadAll();
+      folder = folders.where((f) => f.id == poi.folderId).firstOrNull;
+    }
+    if (!mounted) return;
     showWaypointDetailSheet<void>(
       context,
       builder: (ctx) => WaypointDetailSheet(
         poi: poi,
+        folderName: folder?.name,
+        folderColor: folder?.color,
         timestampLabel: _formatTimestamp(poi.timestamp),
         backcountrySection: _pinBackcountrySection(ctx, poi),
         onPhotoTapAt: poi.photoPaths.isEmpty
@@ -480,9 +516,92 @@ extension _MapScreenPoi on _MapScreenState {
     _loadSavedPois();
   }
 
+  WaypointFolderService get _waypointFolderService =>
+      _waypointFolderServices[this] ??= WaypointFolderService();
+
+  WaypointMapFilter get _waypointFilter =>
+      _waypointFilters[this] ?? WaypointMapFilter.none;
+
+  List<WaypointFolder> get _cachedWaypointFolders =>
+      _waypointFolderCache[this] ?? const [];
+
+  Future<WaypointFolder?> _createWaypointFolderInline(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return null;
+    final folder = WaypointFolder(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      name: trimmed,
+      createdAt: DateTime.now(),
+    );
+    await _waypointFolderService.save(folder);
+    _waypointFolderCache[this] = await _waypointFolderService.loadAll();
+    return folder;
+  }
+
+  Future<void> _applyWaypointFilter(WaypointMapFilter filter) async {
+    _waypointFilters[this] = filter;
+    _waypointFolderCache[this] = await _waypointFolderService.loadAll();
+    if (mounted) setState(() {});
+    await _redrawPoiPins();
+  }
+
+  Widget _waypointFilterBanner(BuildContext context) {
+    final filter = _waypointFilter;
+    if (!filter.isActive) return const SizedBox.shrink();
+    final label = filter.label(_cachedWaypointFolders);
+    return Positioned(
+      top: MediaQuery.of(context).padding.top + 56 + _gpsHudBand,
+      left: 0,
+      right: 0,
+      child: Center(
+        child: Material(
+          color: Colors.grey[900]?.withValues(alpha: 0.92),
+          borderRadius: BorderRadius.circular(20),
+          elevation: 4,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.filter_alt,
+                  size: 15,
+                  color: Colors.orangeAccent,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  key: const Key('map-waypoint-filter-label'),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                GestureDetector(
+                  key: const Key('map-waypoint-filter-clear'),
+                  onTap: () => _applyWaypointFilter(WaypointMapFilter.none),
+                  child: const Icon(
+                    Icons.close,
+                    size: 16,
+                    color: Colors.white70,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   bool _poiPinHidden(Poi poi) {
     final shown = _campingTrip.shown;
-    return shown != null && !shown.trip.waypointIds.contains(poi.id);
+    if (shown != null && !shown.trip.waypointIds.contains(poi.id)) {
+      return true;
+    }
+    return !_waypointFilter.matches(poi);
   }
 
   String _formatTimestamp(DateTime dt) {
@@ -498,3 +617,6 @@ extension _MapScreenPoi on _MapScreenState {
 }
 
 final _poiPinGen = Expando<int>('poiPinGen');
+final _waypointFolderServices = Expando<WaypointFolderService>('wpFolderSvc');
+final _waypointFilters = Expando<WaypointMapFilter>('wpFilter');
+final _waypointFolderCache = Expando<List<WaypointFolder>>('wpFolderCache');
