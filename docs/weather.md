@@ -51,3 +51,59 @@ Ballistics: cubit.compute(..., windSpeedMph, windDirectionDeg) → solver uses o
 | Wind overlay     | `lib/widgets/wind_overlay.dart`               | Ticker-driven CustomPainter rendering particles          |
 | Saved weather UI | `lib/screens/saved_weather_screen.dart`       | Browse, apply, or delete saved weather profiles          |
 | Map weather tab  | `lib/screens/map/_weather.dart`               | Wind sheet, manual entry, live fetch, forecast picker    |
+
+## Hunt Movement Forecast
+
+Inside the Location Weather sheet (and summarized on stand/blind waypoint detail cards and in Best Stands Now), Atlix computes a transparent 0–100 hunt forecast for Morning, Midday, and Evening using the existing Open-Meteo hourly forecast plus on-device `SunMoonCalc` and `AstronomyEngine` calculations (no extra API calls).
+
+A **Deer / Coyote** toggle on the card picks the species. The choice is remembered in the `settings` Hive box (`hunt_forecast_species`). Stand cards default by waypoint type: `coyote_stand` uses the coyote score; `tree_stand`, `stand` (ladder stand), `blind` and `prepped_tree` use the deer score. Best Stands Now shows a badge for each species that has stands in the list.
+
+Each factor is scored on its own scale and then scaled to the species weight below. The period score is the sum of factor points. The daily score is 50% of the better of morning/evening, 35% of the other, and 15% of midday. Ratings: Prime >= 85, Great >= 72, Good >= 58, Fair >= 42, otherwise Poor.
+
+### Deer weights (per period, sum 100)
+
+| Factor | Before research | Now |
+| --- | --- | --- |
+| Daylight / crepuscular window | 12 | 40 |
+| Season & rut | — | 18 |
+| Temperature & 24h change | 24 | 14 |
+| Wind & precipitation | 20 | 12 |
+| Barometric pressure & 6h trend | 28 | 8 |
+| Moon phase & rise/set | 16 | 8 |
+
+### Coyote weights (per period, sum 100)
+
+| Factor | Points |
+| --- | --- |
+| Time of day (dawn/dusk vs midday) | 35 |
+| Season (breeding, dispersal, pup rearing) | 20 |
+| Wind (sound carry and scent) | 20 |
+| Precipitation & snowfall | 9 |
+| Temperature / cold | 8 |
+| Moonlight | 8 |
+
+Coyote wind: under 3 mph full points, 3–8 mph 85%, 8–15 mph 50%, over 15 mph 20%. Coyote season: Jan–Feb breeding 100%, March 80%, Oct–Dec dispersal 85%, Jul–Sep 65%, Apr–Jun pup rearing 50%. Deer season depends loosely on latitude: north of 37°N November is peak; 33–37°N November–December; south of 33°N December–January. These month bands are approximate.
+
+The UI includes an expandable breakdown of every factor and an explicit disclaimer that this is a rule-of-thumb index, not a scientific prediction. Today's Hunt Forecast is free; future days follow the existing Pro day-tab gating, for both species.
+
+### What the hunt forecast is based on
+
+Deer:
+
+- Webb, S. L. et al. (2010). Measuring Fine-Scale White-Tailed Deer Movements and Environmental Influences Using GPS Collars. *International Journal of Ecology*. https://doi.org/10.1155/2010/459610 — 32 GPS-collared deer in Oklahoma moved mostly at dawn and dusk; males moved about 20% more per day in the rut than after it; moon phase had no effect; short-term weather effects were inconsistent.
+- Sullivan, J. D. et al. (2016). Movement with the Moon: White-tailed Deer Activity and Solunar Events. *Journal of the Southeastern Association of Fish and Wildlife Agencies* 3. — some association between moonrise/moonset and activity near new and full moon, but the authors caution the relationships may be misleading. Mixed evidence.
+- Penn State Deer-Forest Study, "The Heat Is On" (2025) — about 98,000 buck locations, 2013–2023: no relationship between temperature deviations and buck movement during the rut. https://ecosystems.psu.edu/research/labs/deer
+- Penn State Deer-Forest Study, "Deer and Rain" (2015) — males moved about 0.4 mile less per day when it rained; females showed no rain effect; no temperature effect found.
+- Penn State Deer-Forest Study, "Sizzling Finish" (2018) — in early September warmer days had slightly more movement, but temperature explained only about 3% of variation; rain and wind explained little.
+- Barometric pressure: no peer-reviewed GPS study supporting a pressure effect was found, so it keeps only a small weight.
+
+Coyote:
+
+- Melville, H. I. A. S. et al. (2020). Abiotic variables influencing the nocturnal movements of bobcats and coyotes. *Wildlife Biology*. https://doi.org/10.2981/wlb.00601 — coyote movement varied with biological season; moonlight intensity seemed to influence coyotes; lower crepuscular activity may reflect avoiding people.
+- Kitchen, A. M., Gese, E. M. & Schauster, E. R. (2000). Changes in coyote activity patterns due to reduced exposure to human persecution. *Canadian Journal of Zoology* 78. https://doi.org/10.1139/z00-003 — coyotes exposed to heavy hunting and trapping were less active in daytime, so time-of-day patterns depend on hunting pressure.
+- Petroelje, T. R. et al. (2013). Factors affecting the elicitation of vocal responses from coyotes. *Wildlife Biology*. https://doi.org/10.2981/12-022 — resident coyotes were about three times more likely to respond to calls than transients; responses were highest in August.
+- USDA Forest Service Fire Effects Information System, *Canis latrans* — breeding usually January–March; juveniles often disperse October–February. https://research.fs.usda.gov/feis/species-reviews/cala
+- MassWildlife, predator hunting tips — predators have a keen sense of smell; set up downwind; move if there is no response in 15–20 minutes. https://www.mass.gov/info-details/predator-hunting-tips
+- Wind, cold and snow effects on calling success come mostly from hunter experience and agency advice, not controlled studies, so they are labelled as such in the app. Snow depth on the ground is not in the hourly forecast, so only falling snow is scored.
+
+The in-app survival Field Manual is a fixed set of 46 survival guides with diagrams (enforced by its tests), so these citations live here and in the comments of `lib/services/hunt_forecast_service.dart` rather than as a new Field Manual guide.

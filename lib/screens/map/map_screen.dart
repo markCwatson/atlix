@@ -97,7 +97,10 @@ import '../../services/profile_service.dart';
 import '../../services/weather_profile_service.dart';
 import '../../services/weather_service.dart';
 import '../../services/last_location_store.dart';
+import '../../services/hunt_forecast_service.dart';
 import '../../services/location_weather_service.dart';
+import '../../services/stand_wind_service.dart';
+import '../../widgets/stands/best_stands_sheet.dart';
 import '../../services/saved_weather_area.dart';
 import '../../services/region_lookup.dart';
 import '../../services/startup_camera_controller.dart';
@@ -219,6 +222,7 @@ part '_camping_trip_map.dart';
 part '_night_sky.dart';
 part '_my_camp_pick.dart';
 part '_route_edit.dart';
+part '_stand_wind.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key, this.debugBannerSlot});
@@ -249,6 +253,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   double? _userLat;
   double? _userLon;
   bool _locationReady = false;
+  bool _standWindConesEnabled = false;
+  LocationWeather? _standWindWeather;
   final Map<String, ShotSolution> _lineSolutions = {};
   final Map<String, ({BallisticCalcInput input, String? profileId})>
   _lineCalcInputs = {};
@@ -1024,6 +1030,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Style (re)loads drop the shown saved hike layers too.
     unawaited(_restoreShownHikeAfterStyleLoad());
     unawaited(_restoreCampingTripAfterStyleLoad());
+    if (_standWindConesEnabled) unawaited(_refreshStandWindCones());
     await _applyStartupCamera();
     final applied = _startupCamera.appliedTarget;
     if (applied == null || !mounted) return;

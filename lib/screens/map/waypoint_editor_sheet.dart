@@ -14,6 +14,8 @@ import '../../services/navigation_launcher.dart';
 import '../../services/pin_directions_math.dart';
 import '../../widgets/missing_photo_placeholder.dart';
 import '../../widgets/waypoint_photo_gallery.dart';
+import '../../services/stand_wind_service.dart';
+import '../../widgets/stands/good_wind_picker.dart';
 import 'waypoint_pin_renderer.dart' show kWaypointAccent;
 
 /// What the user chose in the Add / Edit Waypoint sheet.
@@ -48,6 +50,8 @@ class WaypointEditResult {
 
   /// Tags assigned to the waypoint.
   final List<String> tags;
+  /// Preferred 8-point compass wind directions (wind FROM) for stand/blind pins.
+  final List<String> goodWinds;
 
   const WaypointEditResult({
     required this.name,
@@ -61,6 +65,7 @@ class WaypointEditResult {
     this.colorHex,
     this.folderId,
     this.tags = const [],
+    this.goodWinds = const [],
   });
 
   /// True when the photo list differs from what the sheet opened with.
@@ -244,6 +249,8 @@ class WaypointEditorSheet extends StatefulWidget {
   /// Initial tags on this waypoint and suggested existing tags.
   final List<String> initialTags;
   final List<String> suggestedTags;
+  /// Existing good wind directions (for stand/blind waypoints).
+  final List<String> initialGoodWinds;
 
   const WaypointEditorSheet({
     super.key,
@@ -272,6 +279,7 @@ class WaypointEditorSheet extends StatefulWidget {
     this.onCreateFolder,
     this.initialTags = const [],
     this.suggestedTags = const [],
+    this.initialGoodWinds = const [],
   });
 
   static const double topBarHeight = 56;
@@ -312,6 +320,7 @@ class WaypointEditorSheet extends StatefulWidget {
     Future<WaypointFolder?> Function(String name)? onCreateFolder,
     List<String> initialTags = const [],
     List<String> suggestedTags = const [],
+    List<String> initialGoodWinds = const [],
   }) {
     return showGeneralDialog<WaypointEditResult>(
       context: context,
@@ -341,6 +350,12 @@ class WaypointEditorSheet extends StatefulWidget {
         pickPhoto: pickPhoto ?? _defaultPickPhoto,
         trips: trips,
         initialTripIds: initialTripIds,
+        folders: folders,
+        initialFolderId: initialFolderId,
+        onCreateFolder: onCreateFolder,
+        initialTags: initialTags,
+        suggestedTags: suggestedTags,
+        initialGoodWinds: initialGoodWinds,
       ),
     );
   }
@@ -408,6 +423,7 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
   late String? _folderId = widget.initialFolderId;
   late final List<String> _tags = [...widget.initialTags];
   final TextEditingController _tagInput = TextEditingController();
+  late List<String> _goodWinds = StandWindService.normalizeGoodWinds(widget.initialGoodWinds);
 
   @override
   void dispose() {
@@ -493,6 +509,7 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
         colorHex: _customColor ? WaypointColors.toHex(_color) : null,
         folderId: _folderId,
         tags: _tags,
+        goodWinds: StandWindService.isStandType(_typeId) ? _goodWinds : const [],
       ),
     );
   }
@@ -543,7 +560,9 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
         ],
       ),
     );
-    ctrl.dispose();
+    // Dispose after the dialog's exit animation; disposing now makes the
+    // closing dialog rebuild with a disposed controller.
+    Future<void>.delayed(const Duration(seconds: 1), ctrl.dispose);
     if (name == null || name.isEmpty) return;
     final created = await onCreate(name);
     if (created != null && mounted) {
@@ -872,6 +891,16 @@ class _WaypointEditorSheetState extends State<WaypointEditorSheet> {
                 sliver: SliverToBoxAdapter(child: _recentRowWidget()),
               ),
               if (_expanded) ..._expandedSlivers(results),
+              if (StandWindService.isStandType(_typeId))
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: GoodWindPicker(
+                      selected: _goodWinds,
+                      onChanged: (v) => setState(() => _goodWinds = v),
+                    ),
+                  ),
+                ),
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
                 sliver: SliverToBoxAdapter(child: _colorSection()),

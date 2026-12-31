@@ -11,6 +11,7 @@ const Map<String, bool> kMapMenuCollapsesOnTap = <String, bool>{
   'ballistics': false,
   'firearms': false,
   'weather': false,
+  'best-stands': false,
   'night-sky': false,
   'camping': false,
   'hikes': false,

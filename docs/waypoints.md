@@ -167,3 +167,11 @@ adb shell am start -a android.intent.action.VIEW -d "atlix://pin?lat=44.6488\&ln
 # iOS simulator
 xcrun simctl openurl booted "atlix://pin?lat=44.6488&lng=-63.5752&name=Test"
 ```
+
+## Stand & Blind Wind Cones and Best Stands Now
+
+Hunting stand and blind waypoint types (`tree_stand`, `stand`, `blind`, `prepped_tree`, `coyote_stand`) support:
+
+- **Good Wind Directions:** 8-point compass picker (wind FROM) stored in `Poi.goodWinds`.
+- **Stand Wind Cones layer:** Drawn in Mapbox GeoJSON downwind of each stand, with cone spread and reach scaled by wind speed (wider/shorter in calm air, narrower/longer in stronger wind) and colored by suitability (green = Good, amber = Marginal/calm, red = Wrong Wind, blue = Unconfigured), plus a status ring under each stand pin.
+- **Best Stands Now sheet:** Accessible from Tools → Stands, ranking all saved stands for current wind (free) or forecast slots (`+3 hrs`, `Tomorrow AM`, `Tomorrow PM`, Pro) with 12-hour lookahead good-hour counts and one-tap fly-to.
