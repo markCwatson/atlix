@@ -200,6 +200,7 @@ class BackupDomains {
     BackupSetting('settings', 'slope_angle_enabled', BackupBoxType.untyped),
     BackupSetting('settings', 'naip_imagery_enabled', BackupBoxType.untyped),
     BackupSetting('settings', 'rain_radar_enabled', BackupBoxType.untyped),
+    BackupSetting('settings', 'hunt_forecast_species', BackupBoxType.untyped),
     BackupSetting('profiles', 'active_index', BackupBoxType.string),
     BackupSetting('gpx_routes', 'active_route_id', BackupBoxType.string),
     BackupSetting('waypoint_prefs', 'recent_types', BackupBoxType.string),

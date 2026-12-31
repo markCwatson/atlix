@@ -166,7 +166,7 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
     _selectedHour = widget.initialHour;
     HuntForecastPrefs.loadSpeciesAsync().then((sp) {
       if (mounted && sp != _huntSpecies) setState(() => _huntSpecies = sp);
-    });
+    }).catchError((_) {});
     final snapshot = widget.savedProfile?.weather;
     if (snapshot != null) {
       _weather = snapshot;
