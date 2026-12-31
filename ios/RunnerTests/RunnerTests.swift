@@ -162,3 +162,65 @@ class RunnerTests: XCTestCase {
   }
 
 }
+
+  // MARK: CarPlay Go card (trip preview)
+
+  func testGoCardSummaryKeepsDistanceAndAddsShorterVariant() {
+    XCTAssertEqual(
+      CarPlayPreviewCard.summaryVariants(distance: "91.0 km"),
+      ["91.0 km straight line", "91.0 km"])
+  }
+
+  func testGoCardNoteIsShortAndHasNoPlaceholder() {
+    XCTAssertEqual(CarPlayPreviewCard.noteVariants, ["Road, then off-road", "Road + off-road"])
+    for v in CarPlayPreviewCard.noteVariants + CarPlayPreviewCard.summaryVariants(distance: "91.0 km") {
+      XCTAssertFalse(v.trimmingCharacters(in: .whitespaces).isEmpty)
+      XCTAssertNotEqual(v.trimmingCharacters(in: .whitespaces), ".")
+    }
+  }
+
+  func testGoCardAddressIsTheWaypointTypeNeverTheName() {
+    XCTAssertEqual(CarPlayPreviewCard.address(type: "Stand", name: "S2E4"), "Stand")
+    XCTAssertEqual(CarPlayPreviewCard.address(type: "Blind", name: "North blind"), "Blind")
+    // Empty type, or a type that just repeats the name: generic label.
+    XCTAssertEqual(CarPlayPreviewCard.address(type: "", name: "S2E4"), "Waypoint")
+    XCTAssertEqual(CarPlayPreviewCard.address(type: "  ", name: "S2E4"), "Waypoint")
+    XCTAssertEqual(CarPlayPreviewCard.address(type: "s2e4", name: "S2E4"), "Waypoint")
+  }
+
+  func testGoCardEstimatesFallBackToStraightLineWithUnknownTime() {
+    let e = CarPlayPreviewCard.estimates(
+      straightLineMeters: 91_000, routeMeters: nil, routeSeconds: nil, offRoadMeters: nil,
+      metric: true)
+    XCTAssertEqual(e.distance.unit, .kilometers)
+    XCTAssertEqual(e.distance.value, 91.0, accuracy: 0.001)
+    XCTAssertLessThan(e.time, 0, "unknown time shows as -- rather than 0 min")
+  }
+
+  func testGoCardEstimatesUseRoadRouteWhenKnown() {
+    let e = CarPlayPreviewCard.estimates(
+      straightLineMeters: 91_000, routeMeters: 120_000, routeSeconds: 5_400,
+      offRoadMeters: 100, metric: true)
+    XCTAssertEqual(e.distance.value, 120.1, accuracy: 0.001)
+    XCTAssertEqual(e.time, 5_400 + 100 / 1.4, accuracy: 0.001)
+  }
+
+  func testGoCardEstimatesWithoutFixAreUnknown() {
+    let e = CarPlayPreviewCard.estimates(
+      straightLineMeters: nil, routeMeters: nil, routeSeconds: nil, offRoadMeters: nil,
+      metric: true)
+    XCTAssertLessThan(e.distance.value, 0, "unknown distance shows as --")
+    XCTAssertLessThan(e.time, 0)
+  }
+
+  func testGoCardEstimatesImperialUnits() {
+    let e = CarPlayPreviewCard.estimates(
+      straightLineMeters: 16_093.44, routeMeters: nil, routeSeconds: nil, offRoadMeters: nil,
+      metric: false)
+    XCTAssertEqual(e.distance.unit, .miles)
+    XCTAssertEqual(e.distance.value, 10.0, accuracy: 0.001)
+    let short = CarPlayPreviewCard.estimates(
+      straightLineMeters: 100, routeMeters: nil, routeSeconds: nil, offRoadMeters: nil,
+      metric: false)
+    XCTAssertEqual(short.distance.unit, .feet)
+  }

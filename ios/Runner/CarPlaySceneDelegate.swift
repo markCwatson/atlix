@@ -269,6 +269,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
           self.framePreview()
         }
         self.onLocation(l.coordinate)
+        self.updatePreviewEstimates()
       }.store(in: &mapVC.cancelables)
     }
     observerId = CarBridge.shared.observe { [weak self] _, staticChanged in
@@ -595,11 +596,9 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
   private func mapItem(_ c: CLLocationCoordinate2D, _ name: String?, subtitle: String? = nil)
     -> MKMapItem
   {
-    // The preview card showed the waypoint name as its title and again in
-    // grey under it. The grey line is most likely the destination's address
-    // line, which falls back to the name when the placemark has no address.
-    // Give it [subtitle] (the straight-line distance) instead. Not yet
-    // confirmed on a CarPlay screen.
+    // Fallback for iOS before 26.4 (see previewTrip). On iOS 26+ CarPlay
+    // reads MKMapItem.address, which the deprecated placemark address does
+    // not fill, so the grey line fell back to the name.
     let placemark =
       subtitle.map { MKPlacemark(coordinate: c, addressDictionary: ["Street": $0]) }
       ?? MKPlacemark(coordinate: c)
@@ -608,18 +607,80 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
     return i
   }
 
+  /// Trip for the Go card. On iOS 26.4+ the destination is a
+  /// CPNavigationWaypoint with an explicit address line (the waypoint type,
+  /// e.g. "Stand"), so the grey line under the title no longer repeats the
+  /// name. Older systems keep the MKMapItem path.
+  private func previewTrip(
+    from here: CLLocationCoordinate2D, to t: CarTarget, address: String, choice: CPRouteChoice
+  ) -> CPTrip {
+    if #available(iOS 26.4, *) {
+      let origin = CPNavigationWaypoint(
+        centerPoint: CPLocationCoordinate3DMake(here.latitude, here.longitude, 0),
+        locationThreshold: nil, nameVariants: ["Current Location"], addressVariants: [],
+        entryPoints: [], timeZone: nil)
+      let destination = CPNavigationWaypoint(
+        centerPoint: CPLocationCoordinate3DMake(
+          t.coordinate.latitude, t.coordinate.longitude, 0),
+        locationThreshold: nil, nameVariants: [t.name], addressVariants: [address],
+        entryPoints: [], timeZone: nil)
+      return CPTrip(originWaypoint: origin, destinationWaypoint: destination, routeChoices: [choice])
+    }
+    if #available(iOS 26.0, *) {
+      let origin = MKMapItem(
+        location: CLLocation(latitude: here.latitude, longitude: here.longitude), address: nil)
+      origin.name = "Current Location"
+      let destination = MKMapItem(
+        location: CLLocation(latitude: t.coordinate.latitude, longitude: t.coordinate.longitude),
+        address: MKAddress(fullAddress: address, shortAddress: address))
+      destination.name = t.name
+      return CPTrip(origin: origin, destination: destination, routeChoices: [choice])
+    }
+    return CPTrip(
+      origin: mapItem(here, "Current Location"),
+      destination: mapItem(t.coordinate, t.name, subtitle: address),
+      routeChoices: [choice])
+  }
+
+  /// Grey line under the destination name on the Go card: the waypoint type
+  /// ("Stand", "Blind", ...), or "Truck" / "Camp" for Back to Truck / Camp.
+  /// Never the name itself.
+  private func previewAddress(_ t: CarTarget) -> String {
+    if t.isCamp { return snap.campKind == "camp" ? "Camp" : "Truck" }
+    let type = snap.waypoints.first(where: { $0.id == t.id })?.type ?? ""
+    return CarPlayPreviewCard.address(type: type, name: t.name)
+  }
+
+  /// Travel estimates for the Go card. Without them CarPlay leaves the
+  /// estimates row empty (a lone separator dot) and keeps its space blank.
+  /// Uses the road route when one for this target is already known,
+  /// otherwise the straight-line distance with an unknown time ("--").
+  private func previewEstimates(_ t: CarTarget) -> CPTravelEstimates {
+    let knownRoute = route.flatMap { $0.targetId == t.id ? $0 : nil }
+    let e = CarPlayPreviewCard.estimates(
+      straightLineMeters: lastLocation.map { CarGeo.distance($0, t.coordinate) },
+      routeMeters: knownRoute?.distance, routeSeconds: knownRoute?.duration,
+      offRoadMeters: knownRoute?.offRoadMeters, metric: snap.metric)
+    return CPTravelEstimates(distanceRemaining: e.distance, timeRemaining: e.time)
+  }
+
+  /// Sends the preview estimates to the Go card (after showing it and on
+  /// each location update while it is showing).
+  private func updatePreviewEstimates() {
+    guard let t = previewTarget, let trip, session == nil else { return }
+    mapTemplate.updateTravelEstimates(previewEstimates(t), for: trip)
+  }
+
   private func preview(_ t: CarTarget) {
     popToRootIfNeeded()
     let here = lastLocation ?? t.coordinate
     let dist = CarGeo.format(CarGeo.distance(here, t.coordinate), metric: snap.metric)
     let choice = CPRouteChoice(
-      summaryVariants: ["\(dist) straight line"],
-      additionalInformationVariants: ["Road, then off-road guidance", "Road + off-road"],
+      summaryVariants: CarPlayPreviewCard.summaryVariants(distance: dist),
+      additionalInformationVariants: CarPlayPreviewCard.noteVariants,
       selectionSummaryVariants: [dist])
-    let trip = CPTrip(
-      origin: mapItem(here, "Current Location"),
-      destination: mapItem(t.coordinate, t.name, subtitle: "\(dist) straight line"),
-      routeChoices: [choice])
+    let trip = previewTrip(
+      from: here, to: t, address: previewAddress(t), choice: choice)
     target = t
     self.trip = trip
     previewTarget = t
@@ -633,6 +694,7 @@ final class CarPlayController: NSObject, CPMapTemplateDelegate {
       [trip],
       textConfiguration: CPTripPreviewTextConfiguration(
         startButtonTitle: "Go", additionalRoutesButtonTitle: nil, overviewButtonTitle: nil))
+    updatePreviewEstimates()
   }
 
   /// The previewed waypoint, drawn with the app's own waypoint pin (type
@@ -1374,5 +1436,72 @@ enum CarWaypointPin {
 enum CarPlayTemplateStack {
   static func shouldPopToRoot(templateCount: Int) -> Bool {
     templateCount > 1
+  }
+}
+
+/// Text and travel estimates for the CarPlay trip preview ("Go") card.
+enum CarPlayPreviewCard {
+  /// Summary line: the straight-line distance, with a shorter variant for
+  /// small screens.
+  static func summaryVariants(distance: String) -> [String] {
+    ["\(distance) straight line", distance]
+  }
+
+  /// Note under the summary, longest first.
+  static let noteVariants = ["Road, then off-road", "Road + off-road"]
+
+  /// Address line under the destination name. The waypoint type, unless it
+  /// is empty or repeats the name.
+  static func address(type: String, name: String) -> String {
+    let t = type.trimmingCharacters(in: .whitespacesAndNewlines)
+    if t.isEmpty || t.caseInsensitiveCompare(name.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame {
+      return "Waypoint"
+    }
+    return t
+  }
+
+  struct Estimates {
+    let distance: Measurement<UnitLength>
+    /// Seconds; negative means unknown, which CarPlay shows as "--".
+    let time: TimeInterval
+  }
+
+  /// Road route distance (plus its off-road leg) and time when a route is
+  /// known; otherwise the straight-line distance and an unknown time.
+  /// Distance is negative (shown as "--") when there is no GPS fix yet.
+  static func estimates(
+    straightLineMeters: Double?, routeMeters: Double?, routeSeconds: Double?,
+    offRoadMeters: Double?, metric: Bool
+  ) -> Estimates {
+    var meters: Double?
+    var time: TimeInterval = -1
+    if let routeMeters, routeMeters.isFinite, routeMeters >= 0 {
+      let off = max(0, offRoadMeters ?? 0)
+      meters = routeMeters + off
+      if let routeSeconds, routeSeconds.isFinite, routeSeconds >= 0 {
+        // 1.4 m/s walking pace on the off-road leg, as in guidance.
+        time = routeSeconds + off / 1.4
+      }
+    } else if let straightLineMeters, straightLineMeters.isFinite, straightLineMeters >= 0 {
+      meters = straightLineMeters
+    }
+    guard let m = meters else {
+      return Estimates(distance: Measurement(value: -1, unit: .meters), time: -1)
+    }
+    return Estimates(distance: displayDistance(m, metric: metric), time: time)
+  }
+
+  /// Same units as the guidance estimates.
+  static func displayDistance(_ meters: Double, metric: Bool) -> Measurement<UnitLength> {
+    let clamped = max(0, meters)
+    if metric {
+      return clamped >= 1000
+        ? Measurement(value: clamped / 1000, unit: .kilometers)
+        : Measurement(value: clamped, unit: .meters)
+    }
+    let miles = clamped / 1609.344
+    return miles >= 0.2
+      ? Measurement(value: miles, unit: .miles)
+      : Measurement(value: clamped * 3.28084, unit: .feet)
   }
 }
