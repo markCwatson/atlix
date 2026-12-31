@@ -24,6 +24,10 @@ class MapGoodWindOverlay extends StatelessWidget {
   /// amber marker on the outer rim.
   final double? currentWindDirectionDeg;
 
+  /// Optional top offset for the instruction banner (e.g. to clear the map's
+  /// top compass/GPS/weather bar). Defaults to `MediaQuery.padding.top + 12`.
+  final double? topBannerOffset;
+
   final ValueChanged<List<String>> onChanged;
   final VoidCallback onCancel;
   final VoidCallback onDone;
@@ -44,6 +48,7 @@ class MapGoodWindOverlay extends StatelessWidget {
     this.standCenter,
     this.mapBearingDeg = 0,
     this.currentWindDirectionDeg,
+    this.topBannerOffset,
   });
 
   List<String> get _active => StandWindService.normalizeGoodWinds(selected);
@@ -130,7 +135,7 @@ class MapGoodWindOverlay extends StatelessWidget {
 
         // Top instruction banner.
         Positioned(
-          top: topInset + 12,
+          top: topBannerOffset ?? (topInset + 12),
           left: 16,
           right: 16,
           child: Material(
