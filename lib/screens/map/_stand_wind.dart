@@ -27,7 +27,9 @@ extension _MapScreenStandWind on _MapScreenState {
     final turningOn = !_standWindConesEnabled;
     setState(() => _standWindConesEnabled = turningOn);
     if (!turningOn) {
-      await _clearStandWindLayers();
+      // Wait for any in-flight refresh so it cannot recreate the layers
+      // after they have been removed.
+      await _standWindLayerQueue.clear(_clearStandWindLayers);
       return;
     }
     // Ensure we have wind data; reuse active wind or fetch live weather.
@@ -104,8 +106,19 @@ extension _MapScreenStandWind on _MapScreenState {
     return weather?.current.windDirectionDeg;
   }
 
+  StandWindLayerQueue get _standWindLayerQueue =>
+      _standWindLayerQueues[this] ??= StandWindLayerQueue();
+
+  /// Serializes overlay updates; bursts of changes share one pending refresh.
+  Future<void> _refreshStandWindCones() {
+    if (_mapboxMap == null || !_standWindConesEnabled) {
+      return Future<void>.value();
+    }
+    return _standWindLayerQueue.refresh(_refreshStandWindConesNow);
+  }
+
   /// Updates (or creates) the Mapbox GeoJSON scent cones & stand status rings.
-  Future<void> _refreshStandWindCones() async {
+  Future<void> _refreshStandWindConesNow() async {
     final map = _mapboxMap;
     if (map == null || !_standWindConesEnabled) return;
     final pois = await _poiService.loadAll();
@@ -581,3 +594,5 @@ extension _MapScreenStandWind on _MapScreenState {
     );
   }
 }
+
+final _standWindLayerQueues = Expando<StandWindLayerQueue>('standWindLayerQueue');

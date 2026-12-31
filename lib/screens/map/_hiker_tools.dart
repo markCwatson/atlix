@@ -37,6 +37,11 @@ extension _MapScreenHikerTools on _MapScreenState {
     final hooks = AiWaypointMapHooks(
       onAdded: (poi) async {
         if (mounted) await _addPoiAnnotation(poi);
+        if (mounted &&
+            _standWindConesEnabled &&
+            StandWindService.isStand(poi)) {
+          unawaited(_refreshStandWindCones());
+        }
       },
     );
     _hikerTools.aiHooks = hooks;

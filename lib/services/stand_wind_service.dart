@@ -446,3 +446,33 @@ class StandWindService {
     return (lat2 * 180.0 / math.pi, lon2 * 180.0 / math.pi);
   }
 }
+
+/// Runs stand overlay refreshes and removals one at a time, in order.
+class StandWindLayerQueue {
+  Future<void> _tail = Future<void>.value();
+  Future<void>? _queuedRefresh;
+
+  Future<void> _add(Future<void> Function() action) {
+    final run = _tail.then((_) => action());
+    _tail = run.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return run;
+  }
+
+  /// Queues a refresh, or joins one that is queued but has not started yet.
+  /// The refresh reads the latest waypoints and wind when it starts.
+  Future<void> refresh(Future<void> Function() action) {
+    final existing = _queuedRefresh;
+    if (existing != null) return existing;
+    return _queuedRefresh = _add(() {
+      _queuedRefresh = null;
+      return action();
+    });
+  }
+
+  /// Removes the overlay after any refresh already running or queued.
+  Future<void> clear(Future<void> Function() action) {
+    // A later refresh must not join one queued before this removal.
+    _queuedRefresh = null;
+    return _add(action);
+  }
+}

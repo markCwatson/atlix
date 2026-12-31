@@ -384,6 +384,10 @@ extension _MapScreenPoi on _MapScreenState {
 
   /// Redraws the base waypoint pins and waits for them.
   Future<void> _redrawPoiPins() async {
+    // Imports, bulk edits, filters and trip visibility use this redraw.
+    if (mounted && _standWindConesEnabled) {
+      unawaited(_refreshStandWindCones());
+    }
     final manager = _poiManager;
     if (manager == null) return;
     final gen = _poiPinGen[this] = (_poiPinGen[this] ?? 0) + 1;
@@ -473,6 +477,9 @@ extension _MapScreenPoi on _MapScreenState {
         onDelete: () async {
           Navigator.pop(ctx);
           await _poiService.delete(poi.id);
+          if (mounted && _standWindConesEnabled) {
+            unawaited(_refreshStandWindCones());
+          }
           _poiManager?.deleteAll();
           _poiAnnotations.clear();
           _poiPinById.clear();

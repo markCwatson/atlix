@@ -96,6 +96,7 @@ extension _MapScreenPoiMove on _MapScreenState {
     }
     _poiAnnotations[pin.id] = moved;
     _poiPinById[moved.id] = pin;
+    if (_standWindConesEnabled) unawaited(_refreshStandWindCones());
     // A trip shown on the map draws its waypoints; redraw with the new spot.
     final shown = _tripSession.state.shownTrip;
     if (shown != null && shown.waypointIds.contains(moved.id)) {
