@@ -351,7 +351,7 @@ final class CarBridge {
     let seq = routeSeq
     var done = false
     let finish: (CarRouteData?, Bool) -> Void = { [weak self] r, fresh in
-      guard !done, seq == self.routeSeq else { return }
+      guard let self, !done, seq == self.routeSeq else { return }
       done = true
       completion(r, fresh)
     }
