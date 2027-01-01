@@ -253,6 +253,7 @@ Detailed documentation for each feature is in the [`docs/`](docs/) folder:
 - **[docs/monetisation.md](docs/monetisation.md)** — Ads (AdMob) & subscription (IAP): product IDs, StoreKit testing, transaction management
 - **[docs/ios-tflite.md](docs/ios-tflite.md)** — TFLite iOS symbol stripping workaround (KeepTfLiteSymbols.m + build settings)
 - **[docs/deployment.md](docs/deployment.md)** — App Store Connect: build numbers, command-line TestFlight upload, submission
+- **[docs/solunar-coordinates-kmz.md](docs/solunar-coordinates-kmz.md)** — Solunar times in the weather sheet, decimal/DMS/UTM/MGRS coordinate formats, KMZ export for Google Earth
 - **[CHANGELOG.md](CHANGELOG.md)** — What changed in each build
 
 ## What the POC deliberately skips

@@ -7,6 +7,7 @@ import '../blocs/shown_hike_cubit.dart';
 import '../blocs/units_cubit.dart';
 import '../models/hike_track.dart';
 import '../services/gpx/gpx_files.dart';
+import '../services/gpx/kmz_export.dart';
 import '../services/hike_calorie_calculator.dart';
 import '../services/trail_pack_service.dart';
 import '../widgets/app_notification.dart';
@@ -328,6 +329,23 @@ class _HikeTile extends StatelessWidget {
               icon: Icons.route,
               onShare: (anchor) => GpxFiles.shareHike(anchor, track),
             ),
+            moreAlternatives: [
+              ShareAlternative(
+                key: 'hike-share-kmz',
+                label: 'Export KMZ (Google Earth)',
+                description: 'A KMZ track that opens in Google Earth',
+                icon: Icons.public,
+                onShare: (anchor) async {
+                  final bytes = await KmzExport.build(
+                    name: track.name,
+                    tracks: [KmzExport.hike(track)],
+                  );
+                  if (anchor.mounted) {
+                    await KmzExport.share(anchor, track.name, bytes);
+                  }
+                },
+              ),
+            ],
           ),
           IconButton(
             icon: const Icon(Icons.delete_outline, color: Colors.white38),

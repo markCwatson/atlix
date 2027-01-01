@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../services/waypoint_share_codec.dart';
 import 'waypoint_editor_sheet.dart' show WaypointGlyph;
 import 'waypoint_pin_renderer.dart' show kWaypointAccent;
-import '../../widgets/app_notification.dart';
+import '../../widgets/coordinate_text.dart';
 
 /// What the user chose in the Shared Waypoint sheet.
 enum SharedWaypointAction { save, directions, dismiss }
@@ -43,9 +42,6 @@ class SharedWaypointSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final coords =
-        '${WaypointShareCodec.formatCoordinate(waypoint.latitude)}, '
-        '${WaypointShareCodec.formatCoordinate(waypoint.longitude)}';
     final note = waypoint.note;
     return SafeArea(
       child: Padding(
@@ -115,31 +111,10 @@ class SharedWaypointSheet extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () {
-                  Clipboard.setData(ClipboardData(text: coords));
-                  AppNotification.success(context, 'Coordinates copied');
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.place, color: Colors.white54, size: 16),
-                      const SizedBox(width: 6),
-                      Text(
-                        coords,
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 14,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      const Icon(Icons.copy, color: Colors.white38, size: 14),
-                    ],
-                  ),
-                ),
+              CoordinateText(
+                latitude: waypoint.latitude,
+                longitude: waypoint.longitude,
+                style: const TextStyle(color: Colors.white70, fontSize: 14),
               ),
               if (note != null) ...[
                 const SizedBox(height: 12),

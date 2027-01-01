@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../ballistics/conversions.dart' show haversineMeters;
 import '../../blocs/units_cubit.dart';
 import '../../models/gpx_route.dart';
 import '../../models/hunting_spot.dart';
 import '../../models/poi.dart';
 import '../../services/hunt_forecast_service.dart';
 import '../../services/stand_wind_service.dart';
+import '../../services/units.dart';
 import '../../services/sun_moon_calc.dart';
 import 'best_stands_sheet.dart';
 
@@ -35,6 +37,31 @@ class HuntingSpotMapCard extends StatefulWidget {
   final ValueChanged<String>? onDeleteBallistic;
   final VoidCallback onClose;
 
+  /// Whether the Assets list starts expanded. The map keeps this so the
+  /// list is still open when the card comes back after an asset flow.
+  final bool initiallyExpanded;
+  final ValueChanged<bool>? onExpandedChanged;
+
+  // Asset editing actions (shown in the expanded Assets list only; the chip
+  // row stays show/hide toggles).
+  final VoidCallback? onAddWalkIn;
+  final VoidCallback? onEditWalkIn;
+  final VoidCallback? onRedrawWalkIn;
+  final VoidCallback? onRemoveWalkIn;
+  final VoidCallback? onSetParking;
+  final VoidCallback? onRemoveParking;
+  final ValueChanged<Poi>? onFocusLinkedPoi;
+  final ValueChanged<Poi>? onEditLinkedPoi;
+  final ValueChanged<Poi>? onUnlinkPoi;
+  final VoidCallback? onNewLinkedPoi;
+  final ValueChanged<SpotMeasurement>? onShowMeasurement;
+  final ValueChanged<String>? onRenameMeasurement;
+  final VoidCallback? onAddMeasurement;
+  final ValueChanged<SpotBallisticSolution>? onShowBallistic;
+  final ValueChanged<String>? onRenameBallistic;
+  final ValueChanged<String>? onSetBallisticTarget;
+  final VoidCallback? onAddShot;
+
   const HuntingSpotMapCard({
     super.key,
     required this.spot,
@@ -54,6 +81,25 @@ class HuntingSpotMapCard extends StatefulWidget {
     this.utcOffsetSeconds,
     this.onDeleteMeasurement,
     this.onDeleteBallistic,
+    this.initiallyExpanded = false,
+    this.onExpandedChanged,
+    this.onAddWalkIn,
+    this.onEditWalkIn,
+    this.onRedrawWalkIn,
+    this.onRemoveWalkIn,
+    this.onSetParking,
+    this.onRemoveParking,
+    this.onFocusLinkedPoi,
+    this.onEditLinkedPoi,
+    this.onUnlinkPoi,
+    this.onNewLinkedPoi,
+    this.onShowMeasurement,
+    this.onRenameMeasurement,
+    this.onAddMeasurement,
+    this.onShowBallistic,
+    this.onRenameBallistic,
+    this.onSetBallisticTarget,
+    this.onAddShot,
   });
 
   @override
@@ -61,7 +107,12 @@ class HuntingSpotMapCard extends StatefulWidget {
 }
 
 class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
-  bool _expanded = false;
+  late bool _expanded = widget.initiallyExpanded;
+
+  void _toggleExpanded() {
+    setState(() => _expanded = !_expanded);
+    widget.onExpandedChanged?.call(_expanded);
+  }
 
   String _fmtClock(DateTime dt) {
     final offset = widget.utcOffsetSeconds;
@@ -316,7 +367,7 @@ class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
                     const Spacer(),
                     TextButton.icon(
                       key: const ValueKey('spot-card-expand'),
-                      onPressed: () => setState(() => _expanded = !_expanded),
+                      onPressed: _toggleExpanded,
                       style: TextButton.styleFrom(
                         foregroundColor: Colors.white70,
                         visualDensity: VisualDensity.compact,
@@ -336,176 +387,455 @@ class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
 
                 const SizedBox(height: 6),
 
-                // Individual layer toggle chips
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
+                // Individual layer toggle chips (show/hide only)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    _layerChip(
-                      key: const ValueKey('spot-toggle-cone'),
-                      label: 'Cone',
-                      icon: Icons.air,
-                      selected: vis.showScentCone,
-                      onSelected: (v) => widget.onVisibilityChanged(
-                        vis.copyWith(showScentCone: v),
+                    const Padding(
+                      padding: EdgeInsets.only(right: 6),
+                      child: Text(
+                        'SHOW',
+                        key: ValueKey('spot-card-show-label'),
+                        style: TextStyle(
+                          color: Colors.white54,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.7,
+                        ),
                       ),
                     ),
-                    _layerChip(
-                      key: const ValueKey('spot-toggle-ticks'),
-                      label: 'Ticks',
-                      icon: Icons.explore_outlined,
-                      selected: vis.showGoodWindTicks,
-                      onSelected: (v) => widget.onVisibilityChanged(
-                        vis.copyWith(showGoodWindTicks: v),
-                      ),
-                    ),
-                    _layerChip(
-                      key: const ValueKey('spot-toggle-route'),
-                      label: 'Walk-in',
-                      icon: Icons.route,
-                      selected: vis.showWalkInRoute,
-                      onSelected: (v) => widget.onVisibilityChanged(
-                        vis.copyWith(showWalkInRoute: v),
-                      ),
-                    ),
-                    _layerChip(
-                      key: const ValueKey('spot-toggle-parking'),
-                      label: 'Parking',
-                      icon: Icons.local_parking,
-                      selected: vis.showParking,
-                      onSelected: (v) => widget.onVisibilityChanged(
-                        vis.copyWith(showParking: v),
-                      ),
-                    ),
-                    _layerChip(
-                      key: const ValueKey('spot-toggle-pois'),
-                      label: 'POIs (${widget.linkedPois.length})',
-                      icon: Icons.place_outlined,
-                      selected: vis.showLinkedPois,
-                      onSelected: (v) => widget.onVisibilityChanged(
-                        vis.copyWith(showLinkedPois: v),
-                      ),
-                    ),
-                    _layerChip(
-                      key: const ValueKey('spot-toggle-measurements'),
-                      label: 'Measures (${spot.measurements.length})',
-                      icon: Icons.straighten,
-                      selected: vis.showMeasurements,
-                      onSelected: (v) => widget.onVisibilityChanged(
-                        vis.copyWith(showMeasurements: v),
-                      ),
-                    ),
-                    _layerChip(
-                      key: const ValueKey('spot-toggle-ballistics'),
-                      label: 'Shots (${spot.ballisticSolutions.length})',
-                      icon: Icons.gps_fixed,
-                      selected: vis.showBallistics,
-                      onSelected: (v) => widget.onVisibilityChanged(
-                        vis.copyWith(showBallistics: v),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          _layerChip(
+                            key: const ValueKey('spot-toggle-cone'),
+                            label: 'Cone',
+                            icon: Icons.air,
+                            selected: vis.showScentCone,
+                            onSelected: (v) => widget.onVisibilityChanged(
+                              vis.copyWith(showScentCone: v),
+                            ),
+                          ),
+                          _layerChip(
+                            key: const ValueKey('spot-toggle-ticks'),
+                            label: 'Ticks',
+                            icon: Icons.explore_outlined,
+                            selected: vis.showGoodWindTicks,
+                            onSelected: (v) => widget.onVisibilityChanged(
+                              vis.copyWith(showGoodWindTicks: v),
+                            ),
+                          ),
+                          _layerChip(
+                            key: const ValueKey('spot-toggle-route'),
+                            label: 'Walk-in',
+                            icon: Icons.route,
+                            selected: vis.showWalkInRoute,
+                            onSelected: (v) => widget.onVisibilityChanged(
+                              vis.copyWith(showWalkInRoute: v),
+                            ),
+                          ),
+                          _layerChip(
+                            key: const ValueKey('spot-toggle-parking'),
+                            label: 'Parking',
+                            icon: Icons.local_parking,
+                            selected: vis.showParking,
+                            onSelected: (v) => widget.onVisibilityChanged(
+                              vis.copyWith(showParking: v),
+                            ),
+                          ),
+                          _layerChip(
+                            key: const ValueKey('spot-toggle-pois'),
+                            label: 'POIs (${widget.linkedPois.length})',
+                            icon: Icons.place_outlined,
+                            selected: vis.showLinkedPois,
+                            onSelected: (v) => widget.onVisibilityChanged(
+                              vis.copyWith(showLinkedPois: v),
+                            ),
+                          ),
+                          _layerChip(
+                            key: const ValueKey('spot-toggle-measurements'),
+                            label: 'Measures (${spot.measurements.length})',
+                            icon: Icons.straighten,
+                            selected: vis.showMeasurements,
+                            onSelected: (v) => widget.onVisibilityChanged(
+                              vis.copyWith(showMeasurements: v),
+                            ),
+                          ),
+                          _layerChip(
+                            key: const ValueKey('spot-toggle-ballistics'),
+                            label: 'Shots (${spot.ballisticSolutions.length})',
+                            icon: Icons.gps_fixed,
+                            selected: vis.showBallistics,
+                            onSelected: (v) => widget.onVisibilityChanged(
+                              vis.copyWith(showBallistics: v),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
 
-                // Expandable assets list (walk-in, parking, linked POIs, measurements, ballistics)
+                // Expandable assets list: each asset type is a section with
+                // its own add / edit / remove actions.
                 if (_expanded) ...[
                   const Divider(color: Colors.white12, height: 18),
-                  if (widget.walkInRoute != null)
-                    _assetRow(
-                      icon: Icons.route,
-                      color: Colors.amberAccent,
-                      title: 'Walk-in: ${widget.walkInRoute!.name}',
-                    ),
-                  if (widget.parkingPoi != null)
-                    _assetRow(
-                      icon: Icons.local_parking,
-                      color: Colors.lightBlueAccent,
-                      title: 'Parking: ${widget.parkingPoi!.displayName}',
-                    ),
-                  Row(
-                    children: [
-                      const Text(
-                        'LINKED WAYPOINTS',
-                        style: TextStyle(
-                          color: Colors.white54,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.7,
-                        ),
-                      ),
-                      const Spacer(),
-                      TextButton(
-                        onPressed: widget.onManageLinkedPois,
-                        style: TextButton.styleFrom(
-                          foregroundColor: Colors.orangeAccent,
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        child: const Text('Manage'),
-                      ),
-                    ],
-                  ),
-                  if (widget.linkedPois.isEmpty)
-                    const Text(
-                      'No linked waypoints yet.',
-                      style: TextStyle(color: Colors.white54, fontSize: 12),
-                    )
-                  else
-                    for (final p in widget.linkedPois)
-                      _assetRow(
-                        icon: Icons.place_outlined,
-                        color: Colors.white70,
-                        title: '${p.displayName} (${p.waypointType.label})',
-                      ),
-                  if (spot.measurements.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    const Text(
-                      'SAVED MEASUREMENTS',
-                      style: TextStyle(
-                        color: Colors.white54,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.7,
-                      ),
-                    ),
-                    for (final m in spot.measurements)
-                      _assetRow(
-                        icon: Icons.straighten,
-                        color: Colors.tealAccent,
-                        title: '${m.displayLabel} · ${units.distance(m.totalMeters)}',
-                        onDelete: widget.onDeleteMeasurement == null
-                            ? null
-                            : () => widget.onDeleteMeasurement!(m.id),
-                      ),
-                  ],
-                  if (spot.ballisticSolutions.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    const Text(
-                      'SAVED BALLISTICS',
-                      style: TextStyle(
-                        color: Colors.white54,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.7,
-                      ),
-                    ),
-                    for (final b in spot.ballisticSolutions)
-                      _assetRow(
-                        icon: Icons.gps_fixed,
-                        color: Colors.orangeAccent,
-                        title:
-                            '${b.displayLabel} · ${b.dropMoa.abs().toStringAsFixed(1)} MOA '
-                            '(${b.dropClicks.abs()} cl)',
-                        onDelete: widget.onDeleteBallistic == null
-                            ? null
-                            : () => widget.onDeleteBallistic!(b.id),
-                      ),
-                  ],
+                  ..._assetsSections(units),
                 ],
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+
+  static double _routeMeters(GpxRoute route) {
+    var total = 0.0;
+    for (final seg in route.segments) {
+      for (var i = 1; i < seg.length; i++) {
+        total += haversineMeters(
+          seg[i - 1].lat,
+          seg[i - 1].lon,
+          seg[i].lat,
+          seg[i].lon,
+        );
+      }
+    }
+    return total;
+  }
+
+  List<Widget> _assetsSections(Units units) {
+    final spot = widget.spot;
+    final walkIn = widget.walkInRoute;
+    final parking = widget.parkingPoi;
+    final out = <Widget>[];
+
+    // Walk-in route
+    out.add(_sectionHeader('WALK-IN ROUTE'));
+    if (walkIn == null) {
+      out.add(
+        _addButton(
+          key: const ValueKey('spot-asset-add-walk-in'),
+          icon: Icons.route,
+          label: 'Add walk-in',
+          onPressed: widget.onAddWalkIn,
+        ),
+      );
+    } else {
+      out.add(
+        _assetRow(
+          key: const ValueKey('spot-asset-walk-in'),
+          icon: Icons.route,
+          color: Colors.amberAccent,
+          title: '${walkIn.name} · ${units.distance(_routeMeters(walkIn))}',
+          actions: [
+            _textAction(
+              key: const ValueKey('spot-asset-edit-walk-in'),
+              label: 'Edit',
+              onPressed: widget.onEditWalkIn,
+            ),
+            _textAction(
+              key: const ValueKey('spot-asset-redraw-walk-in'),
+              label: 'Redraw',
+              onPressed: widget.onRedrawWalkIn,
+            ),
+            _iconAction(
+              key: const ValueKey('spot-asset-remove-walk-in'),
+              icon: Icons.delete_outline,
+              tooltip: 'Remove walk-in route',
+              color: Colors.redAccent,
+              onPressed: widget.onRemoveWalkIn,
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Parking
+    out.add(_sectionHeader('PARKING'));
+    if (parking == null) {
+      out.add(
+        _addButton(
+          key: const ValueKey('spot-asset-add-parking'),
+          icon: Icons.local_parking,
+          label: 'Add parking',
+          onPressed: widget.onSetParking,
+        ),
+      );
+    } else {
+      out.add(
+        _assetRow(
+          key: const ValueKey('spot-asset-parking'),
+          icon: Icons.local_parking,
+          color: Colors.lightBlueAccent,
+          title: parking.displayName,
+          actions: [
+            _textAction(
+              key: const ValueKey('spot-asset-move-parking'),
+              label: 'Move',
+              onPressed: widget.onSetParking,
+            ),
+            _iconAction(
+              key: const ValueKey('spot-asset-remove-parking'),
+              icon: Icons.link_off,
+              tooltip: 'Remove parking from spot',
+              color: Colors.redAccent,
+              onPressed: widget.onRemoveParking,
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Linked waypoints
+    out.add(_sectionHeader('LINKED WAYPOINTS (${widget.linkedPois.length})'));
+    if (widget.linkedPois.isEmpty) {
+      out.add(_emptyText('No linked waypoints yet.'));
+    }
+    for (final p in widget.linkedPois) {
+      out.add(
+        _assetRow(
+          key: ValueKey('spot-asset-poi-${p.id}'),
+          icon: Icons.place_outlined,
+          color: Colors.white70,
+          title: '${p.displayName} (${p.waypointType.label})',
+          onTap: widget.onFocusLinkedPoi == null
+              ? null
+              : () => widget.onFocusLinkedPoi!(p),
+          actions: [
+            if (widget.onEditLinkedPoi != null)
+              _iconAction(
+                key: ValueKey('spot-asset-edit-poi-${p.id}'),
+                icon: Icons.edit_outlined,
+                tooltip: 'Edit ${p.displayName}',
+                color: Colors.white70,
+                onPressed: () => widget.onEditLinkedPoi!(p),
+              ),
+            _iconAction(
+              key: ValueKey('spot-asset-unlink-poi-${p.id}'),
+              icon: Icons.link_off,
+              tooltip: 'Unlink ${p.displayName}',
+              color: Colors.redAccent,
+              onPressed: widget.onUnlinkPoi == null
+                  ? null
+                  : () => widget.onUnlinkPoi!(p),
+            ),
+          ],
+        ),
+      );
+    }
+    out.add(
+      Wrap(
+        spacing: 8,
+        children: [
+          _addButton(
+            key: const ValueKey('spot-asset-link-waypoint'),
+            icon: Icons.add_link,
+            label: 'Link waypoint',
+            onPressed: widget.onManageLinkedPois,
+          ),
+          _addButton(
+            key: const ValueKey('spot-asset-new-poi'),
+            icon: Icons.add_location_alt_outlined,
+            label: 'New POI here',
+            onPressed: widget.onNewLinkedPoi,
+          ),
+        ],
+      ),
+    );
+
+    // Measurements
+    out.add(_sectionHeader('MEASUREMENTS (${spot.measurements.length})'));
+    if (spot.measurements.isEmpty) {
+      out.add(_emptyText('No saved measurements yet.'));
+    }
+    for (final m in spot.measurements) {
+      out.add(
+        _assetRow(
+          key: ValueKey('spot-asset-measurement-${m.id}'),
+          icon: Icons.straighten,
+          color: Colors.tealAccent,
+          title: '${m.displayLabel} · ${units.distance(m.totalMeters)}',
+          onTap: widget.onShowMeasurement == null
+              ? null
+              : () => widget.onShowMeasurement!(m),
+          actions: [
+            _iconAction(
+              key: ValueKey('spot-asset-rename-measurement-${m.id}'),
+              icon: Icons.edit_outlined,
+              tooltip: 'Rename measurement',
+              color: Colors.white70,
+              onPressed: widget.onRenameMeasurement == null
+                  ? null
+                  : () => widget.onRenameMeasurement!(m.id),
+            ),
+            _iconAction(
+              key: ValueKey('spot-asset-delete-measurement-${m.id}'),
+              icon: Icons.delete_outline,
+              tooltip: 'Delete measurement',
+              color: Colors.redAccent,
+              onPressed: widget.onDeleteMeasurement == null
+                  ? null
+                  : () => widget.onDeleteMeasurement!(m.id),
+            ),
+          ],
+        ),
+      );
+    }
+    out.add(
+      _addButton(
+        key: const ValueKey('spot-asset-add-measurement'),
+        icon: Icons.straighten,
+        label: 'New measurement',
+        onPressed: widget.onAddMeasurement,
+      ),
+    );
+
+    // Shots / ballistics
+    out.add(_sectionHeader('SHOTS (${spot.ballisticSolutions.length})'));
+    if (spot.ballisticSolutions.isEmpty) {
+      out.add(_emptyText('No saved shots yet.'));
+    }
+    for (final b in spot.ballisticSolutions) {
+      final onMap = b.hasMapCoordinates;
+      out.add(
+        _assetRow(
+          key: ValueKey('spot-asset-shot-${b.id}'),
+          icon: Icons.gps_fixed,
+          color: Colors.orangeAccent,
+          title:
+              '${b.displayLabel} · ${b.rangeYards.round()} yd · '
+              '${b.dropMoa.abs().toStringAsFixed(1)} MOA'
+              '${onMap ? '' : ' · not on map'}',
+          onTap: onMap && widget.onShowBallistic != null
+              ? () => widget.onShowBallistic!(b)
+              : null,
+          actions: [
+            if (!onMap)
+              _textAction(
+                key: ValueKey('spot-asset-set-target-${b.id}'),
+                label: 'Set target',
+                onPressed: widget.onSetBallisticTarget == null
+                    ? null
+                    : () => widget.onSetBallisticTarget!(b.id),
+              ),
+            _iconAction(
+              key: ValueKey('spot-asset-rename-shot-${b.id}'),
+              icon: Icons.edit_outlined,
+              tooltip: 'Rename shot',
+              color: Colors.white70,
+              onPressed: widget.onRenameBallistic == null
+                  ? null
+                  : () => widget.onRenameBallistic!(b.id),
+            ),
+            _iconAction(
+              key: ValueKey('spot-asset-delete-shot-${b.id}'),
+              icon: Icons.delete_outline,
+              tooltip: 'Delete shot',
+              color: Colors.redAccent,
+              onPressed: widget.onDeleteBallistic == null
+                  ? null
+                  : () => widget.onDeleteBallistic!(b.id),
+            ),
+          ],
+        ),
+      );
+    }
+    out.add(
+      _addButton(
+        key: const ValueKey('spot-asset-add-shot'),
+        icon: Icons.gps_fixed,
+        label: 'New shot',
+        onPressed: widget.onAddShot,
+      ),
+    );
+    return out;
+  }
+
+  Widget _sectionHeader(String text) => Padding(
+    padding: const EdgeInsets.only(top: 8, bottom: 2),
+    child: Text(
+      text,
+      style: const TextStyle(
+        color: Colors.white54,
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.7,
+      ),
+    ),
+  );
+
+  Widget _emptyText(String text) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Text(
+      text,
+      style: const TextStyle(color: Colors.white54, fontSize: 12),
+    ),
+  );
+
+  Widget _addButton({
+    required Key key,
+    required IconData icon,
+    required String label,
+    VoidCallback? onPressed,
+  }) {
+    if (onPressed == null) return const SizedBox.shrink();
+    return TextButton.icon(
+      key: key,
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: Colors.orangeAccent,
+        minimumSize: const Size(44, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+      icon: Icon(icon, size: 17),
+      label: Text(
+        '+ $label',
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+
+  Widget _textAction({
+    required Key key,
+    required String label,
+    VoidCallback? onPressed,
+  }) {
+    if (onPressed == null) return const SizedBox.shrink();
+    return TextButton(
+      key: key,
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: Colors.orangeAccent,
+        minimumSize: const Size(44, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+
+  Widget _iconAction({
+    required Key key,
+    required IconData icon,
+    required String tooltip,
+    required Color color,
+    VoidCallback? onPressed,
+  }) {
+    if (onPressed == null) return const SizedBox.shrink();
+    return IconButton(
+      key: key,
+      tooltip: tooltip,
+      onPressed: onPressed,
+      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+      padding: EdgeInsets.zero,
+      icon: Icon(icon, size: 19, color: color),
     );
   }
 
@@ -537,45 +867,41 @@ class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
       backgroundColor: Colors.white10,
       side: BorderSide.none,
       visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       padding: const EdgeInsets.symmetric(horizontal: 4),
       onSelected: onSelected,
     );
   }
 
   Widget _assetRow({
+    Key? key,
     required IconData icon,
     required Color color,
     required String title,
-    VoidCallback? onDelete,
+    VoidCallback? onTap,
+    List<Widget> actions = const [],
   }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          Icon(icon, size: 15, color: color),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 12.5),
-            ),
-          ),
-          if (onDelete != null)
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              onPressed: onDelete,
-              icon: const Icon(
-                Icons.delete_outline,
-                size: 16,
-                color: Colors.redAccent,
+    return InkWell(
+      key: key,
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Row(
+          children: [
+            Icon(icon, size: 16, color: color),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 12.5),
               ),
             ),
-        ],
+            ...actions,
+          ],
+        ),
       ),
     );
   }

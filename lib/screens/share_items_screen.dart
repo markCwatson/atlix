@@ -37,6 +37,7 @@ Future<bool> openShareItems(
   BackupService? service,
   AtlixFileSharer? sharer,
   ShareAlternative? alternative,
+  List<ShareAlternative> moreAlternatives = const [],
 }) async {
   final done = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
@@ -45,6 +46,7 @@ Future<bool> openShareItems(
         service: service ?? debugShareService,
         sharer: sharer ?? debugShareSharer,
         alternative: alternative,
+        moreAlternatives: moreAlternatives,
       ),
     ),
   );
@@ -58,12 +60,16 @@ class ShareItemsScreen extends StatefulWidget {
   final AtlixFileSharer? sharer;
   final ShareAlternative? alternative;
 
+  /// Extra export options listed under [alternative] (e.g. KMZ).
+  final List<ShareAlternative> moreAlternatives;
+
   const ShareItemsScreen({
     super.key,
     required this.selection,
     this.service,
     this.sharer,
     this.alternative,
+    this.moreAlternatives = const [],
   });
 
   @override
@@ -250,19 +256,21 @@ class _ShareItemsScreenState extends State<ShareItemsScreen> {
                 label: Text(_sendLabel),
               ),
               if (_busy) BackupProgressLine(_stage, _fraction),
-              if (alternative != null) ...[
+              if (alternative != null ||
+                  widget.moreAlternatives.isNotEmpty) ...[
                 const SizedBox(height: 24),
                 const Divider(),
-                Builder(
-                  builder: (anchor) => ListTile(
-                    key: Key(alternative.key),
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(alternative.icon, color: Colors.white70),
-                    title: Text(alternative.label),
-                    subtitle: Text(alternative.description),
-                    onTap: () => alternative.onShare(anchor),
+                for (final alt in [?alternative, ...widget.moreAlternatives])
+                  Builder(
+                    builder: (anchor) => ListTile(
+                      key: Key(alt.key),
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(alt.icon, color: Colors.white70),
+                      title: Text(alt.label),
+                      subtitle: Text(alt.description),
+                      onTap: () => alt.onShare(anchor),
+                    ),
                   ),
-                ),
               ],
             ],
           ),

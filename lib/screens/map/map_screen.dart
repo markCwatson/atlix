@@ -241,6 +241,7 @@ part '_route_edit.dart';
 part '_stand_wind.dart';
 part '_spot_wind_pick.dart';
 part '_hunting_spot_map.dart';
+part '_spot_card_assets.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key, this.debugBannerSlot});
@@ -1397,6 +1398,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           unawaited(_handleSpotParkingPoiTap(poi));
           return;
         }
+        if (_spotCardAssets.flow == _SpotCardFlow.newPoi) {
+          unawaited(_spotCardNewPoiPoiTap(poi));
+          return;
+        }
+        if (_spotCardAssets.flow == _SpotCardFlow.shotTarget) {
+          unawaited(_spotCardShotTargetTap(poi.latitude, poi.longitude));
+          return;
+        }
         // While dropping a camping trip waypoint, a pin tap drops beside it.
         if (_campingTrip.pickTripId != null) {
           unawaited(_handleCampingWaypointPick(poi.latitude, poi.longitude));
@@ -1599,6 +1608,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       unawaited(_handleSpotParkingMapTap(lat, lon));
       return;
     }
+    if (_spotCardAssets.flow == _SpotCardFlow.newPoi) {
+      unawaited(_spotCardNewPoiMapTap(lat, lon));
+      return;
+    }
+    if (_spotCardAssets.flow == _SpotCardFlow.shotTarget) {
+      unawaited(_spotCardShotTargetTap(lat, lon));
+      return;
+    }
 
     // Moving a waypoint: a long-press places it like a tap.
     if (_poiMove.active) {
@@ -1747,6 +1764,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (_spotParkingPickStand != null) {
       _lineTapped = false;
       unawaited(_handleSpotParkingMapTap(lat, lon));
+      return;
+    }
+    if (_spotCardAssets.flow == _SpotCardFlow.newPoi) {
+      _lineTapped = false;
+      unawaited(_spotCardNewPoiMapTap(lat, lon));
+      return;
+    }
+    if (_spotCardAssets.flow == _SpotCardFlow.shotTarget) {
+      _lineTapped = false;
+      unawaited(_spotCardShotTargetTap(lat, lon));
       return;
     }
 
@@ -2590,6 +2617,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
                 // On-map good-wind selector and parking-spot pick banner
                 _spotParkingPickBanner(context),
+                _spotCardFlowBanner(context),
                 _spotWindPickOverlay(context),
 
                 // Route editing: step instructions, Undo / Cancel / Save
