@@ -10,6 +10,7 @@ import 'package:hive/hive.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../models/hunting_spot.dart';
+import '../coordinate_format_prefs.dart';
 import '../gps_hud_prefs.dart';
 import '../low_power_prefs.dart';
 import '../saved_photo_store.dart';
@@ -1453,6 +1454,9 @@ class BackupService {
     }
     if (Hive.isBoxOpen(LowPowerPrefs.boxName)) {
       await LowPowerPrefs.instance.load();
+    }
+    if (Hive.isBoxOpen(CoordinateFormatPrefs.boxName)) {
+      await CoordinateFormatPrefs.instance.load();
     }
     return BackupImportResult(plan.added, plan.skipped, plan.photoCount);
   }
