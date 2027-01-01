@@ -6,6 +6,7 @@ import '../blocs/shown_hike_cubit.dart';
 import '../blocs/units_cubit.dart';
 import '../models/hike_track.dart';
 import '../services/hike_calorie_calculator.dart';
+import 'map_menu_layers.dart';
 
 /// Colour of a saved hike drawn on the main map, and of its card accents.
 /// Orange, clearly different from the teal line and dots of a hike that is
@@ -85,7 +86,7 @@ class ShownHikeCardLayer extends StatelessWidget {
           bottom: bottom,
           left: 12,
           right: 12,
-          child: Center(
+          child: MapMenuCard(child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Material(
@@ -216,7 +217,7 @@ class ShownHikeCardLayer extends StatelessWidget {
                 ),
               ),
             ),
-          ),
+          )),
         );
       },
     );

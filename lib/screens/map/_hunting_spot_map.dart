@@ -497,7 +497,7 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
       right: 0,
       bottom: 0,
       // Hidden (state kept) while a card-started asset flow owns the map.
-      child: Offstage(
+      child: MapMenuCard(child: Offstage(
         offstage: _spotCardHiddenForFlow,
         child: HuntingSpotMapCard(
           spot: spot,
@@ -551,7 +551,7 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
           onSetBallisticTarget: _spotCardStartShotTarget,
           onAddShot: () => unawaited(_spotCardAddShot()),
         ),
-      ),
+      )),
     );
   }
 }

@@ -100,10 +100,12 @@ extension _MapScreenMenus on _MapScreenState {
   Widget _mapMenuDismissBarrier() {
     if (_openMapMenu == _MapMenu.none) return const SizedBox.shrink();
     return Positioned.fill(
-      child: GestureDetector(
-        key: const Key('map-menu-dismiss-barrier'),
-        behavior: HitTestBehavior.opaque,
-        onTap: _closeMapMenu,
+      child: MapMenuForeground(
+        child: GestureDetector(
+          key: const Key('map-menu-dismiss-barrier'),
+          behavior: HitTestBehavior.opaque,
+          onTap: _closeMapMenu,
+        ),
       ),
     );
   }

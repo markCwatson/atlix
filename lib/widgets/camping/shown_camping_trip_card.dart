@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../map_menu_layers.dart';
+
 /// Colour of camping trip routes drawn on the main map.
 const Color campingTripRouteColor = Color(0xFFE040FB);
 
@@ -30,7 +32,7 @@ class ShownCampingTripCard extends StatelessWidget {
       bottom: bottom,
       left: 12,
       right: 12,
-      child: Center(
+      child: MapMenuCard(child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Material(
@@ -133,7 +135,7 @@ class ShownCampingTripCard extends StatelessWidget {
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 }

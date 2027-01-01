@@ -126,6 +126,7 @@ import '../../widgets/thermals/thermal_panel.dart';
 import '../../widgets/low_power_indicator.dart';
 import '../../services/gps_fix_store.dart';
 import '../../widgets/map_expandable_menu.dart';
+import '../../widgets/map_menu_layers.dart';
 import '../../widgets/map_menu_behavior.dart';
 import '../../services/map_overlay_removal.dart';
 import '../../widgets/lethal_range_overlay.dart';
@@ -2298,7 +2299,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 _mapAreaHeight = constraints.maxHeight.isFinite
                     ? constraints.maxHeight
                     : null;
-                return Stack(
+                return MapMenuLayerStack(
+              menuOpen: _openMapMenu != _MapMenu.none,
               children: [
                 // Map. Built only once the last known location lookup has
                 // finished so its initial camera opens there (the creation
@@ -2445,7 +2447,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   // Same elevation as the right-hand menu, above the
                   // bottom ornament strip (Mapbox wordmark and (i)).
                   bottom: leftButtonsBottom(_mapAreaPadding(context)),
-                  child: _menuHeightLimit(context, _toolsMenu()),
+                  child: MapMenuForeground(child: _menuHeightLimit(context, _toolsMenu())),
                 ),
 
                 // Atlix Outdoors brand mark, lower right, opposite the
@@ -2462,7 +2464,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 Positioned(
                   right: 12,
                   bottom: rightButtonsBottom(_mapAreaPadding(context)),
-                  child: _menuHeightLimit(context, _mapControlsMenu()),
+                  child: MapMenuForeground(child: _menuHeightLimit(context, _mapControlsMenu())),
                 ),
 
                 // Compass overlay
@@ -2651,7 +2653,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     bottom: MediaQuery.of(context).padding.bottom + 82,
                     left: 12,
                     right: 12,
-                    child: Center(child: _radarControlBar(context)),
+                    child: MapMenuCard(child: Center(child: _radarControlBar(context))),
                   ),
 
                 // Animated Thermals control panel while Thermals is active
@@ -2661,7 +2663,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         (_radarOverlayEnabled ? 156 : 82),
                     left: 12,
                     right: 12,
-                    child: Center(child: _thermalControlPanelWidget(context)),
+                    child: MapMenuCard(child: Center(child: _thermalControlPanelWidget(context))),
                   ),
                 // Historical Imagery (Esri Wayback) date slider bar
                 if (_waybackOverlayEnabled)
@@ -2669,7 +2671,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     bottom: MediaQuery.of(context).padding.bottom + (_radarOverlayEnabled ? 156 : 82) + (_thermalsEnabled ? 150 : 0),
                     left: 12,
                     right: 12,
-                    child: Center(child: _waybackControlBar(context)),
+                    child: MapMenuCard(child: Center(child: _waybackControlBar(context))),
                   ),
 
                 // Distance / elevation measuring read-out
@@ -2977,9 +2979,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 _gpxRouteCard(),
 
                 // Elevation exaggeration slider (3D mode only)
-                // Hidden while the Map Controls menu is expanded so the
+                // Hidden while either map menu is expanded so the
                 // slider never covers the labelled entries.
-                if (_is3DEnabled && _openMapMenu != _MapMenu.controls)
+                if (_is3DEnabled)
                   Positioned(
                     right: 12,
                     // 12 pt above the collapsed Map Controls button at the
@@ -2989,7 +2991,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _mapAreaPadding(context),
                       _sideButtonsHeight,
                     ),
-                    child: _exaggerationSlider(),
+                    child: MapMenuCard(child: _exaggerationSlider()),
                   ),
 
 
@@ -3088,7 +3090,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        child: _DismissibleSolutionCard(
+                        child: MapMenuCard(child: _DismissibleSolutionCard(
                           solution: state.solution,
                           fromCustomOrigin: state.customOrigin,
                           elevationAvailable: state.elevationAvailable,
@@ -3122,7 +3124,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                             initialInput: calcInput,
                             initialRifleId: state.profileId,
                           ),
-                        ),
+                        )),
                       );
                     }
                     return const SizedBox.shrink();
@@ -3137,7 +3139,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        child: _DismissiblePatternCard(
+                        child: MapMenuCard(child: _DismissiblePatternCard(
                           result: state.result,
                           setup: state.setup,
                           fromCustomOrigin: state.customOrigin,
@@ -3160,7 +3162,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               ? () => _swapShooterAndTarget(state.lineId)
                               : null,
                           onUseGps: () => _useGpsOrigin(lineId: state.lineId),
-                        ),
+                        )),
                       );
                     }
                     return const SizedBox.shrink();

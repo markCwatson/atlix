@@ -396,7 +396,7 @@ extension _MapScreenGpxRoute on _MapScreenState {
           left: 64,
           right: 64,
           bottom: MediaQuery.of(context).padding.bottom + 5,
-          child: TripRouteBarGate(
+          child: MapMenuCard(child: TripRouteBarGate(
             child: ActiveRouteCard(
               key: ValueKey('gpx-card-${route.id}'),
               route: route,
@@ -423,7 +423,7 @@ extension _MapScreenGpxRoute on _MapScreenState {
                   session != null && session.state.session?.routeId == route.id,
               onStopFollowing: session?.endSession,
             ),
-          ),
+          )),
         );
       },
     );
