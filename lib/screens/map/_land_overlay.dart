@@ -676,10 +676,10 @@ extension _MapScreenLandOverlay on _MapScreenState {
     } else {
       await style.addSource(
         GeoJsonSource(
-            id: NlCrownTitlesService.sourceId,
-            data: geojson,
-            attribution: NlCrownTitlesService.attribution,
-          ),
+          id: NlCrownTitlesService.sourceId,
+          data: geojson,
+          attribution: NlCrownTitlesService.attribution,
+        ),
       );
     }
     if (!current()) {

@@ -328,10 +328,61 @@ extension _MapScreenParcelOverlay on _MapScreenState {
           if (k != null) props[k.toString()] = v;
         });
         if (props.isEmpty) continue;
-        final info = ParcelFeatureInfo.fromProperties(
+        var info = ParcelFeatureInfo.fromProperties(
           props,
           index: ParcelPackService.instance.cachedIndex,
         );
+        if (info.region == 'ca-ns') {
+          var land = await OfflineCrownLand.novaScotiaAt(lat, lon);
+          if (!mounted) return false;
+          land ??= await _loadedNovaScotiaLandAt(gesture);
+          if (!mounted) return false;
+          if (!_parcelOverlayEnabled) return true;
+          info = ParcelFeatureInfo(
+            pid: info.pid,
+            acres: info.acres,
+            owner: info.owner,
+            ownerType: info.ownerType,
+            address: info.address,
+            county: info.county,
+            region: info.region,
+            source: info.source,
+            license: info.license,
+            regionHasOwner: info.regionHasOwner,
+            isCrownLand: land == null || land.isOtherPublicLand
+                ? null
+                : land.isCrownLand,
+            crownLandName: land?.isCrownLand == true ? land!.name : null,
+            landStatusLabel: land?.isOtherPublicLand == true
+                ? 'Public Land (${land!.name})'
+                : null,
+            ownerLookupHint: land?.isCrownLand == true
+                ? null
+                : LiveLandLayers.ownerLookupHint(
+                    LiveLandRegion.ns,
+                    pid: info.pid,
+                  ),
+            updatedDate: info.updatedDate,
+          );
+        } else if (info.region == 'ca-pe') {
+          info = ParcelFeatureInfo(
+            pid: info.pid,
+            acres: info.acres,
+            owner: info.owner,
+            ownerType: info.ownerType,
+            address: info.address,
+            county: info.county,
+            region: info.region,
+            source: info.source,
+            license: info.license,
+            regionHasOwner: info.regionHasOwner,
+            ownerLookupHint: LiveLandLayers.ownerLookupHint(
+              LiveLandRegion.pe,
+              pid: info.pid,
+            ),
+            updatedDate: info.updatedDate,
+          );
+        }
         _showParcelInfoSheet(info, lat: lat, lon: lon);
         return true;
       }
@@ -342,6 +393,39 @@ extension _MapScreenParcelOverlay on _MapScreenState {
       return _inspectLiveParcelAt(lat, lon, quiet: true);
     }
     return false;
+  }
+
+  /// Fallback when the offline land pack cannot be read: use the Crown land
+  /// layer currently drawn on the map. A miss stays unknown because the
+  /// overlay may be hidden or filtered.
+  Future<OfflineCrownLandResult?> _loadedNovaScotiaLandAt(
+    MapContentGestureContext gesture,
+  ) async {
+    final map = _mapboxMap;
+    if (map == null || !_landOverlayEnabled) return null;
+    final ids = [
+      for (final id in _landPackIds)
+        if (id.toLowerCase() == 'ca-ns') 'land-pack-$id-fill',
+    ];
+    if (ids.isEmpty) return null;
+    try {
+      final hits = await map.queryRenderedFeatures(
+        RenderedQueryGeometry.fromScreenCoordinate(gesture.touchPosition),
+        RenderedQueryOptions(layerIds: ids, filter: null),
+      );
+      for (final hit in hits) {
+        final props = hit?.queriedFeature.feature['properties'];
+        if (props is Map && props['manager'] == 'crown_land') {
+          return const OfflineCrownLandResult(
+            isCrownLand: true,
+            name: 'Nova Scotia',
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('[ParcelOverlay] land lookup failed: $e');
+    }
+    return null;
   }
 
   /// Queries live provincial ArcGIS parcel & Crown land services at [lat]/[lon]
