@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -323,6 +324,96 @@ void main() {
       // Without visible bounds, particles use the whole field again.
       b.setSpawnBounds(null, null, null, null);
       expect(b.spawnRect(f), [f.minMx, f.maxMx, f.minMy, f.maxMy]);
+    });
+  });
+
+  group('3D flow anchored to the Arrows grid', () {
+    List<Map<String, dynamic>> feats(String gj) {
+      final decoded = jsonDecode(gj) as Map<String, dynamic>;
+      return (decoded['features'] as List).cast<Map<String, dynamic>>();
+    }
+
+    test('coverage equals the Arrows grid cells', () {
+      final f = _field();
+      final b = DrapedFlowBuilder();
+      const zoom = 13.6;
+      final arrows = feats(b.arrowsGeoJson(f, zoom));
+      final flow = feats(b.gridFlowGeoJson(f, zoom));
+      expect(arrows, isNotEmpty);
+      expect(flow.length, arrows.length);
+
+      final stride = DrapedFlowBuilder.arrowGridStride(f, zoom);
+      final anchors = <List<double>>[];
+      for (int j = 1; j < f.ny - 1; j += stride) {
+        for (int i = 1; i < f.nx - 1; i += stride) {
+          anchors.add(b.gridFlowAnchor(f, i, j, stride));
+        }
+      }
+      expect(anchors.length, arrows.length);
+
+      // Each arrow is centred on its grid point; each flow streak starts
+      // within a small jitter of one of those same cells.
+      final arrowCells = <List<double>>[];
+      for (final a in arrows) {
+        final coords = (a['geometry']['coordinates'] as List)[0] as List;
+        final tail = coords[0] as List;
+        final head = coords[1] as List;
+        arrowCells.add([
+          lonToMercatorX(((tail[0] as num) + (head[0] as num)) / 2),
+          latToMercatorY(((tail[1] as num) + (head[1] as num)) / 2),
+        ]);
+      }
+      final tol = stride * math.max(f.stepMx, f.stepMy) * 0.35;
+      for (final anchor in anchors) {
+        final near = arrowCells.any(
+          (c) =>
+              (c[0] - anchor[0]).abs() <= tol &&
+              (c[1] - anchor[1]).abs() <= tol,
+        );
+        expect(near, isTrue);
+      }
+    });
+
+    test('phase slides the streak along its trace and restarts at the cell', () {
+      final f = _field();
+      final b = DrapedFlowBuilder();
+      const zoom = 13.6;
+      final start = feats(b.gridFlowGeoJson(f, zoom));
+      expect(start, isNotEmpty);
+      final firstTail = ((start.first['geometry']['coordinates'] as List)[0] as List)
+          .map((v) => (v as num).toDouble())
+          .toList();
+
+      b.stepGridFlow(0.6);
+      final later = feats(b.gridFlowGeoJson(f, zoom));
+      expect(later.length, start.length);
+      final laterTail = ((later.first['geometry']['coordinates'] as List)[0] as List)
+          .map((v) => (v as num).toDouble())
+          .toList();
+      final moved =
+          (laterTail[0] - firstTail[0]).abs() > 1e-7 ||
+          (laterTail[1] - firstTail[1]).abs() > 1e-7;
+      expect(moved, isTrue);
+
+      // Phases differ between cells, so the field does not pulse as one.
+      final phases = <double>{};
+      final stride = DrapedFlowBuilder.arrowGridStride(f, zoom);
+      for (int j = 1; j < f.ny - 1; j += stride) {
+        for (int i = 1; i < f.nx - 1; i += stride) {
+          phases.add((b.gridFlowPhase(i, j) * 1000).roundToDouble());
+        }
+      }
+      expect(phases.length, greaterThan(3));
+
+      // After a full period the same cell is back at the same place on its trace.
+      b.stepGridFlow(DrapedFlowBuilder.gridFlowPeriodSec);
+      final wrapped = feats(b.gridFlowGeoJson(f, zoom));
+      final wrappedTail =
+          ((wrapped.first['geometry']['coordinates'] as List)[0] as List)
+              .map((v) => (v as num).toDouble())
+              .toList();
+      expect(wrappedTail[0], closeTo(laterTail[0], 1e-5));
+      expect(wrappedTail[1], closeTo(laterTail[1], 1e-5));
     });
   });
 }

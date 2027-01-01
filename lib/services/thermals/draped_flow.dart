@@ -307,6 +307,116 @@ class DrapedFlowBuilder {
     return jsonEncode({'type': 'FeatureCollection', 'features': features});
   }
 
+
+  /// Seconds for one grid streak to slide along its trace, fade, and
+  /// restart at its cell.
+  static const double gridFlowPeriodSec = 2.4;
+
+  double _gridTime = 0;
+
+  /// Advances the per-cell phase used by [gridFlowGeoJson].
+  void stepGridFlow(double dt) {
+    if (dt.isFinite && dt > 0) _gridTime += dt;
+  }
+
+  /// Same stride Arrows uses, so Flow sits on the same geographic grid.
+  static int arrowGridStride(ThermalField field, double zoom) {
+    final cellPx = field.stepMx * 512.0 * math.pow(2.0, zoom);
+    return (48.0 / math.max(cellPx, 1.0)).round().clamp(1, 6);
+  }
+
+  /// Deterministic 0..1 hash for a grid cell.
+  static double gridCellHash(int i, int j, int salt) {
+    var h = (i * 374761393 + j * 668265263 + salt * 1442695041) & 0x7fffffff;
+    h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff;
+    h = (h ^ (h >> 16)) & 0x7fffffff;
+    return h / 0x7fffffff;
+  }
+
+  /// Anchor of the streak for grid cell ([i], [j]): the Arrows grid point
+  /// plus a small deterministic jitter, kept inside the cell.
+  List<double> gridFlowAnchor(ThermalField field, int i, int j, int stride) {
+    final jx = (gridCellHash(i, j, 1) - 0.5) * 0.45 * stride;
+    final jy = (gridCellHash(i, j, 2) - 0.5) * 0.45 * stride;
+    return [
+      field.minMx + (i + jx) * field.stepMx,
+      field.minMy + (j + jy) * field.stepMy,
+    ];
+  }
+
+  /// Phase 0..1 of cell ([i], [j]) at the current animation time.
+  double gridFlowPhase(int i, int j) {
+    final offset = gridCellHash(i, j, 3);
+    final p = _gridTime / gridFlowPeriodSec + offset;
+    return p - p.floorToDouble();
+  }
+
+  /// Animated Flow streaks fixed to the Arrows grid. One streak per grid
+  /// cell that Arrows would draw, so coverage matches Arrows from the near
+  /// ground to the horizon. Each streak is a short trace along the local
+  /// flow, starting at the cell, and slides along that trace as its phase
+  /// advances, fading out before it restarts at the cell.
+  String gridFlowGeoJson(ThermalField field, double zoom, {double zoomAlpha = 1}) {
+    final stride = arrowGridStride(field, zoom);
+    final mpp = metersPerPixel(
+      mercatorYToLat((field.minMy + field.maxMy) / 2),
+      zoom,
+    );
+    final features = <Map<String, Object?>>[];
+    for (int j = 1; j < field.ny - 1; j += stride) {
+      for (int i = 1; i < field.nx - 1; i += stride) {
+        final q = j * field.nx + i;
+        final tvx = field.tx[q];
+        final tvy = field.ty[q];
+        final tSpd = math.sqrt(tvx * tvx + tvy * tvy);
+        final wvx = field.wx[q];
+        final wvy = field.wy[q];
+        final wSpd = math.sqrt(wvx * wvx + wvy * wvy);
+        final drawThermal = field.hasTerrain && tSpd >= 0.08;
+        final vx = drawThermal ? tvx : wvx;
+        final vy = drawThermal ? tvy : wvy;
+        final spd = drawThermal ? tSpd : wSpd;
+        if (spd < 0.08) continue;
+        final ex = vx / spd;
+        final nyv = vy / spd;
+        final anchor = gridFlowAnchor(field, i, j, stride);
+        final phase = gridFlowPhase(i, j);
+        final tracePx = (36.0 + spd * 8.0).clamp(36.0, 64.0);
+        final streakPx = (18.0 + spd * 6.0).clamp(18.0, 32.0);
+        final travelPx = math.max(tracePx - streakPx, 4.0);
+        final startPx = phase * travelPx;
+        final endPx = startPx + streakPx;
+        final env = math.sin(math.pi * phase);
+        final alpha = ((0.42 + 0.58 * env) * zoomAlpha).clamp(0.0, 1.0);
+        if (alpha < 0.05) continue;
+        final lon = mercatorXToLon(anchor[0]);
+        final lat = mercatorYToLat(anchor[1]);
+        final tail = _offsetLonLat(lon, lat, ex * startPx * mpp, nyv * startPx * mpp);
+        final head = _offsetLonLat(lon, lat, ex * endPx * mpp, nyv * endPx * mpp);
+        final kVal = field.kind[q];
+        final kind = !drawThermal
+            ? DrapedFlowKind.wind
+            : (kVal == 1
+                  ? DrapedFlowKind.rising
+                  : (kVal == 2
+                        ? DrapedFlowKind.switching
+                        : DrapedFlowKind.falling));
+        features.add({
+          'type': 'Feature',
+          'properties': {'k': kind.name, 'a': _r6(alpha)},
+          'geometry': {
+            'type': 'LineString',
+            'coordinates': [
+              [_r6(tail[0]), _r6(tail[1])],
+              [_r6(head[0]), _r6(head[1])],
+            ],
+          },
+        });
+      }
+    }
+    return jsonEncode({'type': 'FeatureCollection', 'features': features});
+  }
+
   /// GeoJSON of static arrows on a grid (Arrows mode), with arrowheads.
   /// Same placement rule as the 2D arrows: thermal flow when terrain drives
   /// it, otherwise ground wind.

@@ -239,14 +239,9 @@ extension _MapScreenThermals3D on _MapScreenState {
     if (arrows) {
       data = _thermal3dFlow.arrowsGeoJson(field, cam.zoom);
     } else {
-      final base = LowPowerPrefs.instance.enabled ? 420 : 900;
-      final count = drapedParticleCount(
-        baseCount: base,
-        areaRatio: _drapedVisibleAreaRatio,
-        maxCount: LowPowerPrefs.instance.enabled ? 800 : 1500,
-      );
-      _thermal3dFlow.reconcile(field, count);
-      data = _thermal3dFlow.flowGeoJson(
+      // Flow is anchored to the Arrows grid, not free particles, so the
+      // streaks cover the same ground Arrows does from near to the horizon.
+      data = _thermal3dFlow.gridFlowGeoJson(
         field,
         cam.zoom,
         zoomAlpha: ThermalModel.zoomOpacity(cam.zoom),
@@ -362,8 +357,8 @@ extension _MapScreenThermals3D on _MapScreenState {
       if (_thermalsEnabled &&
           _thermalDisplayMode == ThermalDisplayMode.animated &&
           field != null) {
-        _thermal3dFlow.step(field, dt, cam.zoom);
-        final data = _thermal3dFlow.flowGeoJson(
+        _thermal3dFlow.stepGridFlow(dt);
+        final data = _thermal3dFlow.gridFlowGeoJson(
           field,
           cam.zoom,
           zoomAlpha: ThermalModel.zoomOpacity(cam.zoom),
