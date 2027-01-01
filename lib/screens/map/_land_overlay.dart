@@ -591,8 +591,15 @@ extension _MapScreenLandOverlay on _MapScreenState {
       await _removeNlCrownTitles();
       return;
     }
+    final seq = ++_nlCrownTitlesSeq;
+    bool current() =>
+        mounted &&
+        _landOverlayEnabled &&
+        seq == _nlCrownTitlesSeq &&
+        identical(map, _mapboxMap);
     try {
       final cam = await map.getCameraState();
+      if (!current()) return;
       final c = cam.center.coordinates;
       if (cam.zoom < NlCrownTitlesService.minZoom ||
           !NlCrownTitlesService.inNewfoundlandLabrador(
@@ -610,6 +617,7 @@ extension _MapScreenLandOverlay on _MapScreenState {
           pitch: cam.pitch,
         ),
       );
+      if (!current()) return;
       final sw = vb.southwest.coordinates;
       final ne = vb.northeast.coordinates;
       var west = sw.lng.toDouble();
@@ -619,18 +627,47 @@ extension _MapScreenLandOverlay on _MapScreenState {
         east = c.lng.toDouble() + 0.1;
       }
       final bounds = [west, sw.lat.toDouble(), east, ne.lat.toDouble()];
-      final seq = ++_nlCrownTitlesSeq;
       final geojson = await NlCrownTitlesService.instance.fetchViewport(bounds);
-      if (!mounted || !_landOverlayEnabled || seq != _nlCrownTitlesSeq) return;
+      if (!current()) return;
       if (geojson == null) return; // offline: keep whatever is drawn
-      await _setNlCrownTitlesData(map.style, geojson);
+      await _enqueueNlCrownTitles(() async {
+        if (!current()) return;
+        try {
+          await _setNlCrownTitlesData(map.style, geojson, current);
+        } catch (e) {
+          if (!_landOverlayEnabled) {
+            await _clearNlCrownTitles(map.style);
+          }
+          rethrow;
+        }
+      });
     } catch (e) {
       debugPrint('[NlCrownTitles] sync failed: $e');
     }
   }
 
-  Future<void> _setNlCrownTitlesData(StyleManager style, String geojson) async {
-    if (await style.styleSourceExists(NlCrownTitlesService.sourceId)) {
+  /// Serializes drawing and removal so a removal always runs after any
+  /// style update that was already in progress.
+  Future<void> _enqueueNlCrownTitles(Future<void> Function() op) {
+    final next = _nlCrownTitlesMapQueue.then((_) => op());
+    _nlCrownTitlesMapQueue = next.then<void>(
+      (_) {},
+      onError: (Object _) {},
+    );
+    return next;
+  }
+
+  Future<void> _setNlCrownTitlesData(
+    StyleManager style,
+    String geojson,
+    bool Function() current,
+  ) async {
+    final sourceExists = await style.styleSourceExists(
+      NlCrownTitlesService.sourceId,
+    );
+    if (!current()) return;
+    _nlCrownTitlesMayExist = true;
+    if (sourceExists) {
       await style.setStyleSourceProperty(
         NlCrownTitlesService.sourceId,
         'data',
@@ -641,65 +678,89 @@ extension _MapScreenLandOverlay on _MapScreenState {
         GeoJsonSource(id: NlCrownTitlesService.sourceId, data: geojson),
       );
     }
-    if (!await style.styleLayerExists(NlCrownTitlesService.fillLayerId)) {
-      await style.addLayer(
-        FillLayer(
-          id: NlCrownTitlesService.fillLayerId,
-          sourceId: NlCrownTitlesService.sourceId,
-          minZoom: NlCrownTitlesService.minZoom,
-          filter: NlCrownTitlesService.crownFilter,
-          fillColor: 0xFF2ECC40,
-          fillOpacity: 0.22,
-        ),
-      );
+    if (!current()) {
+      await _clearStaleNlCrownTitles(style);
+      return;
     }
-    if (!await style.styleLayerExists(NlCrownTitlesService.lineLayerId)) {
-      await style.addLayer(
-        LineLayer(
-          id: NlCrownTitlesService.lineLayerId,
-          sourceId: NlCrownTitlesService.sourceId,
-          minZoom: NlCrownTitlesService.minZoom,
-          filter: NlCrownTitlesService.crownFilter,
-          lineColor: 0xFF148C1E,
-          lineWidth: 1.4,
-          lineOpacity: 0.9,
-        ),
-      );
+
+    final layers = <Layer>[
+      FillLayer(
+        id: NlCrownTitlesService.fillLayerId,
+        sourceId: NlCrownTitlesService.sourceId,
+        minZoom: NlCrownTitlesService.minZoom,
+        filter: NlCrownTitlesService.crownFilter,
+        fillColor: 0xFF2ECC40,
+        fillOpacity: 0.22,
+      ),
+      LineLayer(
+        id: NlCrownTitlesService.lineLayerId,
+        sourceId: NlCrownTitlesService.sourceId,
+        minZoom: NlCrownTitlesService.minZoom,
+        filter: NlCrownTitlesService.crownFilter,
+        lineColor: 0xFF148C1E,
+        lineWidth: 1.4,
+        lineOpacity: 0.9,
+      ),
+      // Granted, now private: an orange outline that is still tappable.
+      FillLayer(
+        id: NlCrownTitlesService.grantFillLayerId,
+        sourceId: NlCrownTitlesService.sourceId,
+        minZoom: NlCrownTitlesService.minZoom,
+        filter: NlCrownTitlesService.grantFilter,
+        fillColor: 0xFFF39C12,
+        fillOpacity: 0.06,
+      ),
+      LineLayer(
+        id: NlCrownTitlesService.grantLineLayerId,
+        sourceId: NlCrownTitlesService.sourceId,
+        minZoom: NlCrownTitlesService.minZoom,
+        filter: NlCrownTitlesService.grantFilter,
+        lineColor: 0xFFF39C12,
+        lineWidth: 1.2,
+        lineOpacity: 0.9,
+      ),
+    ];
+    for (final layer in layers) {
+      final exists = await style.styleLayerExists(layer.id);
+      if (!current()) {
+        await _clearStaleNlCrownTitles(style);
+        return;
+      }
+      if (!exists) {
+        await style.addLayer(layer);
+        if (!current()) {
+          await _clearStaleNlCrownTitles(style);
+          return;
+        }
+      }
     }
-    // Granted, now private: an orange outline that is still tappable.
-    if (!await style.styleLayerExists(NlCrownTitlesService.grantFillLayerId)) {
-      await style.addLayer(
-        FillLayer(
-          id: NlCrownTitlesService.grantFillLayerId,
-          sourceId: NlCrownTitlesService.sourceId,
-          minZoom: NlCrownTitlesService.minZoom,
-          filter: NlCrownTitlesService.grantFilter,
-          fillColor: 0xFFF39C12,
-          fillOpacity: 0.06,
-        ),
-      );
-    }
-    if (!await style.styleLayerExists(NlCrownTitlesService.grantLineLayerId)) {
-      await style.addLayer(
-        LineLayer(
-          id: NlCrownTitlesService.grantLineLayerId,
-          sourceId: NlCrownTitlesService.sourceId,
-          minZoom: NlCrownTitlesService.minZoom,
-          filter: NlCrownTitlesService.grantFilter,
-          lineColor: 0xFFF39C12,
-          lineWidth: 1.2,
-          lineOpacity: 0.9,
-        ),
-      );
+    if (!current()) {
+      await _clearStaleNlCrownTitles(style);
+      return;
     }
     _nlCrownTitlesShown = true;
   }
 
-  Future<void> _removeNlCrownTitles() async {
+  /// A newer viewport in NL will redraw any missing layers. If the overlay
+  /// was turned off or the user left NL, remove whatever was just drawn.
+  Future<void> _clearStaleNlCrownTitles(StyleManager style) async {
+    if (!mounted || !_landOverlayEnabled || !_nlCrownTitlesShown) {
+      await _clearNlCrownTitles(style);
+    }
+  }
+
+  Future<void> _removeNlCrownTitles() {
     final map = _mapboxMap;
     _nlCrownTitlesSeq++;
-    if (map == null || !_nlCrownTitlesShown) return;
     _nlCrownTitlesShown = false;
+    if (map == null) return Future<void>.value();
+    return _enqueueNlCrownTitles(() => _clearNlCrownTitles(map.style));
+  }
+
+  Future<void> _clearNlCrownTitles(StyleManager style) async {
+    _nlCrownTitlesShown = false;
+    if (!_nlCrownTitlesMayExist) return;
+    _nlCrownTitlesMayExist = false;
     for (final id in [
       NlCrownTitlesService.grantLineLayerId,
       NlCrownTitlesService.grantFillLayerId,
@@ -707,14 +768,14 @@ extension _MapScreenLandOverlay on _MapScreenState {
       NlCrownTitlesService.fillLayerId,
     ]) {
       try {
-        if (await map.style.styleLayerExists(id)) {
-          await map.style.removeStyleLayer(id);
+        if (await style.styleLayerExists(id)) {
+          await style.removeStyleLayer(id);
         }
       } catch (_) {}
     }
     try {
-      if (await map.style.styleSourceExists(NlCrownTitlesService.sourceId)) {
-        await map.style.removeStyleSource(NlCrownTitlesService.sourceId);
+      if (await style.styleSourceExists(NlCrownTitlesService.sourceId)) {
+        await style.removeStyleSource(NlCrownTitlesService.sourceId);
       }
     } catch (_) {}
   }
@@ -790,10 +851,10 @@ extension _MapScreenLandOverlay on _MapScreenState {
     }
     final res = await NlCrownTitlesService.instance.queryPoint(lat, lon);
     if (!mounted) return true;
-    final hit = res.hit;
-    if (hit == null && res.failed) return false;
-    // If the server has no hit at a simplified edge, use the drawn title.
-    final shown = hit ?? drawn;
+    if (!_landOverlayEnabled || !_nlCrownTitlesShown) return true;
+    // If the lookup failed or found nothing at a simplified edge, use the
+    // title details already carried by the drawn feature.
+    final shown = res.hit ?? drawn;
     _showParcelInfoSheet(
       ParcelFeatureInfo(
         acres: shown?.acres,

@@ -483,7 +483,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   final Set<String> _liveParcelSourceIds = {};
   final Set<String> _livePublicLandSourceIds = {};
   bool _nlCrownTitlesShown = false;
+  bool _nlCrownTitlesMayExist = false;
   int _nlCrownTitlesSeq = 0;
+  Future<void> _nlCrownTitlesMapQueue = Future<void>.value();
   // ── Historical Imagery (Esri World Imagery Wayback, Pro) ──────────
   bool _waybackOverlayEnabled = false;
   bool _waybackLoading = false;

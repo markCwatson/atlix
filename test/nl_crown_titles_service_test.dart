@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:atlix/services/live_land_layers.dart';
@@ -55,6 +56,45 @@ void main() {
       final b = await svc.fetchViewport([-52.750, 47.552, -52.703, 47.588]);
       expect(b, a);
       expect(calls, 2); // snapped bbox hit the cache
+    });
+
+    test('deduplicates concurrent fetches for the same viewport', () async {
+      var calls = 0;
+      final gate = Completer<void>();
+      final svc = NlCrownTitlesService(
+        client: MockClient((_) async {
+          calls++;
+          await gate.future;
+          return http.Response(
+            jsonEncode({'type': 'FeatureCollection', 'features': []}),
+            200,
+          );
+        }),
+      );
+      final a = svc.fetchViewport([-52.751, 47.551, -52.702, 47.589]);
+      final b = svc.fetchViewport([-52.750, 47.552, -52.703, 47.588]);
+      final other = svc.fetchViewport([-53.751, 47.551, -53.702, 47.589]);
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, 2);
+      gate.complete();
+      final results = await Future.wait([a, b, other]);
+      expect(results[0], isNotNull);
+      expect(results[1], results[0]);
+      expect(calls, 2);
+
+      svc.clearCache();
+      await svc.fetchViewport([-52.751, 47.551, -52.702, 47.589]);
+      expect(calls, 3);
+    });
+
+    test('reads title details from a drawn feature', () {
+      final hit = NlCrownTitlesService.parseDrawnFeature(<Object?, Object?>{
+        'OBJECTID': 18838,
+        'TITLENO': '81972',
+        'TITLETYPE': 'Issued - Licence',
+      });
+      expect(hit!.label, 'Issued - Licence, Title 81972');
+      expect(hit.isGrant, isFalse);
     });
 
     test('returns null instead of throwing when offline', () async {

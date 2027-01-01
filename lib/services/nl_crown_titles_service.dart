@@ -92,6 +92,7 @@ class NlCrownTitlesService {
 
   final http.Client _client;
   final Map<String, ({DateTime at, String geojson})> _cache = {};
+  final Map<String, Future<String?>> _viewportRequests = {};
 
   @visibleForTesting
   void clearCache() => _cache.clear();
@@ -154,6 +155,25 @@ class NlCrownTitlesService {
     if (cached != null && now.difference(cached.at) < cacheTtl) {
       return cached.geojson;
     }
+    final pending = _viewportRequests[key];
+    if (pending != null) return pending;
+    final request = _fetchViewportUncached(snapped, key, cached);
+    _viewportRequests[key] = request;
+    try {
+      return await request;
+    } finally {
+      if (identical(_viewportRequests[key], request)) {
+        _viewportRequests.remove(key);
+      }
+    }
+  }
+
+  Future<String?> _fetchViewportUncached(
+    List<double> snapped,
+    String key,
+    ({DateTime at, String geojson})? cached,
+  ) async {
+    final now = DateTime.now();
     try {
       final features = <dynamic>[];
       for (var page = 0; page < maxPages; page++) {
@@ -166,12 +186,17 @@ class NlCrownTitlesService {
           return cached?.geojson;
         }
         features.addAll((decoded['features'] as List).map(classifyFeature));
-        if (decoded['exceededTransferLimit'] != true) break;
+        final props = decoded['properties'];
+        final more =
+            decoded['exceededTransferLimit'] == true ||
+            (props is Map && props['exceededTransferLimit'] == true);
+        if (!more || (decoded['features'] as List).isEmpty) break;
       }
       final geojson = jsonEncode({
         'type': 'FeatureCollection',
         'features': features,
       });
+      _cache.remove(key);
       if (_cache.length >= maxCacheEntries) {
         _cache.remove(_cache.keys.first);
       }
