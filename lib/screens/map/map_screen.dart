@@ -162,6 +162,8 @@ import '../../services/land_pack_service.dart';
 import '../../services/hunting_unit_pack_service.dart';
 import '../../services/trail_pack_service.dart';
 import '../../services/parcel_pack_service.dart';
+import '../../services/live_land_layers.dart';
+import '../../services/wayback_imagery_service.dart';
 import '../../services/setback_pack_service.dart';
 import '../../services/setback_rules.dart';
 import '../../services/navigation_launcher.dart';
@@ -214,6 +216,7 @@ part '_terrain.dart';
 part '_contours.dart';
 part '_radar.dart';
 part '_terrain_overlays.dart';
+part '_wayback_imagery.dart';
 part '_activity_profile.dart';
 part '_hiker_tools.dart';
 part '_ai_placement.dart';
@@ -469,6 +472,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool _reliefOverlayEnabled = false;
   bool _slopeOverlayEnabled = false;
   bool _naipOverlayEnabled = false;
+  // ── Live ArcGIS parcel & Crown land gap overlays ──────────────────
+  final Set<String> _liveParcelSourceIds = {};
+  final Set<String> _livePublicLandSourceIds = {};
+  // ── Historical Imagery (Esri World Imagery Wayback, Pro) ──────────
+  bool _waybackOverlayEnabled = false;
+  bool _waybackLoading = false;
+  List<WaybackRelease> _waybackReleases = const [];
+  int _waybackIndex = 0;
+  Timer? _waybackSliderDebounce;
+  Future<void> _waybackLayerQueue = Future<void>.value();
   Future<void> _terrainOverlayQueue = Future<void>.value();
   Future<void>? _terrainOverlayPrefRestore;
   bool _reliefToggledByUser = false;
@@ -566,6 +579,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     unawaited(_restoreContourPreference());
     unawaited(_restoreTerrainOverlayPreferences());
     unawaited(_restoreRadarPreference());
+    if (_waybackOverlayEnabled) unawaited(_applyWaybackLayer());
+    if (_landOverlayEnabled) {
+      _livePublicLandSourceIds.clear();
+      unawaited(_ensureLandForView());
+    }
+    if (_parcelOverlayEnabled) {
+      _liveParcelSourceIds.clear();
+      unawaited(_ensureParcelsForView());
+    }
     _resolveInitialCamera();
     _initLocation();
     _initSharedWaypointLinks();
@@ -724,6 +746,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     LowPowerPrefs.instance.removeListener(_onLowPowerChanged);
     _viewportSaveTimer?.cancel();
+    _waybackSliderDebounce?.cancel();
     _zoomScale.dispose();
     // The map view may already be gone; persist the last camera we saw.
     final seen = _lastSeenViewport;
@@ -1553,6 +1576,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       return;
     }
 
+    // Land or Property Lines on: offer Parcel & Land Info alongside the
+    // usual long-press action.
+    if ((_parcelOverlayEnabled || _landOverlayEnabled) &&
+        LiveLandLayers.regionForPoint(lat, lon).isCanada) {
+      await _showLandLongPressActions(lat, lon);
+      return;
+    }
+
     // Ballistics hidden (Hiking & Camping): long-press drops a waypoint.
     if (!_activityProfile.showBallistics) {
       _showPoiTypePicker(lat, lon);
@@ -1562,6 +1593,65 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Long-press a target: ballistics from the shooter origin (the user's
     // current location unless a custom shooter point is set).
     await _runShot(lat, lon);
+  }
+
+  Future<void> _showLandLongPressActions(double lat, double lon) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.grey[900],
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Map Location',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 10),
+              ListTile(
+                key: const Key('longpress-parcel-info'),
+                leading: const Icon(Icons.grid_on, color: Colors.amberAccent),
+                title: const Text('Parcel & Land Info', style: TextStyle(color: Colors.white)),
+                subtitle: const Text(
+                  'Check Crown vs private status, PID & acreage',
+                  style: TextStyle(color: Colors.white60, fontSize: 12),
+                ),
+                onTap: () => Navigator.of(ctx).pop('parcel'),
+              ),
+              ListTile(
+                leading: Icon(
+                  _activityProfile.showBallistics ? Icons.gps_fixed : Icons.add_location_alt_outlined,
+                  color: Colors.orangeAccent,
+                ),
+                title: Text(
+                  _activityProfile.showBallistics ? 'Ballistics Shot Here' : 'Drop Waypoint Here',
+                  style: const TextStyle(color: Colors.white),
+                ),
+                onTap: () => Navigator.of(ctx).pop('default'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'parcel') {
+      await _inspectLiveParcelAt(lat, lon);
+    } else if (_activityProfile.showBallistics) {
+      await _runShot(lat, lon);
+    } else {
+      _showPoiTypePicker(lat, lon);
+    }
   }
 
   void _onMapTap(MapContentGestureContext gesture) {
@@ -2367,6 +2457,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     left: 12,
                     right: 12,
                     child: Center(child: _radarControlBar(context)),
+                  ),
+
+                // Historical Imagery (Esri Wayback) date slider bar
+                if (_waybackOverlayEnabled)
+                  Positioned(
+                    bottom: MediaQuery.of(context).padding.bottom + (_radarOverlayEnabled ? 156 : 82),
+                    left: 12,
+                    right: 12,
+                    child: Center(child: _waybackControlBar(context)),
                   ),
 
                 // Distance / elevation measuring read-out

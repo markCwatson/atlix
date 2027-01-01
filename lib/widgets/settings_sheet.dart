@@ -389,6 +389,16 @@ class DataSourcesSettingsSection extends StatelessWidget {
                   ),
                   SizedBox(height: 8),
                   Text(
+                    '• Historical Satellite Imagery: Esri World Imagery Wayback (Esri, Maxar, Earthstar Geographics)',
+                    style: TextStyle(fontSize: 13, height: 1.4),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    '• Canadian Property & Crown Land Services: Service Nova Scotia (NSPRD), Province of Nova Scotia (DNR / NovaRoc), Government of PEI, Gouvernement du Québec (MRNF, CC BY 4.0), Government of Saskatchewan, Government of Alberta (OGL-Alberta), Government of Yukon (GeoYukon), and NRCan CLSS (OGL-Canada)',
+                    style: TextStyle(fontSize: 13, height: 1.4),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
                     '• International Meteor Organization (IMO) Annual Meteor Shower Calendar',
                     style: TextStyle(fontSize: 13, height: 1.4),
                   ),

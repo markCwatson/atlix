@@ -68,6 +68,10 @@ extension _MapScreenMenus on _MapScreenState {
           toggle: _toggleNaipOverlay,
         ),
         MapOverlayToggle(
+          isOn: () => mounted && _waybackOverlayEnabled,
+          toggle: _toggleWaybackOverlay,
+        ),
+        MapOverlayToggle(
           isOn: () => mounted && _radarOverlayEnabled,
           toggle: _toggleRadarOverlay,
         ),
@@ -143,6 +147,7 @@ extension _MapScreenMenus on _MapScreenState {
         _reliefOverlayEnabled ||
         _slopeOverlayEnabled ||
         _naipOverlayEnabled ||
+        _waybackOverlayEnabled ||
         _radarOverlayEnabled ||
         _standWindConesEnabled;
     return SizedBox(
@@ -195,6 +200,7 @@ extension _MapScreenMenus on _MapScreenState {
         reliefEnabled: _reliefOverlayEnabled,
         slopeEnabled: _slopeOverlayEnabled,
         naipImageryEnabled: _naipOverlayEnabled,
+        waybackImageryEnabled: _waybackOverlayEnabled,
         radarEnabled: _radarOverlayEnabled,
         standWindConesEnabled: _standWindConesEnabled,
         onRemoveAll: () {
@@ -255,6 +261,11 @@ extension _MapScreenMenus on _MapScreenState {
           Navigator.pop(ctx);
           _closeMapMenu();
           _toggleNaipOverlay();
+        },
+        onWaybackImagery: () {
+          Navigator.pop(ctx);
+          _closeMapMenu();
+          unawaited(_toggleWaybackOverlay());
         },
         onRadar: () {
           Navigator.pop(ctx);
@@ -490,6 +501,7 @@ extension _MapScreenMenus on _MapScreenState {
             _reliefOverlayEnabled ||
             _slopeOverlayEnabled ||
             _naipOverlayEnabled ||
+            _waybackOverlayEnabled ||
             _radarOverlayEnabled ||
             _measuring;
         return MapExpandableMenu(

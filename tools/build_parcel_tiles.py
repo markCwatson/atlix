@@ -3824,8 +3824,117 @@ def build_texas(
 
 
 
+NS_PARCELS_QUERY_URL = (
+    "https://nsgiwa2.novascotia.ca/arcgis/rest/services/PLAN/PLAN_NSPRD_WM84/MapServer/0/query"
+)
+PE_PARCELS_QUERY_URL = (
+    "https://gis.princeedwardisland.ca/server/rest/services/property_parcels/MapServer/0/query"
+)
+
+
+def build_nova_scotia(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict]:
+    """Nova Scotia Property Records Database (Service Nova Scotia, NSPRD)."""
+    def normalize(props: dict) -> dict | None:
+        src_id = str(props.get("SOURCE_ID") or "").strip().upper()
+        if src_id == "ROAD_SEG":
+            return None
+        pid = clean_str(props.get("PID"))
+        if not pid:
+            return None
+        out: dict = {"pid": pid}
+        area_sqm = props.get("SHAPE.AREA")
+        if area_sqm is not None:
+            try:
+                sqm = float(area_sqm)
+                if sqm > 0:
+                    out["acres"] = round(sqm / 4046.8564224, 3)
+            except (TypeError, ValueError):
+                pass
+        return out
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        if lon < -64.0:
+            return "ca-ns-west"
+        if lon < -62.0:
+            return "ca-ns-central"
+        return "ca-ns-east"
+
+    return stream_arcgis_rest_to_pmtiles(
+        region="ca-ns",
+        query_url=NS_PARCELS_QUERY_URL,
+        out_fields="PID,SOURCE_ID,SHAPE.AREA",
+        chunk_names={
+            "ca-ns-west": "Nova Scotia (West / Annapolis Valley & South Shore)",
+            "ca-ns-central": "Nova Scotia (Central / Halifax & Truro)",
+            "ca-ns-east": "Nova Scotia (East / Pictou, Antigonish & Cape Breton)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=False,
+        source_name="Service Nova Scotia (NSPRD Property Parcels)",
+        license_name="Public Map Service (Service Nova Scotia NSPRD)",
+        attribution="Service Nova Scotia (NSPRD)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+        page_size=2000,
+        workers=8,
+        valid_bbox=(-66.50, 43.30, -59.55, 47.15),
+    )
+
+
+def build_prince_edward_island(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict]:
+    """Prince Edward Island Property Parcels (Government of PEI)."""
+    def normalize(props: dict) -> dict | None:
+        pid = clean_str(props.get("PID") or props.get("pid"))
+        if not pid:
+            return None
+        out: dict = {"pid": pid}
+        area_sqm = props.get("Shape_Area") or props.get("SHAPE.AREA")
+        if area_sqm is not None:
+            try:
+                sqm = float(area_sqm)
+                if sqm > 0:
+                    out["acres"] = round(sqm / 4046.8564224, 3)
+            except (TypeError, ValueError):
+                pass
+        return out
+
+    return stream_arcgis_rest_to_pmtiles(
+        region="ca-pe",
+        query_url=PE_PARCELS_QUERY_URL,
+        out_fields="PID,Shape_Area",
+        chunk_names={"ca-pe": "Prince Edward Island"},
+        chunk_fn=lambda lon, lat: "ca-pe",
+        normalize_fn=normalize,
+        has_owner=False,
+        source_name="Government of Prince Edward Island (Property Parcels)",
+        license_name="Public Map Service (Government of PEI)",
+        attribution="Government of Prince Edward Island",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+        page_size=2000,
+        workers=6,
+        valid_bbox=(-64.50, 45.90, -61.85, 47.15),
+    )
+
 BUILDERS = {
     "ca-bc": build_british_columbia,
+    "ca-ns": build_nova_scotia,
+    "ca-pe": build_prince_edward_island,
     "ca-nb": build_new_brunswick,
     "us-ar": build_arkansas,
     "us-de": build_delaware,
