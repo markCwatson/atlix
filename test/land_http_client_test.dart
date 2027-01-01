@@ -78,7 +78,7 @@ void main() {
           final compressed = gzip.encode(bytes);
           head += 'Transfer-Encoding: chunked\r\nContent-Encoding: gzip\r\n\r\n';
           payload = [
-            ...ascii.encode(compressed.length.toRadixString(16) + '\r\n'),
+            ...ascii.encode('${compressed.length.toRadixString(16)}\r\n'),
             ...compressed,
             ...ascii.encode('\r\n0\r\n\r\n'),
           ];
@@ -270,7 +270,7 @@ void main() {
         expect(
           isValidHttpHeaderName(name),
           isTrue,
-          reason: name + ' in ' + request.url.toString(),
+          reason: '$name in ${request.url}',
         );
       }
     }

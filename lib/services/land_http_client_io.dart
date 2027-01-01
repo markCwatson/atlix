@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -163,7 +162,7 @@ class _HeaderNormalizer {
         fixed.add('Connection: close');
         _inHeaders = false;
       }
-      out.addAll(latin1.encode(fixed.join('\r\n') + '\r\n\r\n'));
+      out.addAll(latin1.encode([...fixed, '', ''].join('\r\n')));
       _pending
         ..clear()
         ..addAll(rest);
