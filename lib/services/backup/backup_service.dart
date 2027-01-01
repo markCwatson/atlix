@@ -201,6 +201,7 @@ class BackupDomains {
     BackupSetting('settings', 'hike_calorie_terrain', BackupBoxType.untyped),
     BackupSetting('settings', 'gps_hud_visible', BackupBoxType.untyped),
     BackupSetting('settings', 'gps_hud_collapsed', BackupBoxType.untyped),
+    BackupSetting('settings', 'coordinate_format', BackupBoxType.untyped),
     BackupSetting('settings', 'low_power_mode', BackupBoxType.untyped),
     BackupSetting('settings', 'contour_lines_enabled', BackupBoxType.untyped),
     BackupSetting('settings', 'shaded_relief_enabled', BackupBoxType.untyped),

@@ -140,7 +140,13 @@ void main() {
         saved: saved,
         onUpgrade: () => upgrades++,
       );
-      expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('save-weather-snapshot')),
+          matching: find.byIcon(Icons.lock_outline),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const ValueKey('save-weather-snapshot')));
       await tester.pump();
       expect(saved, isEmpty);
