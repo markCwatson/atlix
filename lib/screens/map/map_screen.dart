@@ -167,6 +167,7 @@ import '../../services/offline_crown_land.dart';
 import '../../services/hunting_unit_pack_service.dart';
 import '../../services/trail_pack_service.dart';
 import '../../services/parcel_pack_service.dart';
+import '../../services/parcel_labels.dart';
 import '../../services/live_land_layers.dart';
 import '../../services/nl_crown_titles_service.dart';
 import '../../services/wayback_imagery_service.dart';
