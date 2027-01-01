@@ -398,7 +398,7 @@ class DataSourcesSettingsSection extends StatelessWidget {
                   ),
                   SizedBox(height: 8),
                   Text(
-                    '• Canadian Property & Crown Land Services: Service Nova Scotia (NSPRD), Province of Nova Scotia (DNR / NovaRoc), Government of PEI, Gouvernement du Québec (MRNF, CC BY 4.0), Government of Saskatchewan, Government of Alberta (OGL-Alberta), Government of Yukon (GeoYukon), and NRCan CLSS (OGL-Canada)',
+                    '• Canadian Property & Crown Land Services: Service Nova Scotia (NSPRD), Province of Nova Scotia (DNR / NovaRoc), Government of PEI, Gouvernement du Québec (MRNF, CC BY 4.0), Government of Saskatchewan, Government of Alberta (OGL-Alberta), Government of Yukon (GeoYukon), Manitoba Government (ROLL_ENTRY), Government of Newfoundland and Labrador (Crown Titles), Government of Northwest Territories (Federally Managed Lands), and NRCan CLSS (OGL-Canada)',
                     style: TextStyle(fontSize: 13, height: 1.4),
                   ),
                   SizedBox(height: 8),

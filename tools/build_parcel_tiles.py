@@ -1598,6 +1598,7 @@ def stream_arcgis_rest_to_pmtiles(
         oid_field=oid_field,
         valid_bbox=valid_bbox,
         page_size=page_size,
+        dedupe_geometries=dedupe_geometries,
     )
 
 
@@ -1672,6 +1673,7 @@ def _stream_arcgis_pages(
     cleanup_seq: bool,
     oid_field: str,
     valid_bbox: tuple[float, float, float, float] | None,
+    dedupe_geometries: bool = False,
 ) -> list[dict[str, Any]]:
     chunks: dict[str, dict[str, Any]] = {
         cid: {
@@ -1732,6 +1734,8 @@ def _stream_arcgis_pages(
                             continue
                         raw_p = feat.get("properties") or {}
                         props = normalize_fn(raw_p)
+                        if props is None:
+                            continue
                         props["region"] = region
                         mid_lon = (bb[0] + bb[2]) / 2.0
                         mid_lat = (bb[1] + bb[3]) / 2.0
@@ -3901,7 +3905,7 @@ def build_prince_edward_island(
         if not pid:
             return None
         out: dict = {"pid": pid}
-        area_sqm = props.get("Shape_Area") or props.get("SHAPE.AREA")
+        area_sqm = props.get("Shape.STArea()") or props.get("Shape_Area") or props.get("SHAPE.AREA")
         if area_sqm is not None:
             try:
                 sqm = float(area_sqm)
@@ -3914,7 +3918,7 @@ def build_prince_edward_island(
     return stream_arcgis_rest_to_pmtiles(
         region="ca-pe",
         query_url=PE_PARCELS_QUERY_URL,
-        out_fields="PID,Shape_Area",
+        out_fields="PID,Shape.STArea()",
         chunk_names={"ca-pe": "Prince Edward Island"},
         chunk_fn=lambda lon, lat: "ca-pe",
         normalize_fn=normalize,
@@ -3931,10 +3935,67 @@ def build_prince_edward_island(
         valid_bbox=(-64.50, 45.90, -61.85, 47.15),
     )
 
+MB_PARCELS_QUERY_URL = (
+    "https://services.arcgis.com/mMUesHYPkXjaFGfS/arcgis/rest/services/ROLL_ENTRY/FeatureServer/0/query"
+)
+
+
+def build_manitoba(
+    work_dir: pathlib.Path,
+    out_dir: pathlib.Path,
+    repo: str,
+    release_tag: str,
+) -> list[dict]:
+    """Manitoba assessment roll parcels (Manitoba Government, ROLL_ENTRY)."""
+    def normalize(props: dict) -> dict | None:
+        roll = clean_str(props.get("Roll_No_Txt") or props.get("Roll_No"))
+        if not roll:
+            return None
+        if roll.endswith(".000"):
+            roll = roll[:-4]
+        out: dict = {"pid": roll}
+        area_sqm = props.get("Shape__Area")
+        if area_sqm is not None:
+            try:
+                sqm = float(area_sqm)
+                if sqm > 0:
+                    out["acres"] = round(sqm / 4046.8564224, 3)
+            except (TypeError, ValueError):
+                pass
+        return out
+
+    def pick_chunk(lon: float, lat: float) -> str:
+        return "ca-mb-south" if lat < 51.0 else "ca-mb-north"
+
+    return stream_arcgis_rest_to_pmtiles(
+        region="ca-mb",
+        query_url=MB_PARCELS_QUERY_URL,
+        out_fields="Roll_No_Txt,Shape__Area",
+        chunk_names={
+            "ca-mb-south": "Manitoba (South / Winnipeg & surrounding)",
+            "ca-mb-north": "Manitoba (North)",
+        },
+        chunk_fn=pick_chunk,
+        normalize_fn=normalize,
+        has_owner=False,
+        source_name="Manitoba Government (Assessment Roll Parcels)",
+        license_name="Public Map Service (Manitoba Government)",
+        attribution="Manitoba Government (ROLL_ENTRY)",
+        work_dir=work_dir,
+        out_dir=out_dir,
+        repo=repo,
+        release_tag=release_tag,
+        page_size=2000,
+        workers=6,
+        valid_bbox=(-102.10, 48.95, -88.90, 60.05),
+    )
+
+
 BUILDERS = {
     "ca-bc": build_british_columbia,
     "ca-ns": build_nova_scotia,
     "ca-pe": build_prince_edward_island,
+    "ca-mb": build_manitoba,
     "ca-nb": build_new_brunswick,
     "us-ar": build_arkansas,
     "us-de": build_delaware,

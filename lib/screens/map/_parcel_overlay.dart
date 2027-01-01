@@ -84,6 +84,19 @@ extension _MapScreenParcelOverlay on _MapScreenState {
     }
   }
 
+  /// Style reloads drop offline parcel sources and layers. Re-add every
+  /// previously shown pack before deciding whether the live fallback is needed.
+  Future<void> _restoreParcelPacksAfterStyleReload() async {
+    final previous = _parcelPackIds.toList();
+    _parcelPackIds.clear();
+    for (final id in previous) {
+      if (!mounted || !_parcelOverlayEnabled) return;
+      final pack = ParcelPackService.instance.pack(id);
+      if (pack != null) await _addParcelPackLayer(pack);
+    }
+    if (mounted && _parcelOverlayEnabled) await _ensureParcelsForView();
+  }
+
   Future<void> _removeParcelOverlayLayers() async {
     if (_mapboxMap == null) return;
     for (final id in _parcelPackIds.toList()) {
@@ -103,9 +116,16 @@ extension _MapScreenParcelOverlay on _MapScreenState {
   Future<void> _ensureLiveParcelLayersForPoint(double lat, double lon) async {
     final map = _mapboxMap;
     if (map == null || !_parcelOverlayEnabled) return;
-    final want = LiveLandLayers.propertyLineSourcesForPoint(lat, lon);
+    // Live government rasters are only a fallback: skip (and remove) a live
+    // source once an offline parcel pack covering this point is installed.
+    final offlineRegions = _installedParcelRegionsAt(lat, lon);
+    final want = [
+      for (final s in LiveLandLayers.propertyLineSourcesForPoint(lat, lon))
+        if (s.region == null || !offlineRegions.contains(s.region!.regionTag))
+          s,
+    ];
     final wantIds = {for (final s in want) s.id};
-    // Remove live parcel layers for other regions.
+    // Remove live parcel layers for other regions or covered by offline packs.
     for (final existingId in _liveParcelSourceIds.toList()) {
       if (!wantIds.contains(existingId)) {
         await _removeSingleLiveSource(map.style, existingId);
@@ -144,6 +164,32 @@ extension _MapScreenParcelOverlay on _MapScreenState {
         debugPrint('[ParcelOverlay] live source ${src.id} failed: $e');
       }
     }
+  }
+
+  /// Region tags (e.g. 'ca-ns') of installed offline parcel packs whose
+  /// bounds contain [lat]/[lon].
+  Set<String> _installedParcelRegionsAt(double lat, double lon) {
+    final out = <String>{};
+    for (final pack in ParcelPackService.instance.installed) {
+      if (!_parcelPackIds.contains(pack.id)) continue;
+      final b = pack.archive.header.bounds;
+      if (b.length < 4) continue;
+      if (lon < b[0] || lon > b[2] || lat < b[1] || lat > b[3]) continue;
+      final parts = pack.id.split('-');
+      if (parts.length >= 2) out.add('${parts[0]}-${parts[1]}');
+    }
+    // Neighbouring chunks have overlapping bounding boxes. Keep the live
+    // fallback if any chunk that should cover this point is missing.
+    final idx = ParcelPackService.instance.cachedIndex;
+    if (idx != null) {
+      for (final info in idx.packsForPoint(lat, lon)) {
+        if (!_parcelPackIds.contains(info.id) ||
+            !ParcelPackService.instance.isInstalled(info.id)) {
+          out.remove(info.region);
+        }
+      }
+    }
+    return out;
   }
 
   Future<void> _removeLiveParcelLayers() async {
@@ -185,12 +231,24 @@ extension _MapScreenParcelOverlay on _MapScreenState {
 
     final liveSources = LiveLandLayers.propertyLineSourcesForPoint(lat, lon);
     final hasLiveCoverage = liveSources.isNotEmpty;
-    // Always reconcile so live layers from a previous province are removed
-    // once the map centre leaves that province's live coverage.
+
+    // Show the live fallback right away and drop other provinces' layers
+    // instead of waiting for a large offline pack to download.
     await _ensureLiveParcelLayersForPoint(lat, lon);
+    if (!mounted || !_parcelOverlayEnabled) return;
 
     final svc = ParcelPackService.instance;
     final res = await svc.ensurePacksForPoint(lat, lon);
+    if (!mounted || !_parcelOverlayEnabled) return;
+    for (final pack in res.packs) {
+      await _addParcelPackLayer(pack);
+    }
+    if (!mounted || !_parcelOverlayEnabled) return;
+
+    // Always reconcile so live layers from a previous province are removed
+    // once the map centre leaves that province's live coverage, and so the
+    // live fallback turns off once the offline pack for this area is shown.
+    await _ensureLiveParcelLayersForPoint(lat, lon);
     if (!mounted || !_parcelOverlayEnabled) return;
 
     if (res.result == LandEnsureResult.offline && !svc.offlineNoticeShown) {
@@ -211,9 +269,6 @@ extension _MapScreenParcelOverlay on _MapScreenState {
         'No property line data published for this area yet.',
         duration: const Duration(seconds: 4),
       );
-    }
-    for (final pack in res.packs) {
-      await _addParcelPackLayer(pack);
     }
   }
 
@@ -273,10 +328,61 @@ extension _MapScreenParcelOverlay on _MapScreenState {
           if (k != null) props[k.toString()] = v;
         });
         if (props.isEmpty) continue;
-        final info = ParcelFeatureInfo.fromProperties(
+        var info = ParcelFeatureInfo.fromProperties(
           props,
           index: ParcelPackService.instance.cachedIndex,
         );
+        if (info.region == 'ca-ns') {
+          var land = await OfflineCrownLand.novaScotiaAt(lat, lon);
+          if (!mounted) return false;
+          land ??= await _loadedNovaScotiaLandAt(gesture);
+          if (!mounted) return false;
+          if (!_parcelOverlayEnabled) return true;
+          info = ParcelFeatureInfo(
+            pid: info.pid,
+            acres: info.acres,
+            owner: info.owner,
+            ownerType: info.ownerType,
+            address: info.address,
+            county: info.county,
+            region: info.region,
+            source: info.source,
+            license: info.license,
+            regionHasOwner: info.regionHasOwner,
+            isCrownLand: land == null || land.isOtherPublicLand
+                ? null
+                : land.isCrownLand,
+            crownLandName: land?.isCrownLand == true ? land!.name : null,
+            landStatusLabel: land?.isOtherPublicLand == true
+                ? 'Public Land (${land!.name})'
+                : null,
+            ownerLookupHint: land?.isCrownLand == true
+                ? null
+                : LiveLandLayers.ownerLookupHint(
+                    LiveLandRegion.ns,
+                    pid: info.pid,
+                  ),
+            updatedDate: info.updatedDate,
+          );
+        } else if (info.region == 'ca-pe') {
+          info = ParcelFeatureInfo(
+            pid: info.pid,
+            acres: info.acres,
+            owner: info.owner,
+            ownerType: info.ownerType,
+            address: info.address,
+            county: info.county,
+            region: info.region,
+            source: info.source,
+            license: info.license,
+            regionHasOwner: info.regionHasOwner,
+            ownerLookupHint: LiveLandLayers.ownerLookupHint(
+              LiveLandRegion.pe,
+              pid: info.pid,
+            ),
+            updatedDate: info.updatedDate,
+          );
+        }
         _showParcelInfoSheet(info, lat: lat, lon: lon);
         return true;
       }
@@ -287,6 +393,39 @@ extension _MapScreenParcelOverlay on _MapScreenState {
       return _inspectLiveParcelAt(lat, lon, quiet: true);
     }
     return false;
+  }
+
+  /// Fallback when the offline land pack cannot be read: use the Crown land
+  /// layer currently drawn on the map. A miss stays unknown because the
+  /// overlay may be hidden or filtered.
+  Future<OfflineCrownLandResult?> _loadedNovaScotiaLandAt(
+    MapContentGestureContext gesture,
+  ) async {
+    final map = _mapboxMap;
+    if (map == null || !_landOverlayEnabled) return null;
+    final ids = [
+      for (final id in _landPackIds)
+        if (id.toLowerCase() == 'ca-ns') 'land-pack-$id-fill',
+    ];
+    if (ids.isEmpty) return null;
+    try {
+      final hits = await map.queryRenderedFeatures(
+        RenderedQueryGeometry.fromScreenCoordinate(gesture.touchPosition),
+        RenderedQueryOptions(layerIds: ids, filter: null),
+      );
+      for (final hit in hits) {
+        final props = hit?.queriedFeature.feature['properties'];
+        if (props is Map && props['manager'] == 'crown_land') {
+          return const OfflineCrownLandResult(
+            isCrownLand: true,
+            name: 'Nova Scotia',
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('[ParcelOverlay] land lookup failed: $e');
+    }
+    return null;
   }
 
   /// Queries live provincial ArcGIS parcel & Crown land services at [lat]/[lon]
@@ -380,6 +519,7 @@ class ParcelFeatureInfo {
   final bool? regionHasOwner;
   final bool? isCrownLand;
   final String? crownLandName;
+  final String? landStatusLabel;
   final String? ownerLookupHint;
   final String? updatedDate;
 
@@ -396,6 +536,7 @@ class ParcelFeatureInfo {
     this.regionHasOwner,
     this.isCrownLand,
     this.crownLandName,
+    this.landStatusLabel,
     this.ownerLookupHint,
     this.updatedDate,
   });
@@ -509,7 +650,9 @@ class ParcelInfoSheet extends StatelessWidget {
             const SizedBox(height: 14),
             if (info.owner != null)
               _row('Owner', info.owner!, emphasize: true),
-            if (info.isCrownLand != null)
+            if (info.landStatusLabel != null)
+              _row('Land Status', info.landStatusLabel!, emphasize: true)
+            else if (info.isCrownLand != null)
               _row(
                 'Land Status',
                 info.isCrownLand!

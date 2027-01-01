@@ -217,6 +217,7 @@ extension _MapScreenLandOverlay on _MapScreenState {
     lon ??= _effectiveLon;
     if (lat == null || lon == null) return;
     await _ensureLivePublicLandLayersForPoint(lat, lon);
+    unawaited(_syncNlCrownTitlesForView());
     final svc = LandPackService.instance;
     final res = await svc.ensurePackFor(lat, lon);
     if (!mounted || !_landOverlayEnabled) return;
@@ -316,6 +317,7 @@ extension _MapScreenLandOverlay on _MapScreenState {
     }
     _landPackIds.clear();
     await _removeLivePublicLandLayers();
+    await _removeNlCrownTitles();
   }
 
   Future<void> _ensureLivePublicLandLayersForPoint(double lat, double lon) async {
@@ -578,5 +580,302 @@ extension _MapScreenLandOverlay on _MapScreenState {
         builder: (_) => OfflineRegionsScreen(currentBounds: bounds),
       ),
     );
+  }
+  // ── NL Crown Titles (live GeoJSON, Land Overlay) ──────────────────
+  /// Loads NL Crown Titles for the visible area (zoom 12+) while Land
+  /// Overlay is on, and removes them elsewhere or when zoomed out.
+  Future<void> _syncNlCrownTitlesForView() async {
+    final map = _mapboxMap;
+    if (map == null) return;
+    if (!_landOverlayEnabled) {
+      await _removeNlCrownTitles();
+      return;
+    }
+    final seq = ++_nlCrownTitlesSeq;
+    bool current() =>
+        mounted &&
+        _landOverlayEnabled &&
+        seq == _nlCrownTitlesSeq &&
+        identical(map, _mapboxMap);
+    try {
+      final cam = await map.getCameraState();
+      if (!current()) return;
+      final c = cam.center.coordinates;
+      if (cam.zoom < NlCrownTitlesService.minZoom ||
+          !NlCrownTitlesService.inNewfoundlandLabrador(
+            c.lat.toDouble(),
+            c.lng.toDouble(),
+          )) {
+        await _removeNlCrownTitles();
+        return;
+      }
+      final vb = await map.coordinateBoundsForCamera(
+        CameraOptions(
+          center: cam.center,
+          zoom: cam.zoom,
+          bearing: cam.bearing,
+          pitch: cam.pitch,
+        ),
+      );
+      if (!current()) return;
+      final sw = vb.southwest.coordinates;
+      final ne = vb.northeast.coordinates;
+      var west = sw.lng.toDouble();
+      var east = ne.lng.toDouble();
+      if (east < west) {
+        west = c.lng.toDouble() - 0.1;
+        east = c.lng.toDouble() + 0.1;
+      }
+      final bounds = [west, sw.lat.toDouble(), east, ne.lat.toDouble()];
+      final geojson = await NlCrownTitlesService.instance.fetchViewport(bounds);
+      if (!current()) return;
+      if (geojson == null) return; // offline: keep whatever is drawn
+      await _enqueueNlCrownTitles(() async {
+        if (!current()) return;
+        try {
+          await _setNlCrownTitlesData(map.style, geojson, current);
+        } catch (e) {
+          if (!_landOverlayEnabled) {
+            await _clearNlCrownTitles(map.style);
+          }
+          rethrow;
+        }
+      });
+    } catch (e) {
+      debugPrint('[NlCrownTitles] sync failed: $e');
+    }
+  }
+
+  /// Serializes drawing and removal so a removal always runs after any
+  /// style update that was already in progress.
+  Future<void> _enqueueNlCrownTitles(Future<void> Function() op) {
+    final next = _nlCrownTitlesMapQueue.then((_) => op());
+    _nlCrownTitlesMapQueue = next.then<void>(
+      (_) {},
+      onError: (Object _) {},
+    );
+    return next;
+  }
+
+  Future<void> _setNlCrownTitlesData(
+    StyleManager style,
+    String geojson,
+    bool Function() current,
+  ) async {
+    final sourceExists = await style.styleSourceExists(
+      NlCrownTitlesService.sourceId,
+    );
+    if (!current()) return;
+    _nlCrownTitlesMayExist = true;
+    if (sourceExists) {
+      await style.setStyleSourceProperty(
+        NlCrownTitlesService.sourceId,
+        'data',
+        geojson,
+      );
+    } else {
+      await style.addSource(
+        GeoJsonSource(
+          id: NlCrownTitlesService.sourceId,
+          data: geojson,
+          attribution: NlCrownTitlesService.attribution,
+        ),
+      );
+    }
+    if (!current()) {
+      await _clearStaleNlCrownTitles(style);
+      return;
+    }
+
+    final layers = <Layer>[
+      FillLayer(
+        id: NlCrownTitlesService.fillLayerId,
+        sourceId: NlCrownTitlesService.sourceId,
+        minZoom: NlCrownTitlesService.minZoom,
+        filter: NlCrownTitlesService.crownFilter,
+        fillColor: 0xFF2ECC40,
+        fillOpacity: 0.22,
+      ),
+      LineLayer(
+        id: NlCrownTitlesService.lineLayerId,
+        sourceId: NlCrownTitlesService.sourceId,
+        minZoom: NlCrownTitlesService.minZoom,
+        filter: NlCrownTitlesService.crownFilter,
+        lineColor: 0xFF148C1E,
+        lineWidth: 1.4,
+        lineOpacity: 0.9,
+      ),
+      // Granted, now private: an orange outline that is still tappable.
+      FillLayer(
+        id: NlCrownTitlesService.grantFillLayerId,
+        sourceId: NlCrownTitlesService.sourceId,
+        minZoom: NlCrownTitlesService.minZoom,
+        filter: NlCrownTitlesService.grantFilter,
+        fillColor: 0xFFF39C12,
+        fillOpacity: 0.06,
+      ),
+      LineLayer(
+        id: NlCrownTitlesService.grantLineLayerId,
+        sourceId: NlCrownTitlesService.sourceId,
+        minZoom: NlCrownTitlesService.minZoom,
+        filter: NlCrownTitlesService.grantFilter,
+        lineColor: 0xFFF39C12,
+        lineWidth: 1.2,
+        lineOpacity: 0.9,
+      ),
+    ];
+    for (final layer in layers) {
+      final exists = await style.styleLayerExists(layer.id);
+      if (!current()) {
+        await _clearStaleNlCrownTitles(style);
+        return;
+      }
+      if (!exists) {
+        await style.addLayer(layer);
+        if (!current()) {
+          await _clearStaleNlCrownTitles(style);
+          return;
+        }
+      }
+    }
+    if (!current()) {
+      await _clearStaleNlCrownTitles(style);
+      return;
+    }
+    _nlCrownTitlesShown = true;
+  }
+
+  /// A newer viewport in NL will redraw any missing layers. If the overlay
+  /// was turned off or the user left NL, remove whatever was just drawn.
+  Future<void> _clearStaleNlCrownTitles(StyleManager style) async {
+    if (!mounted || !_landOverlayEnabled || !_nlCrownTitlesShown) {
+      await _clearNlCrownTitles(style);
+    }
+  }
+
+  Future<void> _removeNlCrownTitles() {
+    final map = _mapboxMap;
+    _nlCrownTitlesSeq++;
+    _nlCrownTitlesShown = false;
+    if (map == null) return Future<void>.value();
+    return _enqueueNlCrownTitles(() => _clearNlCrownTitles(map.style));
+  }
+
+  Future<void> _clearNlCrownTitles(StyleManager style) async {
+    _nlCrownTitlesShown = false;
+    if (!_nlCrownTitlesMayExist) return;
+    _nlCrownTitlesMayExist = false;
+    for (final id in [
+      NlCrownTitlesService.grantLineLayerId,
+      NlCrownTitlesService.grantFillLayerId,
+      NlCrownTitlesService.lineLayerId,
+      NlCrownTitlesService.fillLayerId,
+    ]) {
+      try {
+        if (await style.styleLayerExists(id)) {
+          await style.removeStyleLayer(id);
+        }
+      } catch (_) {}
+    }
+    try {
+      if (await style.styleSourceExists(NlCrownTitlesService.sourceId)) {
+        await style.removeStyleSource(NlCrownTitlesService.sourceId);
+      }
+    } catch (_) {}
+  }
+
+  /// Long-press "Parcel & Land Info" in NL while Crown titles are shown.
+  Future<void> _inspectNlCrownTitleAt(double lat, double lon) async {
+    final res = await NlCrownTitlesService.instance.queryPoint(lat, lon);
+    if (!mounted) return;
+    if (res.failed) {
+      AppNotification.info(
+        context,
+        'Crown title lookup requires an internet connection or the NL map server is temporarily unavailable.',
+        duration: const Duration(seconds: 4),
+      );
+      return;
+    }
+    final hit = res.hit;
+    if (hit == null) {
+      AppNotification.info(
+        context,
+        'No Crown title at this spot.',
+        duration: const Duration(seconds: 3),
+      );
+      return;
+    }
+    _showParcelInfoSheet(
+      ParcelFeatureInfo(
+        acres: hit.acres,
+        region: 'ca-nl',
+        source: NlCrownTitlesService.attribution,
+        regionHasOwner: false,
+        isCrownLand: !hit.isGrant,
+        crownLandName: 'Newfoundland and Labrador Crown title (${hit.label})',
+        landStatusLabel: hit.isGrant
+            ? 'Granted, now private (Newfoundland and Labrador: ${hit.label})'
+            : null,
+      ),
+      lat: lat,
+      lon: lon,
+    );
+  }
+
+  /// Tap on a drawn NL Crown title: reports the Crown title type and number.
+  Future<bool> _tryInspectNlCrownTitle(
+    MapContentGestureContext gesture,
+    double lat,
+    double lon,
+  ) async {
+    final map = _mapboxMap;
+    if (map == null || !_landOverlayEnabled || !_nlCrownTitlesShown) {
+      return false;
+    }
+    NlCrownTitleHit? drawn;
+    try {
+      final hits = await map.queryRenderedFeatures(
+        RenderedQueryGeometry.fromScreenCoordinate(gesture.touchPosition),
+        RenderedQueryOptions(
+          layerIds: [
+            NlCrownTitlesService.grantFillLayerId,
+            NlCrownTitlesService.fillLayerId,
+          ],
+          filter: null,
+        ),
+      );
+      final drawnHit = hits.where((h) => h != null).firstOrNull;
+      if (drawnHit == null) return false;
+      drawn = NlCrownTitlesService.parseDrawnFeature(
+        drawnHit.queriedFeature.feature['properties'],
+      );
+    } catch (e) {
+      debugPrint('[NlCrownTitles] queryRenderedFeatures failed: $e');
+      return false;
+    }
+    final res = await NlCrownTitlesService.instance.queryPoint(lat, lon);
+    if (!mounted) return true;
+    if (!_landOverlayEnabled || !_nlCrownTitlesShown) return true;
+    // If the lookup failed or found nothing at a simplified edge, use the
+    // title details already carried by the drawn feature.
+    final shown = res.hit ?? drawn;
+    _showParcelInfoSheet(
+      ParcelFeatureInfo(
+        acres: shown?.acres,
+        region: 'ca-nl',
+        source: NlCrownTitlesService.attribution,
+        regionHasOwner: false,
+        isCrownLand: shown?.isGrant != true,
+        crownLandName: shown == null
+            ? 'Newfoundland and Labrador Crown title'
+            : 'Newfoundland and Labrador Crown title (${shown.label})',
+        landStatusLabel: shown?.isGrant == true
+            ? 'Granted, now private (Newfoundland and Labrador: ${shown!.label})'
+            : null,
+      ),
+      lat: lat,
+      lon: lon,
+    );
+    return true;
   }
 }
