@@ -13,6 +13,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../blocs/gpx_route_cubit.dart';
 import '../services/gpx/backtrack_route.dart';
 import '../services/gpx/gpx_files.dart';
+import '../services/gpx/kmz_export.dart';
 import '../services/hike_calorie_calculator.dart';
 import '../services/scale_bar_units.dart';
 import '../widgets/hike_calorie_info_sheet.dart';
@@ -234,6 +235,23 @@ class _HikeSummaryScreenState extends State<HikeSummaryScreen> {
                 icon: Icons.route,
                 onShare: (anchor) => GpxFiles.shareHike(anchor, _track),
               ),
+            moreAlternatives: [
+              ShareAlternative(
+                key: 'hike-share-kmz',
+                label: 'Export KMZ (Google Earth)',
+                description: 'A KMZ track that opens in Google Earth',
+                icon: Icons.public,
+                onShare: (anchor) async {
+                  final bytes = await KmzExport.build(
+                    name: _track.name,
+                    tracks: [KmzExport.hike(_track)],
+                  );
+                  if (anchor.mounted) {
+                    await KmzExport.share(anchor, _track.name, bytes);
+                  }
+                },
+              ),
+            ],
             ),
         ],
       ),
