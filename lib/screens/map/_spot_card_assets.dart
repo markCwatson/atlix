@@ -341,6 +341,15 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
     );
   }
 
+  Future<void> _spotCardEditPoi(Poi poi) async {
+    final fresh = (await _poiService.loadAll())
+        .where((p) => p.id == poi.id)
+        .firstOrNull;
+    if (!mounted) return;
+    if (fresh != null) await _editWaypoint(fresh);
+    await _refreshSpotCardAfterChange();
+  }
+
   Future<void> _spotCardUnlinkPoi(Poi poi) async {
     final spot = _activeHuntingSpot;
     if (spot == null) return;

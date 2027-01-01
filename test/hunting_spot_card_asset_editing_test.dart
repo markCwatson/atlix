@@ -140,6 +140,7 @@ Future<void> _pumpCard(
               onSetParking: () => c.log.add('setParking'),
               onRemoveParking: () => c.log.add('removeParking'),
               onFocusLinkedPoi: (p) => c.log.add('focus:${p.id}'),
+              onEditLinkedPoi: (p) => c.log.add('editPoi:' + p.id),
               onUnlinkPoi: (p) => c.log.add('unlink:${p.id}'),
               onNewLinkedPoi: () => c.log.add('newPoi'),
               onShowMeasurement: (m) => c.log.add('showM:${m.id}'),
@@ -249,8 +250,9 @@ void main() {
       );
       expect(find.text('LINKED WAYPOINTS (1)'), findsOneWidget);
       await _tap(tester, 'spot-asset-poi-cam_1');
+      await _tap(tester, 'spot-asset-edit-poi-cam_1');
       await _tap(tester, 'spot-asset-unlink-poi-cam_1');
-      expect(c.log, ['focus:cam_1', 'unlink:cam_1']);
+      expect(c.log, ['focus:cam_1', 'editPoi:cam_1', 'unlink:cam_1']);
     });
 
     testWidgets('measurement tap shows it, with Rename and Delete', (
@@ -402,6 +404,7 @@ void main() {
         'spot-asset-edit-walk-in',
         'spot-asset-remove-walk-in',
         'spot-asset-move-parking',
+        'spot-asset-edit-poi-cam_1',
         'spot-asset-unlink-poi-cam_1',
         'spot-asset-rename-measurement-m1',
         'spot-asset-delete-measurement-m1',

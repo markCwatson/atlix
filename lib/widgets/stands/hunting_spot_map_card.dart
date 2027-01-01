@@ -51,6 +51,7 @@ class HuntingSpotMapCard extends StatefulWidget {
   final VoidCallback? onSetParking;
   final VoidCallback? onRemoveParking;
   final ValueChanged<Poi>? onFocusLinkedPoi;
+  final ValueChanged<Poi>? onEditLinkedPoi;
   final ValueChanged<Poi>? onUnlinkPoi;
   final VoidCallback? onNewLinkedPoi;
   final ValueChanged<SpotMeasurement>? onShowMeasurement;
@@ -89,6 +90,7 @@ class HuntingSpotMapCard extends StatefulWidget {
     this.onSetParking,
     this.onRemoveParking,
     this.onFocusLinkedPoi,
+    this.onEditLinkedPoi,
     this.onUnlinkPoi,
     this.onNewLinkedPoi,
     this.onShowMeasurement,
@@ -604,6 +606,14 @@ class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
               ? null
               : () => widget.onFocusLinkedPoi!(p),
           actions: [
+            if (widget.onEditLinkedPoi != null)
+              _iconAction(
+                key: ValueKey('spot-asset-edit-poi-${p.id}'),
+                icon: Icons.edit_outlined,
+                tooltip: 'Edit ${p.displayName}',
+                color: Colors.white70,
+                onPressed: () => widget.onEditLinkedPoi!(p),
+              ),
             _iconAction(
               key: ValueKey('spot-asset-unlink-poi-${p.id}'),
               icon: Icons.link_off,

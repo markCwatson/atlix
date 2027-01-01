@@ -58,4 +58,15 @@ There is one hunting spot per stand. When an imported or merged spot refers to a
 - **Camera focus**: fits the map camera to the bounding box of all visible spot assets (stand, parking, walk-in route, linked POIs, saved measurements, and ballistics shot lines).
 - **Conditions summary**: shows current wind speed/direction, wind suitability status badge, downwind scent drift direction, today's Deer or Coyote hunt forecast score, and local sunrise/sunset times.
 - **Layer controls**: one-tap **Show All / Hide All** chip plus individual persisted toggles for **Cone**, **Ticks**, **Walk-in**, **Parking**, **POIs**, **Measures**, and **Shots**, rendered live on the map via Mapbox GeoJSON layers.
-- **Expandable Assets drawer**: lists walk-in route, parking spot, linked waypoints (with Manage), saved measurements, and saved ballistics solutions, plus quick buttons for **Edit Winds**, **Refocus**, and **Export Hunting Spot (`.atlix`)**.
+- **Expandable Assets drawer**: lists walk-in route, parking spot, linked waypoints, saved measurements, and saved ballistics solutions (see **Editing Assets from the Hunting Spot Card**), plus quick buttons for **Edit Winds**, **Refocus**, and **Export Hunting Spot (`.atlix`)**.
+
+## Editing Assets from the Hunting Spot Card
+
+Expand **Assets** on the hunting spot card to add, edit, or remove every asset of the selected stand without leaving the card (`_spot_card_assets.dart`). Map-based flows hide the card while active and bring the same card back, refreshed and with Assets still expanded, when saved or cancelled.
+
+- **Walk-in route**: **Add walk-in** plans a route from the parking spot (or the current location) to the stand. **Edit** reopens the saved route's points, and **Redraw** plans it again; saving either updates the same route. **Remove** asks for confirmation and only detaches the route from the spot. The route stays in Routes, and detaching prevents the card from automatically picking it up again.
+- **Parking**: **Add parking** and **Move** open the parking picker. Removing parking clears the spot's parking link and keeps the parking waypoint.
+- **Linked waypoints**: **Link waypoint** selects existing waypoints. **New POI here** drops a waypoint where the map is tapped, links it to the spot, and opens the waypoint editor to set its name and type; tapping an existing waypoint in this mode links that waypoint instead. Each linked waypoint can be tapped to fly to it, edited in the waypoint editor, or unlinked (the waypoint itself is kept).
+- **Measurements**: **Add measurement** starts the measure tool and saves directly to this spot. Tap a saved measurement to show it on the map, or rename or delete it (deletion asks for confirmation).
+- **Shots**: **New shot** opens the ballistic calculator and saves directly to this spot, recording the stand as the shooter position. Opening the calculator normally still shows the spot picker. Shots without a map line show **Set target**, which draws the line from the shooter (or the stand) to the tapped point. Tap a mapped shot to show it, or rename or delete it (deletion asks for confirmation).
+- **Tests**: `test/hunting_spot_card_asset_editing_test.dart` covers the card's add and edit actions, expansion, tap target sizes, and the storage behaviour for detaching, linking, renaming, and deleting assets.
