@@ -52,6 +52,14 @@ class BallisticCalculatorScreen extends StatefulWidget {
   final void Function(BallisticCalcInput currentInput, String? selectedRifleId)?
       onPickOnMap;
 
+  /// When set (opened from a hunting spot card's "New shot"), "Save to
+  /// Hunting Spot" saves straight to this spot without the spot picker, and
+  /// records the stand as the shooter position.
+  final String? directSaveSpotId;
+  final String? directSaveSpotName;
+  final double? directSaveShooterLat;
+  final double? directSaveShooterLon;
+
   const BallisticCalculatorScreen({
     super.key,
     this.initialLat,
@@ -60,6 +68,10 @@ class BallisticCalculatorScreen extends StatefulWidget {
     this.initialInput,
     this.initialRifleId,
     this.onPickOnMap,
+    this.directSaveSpotId,
+    this.directSaveSpotName,
+    this.directSaveShooterLat,
+    this.directSaveShooterLon,
   });
 
   @override
@@ -742,8 +754,10 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
                   ),
                 ),
                 icon: const Icon(Icons.bookmark_add_outlined, size: 18),
-                label: const Text(
-                  'Save to Hunting Spot',
+                label: Text(
+                  widget.directSaveSpotName != null
+                      ? 'Save to ${widget.directSaveSpotName}'
+                      : 'Save to Hunting Spot',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
@@ -754,16 +768,43 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
     );
   }
 
+  bool _savingCalculationToSpot = false;
+
   Future<void> _saveCalculationToSpot(
     BallisticCalcResult result,
     String rangeDisplay,
   ) async {
-    final spot = await showHuntingSpotPickerSheet(
-      context,
-      title: 'Save Ballistics to Hunting Spot',
-      subtitle: 'Attach this firing solution so it travels with the spot.',
-    );
-    if (!mounted || spot == null) return;
+    if (_savingCalculationToSpot) return;
+    _savingCalculationToSpot = true;
+    try {
+      await _saveCalculationToSpotNow(result, rangeDisplay);
+    } finally {
+      _savingCalculationToSpot = false;
+    }
+  }
+
+  Future<void> _saveCalculationToSpotNow(
+    BallisticCalcResult result,
+    String rangeDisplay,
+  ) async {
+    final directId = widget.directSaveSpotId;
+    final HuntingSpot? spot;
+    if (directId != null) {
+      spot = await HuntingSpotService.instance.getById(directId);
+    } else {
+      spot = await showHuntingSpotPickerSheet(
+        context,
+        title: 'Save Ballistics to Hunting Spot',
+        subtitle: 'Attach this firing solution so it travels with the spot.',
+      );
+    }
+    if (!mounted) return;
+    if (spot == null) {
+      if (directId != null) {
+        AppNotification.error(context, 'This hunting spot no longer exists.');
+      }
+      return;
+    }
     final rifle = _resolveRifle(context.read<ProfileCubit>().state).rifle;
     final defaultLabel = '${rifle.name} @ $rangeDisplay';
     final label = await showSaveToSpotLabelDialog(
@@ -791,11 +832,26 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
       velocityAtTargetFps: s.velocityAtTargetFps,
       energyAtTargetFtLbs: s.energyAtTargetFtLbs,
       timeOfFlightSec: s.timeOfFlightSec,
+      shooterLat: directId != null ? widget.directSaveShooterLat : null,
+      shooterLon: directId != null ? widget.directSaveShooterLon : null,
       createdAt: DateTime.now(),
     );
-    await HuntingSpotService.instance.addBallisticSolution(spot.id, saved);
+    final updated = await HuntingSpotService.instance.addBallisticSolution(
+      spot.id,
+      saved,
+    );
     if (!mounted) return;
-    AppNotification.success(context, 'Saved "$label" to hunting spot');
+    if (updated == null) {
+      AppNotification.error(context, 'This hunting spot no longer exists.');
+      return;
+    }
+    AppNotification.success(
+      context,
+      directId != null && widget.directSaveSpotName != null
+          ? 'Saved "$label" to ${widget.directSaveSpotName}'
+          : 'Saved "$label" to hunting spot',
+    );
+    if (directId != null) Navigator.of(context).maybePop();
   }
 
   Widget _buildScopeUnitToggle() {

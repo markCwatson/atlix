@@ -320,6 +320,7 @@ extension _MapScreenSpotWindPick on _MapScreenState {
       name: '${stand.displayName} Parking',
     );
     await _linkParkingToStand(stand, parkingPoi);
+    await _spotCardParkingPickFinished();
   }
 
   /// Links [parking] as the parking spot of [stand]'s hunting spot.
@@ -352,12 +353,14 @@ extension _MapScreenSpotWindPick on _MapScreenState {
     }
     setState(() => _spotParkingPickStand = null);
     await _linkParkingToStand(stand, poi);
+    await _spotCardParkingPickFinished();
   }
 
   void _cancelSpotParkingPick() {
     if (_spotParkingPickStand != null) {
       setState(() => _spotParkingPickStand = null);
     }
+    unawaited(_spotCardParkingPickFinished());
   }
 
   Widget _spotParkingPickBanner(BuildContext context) {
