@@ -1,3 +1,4 @@
+import 'wind_thermals_section.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -651,6 +652,18 @@ class LayersMenuSheet extends StatelessWidget {
   final VoidCallback? onWaybackImagery;
   final VoidCallback? onRadar;
   final VoidCallback? onThermals;
+
+  /// Animated wind overlay state (same shared state as the weather sheet's
+  /// wind overlay switch). Shown beside Thermals in a Wind & Thermals row.
+  final bool windOverlayEnabled;
+
+  /// Toggles that keep the Layers sheet open so both can be set together.
+  final ValueChanged<bool>? onWindOverlayChanged;
+  final ValueChanged<bool>? onThermalsChanged;
+
+  /// Live readers of the shared state for the Wind & Thermals row.
+  final bool Function()? readWindOverlayEnabled;
+  final bool Function()? readThermalsEnabled;
   final VoidCallback? onStandWindCones;
   final VoidCallback onUpgrade;
 
@@ -689,6 +702,11 @@ class LayersMenuSheet extends StatelessWidget {
     this.onWaybackImagery,
     this.onRadar,
     this.onThermals,
+    this.windOverlayEnabled = false,
+    this.onWindOverlayChanged,
+    this.onThermalsChanged,
+    this.readWindOverlayEnabled,
+    this.readThermalsEnabled,
     this.onStandWindCones,
     required this.onUpgrade,
     this.onRemoveAll,
@@ -709,6 +727,7 @@ class LayersMenuSheet extends StatelessWidget {
     waybackImageryEnabled,
     radarEnabled,
     thermalsEnabled,
+    windOverlayEnabled,
     standWindConesEnabled,
   ].where((on) => on).length;
 
@@ -825,7 +844,18 @@ class LayersMenuSheet extends StatelessWidget {
             active: radarEnabled,
             onTap: isPro ? onRadar! : onUpgrade,
           ),
-        if (onThermals != null)
+        if (onWindOverlayChanged != null && onThermalsChanged != null)
+          WindThermalsSection(
+            isPro: isPro,
+            windOn: windOverlayEnabled,
+            thermalsOn: thermalsEnabled,
+            readWindOn: readWindOverlayEnabled,
+            readThermalsOn: readThermalsEnabled,
+            onWindChanged: onWindOverlayChanged!,
+            onThermalsChanged: onThermalsChanged!,
+            onUpgrade: onUpgrade,
+          )
+        else if (onThermals != null)
           ToolbarSheetOption(
             key: const Key('layers-option-thermals'),
             icon: Icons.air,

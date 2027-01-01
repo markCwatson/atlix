@@ -208,6 +208,15 @@ extension _MapScreenMenus on _MapScreenState {
         waybackImageryEnabled: _waybackOverlayEnabled,
         radarEnabled: _radarOverlayEnabled,
         thermalsEnabled: _thermalsEnabled,
+        windOverlayEnabled: _windEnabled && _windField != null,
+        readWindOverlayEnabled: () => mounted && _windEnabled && _windField != null,
+        readThermalsEnabled: () => mounted && _thermalsEnabled,
+        onWindOverlayChanged: (on) => unawaited(_setWindOverlayFromControls(on)),
+        onThermalsChanged: (on) => unawaited(
+          _setThermalDisplayMode(
+            on ? ThermalDisplayMode.animated : ThermalDisplayMode.off,
+          ),
+        ),
         standWindConesEnabled: _standWindConesEnabled,
         onRemoveAll: () {
           Navigator.pop(ctx);

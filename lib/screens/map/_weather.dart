@@ -262,6 +262,7 @@ extension _MapScreenWeather on _MapScreenState {
       _manualPressureInHg = pressureInHg;
       _manualHumidity = humidity;
     });
+    _syncDrapedFlowMode();
     if (_standWindConesEnabled) unawaited(_refreshStandWindCones());
   }
 
@@ -305,6 +306,7 @@ extension _MapScreenWeather on _MapScreenState {
         _windLoading = false;
         _windForecastTime = null;
       });
+      _syncDrapedFlowMode();
       _syncCamera();
       if (_standWindConesEnabled) unawaited(_refreshStandWindCones());
     } catch (_) {
@@ -345,6 +347,7 @@ extension _MapScreenWeather on _MapScreenState {
         _windLoading = false;
         _windForecastTime = targetUtc;
       });
+      _syncDrapedFlowMode();
       _syncCamera();
     if (_standWindConesEnabled) unawaited(_refreshStandWindCones());
     } catch (_) {
@@ -549,6 +552,13 @@ extension _MapScreenWeather on _MapScreenState {
           isPro: state is SubscriptionPro,
           windOverlayActive: _windEnabled && _windField != null,
           manualWindActive: _windEnabled && _windManual,
+          thermalsActive: _thermalsEnabled,
+          readThermalsActive: () => mounted && _thermalsEnabled,
+          onThermalsChanged: (on) => unawaited(
+            _setThermalDisplayMode(
+              on ? ThermalDisplayMode.animated : ThermalDisplayMode.off,
+            ),
+          ),
           rainRadarActive: _radarOverlayEnabled,
           onUpgrade: () => _showUpgradeSheet(context),
           onWindOverlayChanged: (on, w) {
@@ -596,8 +606,35 @@ extension _MapScreenWeather on _MapScreenState {
       _windManual = false;
       _windForecastTime = null;
     });
+    _syncDrapedFlowMode();
     _syncCamera();
     if (_standWindConesEnabled) unawaited(_refreshStandWindCones());
+  }
+
+  /// Wind Overlay toggle shared by the Layers sheet and the weather sheet.
+  /// Turning it on uses the wind already loaded for the map focus when
+  /// available, otherwise fetches the current wind at the map centre.
+  Future<void> _setWindOverlayFromControls(bool on) async {
+    if (!on) {
+      _clearWind();
+      return;
+    }
+    if (!context.read<SubscriptionCubit>().isPro) {
+      _showUpgradeSheet(context);
+      return;
+    }
+    if (_windEnabled && _windField != null) return;
+    final focus = await _mapFocus();
+    if (!mounted) return;
+    final w = _focusWeather;
+    if (focus != null && w != null) {
+      _enableWindOverlayAt(focus.$1, focus.$2, w);
+    } else if (focus != null) {
+      await _fetchWindNow(useGps: false, lat: focus.$1, lon: focus.$2);
+    } else {
+      await _fetchWindNow(useGps: true);
+    }
+    _syncDrapedFlowMode();
   }
 
   /// Turns off ballistics wind (overlay or manual).
@@ -608,6 +645,7 @@ extension _MapScreenWeather on _MapScreenState {
       _windManual = false;
       _windForecastTime = null;
     });
+    _syncDrapedFlowMode();
     if (_standWindConesEnabled) unawaited(_refreshStandWindCones());
   }
 

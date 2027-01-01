@@ -16,6 +16,7 @@ extension _MapScreenThermals on _MapScreenState {
           !_thermalsEnabled &&
           !_thermalsToggledByUser) {
         setState(() => _thermalDisplayMode = saved);
+        _syncDrapedFlowMode();
         await _syncThermalCameraFromMap();
         _scheduleThermalRebuild(immediate: true);
       }
@@ -36,6 +37,7 @@ extension _MapScreenThermals on _MapScreenState {
         _thermalLoading = false;
         _thermalForecastOffsetHours = 0.0;
       });
+      _syncDrapedFlowMode();
       if (_standWindOverlayActive && _standWindKnown) {
         unawaited(_refreshStandWindCones());
       }
@@ -53,6 +55,7 @@ extension _MapScreenThermals on _MapScreenState {
       _thermalDisableForSubscription = false;
       _thermalRebuildPending = true;
       setState(() => _thermalDisplayMode = saved);
+      _syncDrapedFlowMode();
       await _syncThermalCameraFromMap();
       _scheduleThermalRebuild(immediate: true);
     }
@@ -90,6 +93,7 @@ extension _MapScreenThermals on _MapScreenState {
       }
     });
     unawaited(ThermalLayerPrefs.saveMode(mode));
+    _syncDrapedFlowMode();
 
     if (mode == ThermalDisplayMode.off) {
       if (_standWindOverlayActive && _standWindKnown) {
@@ -147,6 +151,9 @@ extension _MapScreenThermals on _MapScreenState {
   /// the settled viewport (debounced slightly to coalesce rapid gestures).
   void _onThermalsMapIdle() {
     if (!_thermalsEnabled || !mounted) return;
+    if (_drapedFlowActive) {
+      unawaited(_rebuildThermalFieldIfVisibleGroundMissed());
+    }
     // Map idle also fires when tiles or other layers finish loading.
     // Keep a pending slider update and skip work if nothing has changed.
     if (_thermalRebuildTimer?.isActive ?? false) return;
@@ -169,7 +176,11 @@ extension _MapScreenThermals on _MapScreenState {
           last.zoom == cam.zoom &&
           last.bearingDeg == cam.bearingDeg &&
           _thermalBuiltSize == size &&
-          _thermalBuiltOffset == _thermalForecastOffsetHours) {
+          _thermalBuiltOffset == _thermalForecastOffsetHours &&
+          (_thermalBuiltCoverage -
+                      thermalCoverageScale(cam.pitchDeg, _is3DEnabled))
+                  .abs() <
+              0.15) {
         return;
       }
     }
@@ -284,6 +295,12 @@ extension _MapScreenThermals on _MapScreenState {
 
     if (!mounted || !_thermalsEnabled || gen != _thermalBuildGen) return;
 
+    // In a pitched / 3D view, size the field to the ground actually shown.
+    final coverBounds = _drapedFlowActive
+        ? await _drapedVisibleGroundBounds()
+        : null;
+    if (!mounted || !_thermalsEnabled || gen != _thermalBuildGen) return;
+
     final field = await ThermalFieldBuilder.build(
       camera: cam,
       viewportWidth: size.width,
@@ -293,6 +310,8 @@ extension _MapScreenThermals on _MapScreenState {
       weather: weather,
       fallbackWindSpeedMph: _windEnabled ? _windSpeedMph : null,
       fallbackWindFromDeg: _windEnabled ? _windBearingDeg : null,
+      coverageScale: thermalCoverageScale(cam.pitchDeg, _is3DEnabled),
+      coverMercatorBounds: coverBounds,
     );
 
     if (!mounted || !_thermalsEnabled || gen != _thermalBuildGen) return;
@@ -301,11 +320,13 @@ extension _MapScreenThermals on _MapScreenState {
     _thermalBuiltSize = size;
     _thermalBuiltAt = DateTime.now();
     _thermalBuiltOffset = _thermalForecastOffsetHours;
+    _thermalBuiltCoverage = thermalCoverageScale(cam.pitchDeg, _is3DEnabled);
     _thermalRebuildPending = _thermalRebuildTimer?.isActive ?? false;
     setState(() {
       _thermalField = field;
       _thermalLoading = false;
     });
+    if (_drapedFlowActive) unawaited(_syncDrapedFlowLayers());
 
     // If stand scent cones are active, update them with the new wind+thermal field.
     // Avoid repeating the "no wind" warning on every rebuild while offline.

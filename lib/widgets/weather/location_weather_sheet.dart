@@ -1,3 +1,4 @@
+import '../wind_thermals_section.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -36,6 +37,12 @@ class LocationWeatherSheet extends StatefulWidget {
 
   final VoidCallback onUpgrade;
   final WindOverlayChanged? onWindOverlayChanged;
+
+  /// Thermals layer (same shared state as the Layers sheet), shown beside
+  /// the wind overlay in the Wind & Thermals section.
+  final bool thermalsActive;
+  final bool Function()? readThermalsActive;
+  final ValueChanged<bool>? onThermalsChanged;
   final ValueChanged<bool>? onRainRadarChanged;
   final VoidCallback? onManualWind;
   final VoidCallback? onClearManualWind;
@@ -72,6 +79,9 @@ class LocationWeatherSheet extends StatefulWidget {
     this.manualWindActive = false,
     this.rainRadarActive = false,
     this.onWindOverlayChanged,
+    this.thermalsActive = false,
+    this.readThermalsActive,
+    this.onThermalsChanged,
     this.onRainRadarChanged,
     this.onManualWind,
     this.onClearManualWind,
@@ -872,10 +882,12 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Text(
-              'Wind Overlay & Tools',
+              widget.onThermalsChanged != null
+                  ? 'Wind & Thermals Tools'
+                  : 'Wind Overlay & Tools',
               style: TextStyle(
                 color: Colors.white,
                 fontSize: 15,
@@ -883,32 +895,47 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
               ),
             ),
           ),
-          ListTile(
-            key: const ValueKey('wind-overlay-tile'),
-            leading: Icon(
-              Icons.air,
-              color: isPro ? Colors.orangeAccent : Colors.white24,
-            ),
-            title: Text(
-              'Animated Wind Overlay',
-              style: TextStyle(color: isPro ? Colors.white : Colors.white38),
-            ),
-            subtitle: Text(
-              'Live wind particles on the map from this spot',
-              style: TextStyle(
-                color: isPro ? Colors.white54 : Colors.white24,
-                fontSize: 12,
+          if (widget.onThermalsChanged != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+              child: WindThermalsSection(
+                key: const ValueKey('wind-overlay-tile'),
+                isPro: isPro,
+                windOn: _overlayOn,
+                thermalsOn: widget.thermalsActive,
+                readThermalsOn: widget.readThermalsActive,
+                onWindChanged: _setOverlay,
+                onThermalsChanged: widget.onThermalsChanged!,
+                onUpgrade: widget.onUpgrade,
               ),
+            )
+          else
+            ListTile(
+              key: const ValueKey('wind-overlay-tile'),
+              leading: Icon(
+                Icons.air,
+                color: isPro ? Colors.orangeAccent : Colors.white24,
+              ),
+              title: Text(
+                'Animated Wind Overlay',
+                style: TextStyle(color: isPro ? Colors.white : Colors.white38),
+              ),
+              subtitle: Text(
+                'Live wind particles on the map from this spot',
+                style: TextStyle(
+                  color: isPro ? Colors.white54 : Colors.white24,
+                  fontSize: 12,
+                ),
+              ),
+              trailing: isPro
+                  ? Switch(
+                      value: _overlayOn,
+                      activeTrackColor: Colors.orangeAccent,
+                      onChanged: _setOverlay,
+                    )
+                  : const Icon(Icons.lock, color: Colors.white24, size: 16),
+              onTap: isPro ? () => _setOverlay(!_overlayOn) : widget.onUpgrade,
             ),
-            trailing: isPro
-                ? Switch(
-                    value: _overlayOn,
-                    activeTrackColor: Colors.orangeAccent,
-                    onChanged: _setOverlay,
-                  )
-                : const Icon(Icons.lock, color: Colors.white24, size: 16),
-            onTap: isPro ? () => _setOverlay(!_overlayOn) : widget.onUpgrade,
-          ),
           if (widget.onRainRadarChanged != null)
             ListTile(
               key: const ValueKey('rain-radar-tile'),

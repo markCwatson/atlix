@@ -113,6 +113,7 @@ extension _MapScreenTerrain on _MapScreenState {
     // default the first time) appears right away, then apply the map style.
     final enable = !_is3DEnabled;
     setState(() => _is3DEnabled = enable);
+    _syncDrapedFlowMode();
     if (_terrainBusy) {
       // The running toggle reconciles the map with _is3DEnabled when done.
       _terrainRetoggle = true;
@@ -128,6 +129,7 @@ extension _MapScreenTerrain on _MapScreenState {
           if (!ok && mounted) {
             // Could not enable (e.g. the map isn't ready): show 3D as off.
             setState(() => _is3DEnabled = false);
+            _syncDrapedFlowMode();
             _terrainRetoggle = false;
             await _disable3D();
             break;

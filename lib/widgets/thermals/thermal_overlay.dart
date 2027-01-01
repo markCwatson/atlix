@@ -23,12 +23,17 @@ class ThermalOverlay extends StatefulWidget {
   /// ticker when false.
   final bool appResumed;
 
+  /// True while thermals are drawn by terrain-draped Mapbox layers (pitched
+  /// or 3D view). The flat Canvas overlay draws nothing then.
+  final bool hidden;
+
   const ThermalOverlay({
     super.key,
     required this.mode,
     required this.field,
     required this.cameraListenable,
     this.appResumed = true,
+    this.hidden = false,
   });
 
   @override
@@ -113,6 +118,7 @@ class _ThermalOverlayState extends State<ThermalOverlay>
   }
 
   bool get _shouldAnimate {
+    if (widget.hidden) return false;
     if (!widget.appResumed) return false;
     if (widget.mode != ThermalDisplayMode.animated) return false;
     if (widget.field == null) return false;
@@ -263,7 +269,9 @@ class _ThermalOverlayState extends State<ThermalOverlay>
 
   @override
   Widget build(BuildContext context) {
-    if (widget.mode == ThermalDisplayMode.off || widget.field == null) {
+    if (widget.hidden ||
+        widget.mode == ThermalDisplayMode.off ||
+        widget.field == null) {
       return const SizedBox.shrink();
     }
     return IgnorePointer(
