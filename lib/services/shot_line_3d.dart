@@ -1,0 +1,144 @@
+import 'dart:convert';
+
+/// Geometry for drawing ballistics / shot lines in the air in 3D.
+///
+/// In 2D a shot line is a flat map line. With 3D terrain on, that flat line
+/// drapes over the ground, so a shot across a valley follows the valley
+/// floor. In 3D the line should instead be the straight line of sight from
+/// the shooter's eye (ground + [eyeHeightMeters]) to the target on the
+/// ground, spanning the valley.
+///
+/// The 3D line is a Mapbox elevated line: a GeoJSON source with
+/// `lineMetrics` and a `line-z-offset` expression that interpolates an
+/// `elevation` array along the line (`line-progress`), referenced to sea
+/// level. Mapbox scales sea-referenced elevations by the terrain
+/// exaggeration when `line-elevation-ground-scale` is 1, so the endpoints
+/// stay on the (exaggerated) ground at any exaggeration.
+class ShotLine3d {
+  ShotLine3d._();
+
+  /// Shooter eye height above the ground, in metres.
+  static const double eyeHeightMeters = 1.5;
+
+  /// Source / layer ids of the elevated shot lines.
+  static const String sourceId = 'shot-lines-3d-src';
+  static const String layerId = 'shot-lines-3d-layer';
+
+  static const String emptyCollection =
+      '{"type":"FeatureCollection","features":[]}';
+
+  /// Straight line-of-sight heights (metres above sea level) at [samples]
+  /// evenly spaced points from the shooter to the target, inclusive.
+  ///
+  /// The first value is [shooterGroundM] + [eyeHeightMeters]; the last is
+  /// [targetGroundM]; the ones between are linearly interpolated.
+  static List<double> lineOfSightElevations({
+    required double shooterGroundM,
+    required double targetGroundM,
+    int samples = 2,
+    double eyeHeightMeters = ShotLine3d.eyeHeightMeters,
+  }) {
+    final n = samples < 2 ? 2 : samples;
+    final start = shooterGroundM + eyeHeightMeters;
+    return <double>[
+      for (var i = 0; i < n; i++)
+        i == n - 1
+            ? targetGroundM
+            : start + (targetGroundM - start) * (i / (n - 1)),
+    ];
+  }
+
+  /// Points evenly spaced along the straight segment from shooter to target
+  /// (inclusive), as (lat, lon). Used to sample the terrain under the line.
+  static List<(double, double)> interpolatePoints({
+    required double sLat,
+    required double sLon,
+    required double tLat,
+    required double tLon,
+    int samples = 2,
+  }) {
+    final n = samples < 2 ? 2 : samples;
+    return <(double, double)>[
+      for (var i = 0; i < n; i++)
+        i == n - 1
+            ? (tLat, tLon)
+            : (
+                sLat + (tLat - sLat) * (i / (n - 1)),
+                sLon + (tLon - sLon) * (i / (n - 1)),
+              ),
+    ];
+  }
+
+  /// `line-z-offset` expression: the feature's `elevation` array sampled at
+  /// the position along the line, linearly interpolated between samples.
+  static List<Object> get zOffsetExpression => <Object>[
+    'at-interpolated',
+    <Object>[
+      '*',
+      <Object>['line-progress'],
+      <Object>[
+        '-',
+        <Object>[
+          'length',
+          <Object>['get', 'elevation'],
+        ],
+        1,
+      ],
+    ],
+    <Object>['get', 'elevation'],
+  ];
+
+  /// GeoJSON FeatureCollection of elevated shot lines.
+  static String featureCollection(Iterable<ShotLine3dFeature> lines) =>
+      jsonEncode(<String, Object>{
+        'type': 'FeatureCollection',
+        'features': [for (final l in lines) l.toJson()],
+      });
+}
+
+/// One shot line drawn in the air in 3D.
+class ShotLine3dFeature {
+  const ShotLine3dFeature({
+    required this.sLat,
+    required this.sLon,
+    required this.tLat,
+    required this.tLon,
+    required this.elevations,
+    required this.color,
+    required this.width,
+  });
+
+  final double sLat;
+  final double sLon;
+  final double tLat;
+  final double tLon;
+
+  /// Heights above sea level along the line, shooter first, target last.
+  final List<double> elevations;
+
+  /// CSS colour string, e.g. `#f44336`.
+  final String color;
+  final double width;
+
+  Map<String, Object> toJson() => <String, Object>{
+    'type': 'Feature',
+    'properties': <String, Object>{
+      'elevation': elevations,
+      'color': color,
+      'width': width,
+    },
+    'geometry': <String, Object>{
+      'type': 'LineString',
+      'coordinates': <List<double>>[
+        for (final p in ShotLine3d.interpolatePoints(
+          sLat: sLat,
+          sLon: sLon,
+          tLat: tLat,
+          tLon: tLon,
+          samples: elevations.length,
+        ))
+          <double>[p.$2, p.$1],
+      ],
+    },
+  };
+}
