@@ -45,7 +45,6 @@ import 'package:atlix/models/shot_solution.dart';
 import 'package:atlix/models/shotgun_setup.dart';
 import 'package:atlix/models/weather_data.dart';
 import 'package:atlix/services/thermals/thermal_model.dart';
-import 'package:atlix/widgets/map_expandable_menu.dart';
 import 'package:atlix/widgets/gpx/active_route_card.dart';
 import 'package:atlix/widgets/map_menu_layers.dart';
 import 'package:atlix/widgets/thermals/thermal_panel.dart';
@@ -282,16 +281,6 @@ Future<void> _closeWithButton(WidgetTester tester, String menu) async {
   expect(find.byKey(const Key('map-menu-dismiss-barrier')), findsNothing);
 }
 
-/// Full-width shot cards sit over the collapsed menu buttons, as before this
-/// change. Call the menu's own toggle to check how an open menu behaves.
-Future<void> _toggleMenu(WidgetTester tester, String menu) async {
-  final finder = find.byWidgetPredicate(
-    (w) => w is MapExpandableMenu && w.toggleKey == Key(menu),
-  );
-  tester.widget<MapExpandableMenu>(finder).onToggle();
-  await _settle(tester);
-}
-
 void _set(Cubit<dynamic> cubit, dynamic state) {
   // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
   (cubit as dynamic).emit(state);
@@ -419,7 +408,7 @@ void main() {
       _expectCard(tester, card, hidden: false);
       final element = tester.element(card);
 
-      await _toggleMenu(tester, 'map-controls-button');
+      await _open(tester, 'map-controls-button');
       _expectCard(tester, card, hidden: true);
       _expectTappable(tester, find.byKey(const Key('map-menu-item-my-location')));
       await _closeWithButton(tester, 'map-controls-button');
@@ -451,7 +440,7 @@ void main() {
       _expectCard(tester, pattern, hidden: false);
       _expectCard(tester, actualRouteCard, hidden: false);
 
-      await _toggleMenu(tester, 'map-tools-button');
+      await _open(tester, 'map-tools-button');
       _expectCard(tester, pattern, hidden: true);
       _expectCard(tester, actualRouteCard, hidden: true);
       await _closeWithButton(tester, 'map-tools-button');

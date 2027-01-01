@@ -127,6 +127,7 @@ import '../../widgets/low_power_indicator.dart';
 import '../../services/gps_fix_store.dart';
 import '../../widgets/map_expandable_menu.dart';
 import '../../widgets/map_menu_layers.dart';
+import '../../widgets/map_floating_bottom_card.dart';
 import '../../widgets/map_menu_behavior.dart';
 import '../../services/map_overlay_removal.dart';
 import '../../widgets/lethal_range_overlay.dart';
@@ -326,6 +327,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// Whether the banner slot below the map is showing.
   bool get _bannerVisible =>
       _bannerAd != null || widget.debugBannerSlot != null;
+
+  double _floatingCardBottom(BuildContext context) =>
+      bottomCardAboveButtons(_mapAreaPadding(context));
+
+  /// Tallest a raised bottom card may be: below the top safe area, with a
+  /// little space left so the card never runs off a small or landscape screen.
+  double _floatingCardMaxHeight(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final area = _mapAreaHeight ?? mq.size.height;
+    final h = area - _floatingCardBottom(context) - gpsHudTop(mq.padding);
+    return h > 0 ? h : 0;
+  }
 
   /// Safe-area padding as it applies to the map area (bottom inset dropped
   /// while the banner is shown below the map).
@@ -2650,7 +2663,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 // Rain Radar playback bar while Rain Radar is active
                 if (_radarOverlayEnabled)
                   Positioned(
-                    bottom: MediaQuery.of(context).padding.bottom + 82,
+                    bottom: _floatingCardBottom(context),
                     left: 12,
                     right: 12,
                     child: MapMenuCard(child: Center(child: _radarControlBar(context))),
@@ -2659,8 +2672,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 // Animated Thermals control panel while Thermals is active
                 if (_thermalsEnabled)
                   Positioned(
-                    bottom: MediaQuery.of(context).padding.bottom +
-                        (_radarOverlayEnabled ? 156 : 82),
+                    bottom: _floatingCardBottom(context) +
+                        (_radarOverlayEnabled ? 74 : 0),
                     left: 12,
                     right: 12,
                     child: MapMenuCard(child: Center(child: _thermalControlPanelWidget(context))),
@@ -2668,7 +2681,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                 // Historical Imagery (Esri Wayback) date slider bar
                 if (_waybackOverlayEnabled)
                   Positioned(
-                    bottom: MediaQuery.of(context).padding.bottom + (_radarOverlayEnabled ? 156 : 82) + (_thermalsEnabled ? 150 : 0),
+                    bottom: _floatingCardBottom(context) + (_radarOverlayEnabled ? 74 : 0) + (_thermalsEnabled ? 150 : 0),
                     left: 12,
                     right: 12,
                     child: MapMenuCard(child: Center(child: _waybackControlBar(context))),
@@ -3087,10 +3100,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                             state.solution,
                           );
                       return Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        child: MapMenuCard(child: _DismissibleSolutionCard(
+                        left: 12,
+                        right: 12,
+                        bottom: _floatingCardBottom(context),
+                        child: MapMenuCard(child: MapFloatingBottomCard(maxHeight: _floatingCardMaxHeight(context), child: _DismissibleSolutionCard(
                           solution: state.solution,
                           fromCustomOrigin: state.customOrigin,
                           elevationAvailable: state.elevationAvailable,
@@ -3124,7 +3137,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                             initialInput: calcInput,
                             initialRifleId: state.profileId,
                           ),
-                        )),
+                        ))),
                       );
                     }
                     return const SizedBox.shrink();
@@ -3136,10 +3149,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                   builder: (context, state) {
                     if (state is PatternReady) {
                       return Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        child: MapMenuCard(child: _DismissiblePatternCard(
+                        left: 12,
+                        right: 12,
+                        bottom: _floatingCardBottom(context),
+                        child: MapMenuCard(child: MapFloatingBottomCard(maxHeight: _floatingCardMaxHeight(context), child: _DismissiblePatternCard(
                           result: state.result,
                           setup: state.setup,
                           fromCustomOrigin: state.customOrigin,
@@ -3162,7 +3175,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               ? () => _swapShooterAndTarget(state.lineId)
                               : null,
                           onUseGps: () => _useGpsOrigin(lineId: state.lineId),
-                        )),
+                        ))),
                       );
                     }
                     return const SizedBox.shrink();
@@ -3245,7 +3258,7 @@ class _DismissibleSolutionCardState extends State<_DismissibleSolutionCard> {
       },
       child: Transform.translate(
         offset: Offset(0, _dragOffset),
-        child: SolutionCard(
+        child: MapFloatingCardScroll(child: SolutionCard(
           solution: widget.solution,
           onDismiss: widget.onDismiss,
           onDelete: widget.onDelete,
@@ -3257,7 +3270,7 @@ class _DismissibleSolutionCardState extends State<_DismissibleSolutionCard> {
           onUseGps: widget.onUseGps,
           onOpenCalculator: widget.onOpenCalculator,
           onSaveToSpot: widget.onSaveToSpot,
-        ),
+        )),
       ),
     );
   }
@@ -3320,7 +3333,7 @@ class _DismissiblePatternCardState extends State<_DismissiblePatternCard> {
       },
       child: Transform.translate(
         offset: Offset(0, _dragOffset),
-        child: PatternCard(
+        child: MapFloatingCardScroll(child: PatternCard(
           result: widget.result,
           onDismiss: widget.onDismiss,
           onDelete: widget.onDelete,
@@ -3349,7 +3362,7 @@ class _DismissiblePatternCardState extends State<_DismissiblePatternCard> {
               ),
             );
           },
-        ),
+        )),
       ),
     );
   }

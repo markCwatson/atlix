@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../map_hud_layout.dart';
 import '../map_menu_layers.dart';
 
 import '../../services/stand_wind_service.dart';
@@ -30,6 +31,9 @@ class MapGoodWindOverlay extends StatelessWidget {
   /// top compass/GPS/weather bar). Defaults to `MediaQuery.padding.top + 12`.
   final double? topBannerOffset;
 
+  /// Bottom inset of the summary bar. Defaults to above the map menu buttons.
+  final double? bottomOffset;
+
   final ValueChanged<List<String>> onChanged;
   final VoidCallback onCancel;
   final VoidCallback onDone;
@@ -51,6 +55,7 @@ class MapGoodWindOverlay extends StatelessWidget {
     this.mapBearingDeg = 0,
     this.currentWindDirectionDeg,
     this.topBannerOffset,
+    this.bottomOffset,
   });
 
   List<String> get _active => StandWindService.normalizeGoodWinds(selected);
@@ -86,7 +91,6 @@ class MapGoodWindOverlay extends StatelessWidget {
     final activeSet = active.toSet();
     final media = MediaQuery.of(context);
     final topInset = media.padding.top;
-    final bottomInset = media.padding.bottom;
     const diameter = ringRadius * 2;
     const ringSize = Size.square(diameter);
     final center =
@@ -183,7 +187,7 @@ class MapGoodWindOverlay extends StatelessWidget {
         Positioned(
           left: 16,
           right: 16,
-          bottom: bottomInset + 16,
+          bottom: bottomOffset ?? bottomCardAboveButtons(media.padding),
           child: MapMenuCard(child: Material(
             color: const Color(0xF0181A1F),
             borderRadius: BorderRadius.circular(16),
