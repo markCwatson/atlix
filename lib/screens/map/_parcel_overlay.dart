@@ -97,6 +97,77 @@ extension _MapScreenParcelOverlay on _MapScreenState {
       } catch (_) {}
     }
     _parcelPackIds.clear();
+    await _removeLiveParcelLayers();
+  }
+
+  Future<void> _ensureLiveParcelLayersForPoint(double lat, double lon) async {
+    final map = _mapboxMap;
+    if (map == null || !_parcelOverlayEnabled) return;
+    final want = LiveLandLayers.propertyLineSourcesForPoint(lat, lon);
+    final wantIds = {for (final s in want) s.id};
+    // Remove live parcel layers for other regions.
+    for (final existingId in _liveParcelSourceIds.toList()) {
+      if (!wantIds.contains(existingId)) {
+        await _removeSingleLiveSource(map.style, existingId);
+        _liveParcelSourceIds.remove(existingId);
+      }
+    }
+    for (final src in want) {
+      if (_liveParcelSourceIds.contains(src.id)) continue;
+      try {
+        if (!await map.style.styleSourceExists(src.sourceId)) {
+          await map.style.addSource(
+            RasterSource(
+              id: src.sourceId,
+              tiles: [src.tileUrlTemplate],
+              tileSize: src.tileSize.toDouble(),
+              minzoom: src.minZoom,
+              maxzoom: src.maxZoom,
+              bounds: src.bounds,
+              attribution: src.attribution,
+            ),
+          );
+        }
+        if (!await map.style.styleLayerExists(src.layerId)) {
+          await map.style.addLayer(
+            RasterLayer(
+              id: src.layerId,
+              sourceId: src.sourceId,
+              minZoom: src.minZoom,
+              rasterOpacity: src.opacity,
+              rasterFadeDuration: 150,
+            ),
+          );
+        }
+        _liveParcelSourceIds.add(src.id);
+      } catch (e) {
+        debugPrint('[ParcelOverlay] live source ${src.id} failed: $e');
+      }
+    }
+  }
+
+  Future<void> _removeLiveParcelLayers() async {
+    final map = _mapboxMap;
+    if (map == null) return;
+    for (final id in _liveParcelSourceIds.toList()) {
+      await _removeSingleLiveSource(map.style, id);
+    }
+    _liveParcelSourceIds.clear();
+  }
+
+  Future<void> _removeSingleLiveSource(StyleManager style, String id) async {
+    final layerId = 'atlix-live-land-$id';
+    final sourceId = 'atlix-live-land-$id-src';
+    try {
+      if (await style.styleLayerExists(layerId)) {
+        await style.removeStyleLayer(layerId);
+      }
+    } catch (_) {}
+    try {
+      if (await style.styleSourceExists(sourceId)) {
+        await style.removeStyleSource(sourceId);
+      }
+    } catch (_) {}
   }
 
   // ── Viewport pack lookup ──────────────────────────────────────────
@@ -112,6 +183,12 @@ extension _MapScreenParcelOverlay on _MapScreenState {
     lon ??= _effectiveLon;
     if (lat == null || lon == null) return;
 
+    final liveSources = LiveLandLayers.propertyLineSourcesForPoint(lat, lon);
+    final hasLiveCoverage = liveSources.isNotEmpty;
+    // Always reconcile so live layers from a previous province are removed
+    // once the map centre leaves that province's live coverage.
+    await _ensureLiveParcelLayersForPoint(lat, lon);
+
     final svc = ParcelPackService.instance;
     final res = await svc.ensurePacksForPoint(lat, lon);
     if (!mounted || !_parcelOverlayEnabled) return;
@@ -120,15 +197,18 @@ extension _MapScreenParcelOverlay on _MapScreenState {
       svc.offlineNoticeShown = true;
       AppNotification.info(
         context,
-        "Property lines for this area will download next time you're online.",
+        hasLiveCoverage
+            ? 'Live property lines for this area require an internet connection.'
+            : "Property lines for this area will download next time you're online.",
         duration: const Duration(seconds: 4),
       );
     } else if (res.result == LandEnsureResult.noCoverage &&
+        !hasLiveCoverage &&
         !_parcelNoCoverageNotified) {
       _parcelNoCoverageNotified = true;
       AppNotification.info(
         context,
-        'No offline property line pack published for this area yet.',
+        'No property line data published for this area yet.',
         duration: const Duration(seconds: 4),
       );
     }
@@ -168,13 +248,16 @@ extension _MapScreenParcelOverlay on _MapScreenState {
     double lat,
     double lon,
   ) async {
-    if (!_parcelOverlayEnabled ||
-        _mapboxMap == null ||
-        _parcelPackIds.isEmpty) {
+    if (!_parcelOverlayEnabled || _mapboxMap == null) {
       return false;
     }
     final layerIds = _parcelFillLayerIds;
-    if (layerIds.isEmpty) return false;
+    if (layerIds.isEmpty) {
+      if (_liveParcelSourceIds.isNotEmpty) {
+        return _inspectLiveParcelAt(lat, lon, quiet: true);
+      }
+      return false;
+    }
     try {
       final features = await _mapboxMap!.queryRenderedFeatures(
         RenderedQueryGeometry.fromScreenCoordinate(gesture.touchPosition),
@@ -200,7 +283,64 @@ extension _MapScreenParcelOverlay on _MapScreenState {
     } catch (e) {
       debugPrint('[ParcelOverlay] queryRenderedFeatures failed: $e');
     }
+    if (_liveParcelSourceIds.isNotEmpty) {
+      return _inspectLiveParcelAt(lat, lon, quiet: true);
+    }
     return false;
+  }
+
+  /// Queries live provincial ArcGIS parcel & Crown land services at [lat]/[lon]
+  /// and opens [ParcelInfoSheet] with the result.
+  /// Returns true when the parcel info sheet was opened.
+  Future<bool> _inspectLiveParcelAt(
+    double lat,
+    double lon, {
+    bool quiet = false,
+  }) async {
+    if (!mounted) return false;
+    if (!quiet) {
+      AppNotification.info(
+        context,
+        'Looking up parcel & land info...',
+        duration: const Duration(seconds: 2),
+      );
+    }
+    final res = await LiveLandIdentifyService.instance.identifyAt(lat, lon);
+    if (!mounted) return false;
+    if (res.errorMessage != null) {
+      // A plain map tap falls through to the usual tap action instead.
+      if (!quiet) {
+        AppNotification.info(
+          context,
+          res.errorMessage!,
+          duration: const Duration(seconds: 4),
+        );
+      }
+      return false;
+    }
+    if (!res.hasHit) {
+      if (!quiet) {
+        AppNotification.info(
+          context,
+          'No parcel found at this spot (it may be on a road, water, or outside coverage).',
+          duration: const Duration(seconds: 3),
+        );
+      }
+      return false;
+    }
+    final info = ParcelFeatureInfo(
+      pid: res.pid,
+      acres: res.acres,
+      region: res.region.regionTag,
+      source: res.parcelSource,
+      regionHasOwner: false,
+      isCrownLand: res.isCrownLand,
+      crownLandName: res.crownLandName,
+      ownerLookupHint: res.ownerLookupHint,
+      updatedDate: res.updatedDate,
+    );
+    _showParcelInfoSheet(info, lat: lat, lon: lon);
+    return true;
   }
 
   void _showParcelInfoSheet(
@@ -238,6 +378,10 @@ class ParcelFeatureInfo {
   final String? source;
   final String? license;
   final bool? regionHasOwner;
+  final bool? isCrownLand;
+  final String? crownLandName;
+  final String? ownerLookupHint;
+  final String? updatedDate;
 
   const ParcelFeatureInfo({
     this.pid,
@@ -250,6 +394,10 @@ class ParcelFeatureInfo {
     this.source,
     this.license,
     this.regionHasOwner,
+    this.isCrownLand,
+    this.crownLandName,
+    this.ownerLookupHint,
+    this.updatedDate,
   });
 
   factory ParcelFeatureInfo.fromProperties(
@@ -360,8 +508,30 @@ class ParcelInfoSheet extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             if (info.owner != null)
-              _row('Owner', info.owner!, emphasize: true)
-            else if (info.regionHasOwner == false)
+              _row('Owner', info.owner!, emphasize: true),
+            if (info.isCrownLand != null)
+              _row(
+                'Land Status',
+                info.isCrownLand!
+                    ? (info.crownLandName != null && info.crownLandName!.isNotEmpty
+                          ? 'Crown Land (${info.crownLandName})'
+                          : 'Crown / Public Land')
+                    : 'Private Property (not Crown land)',
+                emphasize: true,
+              ),
+            if (info.owner == null && info.ownerLookupHint != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(
+                  info.ownerLookupHint!,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    height: 1.35,
+                  ),
+                ),
+              )
+            else if (info.owner == null && info.regionHasOwner == false && info.isCrownLand != true)
               const Padding(
                 padding: EdgeInsets.only(bottom: 10),
                 child: Text(
@@ -387,9 +557,11 @@ class ParcelInfoSheet extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 6),
+            if (info.updatedDate != null)
+              _row('Updated', info.updatedDate!),
             const Text(
-              'Approximate boundary for reference only — not a legal survey.',
-              style: TextStyle(color: Colors.white38, fontSize: 11),
+              'Approximate boundary for reference only — not a legal survey. Always verify boundaries on the ground and get landowner permission before entering private property.',
+              style: TextStyle(color: Colors.white38, fontSize: 11, height: 1.35),
             ),
             const SizedBox(height: 14),
             SizedBox(
