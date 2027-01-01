@@ -363,7 +363,7 @@ extension _MapScreenRadar on _MapScreenState {
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             tooltip: _radarPlaying ? 'Pause radar' : 'Play radar',
           ),
-          SizedBox(
+          Flexible(child: SizedBox(
             width: 112,
             child: SliderTheme(
               data: SliderTheme.of(context).copyWith(
@@ -390,6 +390,7 @@ extension _MapScreenRadar on _MapScreenState {
                     : null,
               ),
             ),
+          ),
           ),
           const SizedBox(width: 4),
           Column(
