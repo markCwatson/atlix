@@ -86,6 +86,55 @@ void main() {
       expect(NlCrownTitlesService.parsePointResponse({'features': []}), isNull);
     });
 
+    test('draws grants separately and keeps other titles as Crown', () async {
+      final types = <String?>[
+        'Issued - Grant',
+        'Issued - Lease',
+        'Issued - Licence',
+        'Issued - Easement',
+        null,
+      ];
+      final svc = NlCrownTitlesService(
+        client: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'type': 'FeatureCollection',
+              'features': [
+                for (var i = 0; i < types.length; i++)
+                  {
+                    'type': 'Feature',
+                    'properties': {
+                      'OBJECTID': i + 1,
+                      'TITLENO': '${i + 1}',
+                      'TITLETYPE': types[i],
+                    },
+                    'geometry': null,
+                  },
+              ],
+            }),
+            200,
+          ),
+        ),
+      );
+      final body = await svc.fetchViewport([-52.75, 47.55, -52.70, 47.59]);
+      final features = (jsonDecode(body!) as Map)['features'] as List;
+      expect(
+        features.map((f) => (f as Map)['properties']['atlix_grant']).toList(),
+        [true, false, false, false, false],
+      );
+      for (var i = 0; i < types.length; i++) {
+        final props = (features[i] as Map)['properties'];
+        expect(
+          NlCrownTitlesService.parseDrawnFeature(props)!.isGrant,
+          i == 0,
+        );
+      }
+      expect(NlCrownTitlesService.crownFilter, [
+        '!',
+        NlCrownTitlesService.grantFilter,
+      ]);
+    });
+
     test('NL bounds guard', () {
       expect(NlCrownTitlesService.inNewfoundlandLabrador(47.56, -52.71), isTrue);
       expect(NlCrownTitlesService.inNewfoundlandLabrador(53.3, -60.4), isTrue);

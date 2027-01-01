@@ -22,6 +22,10 @@ class NlCrownTitleHit {
     return parts.isEmpty ? 'Crown title' : parts.join(', ');
   }
 
+  /// Grants transfer ownership away from the Crown. All other title types
+  /// are treated as Crown land.
+  bool get isGrant => (titleType ?? '').toLowerCase().contains('grant');
+
   double? get acres {
     final a = areaSqMeters;
     if (a == null || a <= 0) return null;
@@ -48,6 +52,31 @@ class NlCrownTitlesService {
   static const String sourceId = 'atlix-nl-crown-titles-src';
   static const String fillLayerId = 'atlix-nl-crown-titles-fill';
   static const String lineLayerId = 'atlix-nl-crown-titles-line';
+  static const String grantFillLayerId = 'atlix-nl-crown-titles-grant-fill';
+  static const String grantLineLayerId = 'atlix-nl-crown-titles-grant-line';
+
+  static const List<Object> grantFilter = [
+    '==',
+    ['get', 'atlix_grant'],
+    true,
+  ];
+  static const List<Object> crownFilter = ['!', grantFilter];
+
+  /// Marks private grants so the map can draw them separately from Crown land.
+  static dynamic classifyFeature(dynamic feature) {
+    if (feature is! Map || feature['properties'] is! Map) return feature;
+    final props = feature['properties'] as Map;
+    final type = props['TITLETYPE'];
+    return <String, dynamic>{
+      ...feature.map((k, v) => MapEntry(k.toString(), v)),
+      'properties': <String, dynamic>{
+        ...props.map((k, v) => MapEntry(k.toString(), v)),
+        'atlix_grant': NlCrownTitleHit(
+          titleType: type is String ? type : null,
+        ).isGrant,
+      },
+    };
+  }
 
   /// Only fetched and drawn at this zoom and above.
   static const double minZoom = 12.0;
@@ -136,7 +165,7 @@ class NlCrownTitlesService {
         if (decoded is! Map || decoded['features'] is! List) {
           return cached?.geojson;
         }
-        features.addAll(decoded['features'] as List);
+        features.addAll((decoded['features'] as List).map(classifyFeature));
         if (decoded['exceededTransferLimit'] != true) break;
       }
       final geojson = jsonEncode({
@@ -170,6 +199,20 @@ class NlCrownTitlesService {
       debugPrint('[NlCrownTitles] point query failed: $e');
       return (hit: null, failed: true);
     }
+  }
+
+  /// Title details carried by a feature already drawn on the map.
+  static NlCrownTitleHit? parseDrawnFeature(Object? properties) {
+    if (properties is! Map) return const NlCrownTitleHit();
+    final attrs = <String, Object?>{};
+    properties.forEach((k, v) {
+      if (k != null) attrs[k.toString()] = v;
+    });
+    return parsePointResponse({
+      'features': [
+        {'attributes': attrs},
+      ],
+    });
   }
 
   static NlCrownTitleHit? parsePointResponse(Object? decoded) {

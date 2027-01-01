@@ -647,6 +647,7 @@ extension _MapScreenLandOverlay on _MapScreenState {
           id: NlCrownTitlesService.fillLayerId,
           sourceId: NlCrownTitlesService.sourceId,
           minZoom: NlCrownTitlesService.minZoom,
+          filter: NlCrownTitlesService.crownFilter,
           fillColor: 0xFF2ECC40,
           fillOpacity: 0.22,
         ),
@@ -658,8 +659,35 @@ extension _MapScreenLandOverlay on _MapScreenState {
           id: NlCrownTitlesService.lineLayerId,
           sourceId: NlCrownTitlesService.sourceId,
           minZoom: NlCrownTitlesService.minZoom,
+          filter: NlCrownTitlesService.crownFilter,
           lineColor: 0xFF148C1E,
           lineWidth: 1.4,
+          lineOpacity: 0.9,
+        ),
+      );
+    }
+    // Granted, now private: an orange outline that is still tappable.
+    if (!await style.styleLayerExists(NlCrownTitlesService.grantFillLayerId)) {
+      await style.addLayer(
+        FillLayer(
+          id: NlCrownTitlesService.grantFillLayerId,
+          sourceId: NlCrownTitlesService.sourceId,
+          minZoom: NlCrownTitlesService.minZoom,
+          filter: NlCrownTitlesService.grantFilter,
+          fillColor: 0xFFF39C12,
+          fillOpacity: 0.06,
+        ),
+      );
+    }
+    if (!await style.styleLayerExists(NlCrownTitlesService.grantLineLayerId)) {
+      await style.addLayer(
+        LineLayer(
+          id: NlCrownTitlesService.grantLineLayerId,
+          sourceId: NlCrownTitlesService.sourceId,
+          minZoom: NlCrownTitlesService.minZoom,
+          filter: NlCrownTitlesService.grantFilter,
+          lineColor: 0xFFF39C12,
+          lineWidth: 1.2,
           lineOpacity: 0.9,
         ),
       );
@@ -673,6 +701,8 @@ extension _MapScreenLandOverlay on _MapScreenState {
     if (map == null || !_nlCrownTitlesShown) return;
     _nlCrownTitlesShown = false;
     for (final id in [
+      NlCrownTitlesService.grantLineLayerId,
+      NlCrownTitlesService.grantFillLayerId,
       NlCrownTitlesService.lineLayerId,
       NlCrownTitlesService.fillLayerId,
     ]) {
@@ -716,8 +746,11 @@ extension _MapScreenLandOverlay on _MapScreenState {
         region: 'ca-nl',
         source: NlCrownTitlesService.attribution,
         regionHasOwner: false,
-        isCrownLand: true,
+        isCrownLand: !hit.isGrant,
         crownLandName: 'Newfoundland and Labrador Crown title (${hit.label})',
+        landStatusLabel: hit.isGrant
+            ? 'Granted, now private (Newfoundland and Labrador: ${hit.label})'
+            : null,
       ),
       lat: lat,
       lon: lon,
@@ -734,15 +767,23 @@ extension _MapScreenLandOverlay on _MapScreenState {
     if (map == null || !_landOverlayEnabled || !_nlCrownTitlesShown) {
       return false;
     }
+    NlCrownTitleHit? drawn;
     try {
       final hits = await map.queryRenderedFeatures(
         RenderedQueryGeometry.fromScreenCoordinate(gesture.touchPosition),
         RenderedQueryOptions(
-          layerIds: [NlCrownTitlesService.fillLayerId],
+          layerIds: [
+            NlCrownTitlesService.grantFillLayerId,
+            NlCrownTitlesService.fillLayerId,
+          ],
           filter: null,
         ),
       );
-      if (!hits.any((h) => h != null)) return false;
+      final drawnHit = hits.where((h) => h != null).firstOrNull;
+      if (drawnHit == null) return false;
+      drawn = NlCrownTitlesService.parseDrawnFeature(
+        drawnHit.queriedFeature.feature['properties'],
+      );
     } catch (e) {
       debugPrint('[NlCrownTitles] queryRenderedFeatures failed: $e');
       return false;
@@ -750,20 +791,22 @@ extension _MapScreenLandOverlay on _MapScreenState {
     final res = await NlCrownTitlesService.instance.queryPoint(lat, lon);
     if (!mounted) return true;
     final hit = res.hit;
-    if (hit == null) {
-      if (res.failed) return false;
-      // Rendered hit but server says none (edge/simplified): still Crown.
-    }
+    if (hit == null && res.failed) return false;
+    // If the server has no hit at a simplified edge, use the drawn title.
+    final shown = hit ?? drawn;
     _showParcelInfoSheet(
       ParcelFeatureInfo(
-        acres: hit?.acres,
+        acres: shown?.acres,
         region: 'ca-nl',
         source: NlCrownTitlesService.attribution,
         regionHasOwner: false,
-        isCrownLand: true,
-        crownLandName: hit == null
+        isCrownLand: shown?.isGrant != true,
+        crownLandName: shown == null
             ? 'Newfoundland and Labrador Crown title'
-            : 'Newfoundland and Labrador Crown title (${hit.label})',
+            : 'Newfoundland and Labrador Crown title (${shown.label})',
+        landStatusLabel: shown?.isGrant == true
+            ? 'Granted, now private (Newfoundland and Labrador: ${shown!.label})'
+            : null,
       ),
       lat: lat,
       lon: lon,

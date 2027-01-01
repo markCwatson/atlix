@@ -435,6 +435,7 @@ class ParcelFeatureInfo {
   final bool? regionHasOwner;
   final bool? isCrownLand;
   final String? crownLandName;
+  final String? landStatusLabel;
   final String? ownerLookupHint;
   final String? updatedDate;
 
@@ -451,6 +452,7 @@ class ParcelFeatureInfo {
     this.regionHasOwner,
     this.isCrownLand,
     this.crownLandName,
+    this.landStatusLabel,
     this.ownerLookupHint,
     this.updatedDate,
   });
@@ -564,7 +566,9 @@ class ParcelInfoSheet extends StatelessWidget {
             const SizedBox(height: 14),
             if (info.owner != null)
               _row('Owner', info.owner!, emphasize: true),
-            if (info.isCrownLand != null)
+            if (info.landStatusLabel != null)
+              _row('Land Status', info.landStatusLabel!, emphasize: true)
+            else if (info.isCrownLand != null)
               _row(
                 'Land Status',
                 info.isCrownLand!
