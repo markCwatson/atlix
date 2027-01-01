@@ -102,6 +102,10 @@ class SolunarDay {
   /// 1 (poor) to 4 (excellent), from how close the moon is to new or full.
   final int stars;
 
+  /// The location follows the phone's time zone rules, so each instant is
+  /// shown with the offset in effect at that instant (daylight saving).
+  final bool followsDeviceZone;
+
   const SolunarDay({
     required this.date,
     required this.dayStartUtc,
@@ -115,7 +119,15 @@ class SolunarDay {
     required this.sun,
     required this.moon,
     required this.stars,
+    this.followsDeviceZone = false,
   });
+
+  /// Converts a UTC instant to the location's wall clock.
+  DateTime toLocal(DateTime utc) {
+    final u = utc.toUtc();
+    final t = followsDeviceZone ? u.toLocal() : u.add(utcOffset);
+    return DateTime(t.year, t.month, t.day, t.hour, t.minute, t.second);
+  }
 
   static const ratingLabels = ['', 'Poor', 'Fair', 'Good', 'Excellent'];
 
@@ -126,12 +138,6 @@ class SolunarDay {
   DateTime? get legalStart =>
       sun.sunrise?.subtract(const Duration(minutes: 30));
   DateTime? get legalEnd => sun.sunset?.add(const Duration(minutes: 30));
-
-  /// Converts a UTC instant to the location's wall clock.
-  DateTime toLocal(DateTime utc) {
-    final t = utc.toUtc().add(utcOffset);
-    return DateTime(t.year, t.month, t.day, t.hour, t.minute, t.second);
-  }
 
   /// The period active at [utc], if any.
   SolunarPeriod? activeAt(DateTime utc) {
@@ -296,10 +302,24 @@ class SolunarService {
     required double lon,
     Duration? utcOffset,
   }) {
-    final offset =
-        utcOffset ?? DateTime(year, month, day, 12).timeZoneOffset;
-    final start = DateTime.utc(year, month, day).subtract(offset);
-    final end = start.add(const Duration(days: 1));
+    // Without a known location offset, or when the location's current
+    // offset equals the phone's, use the phone's time zone rules so each
+    // day gets the offset in effect then (daylight saving changes within
+    // the 7-day outlook, and 23 or 25 hour days).
+    final followsDevice =
+        utcOffset == null || utcOffset == DateTime.now().timeZoneOffset;
+    final DateTime start;
+    final DateTime end;
+    final Duration offset;
+    if (followsDevice) {
+      start = DateTime(year, month, day).toUtc();
+      end = DateTime(year, month, day + 1).toUtc();
+      offset = DateTime(year, month, day, 12).timeZoneOffset;
+    } else {
+      offset = utcOffset;
+      start = DateTime.utc(year, month, day).subtract(offset);
+      end = start.add(const Duration(days: 1));
+    }
 
     // Look a little past the day so periods that straddle midnight count.
     final ev = moonEvents(
@@ -309,11 +329,10 @@ class SolunarService {
       lon,
     );
 
-    final sun = SunMoonCalc.sunTimes(
-      DateTime.utc(year, month, day, 12).subtract(offset),
-      lat,
-      lon,
-    );
+    // sunTimes uses the UTC calendar date of its argument, so pass noon UTC
+    // of the local date. Local noon itself falls on the previous or next
+    // UTC date for offsets beyond +12 or below -11 (e.g. New Zealand).
+    final sun = SunMoonCalc.sunTimes(DateTime.utc(year, month, day, 12), lat, lon);
     final sunEvents = [sun.sunrise, sun.sunset].whereType<DateTime>().toList();
 
     final periods = <SolunarPeriod>[];
@@ -362,6 +381,7 @@ class SolunarService {
       sun: sun,
       moon: moon,
       stars: starsForElongation(moon.elongationDeg),
+      followsDeviceZone: followsDevice,
     );
   }
 

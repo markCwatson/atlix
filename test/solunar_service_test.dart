@@ -230,4 +230,70 @@ void main() {
       expect(d.stars, inInclusiveRange(1, 4));
     }
   });
+
+  test('sunrise and sunset use the local date east of UTC+12', () {
+    // Auckland, UTC+13 in December. Local noon is the previous UTC date.
+    final d = SolunarService.forDay(
+      year: 2026,
+      month: 12,
+      day: 31,
+      lat: -36.85,
+      lon: 174.76,
+      utcOffset: const Duration(hours: 13),
+    );
+    final rise = d.toLocal(d.sun.sunrise!);
+    final set = d.toLocal(d.sun.sunset!);
+    expect([rise.month, rise.day], [12, 31]);
+    expect([set.month, set.day], [12, 31]);
+    expect(rise.hour, inInclusiveRange(5, 7));
+  });
+
+  test('sunrise and sunset use the local date west of UTC-11', () {
+    final d = SolunarService.forDay(
+      year: 2026,
+      month: 12,
+      day: 31,
+      lat: 1.87,
+      lon: -157.4,
+      utcOffset: const Duration(hours: -12),
+    );
+    final rise = d.toLocal(d.sun.sunrise!);
+    expect([rise.month, rise.day], [12, 31]);
+  });
+
+  test('days follow daylight saving when the location shares the phone zone',
+      () {
+    final device = DateTime.now().timeZoneOffset;
+    // Only meaningful where the phone observes daylight saving.
+    final winter = DateTime(2026, 1, 15).timeZoneOffset;
+    final summer = DateTime(2026, 7, 15).timeZoneOffset;
+    if (winter == summer) return;
+    // Find the spring-forward day in the phone zone.
+    DateTime? spring;
+    for (var i = 0; i < 366; i++) {
+      final day = DateTime(2026, 1, 1 + i);
+      final next = DateTime(2026, 1, 2 + i);
+      if (next.toUtc().difference(day.toUtc()) == const Duration(hours: 23)) {
+        spring = day;
+      }
+    }
+    if (spring == null) return;
+    final d = SolunarService.forDay(
+      year: spring.year,
+      month: spring.month,
+      day: spring.day,
+      lat: _lat,
+      lon: _lon,
+      utcOffset: device,
+    );
+    expect(d.followsDeviceZone, isTrue);
+    expect(d.dayStartUtc, spring.toUtc());
+    expect(
+      d.dayEndUtc.difference(d.dayStartUtc),
+      const Duration(hours: 23),
+    );
+    // A time after the change is shown on the new offset.
+    final after = d.dayEndUtc.subtract(const Duration(minutes: 30));
+    expect(d.toLocal(after).hour, 23);
+  });
 }
