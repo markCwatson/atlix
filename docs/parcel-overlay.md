@@ -66,6 +66,7 @@ Atlix Outdoors renders private property parcel boundaries completely offline usi
 3. **Map rendering & offline tap sheet (`lib/screens/map/_parcel_overlay.dart`):**
    - Toggleable **Property Lines** button in the left map toolbar.
    - Draws a crisp red `LineLayer` (`#EF4444`, `minZoom: 12`) over a nearly transparent `FillLayer` (`fillOpacity: 0.01`).
+   - At zoom 16 and above, a SymbolLayer shows each parcel's pid on every offline parcel pack, hiding overlapping labels. Parcels without a pid have no label. Labels are removed and restored with the outlines when Property Lines is toggled and when the map style reloads.
    - Tapping inside a parcel runs Mapbox's local `queryRenderedFeatures` against the on-device vector tiles and displays `ParcelInfoSheet` (Owner when available, Parcel ID, Acreage, Address, Type, County/Town, Source/License, plus a quick **Drop Waypoint Here** action) with zero network requests.
 
 ## Adding More States or Provinces

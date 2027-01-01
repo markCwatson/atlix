@@ -78,6 +78,14 @@ extension _MapScreenParcelOverlay on _MapScreenState {
           lineOpacity: 0.9,
         ),
       );
+      try {
+        await _mapboxMap!.style.addLayer(
+          ParcelLabels.layer(packId: pack.id, sourceId: src),
+        );
+      } catch (e) {
+        // Keep the parcel outlines usable if labels cannot be added.
+        debugPrint('[ParcelOverlay] labels for ${pack.id} failed: $e');
+      }
       debugPrint('[ParcelOverlay] pack ${pack.id} added');
     } catch (e) {
       debugPrint('[ParcelOverlay] ERROR adding pack ${pack.id}: $e');
@@ -100,7 +108,11 @@ extension _MapScreenParcelOverlay on _MapScreenState {
   Future<void> _removeParcelOverlayLayers() async {
     if (_mapboxMap == null) return;
     for (final id in _parcelPackIds.toList()) {
-      for (final layer in [_parcelLineId(id), _parcelFillId(id)]) {
+      for (final layer in [
+              ParcelLabels.layerId(id),
+              _parcelLineId(id),
+          _parcelFillId(id),
+        ]) {
         try {
           await _mapboxMap!.style.removeStyleLayer(layer);
         } catch (_) {}
