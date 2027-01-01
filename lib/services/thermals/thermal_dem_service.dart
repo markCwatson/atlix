@@ -519,6 +519,7 @@ class ThermalFieldBuilder {
     int targetCols = 42,
     double coverageScale = 1.0,
     List<double>? coverMercatorBounds,
+    double coverMaxKm = 12.0,
   }) async {
     final w = math.max(viewportWidth, 200.0);
     final h = math.max(viewportHeight, 200.0);
@@ -549,18 +550,32 @@ class ThermalFieldBuilder {
     }
 
     final cover = coverMercatorBounds;
+    var coverApplied = false;
     if (cover != null && cover.length == 4 && cover.every((v) => v.isFinite)) {
       // Pitched / 3D: cover the ground the map actually shows, which reaches
       // much farther toward the horizon (and is not centred on the camera)
       // than a symmetric expansion of the flat viewport.
-      final flatW = maxMx - minMx;
-      final flatH = maxMy - minMy;
-      final cx0 = math.min(cover[0], cover[1]);
-      final cx1 = math.max(cover[0], cover[1]);
-      final cy0 = math.min(cover[2], cover[3]);
-      final cy1 = math.max(cover[2], cover[3]);
-      // Ignore runaway bounds (e.g. a view to the horizon wrapping the world).
-      if (cx1 - cx0 <= flatW * 40 && cy1 - cy0 <= flatH * 40) {
+      var cx0 = math.min(cover[0], cover[1]);
+      var cx1 = math.max(cover[0], cover[1]);
+      var cy0 = math.min(cover[2], cover[3]);
+      var cy1 = math.max(cover[2], cover[3]);
+      // The visible ground in a steeply pitched view can stretch 100+ km to
+      // the horizon. Spreading the fixed grid over that makes cells so coarse
+      // that slopes flatten out and the thermal flow drops below what is
+      // drawn. Keep only the part within [coverMaxKm] of the map centre: the
+      // foreground and mid-ground, which is where the streaks are read.
+      final cosLat = math.max(
+        math.cos(camera.centerLat * math.pi / 180.0).abs(),
+        0.05,
+      );
+      final maxDx = coverMaxKm / (_earthCircumferenceM / 1000.0 * cosLat);
+      final maxDy = coverMaxKm / (_earthCircumferenceM / 1000.0);
+      cx0 = math.max(cx0, camera.centerMx - maxDx);
+      cx1 = math.min(cx1, camera.centerMx + maxDx);
+      cy0 = math.max(cy0, camera.centerMy - maxDy);
+      cy1 = math.min(cy1, camera.centerMy + maxDy);
+      if (cx1 > cx0 && cy1 > cy0) {
+        coverApplied = true;
         minMx = math.min(minMx, cx0);
         maxMx = math.max(maxMx, cx1);
         minMy = math.min(minMy, cy0);
@@ -575,9 +590,18 @@ class ThermalFieldBuilder {
     minMy = (minMy - padY).clamp(0.0, 1.0);
     maxMy = (maxMy + padY).clamp(0.0, 1.0);
 
-    final nx = targetCols.clamp(16, 56);
+    var nx = targetCols.clamp(16, 56);
     final aspect = (maxMy - minMy) / math.max(maxMx - minMx, 1e-9);
-    final ny = (nx * aspect).round().clamp(16, 64);
+    var ny = (nx * aspect).round().clamp(16, 64);
+    if (coverApplied) {
+      // Keep the cell size close to the flat view's (~200 m) when the 3D
+      // field is wider, so slopes are not averaged away over coarse cells.
+      final spanKm = (maxMx - minMx) *
+          (_earthCircumferenceM / 1000.0) *
+          math.cos(camera.centerLat * math.pi / 180.0).abs();
+      nx = math.max(nx, (spanKm * 1000.0 / 200.0).round()).clamp(16, 160);
+      ny = math.max(ny, (nx * aspect).round()).clamp(16, 200);
+    }
     final stepMx = (maxMx - minMx) / (nx - 1);
     final stepMy = (maxMy - minMy) / (ny - 1);
 

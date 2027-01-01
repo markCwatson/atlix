@@ -527,15 +527,20 @@ void main() {
 
   group('thermal field sized to the pitched visible ground', () {
     const cam = ThermalCamera(centerLat: 45.72, centerLon: -63.58, zoom: 13.2);
+    final cx = lonToMercatorX(-63.58);
+    final cy = latToMercatorY(45.72);
+    // 12 km cap in normalized Mercator.
+    final capX = 12.0 / (40075.016686 * math.cos(45.72 * math.pi / 180));
+    final capY = 12.0 / 40075.016686;
 
-    Future<ThermalField> build({List<double>? cover}) =>
+    Future<ThermalField> build({List<double>? cover, double windMph = 6}) =>
         ThermalFieldBuilder.build(
           camera: cam,
           viewportWidth: 390,
           viewportHeight: 844,
           utcTime: DateTime.utc(2027, 1, 1, 13),
           elevationSource: _FlatElevation(),
-          fallbackWindSpeedMph: 6,
+          fallbackWindSpeedMph: windMph,
           fallbackWindFromDeg: 270,
           coverageScale: thermalCoverageScale(70, true),
           coverMercatorBounds: cover,
@@ -544,18 +549,12 @@ void main() {
     double maxMyOf(ThermalField f) => f.minMy + f.stepMy * (f.ny - 1);
     double maxMxOf(ThermalField f) => f.minMx + f.stepMx * (f.nx - 1);
 
-    test('field extends over visible ground far past the flat viewport', () async {
+    test('field extends over nearby visible ground past the flat viewport', () async {
       final flat = await build();
-      final cx = lonToMercatorX(-63.58);
-      final cy = latToMercatorY(45.72);
-      final w = maxMxOf(flat) - flat.minMx;
-      final h = maxMyOf(flat) - flat.minMy;
-      // Pitched view: ground reaches far toward the horizon (north, smaller y).
-      final cover = [cx - w * 6, cx + w * 6, cy - h * 9, cy + h * 0.8];
+      // Visible ground a few km past the flat field, within the 12 km cap.
+      final cover = [cx - capX * 0.7, cx + capX * 0.7, cy - capY * 0.8, cy + capY * 0.3];
       final pitched = await build(cover: cover);
-      expect(pitched.minMx, lessThanOrEqualTo(cover[0]));
-      expect(maxMxOf(pitched), greaterThanOrEqualTo(cover[1]));
-      expect(pitched.minMy, lessThanOrEqualTo(cover[2]));
+      expect(maxMxOf(pitched) - pitched.minMx, greaterThan(maxMxOf(flat) - flat.minMx));
       expect(
         thermalFieldMissesVisibleGround(
           fieldMinMx: pitched.minMx,
@@ -569,29 +568,39 @@ void main() {
         ),
         isFalse,
       );
-      // Without the visible bounds the symmetric field misses that ground.
-      expect(
-        thermalFieldMissesVisibleGround(
-          fieldMinMx: flat.minMx,
-          fieldMaxMx: maxMxOf(flat),
-          fieldMinMy: flat.minMy,
-          fieldMaxMy: maxMyOf(flat),
-          visMinMx: cover[0],
-          visMaxMx: cover[1],
-          visMinMy: cover[2],
-          visMaxMy: cover[3],
-        ),
-        isTrue,
-      );
     });
 
-    test('runaway visible bounds are ignored', () async {
+    test('a 70 degree view reaching far to the horizon is capped near 12 km and keeps fine cells', () async {
       final flat = await build();
-      final cx = lonToMercatorX(-63.58);
-      final cy = latToMercatorY(45.72);
+      // Observed on the simulator at pitch 70, zoom 13.2.
+      final cover = [0.32297, 0.32381, 0.35427, 0.35702];
+      final pitched = await build(cover: cover, windMph: 7);
+      final spanXKm = (maxMxOf(pitched) - pitched.minMx) * 40075.016686 *
+          math.cos(45.72 * math.pi / 180);
+      final spanYKm = (maxMyOf(pitched) - pitched.minMy) * 40075.016686;
+      // 2 x 12 km plus the 18% margin on each side.
+      expect(spanXKm, lessThan(2 * 12 * 1.36 + 0.5));
+      expect(spanYKm, lessThan(2 * 12 * 1.36 + 0.5));
+      // Foreground and mid-ground within the cap are covered.
+      expect(pitched.minMx, lessThanOrEqualTo(cx - capX));
+      expect(maxMxOf(pitched), greaterThanOrEqualTo(cx + capX));
+      expect(pitched.minMy, lessThanOrEqualTo(cy - capY));
+      // Cells stay near the flat view's size instead of ~4x coarser.
+      expect(pitched.cellMeters, lessThan(flat.cellMeters * 1.5));
+      // Wind is sampled for the map centre and is not lost on the wide field.
+      expect(pitched.hasWind, isTrue);
+      expect(pitched.centerSample, isNotNull);
+      expect(pitched.centerSample!.windSpeedKmh, greaterThan(3));
+      final b = DrapedFlowBuilder();
+      final arrows = b.arrowsGeoJson(pitched, cam.zoom);
+      expect('"type":"Feature"'.allMatches(arrows).length, greaterThan(500));
+    });
+
+    test('runaway visible bounds stay within the cap', () async {
       final huge = await build(cover: [cx - 0.4, cx + 0.4, cy - 0.4, cy + 0.4]);
-      expect(huge.minMx, closeTo(flat.minMx, 1e-12));
-      expect(huge.minMy, closeTo(flat.minMy, 1e-12));
+      final spanYKm = (maxMyOf(huge) - huge.minMy) * 40075.016686;
+      expect(spanYKm, lessThan(2 * 12 * 1.36 + 0.5));
+      expect(huge.centerSample, isNotNull);
     });
   });
 }
