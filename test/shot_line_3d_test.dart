@@ -144,4 +144,29 @@ void main() {
       );
     });
   });
+
+  group('Mapbox terrain query exaggeration', () {
+    test('divides the queried height by the terrain exaggeration', () {
+      // Observed on the simulator at 3x: query 105.9 m where the ground is
+      // about 35 m.
+      expect(
+        ShotLine3d.trueGroundFromMapQuery(105.9, 3.0),
+        closeTo(35.3, 1e-9),
+      );
+      expect(ShotLine3d.trueGroundFromMapQuery(112.5, 3.0), closeTo(37.5, 1e-9));
+    });
+
+    test('1x leaves the queried height unchanged', () {
+      expect(ShotLine3d.trueGroundFromMapQuery(41.0, 1.0), 41.0);
+    });
+
+    test('missing or invalid query stays unknown', () {
+      expect(ShotLine3d.trueGroundFromMapQuery(null, 3.0), isNull);
+      expect(ShotLine3d.trueGroundFromMapQuery(double.nan, 3.0), isNull);
+    });
+
+    test('invalid exaggeration falls back to the raw value', () {
+      expect(ShotLine3d.trueGroundFromMapQuery(40.0, 0), 40.0);
+    });
+  });
 }

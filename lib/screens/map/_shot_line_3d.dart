@@ -90,7 +90,11 @@ extension _MapScreenShotLine3d on _MapScreenState {
         final e = await map.getElevation(
           Point(coordinates: Position(lon, lat)),
         );
-        if (e != null && e.isFinite) return e;
+        final ground = ShotLine3d.trueGroundFromMapQuery(
+          e,
+          _elevationExaggeration,
+        );
+        if (ground != null) return ground;
       } catch (_) {}
     }
     try {
@@ -186,7 +190,7 @@ extension _MapScreenShotLine3d on _MapScreenState {
               targetGroundM: e.targetGroundM!,
             ),
             color: e.color,
-            width: e.width,
+            width: e.width + 2.0,
           ),
         );
       }
@@ -232,7 +236,7 @@ extension _MapScreenShotLine3d on _MapScreenState {
               targetGroundM: g.$2,
             ),
             color: _shotLine3dSpot,
-            width: 3.0,
+            width: 5.0,
           ),
         );
       }

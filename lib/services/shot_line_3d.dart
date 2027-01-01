@@ -36,6 +36,21 @@ class ShotLine3d {
   }) =>
       is3D && shooterGroundM != null && targetGroundM != null;
 
+  /// True ground elevation in metres from a Mapbox terrain query.
+  ///
+  /// Mapbox `getElevation` returns the terrain height already multiplied by
+  /// the terrain exaggeration. Sea-referenced elevated lines with
+  /// `line-elevation-ground-scale` 1 are scaled by the exaggeration when
+  /// drawn, so they need unexaggerated metres: divide by [exaggeration].
+  static double? trueGroundFromMapQuery(
+    double? mapElevationM,
+    double exaggeration,
+  ) {
+    if (mapElevationM == null || !mapElevationM.isFinite) return null;
+    if (!exaggeration.isFinite || exaggeration <= 0) return mapElevationM;
+    return mapElevationM / exaggeration;
+  }
+
   /// Straight line-of-sight heights (metres above sea level) at [samples]
   /// evenly spaced points from the shooter to the target, inclusive.
   ///
