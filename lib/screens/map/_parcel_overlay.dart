@@ -109,8 +109,8 @@ extension _MapScreenParcelOverlay on _MapScreenState {
     if (_mapboxMap == null) return;
     for (final id in _parcelPackIds.toList()) {
       for (final layer in [
-              ParcelLabels.layerId(id),
-              _parcelLineId(id),
+          ParcelLabels.layerId(id),
+          _parcelLineId(id),
           _parcelFillId(id),
         ]) {
         try {
@@ -662,7 +662,11 @@ class ParcelInfoSheet extends StatelessWidget {
             const SizedBox(height: 14),
             if (info.owner != null)
               _row('Owner', info.owner!, emphasize: true),
-            if (info.landStatusLabel != null)
+            // PEI parcels carry only PID and area. The PEI land overlays are
+            // protected and wildlife areas, not a complete ownership dataset.
+            if (info.region == 'ca-pe')
+              _row('Ownership', 'check GeoLinc Plus', emphasize: true)
+            else if (info.landStatusLabel != null)
               _row('Land Status', info.landStatusLabel!, emphasize: true)
             else if (info.isCrownLand != null)
               _row(
