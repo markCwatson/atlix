@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../map_menu_layers.dart';
+
 import '../../models/camping_trip.dart';
 import '../../services/camping/camping_storage_service.dart';
 import '../../services/camping/camping_trip_lifecycle.dart';
@@ -93,6 +95,7 @@ class ActiveCampingTripChip extends StatelessWidget {
       left: 68,
       right: 68,
       bottom: bottom,
+      child: MapMenuCard(
       child: Center(
         child: Material(
           key: const ValueKey('active-camping-chip'),
@@ -148,6 +151,7 @@ class ActiveCampingTripChip extends StatelessWidget {
                     ),
                   ),
                 ],
+                ),
               ),
             ),
           ),

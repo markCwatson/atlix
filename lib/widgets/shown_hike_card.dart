@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import 'map_menu_layers.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../blocs/hike_calorie_prefs_cubit.dart';
@@ -85,6 +87,7 @@ class ShownHikeCardLayer extends StatelessWidget {
           bottom: bottom,
           left: 12,
           right: 12,
+          child: MapMenuCard(
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
@@ -216,6 +219,7 @@ class ShownHikeCardLayer extends StatelessWidget {
                 ),
               ),
             ),
+          ),
           ),
         );
       },
