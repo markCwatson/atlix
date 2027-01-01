@@ -139,7 +139,11 @@ extension _MapScreenHikerTools on _MapScreenState {
               : MeasurePanel(
                   controller: m,
                   onClose: _stopMeasureMode,
-                  onSaveToSpot: () => unawaited(_saveMeasurementToSpot()),
+                  onSaveToSpot: () => unawaited(
+                    _spotCardAssets.measureSpotId != null
+                        ? _saveSpotCardMeasurement()
+                        : _saveMeasurementToSpot(),
+                  ),
                 ),
         );
       },

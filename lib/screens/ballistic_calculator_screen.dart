@@ -50,7 +50,15 @@ class BallisticCalculatorScreen extends StatefulWidget {
   /// Optional callback to pick shooter and target points on the map and return
   /// to the calculator with the computed range and elevation angle.
   final void Function(BallisticCalcInput currentInput, String? selectedRifleId)?
-      onPickOnMap;
+  onPickOnMap;
+
+  /// When set (opened from a hunting spot card's "New shot"), "Save to
+  /// Hunting Spot" saves straight to this spot without the spot picker, and
+  /// records the stand as the shooter position.
+  final String? directSaveSpotId;
+  final String? directSaveSpotName;
+  final double? directSaveShooterLat;
+  final double? directSaveShooterLon;
 
   const BallisticCalculatorScreen({
     super.key,
@@ -60,6 +68,10 @@ class BallisticCalculatorScreen extends StatefulWidget {
     this.initialInput,
     this.initialRifleId,
     this.onPickOnMap,
+    this.directSaveSpotId,
+    this.directSaveSpotName,
+    this.directSaveShooterLat,
+    this.directSaveShooterLon,
   });
 
   @override
@@ -151,16 +163,11 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
         ? pressVal.round().toString()
         : pressVal.toStringAsFixed(2);
     _humidityCtrl.text = _input.humidityPercent.round().toString();
-    final altVal = metric
-        ? feetToMeters(_input.altitudeFt)
-        : _input.altitudeFt;
+    final altVal = metric ? feetToMeters(_input.altitudeFt) : _input.altitudeFt;
     _altitudeCtrl.text = altVal.round().toString();
   }
 
-  void _updateInput(
-    BallisticCalcInput next, {
-    bool syncControllers = false,
-  }) {
+  void _updateInput(BallisticCalcInput next, {bool syncControllers = false}) {
     setState(() {
       _input = next;
       if (syncControllers) {
@@ -169,7 +176,12 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
     });
   }
 
-  ({RifleProfile rifle, int? profileIndex, bool isSample, List<RifleProfile> rifles})
+  ({
+    RifleProfile rifle,
+    int? profileIndex,
+    bool isSample,
+    List<RifleProfile> rifles,
+  })
   _resolveRifle(ProfileState profileState) {
     if (profileState is! ProfileLoaded) {
       return (
@@ -327,11 +339,7 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
     );
   }
 
-  void _openEditRifle(
-    BuildContext context,
-    RifleProfile rifle,
-    int index,
-  ) {
+  void _openEditRifle(BuildContext context, RifleProfile rifle, int index) {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => MultiBlocProvider(
@@ -534,10 +542,7 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
                   for (final r in resolved.rifles)
                     DropdownMenuItem(
                       value: r.id,
-                      child: Text(
-                        r.name,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      child: Text(r.name, overflow: TextOverflow.ellipsis),
                     ),
                 ],
                 onChanged: (id) {
@@ -636,7 +641,10 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
       decoration: BoxDecoration(
         color: const Color(0xFF1A1D21),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.orangeAccent.withAlpha(90), width: 1.2),
+        border: Border.all(
+          color: Colors.orangeAccent.withAlpha(90),
+          width: 1.2,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -742,8 +750,10 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
                   ),
                 ),
                 icon: const Icon(Icons.bookmark_add_outlined, size: 18),
-                label: const Text(
-                  'Save to Hunting Spot',
+                label: Text(
+                  widget.directSaveSpotName != null
+                      ? 'Save to ${widget.directSaveSpotName}'
+                      : 'Save to Hunting Spot',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
@@ -758,11 +768,24 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
     BallisticCalcResult result,
     String rangeDisplay,
   ) async {
-    final spot = await showHuntingSpotPickerSheet(
-      context,
-      title: 'Save Ballistics to Hunting Spot',
-      subtitle: 'Attach this firing solution so it travels with the spot.',
-    );
+    final directId = widget.directSaveSpotId;
+    final HuntingSpot? spot;
+    if (directId != null) {
+      spot =
+          await HuntingSpotService.instance.getById(directId) ??
+          HuntingSpot(
+            id: directId,
+            standPoiId: '',
+            createdAt: DateTime.now(),
+            updatedAt: DateTime.now(),
+          );
+    } else {
+      spot = await showHuntingSpotPickerSheet(
+        context,
+        title: 'Save Ballistics to Hunting Spot',
+        subtitle: 'Attach this firing solution so it travels with the spot.',
+      );
+    }
     if (!mounted || spot == null) return;
     final rifle = _resolveRifle(context.read<ProfileCubit>().state).rifle;
     final defaultLabel = '${rifle.name} @ $rangeDisplay';
@@ -791,11 +814,19 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
       velocityAtTargetFps: s.velocityAtTargetFps,
       energyAtTargetFtLbs: s.energyAtTargetFtLbs,
       timeOfFlightSec: s.timeOfFlightSec,
+      shooterLat: directId != null ? widget.directSaveShooterLat : null,
+      shooterLon: directId != null ? widget.directSaveShooterLon : null,
       createdAt: DateTime.now(),
     );
     await HuntingSpotService.instance.addBallisticSolution(spot.id, saved);
     if (!mounted) return;
-    AppNotification.success(context, 'Saved "$label" to hunting spot');
+    AppNotification.success(
+      context,
+      directId != null && widget.directSaveSpotName != null
+          ? 'Saved "$label" to ${widget.directSaveSpotName}'
+          : 'Saved "$label" to hunting spot',
+    );
+    if (directId != null) Navigator.of(context).maybePop();
   }
 
   Widget _buildScopeUnitToggle() {
@@ -814,10 +845,7 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
               key: Key('scope-unit-${unit.name}'),
               onTap: () => setState(() => _scopeUnit = unit),
               child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
-                  vertical: 5,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(
                   color: _scopeUnit == unit
                       ? Colors.orangeAccent
@@ -1362,10 +1390,9 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
                             label: entry.$1,
                             deg: entry.$2,
                             selected:
-                                ((_input.windClockDeg - entry.$2 + 540) %
-                                        360 -
-                                    180)
-                                .abs() <
+                                ((_input.windClockDeg - entry.$2 + 540) % 360 -
+                                        180)
+                                    .abs() <
                                 8,
                             onTap: () => _updateInput(
                               _input.copyWith(windClockDeg: entry.$2),
@@ -1770,7 +1797,9 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
     final energyText = res == null
         ? '—'
         : (metric
-              ? ftLbsToJoules(res.solution.energyAtTargetFtLbs).round().toString()
+              ? ftLbsToJoules(
+                  res.solution.energyAtTargetFtLbs,
+                ).round().toString()
               : res.solution.energyAtTargetFtLbs.round().toString());
 
     return InkWell(
@@ -2092,11 +2121,7 @@ class _WindClockPainter extends CustomPainter {
     final radius = size.width / 2 - 4;
 
     // Dial background
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()..color = const Color(0xFF1A1D21),
-    );
+    canvas.drawCircle(center, radius, Paint()..color = const Color(0xFF1A1D21));
     canvas.drawCircle(
       center,
       radius,
@@ -2114,10 +2139,7 @@ class _WindClockPainter extends CustomPainter {
       final a = i * pi / 6.0;
       final isCardinal = i % 3 == 0;
       final inner = radius - (isCardinal ? 7 : 4);
-      final p1 = Offset(
-        center.dx + sin(a) * inner,
-        center.dy - cos(a) * inner,
-      );
+      final p1 = Offset(center.dx + sin(a) * inner, center.dy - cos(a) * inner);
       final p2 = Offset(
         center.dx + sin(a) * radius,
         center.dy - cos(a) * radius,
@@ -2126,12 +2148,7 @@ class _WindClockPainter extends CustomPainter {
     }
 
     // Cardinal clock labels (12, 3, 6, 9)
-    const labels = [
-      ('12', 0.0),
-      ('3', pi / 2),
-      ('6', pi),
-      ('9', 3 * pi / 2),
-    ];
+    const labels = [('12', 0.0), ('3', pi / 2), ('6', pi), ('9', 3 * pi / 2)];
     for (final (text, a) in labels) {
       final tp = TextPainter(
         text: TextSpan(
@@ -2158,10 +2175,7 @@ class _WindClockPainter extends CustomPainter {
       center.dx + sin(rad) * (radius - 4),
       center.dy - cos(rad) * (radius - 4),
     );
-    final toPt = Offset(
-      center.dx + sin(rad) * 10,
-      center.dy - cos(rad) * 10,
-    );
+    final toPt = Offset(center.dx + sin(rad) * 10, center.dy - cos(rad) * 10);
 
     final arrowPaint = Paint()
       ..color = Colors.lightBlueAccent
@@ -2185,18 +2199,10 @@ class _WindClockPainter extends CustomPainter {
     canvas.drawLine(toPt, rightWing, arrowPaint);
 
     // Origin dot on rim
-    canvas.drawCircle(
-      fromPt,
-      4.5,
-      Paint()..color = Colors.lightBlueAccent,
-    );
+    canvas.drawCircle(fromPt, 4.5, Paint()..color = Colors.lightBlueAccent);
 
     // Center shooter/target dot
-    canvas.drawCircle(
-      center,
-      3.5,
-      Paint()..color = Colors.orangeAccent,
-    );
+    canvas.drawCircle(center, 3.5, Paint()..color = Colors.orangeAccent);
   }
 
   @override

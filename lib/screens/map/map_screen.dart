@@ -232,6 +232,7 @@ part '_route_edit.dart';
 part '_stand_wind.dart';
 part '_spot_wind_pick.dart';
 part '_hunting_spot_map.dart';
+part '_spot_card_assets.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key, this.debugBannerSlot});
@@ -388,8 +389,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   // ── 3D terrain state ──────────────────────────────────────────────
   bool _is3DEnabled = false;
+
   /// True while a 3D enable/disable is applying to the map.
   bool _terrainBusy = false;
+
   /// A 3D tap arrived while [_terrainBusy]; reconcile afterwards.
   bool _terrainRetoggle = false;
 
@@ -415,6 +418,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool _myCampPickShown = false;
   double? _myCampPickLat;
   double? _myCampPickLon;
+
   /// Default 3D terrain exaggeration for a fresh map.
   double _elevationExaggeration = 3.0;
 
@@ -458,6 +462,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   // ── Topographic contour lines ─────────────────────────────────────
   bool _contourOverlayEnabled = false;
+
   /// Serialises contour layer add / remove operations.
   Future<void> _contourLayerQueue = Future<void>.value();
 
@@ -491,11 +496,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   DateTime? _radarSourceCheckAt;
   Timer? _radarSourceCheckTimer;
   Timer? _radarAnimTimer;
+
   /// Generation that added (or last claimed) each pack in [_trailPackIds].
   final Map<String, int> _trailPackGenerations = {};
+
   /// Packs whose layers a stale add is still removing; a newer add of the
   /// same pack waits for that removal so it doesn't skip and lose the pack.
   final Map<String, Future<void>> _trailPackRemovals = {};
+
   /// Serializes trail layer adds and removes so they never interleave.
   Future<void> _trailLayerQueue = Future<void>.value();
   Timer? _trailViewTimer; // debounces background trail pack fetches
@@ -961,7 +969,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// left Tools button (and the bottom ornament strip) on short screens.
   double _gpsHudMaxHeight(BuildContext context) {
     final mq = MediaQuery.of(context);
-    final bottomReserved = sideButtonsBottom(_mapAreaPadding(context)) + 44 + 12;
+    final bottomReserved =
+        sideButtonsBottom(_mapAreaPadding(context)) + 44 + 12;
     final h =
         mq.size.height -
         gpsHudTop(mq.padding) -
@@ -1059,7 +1068,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Style (re)loads drop custom layers: restore the saved-area circle.
     final savedPlayback = _savedPlayback;
     if (savedPlayback != null) unawaited(_drawSavedArea(savedPlayback));
-    if (_campingOverlayEnabled) unawaited(_refreshCampingLayer(fetchOnline: false));
+    if (_campingOverlayEnabled)
+      unawaited(_refreshCampingLayer(fetchOnline: false));
     // Style (re)loads drop the contour, terrain, and radar layers too.
     unawaited(_restoreContourPreference());
     unawaited(_restoreTerrainOverlayPreferences());
@@ -1322,6 +1332,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           unawaited(_handleSpotParkingPoiTap(poi));
           return;
         }
+        if (_spotCardAssets.flow == _SpotCardFlow.newPoi) {
+          unawaited(_spotCardNewPoiPoiTap(poi));
+          return;
+        }
         // While dropping a camping trip waypoint, a pin tap drops beside it.
         if (_campingTrip.pickTripId != null) {
           unawaited(_handleCampingWaypointPick(poi.latitude, poi.longitude));
@@ -1524,6 +1538,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       unawaited(_handleSpotParkingMapTap(lat, lon));
       return;
     }
+    if (_spotCardAssets.flow == _SpotCardFlow.newPoi) {
+      unawaited(_spotCardNewPoiMapTap(lat, lon));
+      return;
+    }
+    if (_spotCardAssets.flow == _SpotCardFlow.shotTarget) {
+      unawaited(_spotCardShotTargetTap(lat, lon));
+      return;
+    }
 
     // Moving a waypoint: a long-press places it like a tap.
     if (_poiMove.active) {
@@ -1594,6 +1616,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (_spotParkingPickStand != null) {
       _lineTapped = false;
       unawaited(_handleSpotParkingMapTap(lat, lon));
+      return;
+    }
+    if (_spotCardAssets.flow == _SpotCardFlow.newPoi) {
+      _lineTapped = false;
+      unawaited(_spotCardNewPoiMapTap(lat, lon));
+      return;
+    }
+    if (_spotCardAssets.flow == _SpotCardFlow.shotTarget) {
+      _lineTapped = false;
+      unawaited(_spotCardShotTargetTap(lat, lon));
       return;
     }
 
@@ -2031,838 +2063,864 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     ? constraints.maxHeight
                     : null;
                 return Stack(
-              children: [
-                // Map. Built only once the last known location lookup has
-                // finished so its initial camera opens there (the creation
-                // camera can't be changed afterwards without a jump).
-                if (!_initialCameraResolved)
-                  const Positioned.fill(child: ColoredBox(color: Colors.black))
-                else
-                  Listener(
-                    key: _mapBoxKey,
-                    onPointerDown: (e) => _lastMapPointer = e.localPosition,
-                    child: MapWidget(
-                    key: const ValueKey('mapWidget'),
-                    cameraOptions: _initialCameraOptions(),
-                    styleUri: MapboxStyles.SATELLITE_STREETS,
-                    onMapCreated: _onMapCreated,
-                    onStyleLoadedListener: _onStyleLoaded,
-                    onScrollListener: _onUserMovedMap,
-                    onZoomListener: (g) {
-                      // Pinch / double-tap / quick zoom: startup is over, so
-                      // later camera zoom changes may show the scale bar.
-                      _zoomScale.onUserZoomGesture();
-                      _onUserMovedMap(g);
-                    },
-                    onTapListener: _onMapTap,
-                    onLongTapListener: _onMapLongTap,
-                    onCameraChangeListener: (e) {
-                      _onScaleCameraChanged(e);
-                      // Keep the vertex drag handle over its vertex.
-                      if (_routeEditController.active) {
-                        _scheduleRouteEditHandleSync();
-                      }
-                      // Keep the good-wind ring locked on the stand while
-                      // the map pans, zooms or rotates.
-                      if (_spotWindPickActive) {
-                        unawaited(_syncSpotWindPickScreenCenter());
-                      }
-                      if (_windEnabled ||
-                          _is3DEnabled ||
-                          _savedPlayback != null) {
-                        _syncCamera();
-                      }
-                      _onLandMapIdle(); // debounced; no-op when overlay is off
-                      _onSetbackMapIdle();
-                      _onParcelMapIdle();
-                      _onHuntingUnitMapIdle();
-                      _onTrailMapIdle();
-                      _onCampingMapIdle();
-                      _onMyCampPickCameraChanged(e);
-                      _scheduleFocusWeather(); // debounced weather pill
-                      _onRadarCameraChanged();
-                    },
-                    onMapIdleListener: (_) {
-                    if (_spotWindPickActive) {
-                      unawaited(_syncSpotWindPickScreenCenter());
-                    }
-                      _zoomScale.onMapIdle();
-                      if (_savedPlayback != null) _updateSavedCamCenter();
-                      _scheduleViewportSave();
-                      _onLandMapIdle();
-                      _onSetbackMapIdle();
-                      _onParcelMapIdle();
-                      _onHuntingUnitMapIdle();
-                      _onTrailMapIdle();
-                      _onCampingMapIdle();
-                      // Re-thin the edit vertices for the new zoom.
-                      if (_routeEditController.active) {
-                        unawaited(_drawRouteEdit());
-                      }
-                      _scheduleFocusWeather();
-                    },
-                  ),
-                  ),
-
-                // Route editing: drag handle over the selected vertex.
-                _routeEditVertexHandle(),
-
-                // Saved weather playback pill (name + 10 km area / return / exit)
-                if (_savedPlayback != null)
-                  _savedWeatherPlaybackPill(
-                    // Below the top-left profile pill + zoom scale bar band
-                    // and below the top-right weather / wind pills.
-                    zoomScaleBarTop(MediaQuery.of(context).padding) +
-                        _gpsHudBand +
-                        84,
-                  ),
-
-                // Zoom-only scale bar (top left, under the compass):
-                // shows while zooming and fades out 3 s after zooming stops.
-                Positioned(
-                  top:
-                      zoomScaleBarTop(MediaQuery.of(context).padding) +
-                      _gpsHudBand,
-                  left: 12,
-                  child: ZoomScaleBar(
-                    visibility: _zoomScale,
-                    zoom: _scaleZoom,
-                    latitude: _scaleLat,
-                    units: context.units,
-                  ),
-                ),
-
-                // GPS readout panel, top left, immediately right of the
-                // compass and level with it. The zoom scale bar and top
-                // banners move below the panel (see _gpsHudBand).
-                Positioned(
-                  top: gpsHudTop(MediaQuery.of(context).padding),
-                  left: gpsHudLeft(MediaQuery.of(context).padding),
-                  child: GpsHudSizeReporter(
-                    onHeight: (h) {
-                      if (!mounted || (h - _gpsHudHeight).abs() < 0.5) return;
-                      setState(() => _gpsHudHeight = h);
-                    },
-                    child: GpsHud(
-                      maxHeight: _gpsHudMaxHeight(context),
-                      width: gpsHudWidth(
-                        MediaQuery.of(context).size,
-                        MediaQuery.of(context).padding,
-                        // Leave room for the Low Power Mode badge beside it.
-                        reserveRight: LowPowerPrefs.instance.enabled
-                            ? kLowPowerIndicatorBand
-                            : 0,
-                      ),
-                    ),
-                  ),
-                ),
-
-                // Low Power Mode badge, just right of the GPS panel.
-                LowPowerMapIndicatorSlot(
-                  onOpenSettings: _openSettings,
-                ),
-
-                // Tap outside an open Tools / Map Controls menu closes it.
-                _mapMenuDismissBarrier(),
-
-                // Tools (left side): one button at the bottom-left that
-                // expands upward into the labelled tool buttons.
-                Positioned(
-                  left: 12,
-                  // Same elevation as the right-hand menu, above the
-                  // bottom ornament strip (Mapbox wordmark and (i)).
-                  bottom: leftButtonsBottom(_mapAreaPadding(context)),
-                  child: _menuHeightLimit(context, _toolsMenu()),
-                ),
-
-                // Atlix Outdoors brand mark, lower right, opposite the
-                // Mapbox wordmark and (i). Sits in the ornament strip below
-                // the right-hand Map Controls button; ignores pointers.
-                Positioned(
-                  right: kMapBrandMarkRightMargin,
-                  bottom: mapBrandMarkBottom(_mapAreaPadding(context)),
-                  child: const MapBrandMark(),
-                ),
-
-                // Map controls (right side): one button at the bottom-right
-                // that expands upward into the labelled control buttons.
-                Positioned(
-                  right: 12,
-                  bottom: rightButtonsBottom(_mapAreaPadding(context)),
-                  child: _menuHeightLimit(context, _mapControlsMenu()),
-                ),
-
-                // Compass overlay
-                if (_compassEnabled && _heading != null)
-                  CompassOverlay(heading: _heading!),
-
-                // Wind particle overlay (scoped to the saved 10 km area
-                // while a saved snapshot is played back)
-                if (_windEnabled && _windField != null)
-                  AnimatedOpacity(
-                    opacity: _savedWindOpacity,
-                    duration: const Duration(milliseconds: 250),
-                    child: WindOverlay(
-                      windField: _windField!,
-                      mapBearingDeg: _mapBearing,
-                      zoom: _mapZoom,
-                    ),
-                  ),
-
-                // Bullet arc animation for active solution
-                BlocBuilder<SolutionCubit, SolutionState>(
-                  builder: (context, state) {
-                    if (state is SolutionReady &&
-                        state.lineId != null &&
-                        _mapboxMap != null) {
-                      final ep = _lineEndpoints[state.lineId];
-                      if (ep != null) {
-                        return BulletArcOverlay(
-                          key: ValueKey(state.lineId),
-                          mapboxMap: _mapboxMap!,
-                          shooterLat: ep.sLat,
-                          shooterLon: ep.sLon,
-                          targetLat: ep.tLat,
-                          targetLon: ep.tLon,
-                          crosswindMph: state.solution.crosswindMph,
-                          rangeYards: state.solution.rangeYards,
-                        );
-                      }
-                    }
-                    return const SizedBox.shrink();
-                  },
-                ),
-
-                // Shotgun lethal range circle (visible with shotgun profile,
-                // except while a camping trip is shown on the map)
-                BlocBuilder<ProfileCubit, ProfileState>(
-                  builder: (context, profileState) {
-                    if (_activityProfile.showBallistics &&
-                        _campingTrip.shown == null &&
-                        profileState is ProfileLoaded &&
-                        profileState.profile is ShotgunSetup &&
-                        _effectiveLat != null &&
-                        _mapboxMap != null) {
-                      final sg = profileState.profile as ShotgunSetup;
-                      // Use this profile's own calibrated pattern σ so the
-                      // lethal circle reflects how the gun really patterns.
-                      return CalibratedSigmaBuilder(
-                        setup: sg,
-                        builder: (context, cal) => LethalRangeOverlay(
-                          mapboxMap: _mapboxMap!,
-                          centerLat: _effectiveLat!,
-                          centerLon: _effectiveLon!,
-                          rangeYards: ShotgunBallistics.effectiveRangeYards(
-                            sg,
-                            null,
-                            cal?.sigmaMultiplier ?? 1.0,
-                          ),
-                          gameLabel: sg.gameTarget.label,
-                        ),
-                      );
-                    }
-                    return const SizedBox.shrink();
-                  },
-                ),
-
-                // Shotgun spread cone overlay + pellet spray
-                BlocBuilder<ShotgunPatternCubit, ShotgunPatternState>(
-                  builder: (context, state) {
-                    if (state is PatternReady &&
-                        state.shooterLat != null &&
-                        _mapboxMap != null) {
-                      return Stack(
-                        children: [
-                          // Spread cone (colour zones)
-                          SpreadConeOverlay(
-                            mapboxMap: _mapboxMap!,
-                            shooterLat: state.shooterLat!,
-                            shooterLon: state.shooterLon!,
-                            targetLat: state.targetLat!,
-                            targetLon: state.targetLon!,
-                            result: state.result,
-                          ),
-                          // Animated pellet spray
-                          PelletSprayOverlay(
-                            key: ValueKey(
-                              'spray_${state.result.distanceYards}',
-                            ),
-                            mapboxMap: _mapboxMap!,
-                            shooterLat: state.shooterLat!,
-                            shooterLon: state.shooterLon!,
-                            targetLat: state.targetLat!,
-                            targetLon: state.targetLon!,
-                            pelletCount: state.setup.pelletCount,
-                            spreadDiameterInches:
-                                state.result.spreadDiameterInches,
-                            distanceYards: state.result.distanceYards,
-                          ),
-                        ],
-                      );
-                    }
-                    return const SizedBox.shrink();
-                  },
-                ),
-
-                // Location override pick-mode banner
-                if (_locationPickMode)
-                  Positioned(
-                    top: MediaQuery.of(context).padding.top + 82 + _gpsHudBand,
-                    left: 0,
-                    right: 0,
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.orangeAccent,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.edit_location_alt,
-                              color: Colors.black87,
-                              size: 16,
-                            ),
-                            const SizedBox(width: 6),
-                            const Text(
-                              'Tap to set your location',
-                              style: TextStyle(
-                                color: Colors.black87,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            GestureDetector(
-                              onTap: () =>
-                                  setState(() => _locationPickMode = false),
-                              child: const Icon(
-                                Icons.close,
-                                color: Colors.black54,
-                                size: 18,
-                              ),
-                            ),
-                          ],
+                  children: [
+                    // Map. Built only once the last known location lookup has
+                    // finished so its initial camera opens there (the creation
+                    // camera can't be changed afterwards without a jump).
+                    if (!_initialCameraResolved)
+                      const Positioned.fill(
+                        child: ColoredBox(color: Colors.black),
+                      )
+                    else
+                      Listener(
+                        key: _mapBoxKey,
+                        onPointerDown: (e) => _lastMapPointer = e.localPosition,
+                        child: MapWidget(
+                          key: const ValueKey('mapWidget'),
+                          cameraOptions: _initialCameraOptions(),
+                          styleUri: MapboxStyles.SATELLITE_STREETS,
+                          onMapCreated: _onMapCreated,
+                          onStyleLoadedListener: _onStyleLoaded,
+                          onScrollListener: _onUserMovedMap,
+                          onZoomListener: (g) {
+                            // Pinch / double-tap / quick zoom: startup is over, so
+                            // later camera zoom changes may show the scale bar.
+                            _zoomScale.onUserZoomGesture();
+                            _onUserMovedMap(g);
+                          },
+                          onTapListener: _onMapTap,
+                          onLongTapListener: _onMapLongTap,
+                          onCameraChangeListener: (e) {
+                            _onScaleCameraChanged(e);
+                            // Keep the vertex drag handle over its vertex.
+                            if (_routeEditController.active) {
+                              _scheduleRouteEditHandleSync();
+                            }
+                            // Keep the good-wind ring locked on the stand while
+                            // the map pans, zooms or rotates.
+                            if (_spotWindPickActive) {
+                              unawaited(_syncSpotWindPickScreenCenter());
+                            }
+                            if (_windEnabled ||
+                                _is3DEnabled ||
+                                _savedPlayback != null) {
+                              _syncCamera();
+                            }
+                            _onLandMapIdle(); // debounced; no-op when overlay is off
+                            _onSetbackMapIdle();
+                            _onParcelMapIdle();
+                            _onHuntingUnitMapIdle();
+                            _onTrailMapIdle();
+                            _onCampingMapIdle();
+                            _onMyCampPickCameraChanged(e);
+                            _scheduleFocusWeather(); // debounced weather pill
+                            _onRadarCameraChanged();
+                          },
+                          onMapIdleListener: (_) {
+                            if (_spotWindPickActive) {
+                              unawaited(_syncSpotWindPickScreenCenter());
+                            }
+                            _zoomScale.onMapIdle();
+                            if (_savedPlayback != null) _updateSavedCamCenter();
+                            _scheduleViewportSave();
+                            _onLandMapIdle();
+                            _onSetbackMapIdle();
+                            _onParcelMapIdle();
+                            _onHuntingUnitMapIdle();
+                            _onTrailMapIdle();
+                            _onCampingMapIdle();
+                            // Re-thin the edit vertices for the new zoom.
+                            if (_routeEditController.active) {
+                              unawaited(_drawRouteEdit());
+                            }
+                            _scheduleFocusWeather();
+                          },
                         ),
                       ),
-                    ),
-                  ),
 
-                // Slope-angle legend chip while Slope Angle is active
-                if (_slopeOverlayEnabled)
-                  Positioned(
-                    top: MediaQuery.of(context).padding.top + 82 + _gpsHudBand,
-                    left: 12,
-                    child: _slopeLegendChip(),
-                  ),
+                    // Route editing: drag handle over the selected vertex.
+                    _routeEditVertexHandle(),
 
-                // Rain Radar playback bar while Rain Radar is active
-                if (_radarOverlayEnabled)
-                  Positioned(
-                    bottom: MediaQuery.of(context).padding.bottom + 82,
-                    left: 12,
-                    right: 12,
-                    child: Center(child: _radarControlBar(context)),
-                  ),
-
-                // Distance / elevation measuring read-out
-                _measureOverlay(context),
-
-                // Trip pick banner, "Show on map" badge, HUD + off-route
-                // (hidden while moving a waypoint or placing an identification
-                // so their cards have the space)
-                if (!_poiMove.active && !_aiPlacement.active)
-                  ..._tripOverlayWidgets(context),
-
-                // Saved hike shown on the map: bottom card with Back, stats and ✕
-                if (!_poiMove.active && !_aiPlacement.active)
-                  ..._shownHikeOverlayWidgets(context),
-
-                // Camping trip underway: opens the trip
-                _activeCampingTripChip(context),
-
-                // Camping trip on the map, or its drop-waypoint banner
-                if (!_poiMove.active && !_aiPlacement.active)
-                  ..._campingTripOverlayWidgets(context),
-
-                // Active waypoint folder/tag filter pill
-                _waypointFilterBanner(context),
-
-                // "Move waypoint" card (drag the pin or tap the map)
-                _poiMoveBanner(context),
-
-                // Active Hunting Spot map card (opened from Stands page)
-                _huntingSpotMapCardOverlay(context),
-
-                // On-map good-wind selector and parking-spot pick banner
-                _spotParkingPickBanner(context),
-                _spotWindPickOverlay(context),
-
-                // Route editing: step instructions, Undo / Cancel / Save
-                _routeEditBanner(context),
-
-                // Pick-a-spot banner for an AI identification waypoint
-                ..._aiPlacementOverlay(context),
-
-                // My Camp pick mode: centre crosshair + Use This Spot
-                ..._myCampPickOverlay(context),
-
-                // Wind / weather location-pick mode banner
-                if (_windPickLocation || _weatherPickLocation)
-                  Positioned(
-                    top: MediaQuery.of(context).padding.top + 82 + _gpsHudBand,
-                    left: 0,
-                    right: 0,
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.orangeAccent,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.pin_drop,
-                              color: Colors.black87,
-                              size: 16,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              _weatherPickLocation
-                                  ? 'Tap a location for weather'
-                                  : 'Tap a location for wind',
-                              style: const TextStyle(
-                                color: Colors.black87,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            GestureDetector(
-                              onTap: () => setState(() {
-                                _windPickLocation = false;
-                                _weatherPickLocation = false;
-                              }),
-                              child: const Icon(
-                                Icons.close,
-                                color: Colors.black54,
-                                size: 18,
-                              ),
-                            ),
-                          ],
-                        ),
+                    // Saved weather playback pill (name + 10 km area / return / exit)
+                    if (_savedPlayback != null)
+                      _savedWeatherPlaybackPill(
+                        // Below the top-left profile pill + zoom scale bar band
+                        // and below the top-right weather / wind pills.
+                        zoomScaleBarTop(MediaQuery.of(context).padding) +
+                            _gpsHudBand +
+                            84,
                       ),
-                    ),
-                  ),
 
-                // Back to Truck / Camp HUD (only while toggled on)
-                _backToCampHud(),
-
-                // Unified top-of-map HUD stack:
-                // Row 1: reserves top-left space for the native Mapbox compass
-                //        and aligns the weather pill top-right.
-                // Below: full-width banners (guided directions, shooter/target
-                //        pick) followed by any secondary right-side pills so
-                //        nothing ever overlaps.
-                BlocBuilder<HikeTrackCubit, HikeTrackState>(
-                  builder: (context, hikeState) {
-                    final hikeActive =
-                        hikeState is HikeTrackRecording ||
-                        hikeState is HikeTrackPaused;
-                    // While a trip / follow-route session runs, its HUD
-                    // owns the hike readout: the big card, or this pill
-                    // once the card is minimized.
-                    final tripSession = context
-                        .select<TripSessionCubit, ActiveTripSession?>(
-                          (c) => c.state.session,
-                        );
-                    return Positioned(
-                      top: topRightHudTop(MediaQuery.of(context).padding),
+                    // Zoom-only scale bar (top left, under the compass):
+                    // shows while zooming and fades out 3 s after zooming stops.
+                    Positioned(
+                      top:
+                          zoomScaleBarTop(MediaQuery.of(context).padding) +
+                          _gpsHudBand,
                       left: 12,
+                      child: ZoomScaleBar(
+                        visibility: _zoomScale,
+                        zoom: _scaleZoom,
+                        latitude: _scaleLat,
+                        units: context.units,
+                      ),
+                    ),
+
+                    // GPS readout panel, top left, immediately right of the
+                    // compass and level with it. The zoom scale bar and top
+                    // banners move below the panel (see _gpsHudBand).
+                    Positioned(
+                      top: gpsHudTop(MediaQuery.of(context).padding),
+                      left: gpsHudLeft(MediaQuery.of(context).padding),
+                      child: GpsHudSizeReporter(
+                        onHeight: (h) {
+                          if (!mounted || (h - _gpsHudHeight).abs() < 0.5)
+                            return;
+                          setState(() => _gpsHudHeight = h);
+                        },
+                        child: GpsHud(
+                          maxHeight: _gpsHudMaxHeight(context),
+                          width: gpsHudWidth(
+                            MediaQuery.of(context).size,
+                            MediaQuery.of(context).padding,
+                            // Leave room for the Low Power Mode badge beside it.
+                            reserveRight: LowPowerPrefs.instance.enabled
+                                ? kLowPowerIndicatorBand
+                                : 0,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Low Power Mode badge, just right of the GPS panel.
+                    LowPowerMapIndicatorSlot(onOpenSettings: _openSettings),
+
+                    // Tap outside an open Tools / Map Controls menu closes it.
+                    _mapMenuDismissBarrier(),
+
+                    // Tools (left side): one button at the bottom-left that
+                    // expands upward into the labelled tool buttons.
+                    Positioned(
+                      left: 12,
+                      // Same elevation as the right-hand menu, above the
+                      // bottom ornament strip (Mapbox wordmark and (i)).
+                      bottom: leftButtonsBottom(_mapAreaPadding(context)),
+                      child: _menuHeightLimit(context, _toolsMenu()),
+                    ),
+
+                    // Atlix Outdoors brand mark, lower right, opposite the
+                    // Mapbox wordmark and (i). Sits in the ornament strip below
+                    // the right-hand Map Controls button; ignores pointers.
+                    Positioned(
+                      right: kMapBrandMarkRightMargin,
+                      bottom: mapBrandMarkBottom(_mapAreaPadding(context)),
+                      child: const MapBrandMark(),
+                    ),
+
+                    // Map controls (right side): one button at the bottom-right
+                    // that expands upward into the labelled control buttons.
+                    Positioned(
                       right: 12,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // Row 1: top-left reserved for compass, top-right weather pill
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              minHeight: kMapCompassSize,
+                      bottom: rightButtonsBottom(_mapAreaPadding(context)),
+                      child: _menuHeightLimit(context, _mapControlsMenu()),
+                    ),
+
+                    // Compass overlay
+                    if (_compassEnabled && _heading != null)
+                      CompassOverlay(heading: _heading!),
+
+                    // Wind particle overlay (scoped to the saved 10 km area
+                    // while a saved snapshot is played back)
+                    if (_windEnabled && _windField != null)
+                      AnimatedOpacity(
+                        opacity: _savedWindOpacity,
+                        duration: const Duration(milliseconds: 250),
+                        child: WindOverlay(
+                          windField: _windField!,
+                          mapBearingDeg: _mapBearing,
+                          zoom: _mapZoom,
+                        ),
+                      ),
+
+                    // Bullet arc animation for active solution
+                    BlocBuilder<SolutionCubit, SolutionState>(
+                      builder: (context, state) {
+                        if (state is SolutionReady &&
+                            state.lineId != null &&
+                            _mapboxMap != null) {
+                          final ep = _lineEndpoints[state.lineId];
+                          if (ep != null) {
+                            return BulletArcOverlay(
+                              key: ValueKey(state.lineId),
+                              mapboxMap: _mapboxMap!,
+                              shooterLat: ep.sLat,
+                              shooterLon: ep.sLon,
+                              targetLat: ep.tLat,
+                              targetLon: ep.tLon,
+                              crosswindMph: state.solution.crosswindMph,
+                              rangeYards: state.solution.rangeYards,
+                            );
+                          }
+                        }
+                        return const SizedBox.shrink();
+                      },
+                    ),
+
+                    // Shotgun lethal range circle (visible with shotgun profile,
+                    // except while a camping trip is shown on the map)
+                    BlocBuilder<ProfileCubit, ProfileState>(
+                      builder: (context, profileState) {
+                        if (_activityProfile.showBallistics &&
+                            _campingTrip.shown == null &&
+                            profileState is ProfileLoaded &&
+                            profileState.profile is ShotgunSetup &&
+                            _effectiveLat != null &&
+                            _mapboxMap != null) {
+                          final sg = profileState.profile as ShotgunSetup;
+                          // Use this profile's own calibrated pattern σ so the
+                          // lethal circle reflects how the gun really patterns.
+                          return CalibratedSigmaBuilder(
+                            setup: sg,
+                            builder: (context, cal) => LethalRangeOverlay(
+                              mapboxMap: _mapboxMap!,
+                              centerLat: _effectiveLat!,
+                              centerLon: _effectiveLon!,
+                              rangeYards: ShotgunBallistics.effectiveRangeYards(
+                                sg,
+                                null,
+                                cal?.sigmaMultiplier ?? 1.0,
+                              ),
+                              gameLabel: sg.gameTarget.label,
+                            ),
+                          );
+                        }
+                        return const SizedBox.shrink();
+                      },
+                    ),
+
+                    // Shotgun spread cone overlay + pellet spray
+                    BlocBuilder<ShotgunPatternCubit, ShotgunPatternState>(
+                      builder: (context, state) {
+                        if (state is PatternReady &&
+                            state.shooterLat != null &&
+                            _mapboxMap != null) {
+                          return Stack(
+                            children: [
+                              // Spread cone (colour zones)
+                              SpreadConeOverlay(
+                                mapboxMap: _mapboxMap!,
+                                shooterLat: state.shooterLat!,
+                                shooterLon: state.shooterLon!,
+                                targetLat: state.targetLat!,
+                                targetLon: state.targetLon!,
+                                result: state.result,
+                              ),
+                              // Animated pellet spray
+                              PelletSprayOverlay(
+                                key: ValueKey(
+                                  'spray_${state.result.distanceYards}',
+                                ),
+                                mapboxMap: _mapboxMap!,
+                                shooterLat: state.shooterLat!,
+                                shooterLon: state.shooterLon!,
+                                targetLat: state.targetLat!,
+                                targetLon: state.targetLon!,
+                                pelletCount: state.setup.pelletCount,
+                                spreadDiameterInches:
+                                    state.result.spreadDiameterInches,
+                                distanceYards: state.result.distanceYards,
+                              ),
+                            ],
+                          );
+                        }
+                        return const SizedBox.shrink();
+                      },
+                    ),
+
+                    // Location override pick-mode banner
+                    if (_locationPickMode)
+                      Positioned(
+                        top:
+                            MediaQuery.of(context).padding.top +
+                            82 +
+                            _gpsHudBand,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.orangeAccent,
+                              borderRadius: BorderRadius.circular(20),
                             ),
                             child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                const SizedBox(
-                                  width: kMapCompassSize + kMapCompassMargin,
+                                const Icon(
+                                  Icons.edit_location_alt,
+                                  color: Colors.black87,
+                                  size: 16,
                                 ),
-                                Expanded(
-                                  child: Align(
-                                    alignment: Alignment.topRight,
-                                    child: _showWeatherPill
-                                        ? _weatherPill()
-                                        : const SizedBox.shrink(),
+                                const SizedBox(width: 6),
+                                const Text(
+                                  'Tap to set your location',
+                                  style: TextStyle(
+                                    color: Colors.black87,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                GestureDetector(
+                                  onTap: () =>
+                                      setState(() => _locationPickMode = false),
+                                  child: const Icon(
+                                    Icons.close,
+                                    color: Colors.black54,
+                                    size: 18,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          // Space the GPS panel (beside the compass) takes
-                          // below the compass.
-                          SizedBox(height: _gpsHudBand),
-                          // Guided waypoint directions card (full width, below row 1)
-                          _waypointDirectionsHudContent(),
-                          // Shooter / target pick banner (centered, below row 1)
-                          _shotPickBannerContent(),
-                          // Secondary right-side badges (wind, trip, hike, manual loc, legend)
-                          Align(
-                            alignment: Alignment.topRight,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
+                        ),
+                      ),
+
+                    // Slope-angle legend chip while Slope Angle is active
+                    if (_slopeOverlayEnabled)
+                      Positioned(
+                        top:
+                            MediaQuery.of(context).padding.top +
+                            82 +
+                            _gpsHudBand,
+                        left: 12,
+                        child: _slopeLegendChip(),
+                      ),
+
+                    // Rain Radar playback bar while Rain Radar is active
+                    if (_radarOverlayEnabled)
+                      Positioned(
+                        bottom: MediaQuery.of(context).padding.bottom + 82,
+                        left: 12,
+                        right: 12,
+                        child: Center(child: _radarControlBar(context)),
+                      ),
+
+                    // Distance / elevation measuring read-out
+                    _measureOverlay(context),
+
+                    // Trip pick banner, "Show on map" badge, HUD + off-route
+                    // (hidden while moving a waypoint or placing an identification
+                    // so their cards have the space)
+                    if (!_poiMove.active && !_aiPlacement.active)
+                      ..._tripOverlayWidgets(context),
+
+                    // Saved hike shown on the map: bottom card with Back, stats and ✕
+                    if (!_poiMove.active && !_aiPlacement.active)
+                      ..._shownHikeOverlayWidgets(context),
+
+                    // Camping trip underway: opens the trip
+                    _activeCampingTripChip(context),
+
+                    // Camping trip on the map, or its drop-waypoint banner
+                    if (!_poiMove.active && !_aiPlacement.active)
+                      ..._campingTripOverlayWidgets(context),
+
+                    // Active waypoint folder/tag filter pill
+                    _waypointFilterBanner(context),
+
+                    // "Move waypoint" card (drag the pin or tap the map)
+                    _poiMoveBanner(context),
+
+                    // Active Hunting Spot map card (opened from Stands page)
+                    _huntingSpotMapCardOverlay(context),
+
+                    // On-map good-wind selector and parking-spot pick banner
+                    _spotParkingPickBanner(context),
+                    _spotCardFlowBanner(context),
+                    _spotWindPickOverlay(context),
+
+                    // Route editing: step instructions, Undo / Cancel / Save
+                    _routeEditBanner(context),
+
+                    // Pick-a-spot banner for an AI identification waypoint
+                    ..._aiPlacementOverlay(context),
+
+                    // My Camp pick mode: centre crosshair + Use This Spot
+                    ..._myCampPickOverlay(context),
+
+                    // Wind / weather location-pick mode banner
+                    if (_windPickLocation || _weatherPickLocation)
+                      Positioned(
+                        top:
+                            MediaQuery.of(context).padding.top +
+                            82 +
+                            _gpsHudBand,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.orangeAccent,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (_windEnabled) ...[
-                                  const SizedBox(height: 6),
-                            WindPill(
-                              speedMph: _windSpeedMph,
-                              bearingDeg: _windBearingDeg,
-                              manual: _windManual,
-                              onTap: _openLocationWeatherAtFocus,
-                            ),
-                            const SizedBox(height: 6),
-                          ],
-                          // Minimized trip HUD (tap → big card again)
-                          const TripHudPillSlot(),
-                          // Hike tracking badge (plain hike, no trip session)
-                          if (hikeActive && tripSession == null) ...[
-                            Builder(
-                              builder: (context) {
-                                final isRecording =
-                                    hikeState is HikeTrackRecording;
-                                final double dist;
-                                final int secs;
-                                final double kcal;
-                                if (hikeState is HikeTrackRecording) {
-                                  dist = hikeState.distanceMeters;
-                                  secs = hikeState.activeDurationSeconds;
-                                  kcal = hikeState.caloriesKcal;
-                                } else {
-                                  final p = hikeState as HikeTrackPaused;
-                                  dist = p.distanceMeters;
-                                  secs = p.activeDurationSeconds;
-                                  kcal = p.caloriesKcal;
-                                }
-                                final h = secs ~/ 3600;
-                                final m = (secs % 3600) ~/ 60;
-                                final s = secs % 60;
-                                final timeStr =
-                                    '$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-                                final distStr = context.units.distance(dist);
-                                final calStr = '${kcal.round()} kcal';
-                                return GestureDetector(
-                                  // Badge only shows during an active hike;
-                                  // it never had a Pro check, so keep that.
-                                  onTap: () => _handleHikeButtonTap(
-                                    context,
-                                    hikeState,
-                                    isPro: true,
-                                  ),
-                                  child: Container(
-                                    key: const ValueKey('hike-tracking-card'),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: isRecording
-                                          ? Colors.teal.withAlpha(220)
-                                          : Colors.amber.withAlpha(220),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          isRecording
-                                              ? Icons.fiber_manual_record
-                                              : Icons.pause,
-                                          color: isRecording
-                                              ? Colors.redAccent
-                                              : Colors.black87,
-                                          size: 12,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Flexible(
-                                          child: Text(
-                                            '$distStr  •  $timeStr  •  $calStr',
-                                            overflow: TextOverflow.ellipsis,
-                                            maxLines: 1,
-                                            style: TextStyle(
-                                              color: isRecording
-                                                  ? Colors.white
-                                                  : Colors.black87,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                            const SizedBox(height: 6),
-                          ],
-                          // Manual location badge
-                          if (_locationOverride && !_locationPickMode)
-                            GestureDetector(
-                              onTap: _handleMyLocationTap,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
+                                const Icon(
+                                  Icons.pin_drop,
+                                  color: Colors.black87,
+                                  size: 16,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: Colors.orangeAccent,
-                                  borderRadius: BorderRadius.circular(8),
+                                const SizedBox(width: 6),
+                                Text(
+                                  _weatherPickLocation
+                                      ? 'Tap a location for weather'
+                                      : 'Tap a location for wind',
+                                  style: const TextStyle(
+                                    color: Colors.black87,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
+                                const SizedBox(width: 8),
+                                GestureDetector(
+                                  onTap: () => setState(() {
+                                    _windPickLocation = false;
+                                    _weatherPickLocation = false;
+                                  }),
+                                  child: const Icon(
+                                    Icons.close,
+                                    color: Colors.black54,
+                                    size: 18,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+
+                    // Back to Truck / Camp HUD (only while toggled on)
+                    _backToCampHud(),
+
+                    // Unified top-of-map HUD stack:
+                    // Row 1: reserves top-left space for the native Mapbox compass
+                    //        and aligns the weather pill top-right.
+                    // Below: full-width banners (guided directions, shooter/target
+                    //        pick) followed by any secondary right-side pills so
+                    //        nothing ever overlaps.
+                    BlocBuilder<HikeTrackCubit, HikeTrackState>(
+                      builder: (context, hikeState) {
+                        final hikeActive =
+                            hikeState is HikeTrackRecording ||
+                            hikeState is HikeTrackPaused;
+                        // While a trip / follow-route session runs, its HUD
+                        // owns the hike readout: the big card, or this pill
+                        // once the card is minimized.
+                        final tripSession = context
+                            .select<TripSessionCubit, ActiveTripSession?>(
+                              (c) => c.state.session,
+                            );
+                        return Positioned(
+                          top: topRightHudTop(MediaQuery.of(context).padding),
+                          left: 12,
+                          right: 12,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // Row 1: top-left reserved for compass, top-right weather pill
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: kMapCompassSize,
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Icon(
-                                      Icons.edit_location_alt,
-                                      color: Colors.black87,
-                                      size: 14,
+                                    const SizedBox(
+                                      width:
+                                          kMapCompassSize + kMapCompassMargin,
                                     ),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      'Manual location',
-                                      style: TextStyle(
-                                        color: Colors.black87,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
+                                    Expanded(
+                                      child: Align(
+                                        alignment: Alignment.topRight,
+                                        child: _showWeatherPill
+                                            ? _weatherPill()
+                                            : const SizedBox.shrink(),
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                            ),
-                                // Setback zone legend
-                                if (_setbackOverlayEnabled) ...[
-                                  const SizedBox(height: 6),
-                                  _setbackLegend(),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-
-                // Active GPX route card (between the toolbars)
-                _gpxRouteCard(),
-
-                // Elevation exaggeration slider (3D mode only)
-                // Hidden while the Map Controls menu is expanded so the
-                // slider never covers the labelled entries.
-                if (_is3DEnabled && _openMapMenu != _MapMenu.controls)
-                  Positioned(
-                    right: 12,
-                    // 12 pt above the collapsed Map Controls button at the
-                    // bottom-right (the right sidebar buttons were folded
-                    // into that menu).
-                    bottom: exaggerationSliderBottom(
-                      _mapAreaPadding(context),
-                      _sideButtonsHeight,
-                    ),
-                    child: _exaggerationSlider(),
-                  ),
-
-
-
-                // Solution computing indicator
-                BlocBuilder<SolutionCubit, SolutionState>(
-                  builder: (context, state) {
-                    if (state is SolutionComputing) {
-                      return const Center(
-                        child: Card(
-                          color: Colors.black87,
-                          child: Padding(
-                            padding: EdgeInsets.all(24),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                CircularProgressIndicator(
-                                  color: Colors.orangeAccent,
+                              // Space the GPS panel (beside the compass) takes
+                              // below the compass.
+                              SizedBox(height: _gpsHudBand),
+                              // Guided waypoint directions card (full width, below row 1)
+                              _waypointDirectionsHudContent(),
+                              // Shooter / target pick banner (centered, below row 1)
+                              _shotPickBannerContent(),
+                              // Secondary right-side badges (wind, trip, hike, manual loc, legend)
+                              Align(
+                                alignment: Alignment.topRight,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (_windEnabled) ...[
+                                      const SizedBox(height: 6),
+                                      WindPill(
+                                        speedMph: _windSpeedMph,
+                                        bearingDeg: _windBearingDeg,
+                                        manual: _windManual,
+                                        onTap: _openLocationWeatherAtFocus,
+                                      ),
+                                      const SizedBox(height: 6),
+                                    ],
+                                    // Minimized trip HUD (tap → big card again)
+                                    const TripHudPillSlot(),
+                                    // Hike tracking badge (plain hike, no trip session)
+                                    if (hikeActive && tripSession == null) ...[
+                                      Builder(
+                                        builder: (context) {
+                                          final isRecording =
+                                              hikeState is HikeTrackRecording;
+                                          final double dist;
+                                          final int secs;
+                                          final double kcal;
+                                          if (hikeState is HikeTrackRecording) {
+                                            dist = hikeState.distanceMeters;
+                                            secs =
+                                                hikeState.activeDurationSeconds;
+                                            kcal = hikeState.caloriesKcal;
+                                          } else {
+                                            final p =
+                                                hikeState as HikeTrackPaused;
+                                            dist = p.distanceMeters;
+                                            secs = p.activeDurationSeconds;
+                                            kcal = p.caloriesKcal;
+                                          }
+                                          final h = secs ~/ 3600;
+                                          final m = (secs % 3600) ~/ 60;
+                                          final s = secs % 60;
+                                          final timeStr =
+                                              '$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+                                          final distStr = context.units
+                                              .distance(dist);
+                                          final calStr = '${kcal.round()} kcal';
+                                          return GestureDetector(
+                                            // Badge only shows during an active hike;
+                                            // it never had a Pro check, so keep that.
+                                            onTap: () => _handleHikeButtonTap(
+                                              context,
+                                              hikeState,
+                                              isPro: true,
+                                            ),
+                                            child: Container(
+                                              key: const ValueKey(
+                                                'hike-tracking-card',
+                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 6,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: isRecording
+                                                    ? Colors.teal.withAlpha(220)
+                                                    : Colors.amber.withAlpha(
+                                                        220,
+                                                      ),
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    isRecording
+                                                        ? Icons
+                                                              .fiber_manual_record
+                                                        : Icons.pause,
+                                                    color: isRecording
+                                                        ? Colors.redAccent
+                                                        : Colors.black87,
+                                                    size: 12,
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  Flexible(
+                                                    child: Text(
+                                                      '$distStr  •  $timeStr  •  $calStr',
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      maxLines: 1,
+                                                      style: TextStyle(
+                                                        color: isRecording
+                                                            ? Colors.white
+                                                            : Colors.black87,
+                                                        fontSize: 12,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                      const SizedBox(height: 6),
+                                    ],
+                                    // Manual location badge
+                                    if (_locationOverride && !_locationPickMode)
+                                      GestureDetector(
+                                        onTap: _handleMyLocationTap,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.orangeAccent,
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                          ),
+                                          child: const Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.edit_location_alt,
+                                                color: Colors.black87,
+                                                size: 14,
+                                              ),
+                                              SizedBox(width: 4),
+                                              Text(
+                                                'Manual location',
+                                                style: TextStyle(
+                                                  color: Colors.black87,
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    // Setback zone legend
+                                    if (_setbackOverlayEnabled) ...[
+                                      const SizedBox(height: 6),
+                                      _setbackLegend(),
+                                    ],
+                                  ],
                                 ),
-                                SizedBox(height: 12),
-                                Text(
-                                  'Computing solution...',
-                                  style: TextStyle(color: Colors.white70),
-                                ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                        ),
-                      );
-                    }
-                    return const SizedBox.shrink();
-                  },
-                ),
-
-                // Shot errors ("Target too far", "Target too close",
-                // computation failures) show as the dark auto-dismissing
-                // AppNotification toast instead of a static red card, and the
-                // cubit is reset to idle so the toast never sticks and a
-                // repeated out-of-range long press shows it again.
-                BlocListener<SolutionCubit, SolutionState>(
-                  listenWhen: (_, state) => state is SolutionError,
-                  listener: (context, state) {
-                    final message = (state as SolutionError).message;
-                    if (isRangeLimitMessage(message)) {
-                      AppNotification.warning(context, message);
-                    } else {
-                      AppNotification.error(context, message);
-                    }
-                    final cubit = context.read<SolutionCubit>();
-                    // Reset after this emission has reached every listener
-                    // (e.g. the shot-line listener that discards the line).
-                    scheduleMicrotask(() {
-                      if (!cubit.isClosed && cubit.state is SolutionError) {
-                        cubit.clear();
-                      }
-                    });
-                  },
-                  child: const SizedBox.shrink(),
-                ),
-                BlocListener<ShotgunPatternCubit, ShotgunPatternState>(
-                  listenWhen: (_, state) => state is PatternError,
-                  listener: (context, state) {
-                    final message = (state as PatternError).message;
-                    if (isRangeLimitMessage(message)) {
-                      AppNotification.warning(context, message);
-                    } else {
-                      AppNotification.error(context, message);
-                    }
-                    final cubit = context.read<ShotgunPatternCubit>();
-                    scheduleMicrotask(() {
-                      if (!cubit.isClosed && cubit.state is PatternError) {
-                        cubit.clear();
-                      }
-                    });
-                  },
-                  child: const SizedBox.shrink(),
-                ),
-
-                // Solution card (bottom sheet)
-                BlocBuilder<SolutionCubit, SolutionState>(
-                  builder: (context, state) {
-                    if (state is SolutionReady) {
-                      if (state.lineId != null &&
-                          state.calculatorInput != null) {
-                        _lineCalcInputs[state.lineId!] = (
-                          input: state.calculatorInput!,
-                          profileId: state.profileId,
                         );
-                      }
-                      final calcInput =
-                          state.calculatorInput ??
-                          BallisticCalcInput.fromSolutionFallback(
-                            state.solution,
-                          );
-                      return Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        child: _DismissibleSolutionCard(
-                          solution: state.solution,
-                          fromCustomOrigin: state.customOrigin,
-                          elevationAvailable: state.elevationAvailable,
-                          onDismiss: () =>
-                              context.read<SolutionCubit>().clear(),
-                          onDelete: state.lineId != null
-                              ? () => _deleteEntry(state.lineId!)
-                              : null,
-                          onSetShooter: () => _beginPick(
-                            ShotPickMode.shooter,
-                            lineId: state.lineId,
-                          ),
-                          onMoveTarget: state.lineId != null
-                              ? () => _beginPick(
-                                  ShotPickMode.target,
-                                  lineId: state.lineId,
-                                )
-                              : null,
-                          onSwap: state.lineId != null
-                              ? () => _swapShooterAndTarget(state.lineId)
-                              : null,
-                          onUseGps: () => _useGpsOrigin(lineId: state.lineId),
-                          onSaveToSpot: () => unawaited(
-                            _saveMapShotToSpot(
-                              state.solution,
-                              lineId: state.lineId,
-                              profileId: state.profileId,
-                            ),
-                          ),
-                          onOpenCalculator: () => _openBallisticCalculator(
-                            initialInput: calcInput,
-                            initialRifleId: state.profileId,
-                          ),
-                        ),
-                      );
-                    }
-                    return const SizedBox.shrink();
-                  },
-                ),
+                      },
+                    ),
 
-                // Shotgun pattern card (bottom sheet)
-                BlocBuilder<ShotgunPatternCubit, ShotgunPatternState>(
-                  builder: (context, state) {
-                    if (state is PatternReady) {
-                      return Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        child: _DismissiblePatternCard(
-                          result: state.result,
-                          setup: state.setup,
-                          fromCustomOrigin: state.customOrigin,
-                          onDismiss: () =>
-                              context.read<ShotgunPatternCubit>().clear(),
-                          onDelete: state.lineId != null
-                              ? () => _deleteEntry(state.lineId!)
-                              : null,
-                          onSetShooter: () => _beginPick(
-                            ShotPickMode.shooter,
-                            lineId: state.lineId,
-                          ),
-                          onMoveTarget: state.lineId != null
-                              ? () => _beginPick(
-                                  ShotPickMode.target,
-                                  lineId: state.lineId,
-                                )
-                              : null,
-                          onSwap: state.lineId != null
-                              ? () => _swapShooterAndTarget(state.lineId)
-                              : null,
-                          onUseGps: () => _useGpsOrigin(lineId: state.lineId),
+                    // Active GPX route card (between the toolbars)
+                    _gpxRouteCard(),
+
+                    // Elevation exaggeration slider (3D mode only)
+                    // Hidden while the Map Controls menu is expanded so the
+                    // slider never covers the labelled entries.
+                    if (_is3DEnabled && _openMapMenu != _MapMenu.controls)
+                      Positioned(
+                        right: 12,
+                        // 12 pt above the collapsed Map Controls button at the
+                        // bottom-right (the right sidebar buttons were folded
+                        // into that menu).
+                        bottom: exaggerationSliderBottom(
+                          _mapAreaPadding(context),
+                          _sideButtonsHeight,
                         ),
-                      );
-                    }
-                    return const SizedBox.shrink();
-                  },
-                ),
-              ],
+                        child: _exaggerationSlider(),
+                      ),
+
+                    // Solution computing indicator
+                    BlocBuilder<SolutionCubit, SolutionState>(
+                      builder: (context, state) {
+                        if (state is SolutionComputing) {
+                          return const Center(
+                            child: Card(
+                              color: Colors.black87,
+                              child: Padding(
+                                padding: EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    CircularProgressIndicator(
+                                      color: Colors.orangeAccent,
+                                    ),
+                                    SizedBox(height: 12),
+                                    Text(
+                                      'Computing solution...',
+                                      style: TextStyle(color: Colors.white70),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+                        return const SizedBox.shrink();
+                      },
+                    ),
+
+                    // Shot errors ("Target too far", "Target too close",
+                    // computation failures) show as the dark auto-dismissing
+                    // AppNotification toast instead of a static red card, and the
+                    // cubit is reset to idle so the toast never sticks and a
+                    // repeated out-of-range long press shows it again.
+                    BlocListener<SolutionCubit, SolutionState>(
+                      listenWhen: (_, state) => state is SolutionError,
+                      listener: (context, state) {
+                        final message = (state as SolutionError).message;
+                        if (isRangeLimitMessage(message)) {
+                          AppNotification.warning(context, message);
+                        } else {
+                          AppNotification.error(context, message);
+                        }
+                        final cubit = context.read<SolutionCubit>();
+                        // Reset after this emission has reached every listener
+                        // (e.g. the shot-line listener that discards the line).
+                        scheduleMicrotask(() {
+                          if (!cubit.isClosed && cubit.state is SolutionError) {
+                            cubit.clear();
+                          }
+                        });
+                      },
+                      child: const SizedBox.shrink(),
+                    ),
+                    BlocListener<ShotgunPatternCubit, ShotgunPatternState>(
+                      listenWhen: (_, state) => state is PatternError,
+                      listener: (context, state) {
+                        final message = (state as PatternError).message;
+                        if (isRangeLimitMessage(message)) {
+                          AppNotification.warning(context, message);
+                        } else {
+                          AppNotification.error(context, message);
+                        }
+                        final cubit = context.read<ShotgunPatternCubit>();
+                        scheduleMicrotask(() {
+                          if (!cubit.isClosed && cubit.state is PatternError) {
+                            cubit.clear();
+                          }
+                        });
+                      },
+                      child: const SizedBox.shrink(),
+                    ),
+
+                    // Solution card (bottom sheet)
+                    BlocBuilder<SolutionCubit, SolutionState>(
+                      builder: (context, state) {
+                        if (state is SolutionReady) {
+                          if (state.lineId != null &&
+                              state.calculatorInput != null) {
+                            _lineCalcInputs[state.lineId!] = (
+                              input: state.calculatorInput!,
+                              profileId: state.profileId,
+                            );
+                          }
+                          final calcInput =
+                              state.calculatorInput ??
+                              BallisticCalcInput.fromSolutionFallback(
+                                state.solution,
+                              );
+                          return Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: _DismissibleSolutionCard(
+                              solution: state.solution,
+                              fromCustomOrigin: state.customOrigin,
+                              elevationAvailable: state.elevationAvailable,
+                              onDismiss: () =>
+                                  context.read<SolutionCubit>().clear(),
+                              onDelete: state.lineId != null
+                                  ? () => _deleteEntry(state.lineId!)
+                                  : null,
+                              onSetShooter: () => _beginPick(
+                                ShotPickMode.shooter,
+                                lineId: state.lineId,
+                              ),
+                              onMoveTarget: state.lineId != null
+                                  ? () => _beginPick(
+                                      ShotPickMode.target,
+                                      lineId: state.lineId,
+                                    )
+                                  : null,
+                              onSwap: state.lineId != null
+                                  ? () => _swapShooterAndTarget(state.lineId)
+                                  : null,
+                              onUseGps: () =>
+                                  _useGpsOrigin(lineId: state.lineId),
+                              onSaveToSpot: () => unawaited(
+                                _saveMapShotToSpot(
+                                  state.solution,
+                                  lineId: state.lineId,
+                                  profileId: state.profileId,
+                                ),
+                              ),
+                              onOpenCalculator: () => _openBallisticCalculator(
+                                initialInput: calcInput,
+                                initialRifleId: state.profileId,
+                              ),
+                            ),
+                          );
+                        }
+                        return const SizedBox.shrink();
+                      },
+                    ),
+
+                    // Shotgun pattern card (bottom sheet)
+                    BlocBuilder<ShotgunPatternCubit, ShotgunPatternState>(
+                      builder: (context, state) {
+                        if (state is PatternReady) {
+                          return Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: _DismissiblePatternCard(
+                              result: state.result,
+                              setup: state.setup,
+                              fromCustomOrigin: state.customOrigin,
+                              onDismiss: () =>
+                                  context.read<ShotgunPatternCubit>().clear(),
+                              onDelete: state.lineId != null
+                                  ? () => _deleteEntry(state.lineId!)
+                                  : null,
+                              onSetShooter: () => _beginPick(
+                                ShotPickMode.shooter,
+                                lineId: state.lineId,
+                              ),
+                              onMoveTarget: state.lineId != null
+                                  ? () => _beginPick(
+                                      ShotPickMode.target,
+                                      lineId: state.lineId,
+                                    )
+                                  : null,
+                              onSwap: state.lineId != null
+                                  ? () => _swapShooterAndTarget(state.lineId)
+                                  : null,
+                              onUseGps: () =>
+                                  _useGpsOrigin(lineId: state.lineId),
+                            ),
+                          );
+                        }
+                        return const SizedBox.shrink();
+                      },
+                    ),
+                  ],
                 );
               },
             ),
@@ -2871,7 +2929,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           if (_bannerVisible)
             SafeArea(
               top: false,
-              child: widget.debugBannerSlot ??
+              child:
+                  widget.debugBannerSlot ??
                   SizedBox(
                     width: _bannerAd!.size.width.toDouble(),
                     height: _bannerAd!.size.height.toDouble(),
