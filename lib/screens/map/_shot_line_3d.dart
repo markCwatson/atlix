@@ -24,6 +24,8 @@ class _ShotLine3dEntry {
 
   double? shooterGroundM;
   double? targetGroundM;
+  bool shooterFromFallback = false;
+  bool targetFromFallback = false;
 
   /// The flat annotation is currently hidden (replaced by the 3D line).
   bool hidden = false;
@@ -75,28 +77,30 @@ extension _MapScreenShotLine3d on _MapScreenState {
   }
 
   void _untrackAll3dShotLines() {
+    _shotLinesClearGen++;
     // The calculator pick line is not part of the cleared shot lines.
     final keep = _calcPickLine?.id;
     _shotLines3d.removeWhere((id, _) => id != keep);
     if (_is3DEnabled) unawaited(_syncShotLines3d());
   }
 
-  /// Ground elevation in metres: the rendered Mapbox terrain when it is
-  /// available at that point, otherwise the elevation service.
-  Future<double?> _shotLine3dGroundM(double lat, double lon) async {
+  /// True ground elevation from the rendered Mapbox terrain, or null.
+  Future<double?> _shotLine3dMapGroundM(double lat, double lon) async {
     final map = _mapboxMap;
-    if (map != null) {
-      try {
-        final e = await map.getElevation(
-          Point(coordinates: Position(lon, lat)),
-        );
-        final ground = ShotLine3d.trueGroundFromMapQuery(
-          e,
-          _elevationExaggeration,
-        );
-        if (ground != null) return ground;
-      } catch (_) {}
+    if (map == null) return null;
+    try {
+      final exaggeration = _elevationExaggeration;
+      final e = await map.getElevation(
+        Point(coordinates: Position(lon, lat)),
+      );
+      if (exaggeration != _elevationExaggeration) return null;
+      return ShotLine3d.trueGroundFromMapQuery(e, exaggeration);
+    } catch (_) {
+      return null;
     }
+  }
+
+  Future<double?> _shotLine3dServiceGroundM(double lat, double lon) async {
     try {
       return await ElevationService().getElevationMetersOrNull(lat, lon);
     } catch (_) {
@@ -104,20 +108,40 @@ extension _MapScreenShotLine3d on _MapScreenState {
     }
   }
 
+  /// Ground elevation in metres: the rendered Mapbox terrain when it is
+  /// available at that point, otherwise the elevation service.
+  Future<double?> _shotLine3dGroundM(double lat, double lon) async =>
+      await _shotLine3dMapGroundM(lat, lon) ??
+      await _shotLine3dServiceGroundM(lat, lon);
+
   Future<void> _fill3dShotLineElevations(_ShotLine3dEntry e) async {
-    if (e.hasElevation) return;
-    final results = await Future.wait([
-      if (e.shooterGroundM == null)
-        _shotLine3dGroundM(e.sLat, e.sLon)
-      else
-        Future<double?>.value(e.shooterGroundM),
-      if (e.targetGroundM == null)
-        _shotLine3dGroundM(e.tLat, e.tLon)
-      else
-        Future<double?>.value(e.targetGroundM),
-    ]);
-    e.shooterGroundM ??= results[0];
-    e.targetGroundM ??= results[1];
+    Future<void> fill(bool shooter) async {
+      final lat = shooter ? e.sLat : e.tLat;
+      final lon = shooter ? e.sLon : e.tLon;
+      final current = shooter ? e.shooterGroundM : e.targetGroundM;
+      final fallback =
+          shooter ? e.shooterFromFallback : e.targetFromFallback;
+      if (current != null && !fallback) return;
+      final fromMap = await _shotLine3dMapGroundM(lat, lon);
+      var value = current;
+      var isFallback = fallback;
+      if (fromMap != null) {
+        value = fromMap;
+        isFallback = false;
+      } else if (current == null) {
+        value = await _shotLine3dServiceGroundM(lat, lon);
+        isFallback = value != null;
+      }
+      if (shooter) {
+        e.shooterGroundM = value;
+        e.shooterFromFallback = isFallback;
+      } else {
+        e.targetGroundM = value;
+        e.targetFromFallback = isFallback;
+      }
+    }
+
+    await Future.wait([fill(true), fill(false)]);
   }
 
   /// Brings the shot lines in line with the current 2D / 3D state.
@@ -173,6 +197,8 @@ extension _MapScreenShotLine3d on _MapScreenState {
     for (final e in _shotLines3d.values.toList()) {
       await _fill3dShotLineElevations(e);
       if (!_is3DEnabled) return _applyShotLines3d();
+      // Removed while its elevation was being looked up.
+      if (!identical(_shotLines3d[e.line.id], e)) continue;
       final lifted = ShotLine3d.liftIn3d(
         is3D: _is3DEnabled,
         shooterGroundM: e.shooterGroundM,
@@ -300,7 +326,9 @@ extension _MapScreenShotLine3d on _MapScreenState {
   /// available yet (terrain elevation is only known for the visible area).
   void _onShotLine3dMapIdle() {
     if (!_is3DEnabled) return;
-    final missing = _shotLines3d.values.any((e) => !e.hasElevation);
+    final missing = _shotLines3d.values.any(
+      (e) => !e.hasElevation || e.shooterFromFallback || e.targetFromFallback,
+    );
     final spot = _activeHuntingSpot;
     if (missing || (spot != null && spot.visibility.showBallistics)) {
       unawaited(_syncShotLines3d());

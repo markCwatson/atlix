@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 /// Geometry for drawing ballistics / shot lines in the air in 3D.
@@ -112,12 +113,34 @@ class ShotLine3d {
     <Object>['get', 'elevation'],
   ];
 
+  /// One feature per shooter-to-target pair. Repeated shots between the same
+  /// points, or a shot also saved on the open hunting spot, draw as one line.
+  static List<ShotLine3dFeature> unique(Iterable<ShotLine3dFeature> lines) {
+    final seen = <(double, double, double, double)>{};
+    final out = <ShotLine3dFeature>[];
+    for (final l in lines) {
+      if (seen.add((l.sLat, l.sLon, l.tLat, l.tLon))) out.add(l);
+    }
+    return out;
+  }
+
   /// GeoJSON FeatureCollection of elevated shot lines.
   static String featureCollection(Iterable<ShotLine3dFeature> lines) =>
       jsonEncode(<String, Object>{
         'type': 'FeatureCollection',
-        'features': [for (final l in lines) l.toJson()],
+        'features': [for (final l in unique(lines)) l.toJson()],
       });
+}
+
+/// Runs saved-shot restores one at a time, in the order they were requested.
+class ShotLineRestoreQueue {
+  Future<void> _tail = Future<void>.value();
+
+  Future<void> run(Future<void> Function() task) {
+    final result = _tail.then((_) => task());
+    _tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return result;
+  }
 }
 
 /// One shot line drawn in the air in 3D.

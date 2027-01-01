@@ -294,6 +294,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   // ── 3D shot lines (see _shot_line_3d.dart) ────────────────────────
   final Map<String, _ShotLine3dEntry> _shotLines3d = {};
   final Map<String, (double, double)> _spotShotGround3d = {};
+  final ShotLineRestoreQueue _shotLineRestoreQueue = ShotLineRestoreQueue();
+  int _shotLinesClearGen = 0;
   bool _shotLines3dSyncing = false;
   bool _shotLines3dResync = false;
   PointAnnotation? _shooterPin; // pin at the custom shooter point
@@ -1936,8 +1938,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     context.read<ShotgunPatternCubit>().clear();
   }
 
-  Future<void> _loadSavedLines({required String profileId}) async {
-    if (!_activityProfile.showBallistics) return;
+  /// Startup, profile changes and activity changes can all ask to restore
+  /// saved shots. Run those one at a time and never draw a shot that is
+  /// already on the map.
+  Future<void> _loadSavedLines({required String profileId}) =>
+      _shotLineRestoreQueue.run(() => _restoreSavedLines(profileId: profileId));
+
+  Future<void> _restoreSavedLines({required String profileId}) async {
+    if (!mounted || !_activityProfile.showBallistics) return;
+    final gen = _shotLinesClearGen;
     final allLines = await _lineService.loadAll();
     final lines = allLines.where((l) => l.profileId == profileId).toList();
     // Load all profiles so we can look up shotgun setups by ID
@@ -1960,6 +1969,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         saved.targetLon,
       );
       if (exceedsMaxRange(savedRangeYds, savedType)) continue;
+      if (!mounted || gen != _shotLinesClearGen) return;
+      if (_shotLines3d.containsKey(saved.id) ||
+          _annotationGroups.containsKey(saved.id)) {
+        continue;
+      }
 
       // Draw pin at target
       final pin = await _annotationManager?.create(
@@ -1988,6 +2002,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           lineWidth: isShotgun ? 4.0 : 6.0,
         ),
       );
+      if (!mounted || gen != _shotLinesClearGen) {
+        if (line != null) await _lineManager?.delete(line);
+        if (pin != null) await _annotationManager?.delete(pin);
+        return;
+      }
       _track3dShotLine(
         line,
         sLat: saved.shooterLat,
@@ -2030,6 +2049,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         ),
       );
       if (labelAnnotation == null) continue;
+      if (!mounted || gen != _shotLinesClearGen) {
+        _shotLines3d.remove(line.id);
+        await _lineManager?.delete(line);
+        if (pin != null) await _annotationManager?.delete(pin);
+        await _labelManager?.delete(labelAnnotation);
+        if (mounted) unawaited(_syncShotLines3d());
+        return;
+      }
 
       _annotationGroups[line.id] = _AnnotationGroup(
         line: line,

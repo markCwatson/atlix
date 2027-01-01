@@ -169,4 +169,66 @@ void main() {
       expect(ShotLine3d.trueGroundFromMapQuery(40.0, 0), 40.0);
     });
   });
+
+  group('Restoring saved shots', () {
+    ShotLine3dFeature shot(double targetLat, double targetGroundM) =>
+        ShotLine3dFeature(
+          sLat: 45.738,
+          sLon: -63.5605,
+          tLat: targetLat,
+          tLon: -63.552,
+          elevations: ShotLine3d.lineOfSightElevations(
+            shooterGroundM: 35,
+            targetGroundM: targetGroundM,
+          ),
+          color: '#f44336',
+          width: 8,
+        );
+
+    test('repeated features for the same endpoints draw only once', () {
+      final data = ShotLine3d.featureCollection([
+        shot(45.738, 41),
+        shot(45.738, 37.5),
+        shot(45.739, 40),
+        shot(45.738, 37.5),
+      ]);
+      final features =
+          (jsonDecode(data) as Map<String, dynamic>)['features'] as List;
+      expect(features.length, 2);
+      expect(features[0]['properties']['elevation'], [36.5, 41.0]);
+      expect(features[1]['geometry']['coordinates'].last, [-63.552, 45.739]);
+    });
+
+    test('concurrent restore requests run one after another', () async {
+      final queue = ShotLineRestoreQueue();
+      var running = 0;
+      var maxRunning = 0;
+      final order = <int>[];
+
+      Future<void> restore(int n) async {
+        running++;
+        if (running > maxRunning) maxRunning = running;
+        await Future<void>.delayed(Duration.zero);
+        order.add(n);
+        running--;
+      }
+
+      await Future.wait([
+        queue.run(() => restore(1)),
+        queue.run(() => restore(2)),
+        queue.run(() => restore(3)),
+      ]);
+      expect(maxRunning, 1);
+      expect(order, [1, 2, 3]);
+    });
+
+    test('a failed restore does not block the next one', () async {
+      final queue = ShotLineRestoreQueue();
+      final failed = queue.run(() async => throw StateError('failed'));
+      await expectLater(failed, throwsStateError);
+      var ran = false;
+      await queue.run(() async => ran = true);
+      expect(ran, isTrue);
+    });
+  });
 }
