@@ -1598,6 +1598,7 @@ def stream_arcgis_rest_to_pmtiles(
         oid_field=oid_field,
         valid_bbox=valid_bbox,
         page_size=page_size,
+        dedupe_geometries=dedupe_geometries,
     )
 
 
@@ -1672,6 +1673,7 @@ def _stream_arcgis_pages(
     cleanup_seq: bool,
     oid_field: str,
     valid_bbox: tuple[float, float, float, float] | None,
+    dedupe_geometries: bool = False,
 ) -> list[dict[str, Any]]:
     chunks: dict[str, dict[str, Any]] = {
         cid: {
@@ -1732,6 +1734,8 @@ def _stream_arcgis_pages(
                             continue
                         raw_p = feat.get("properties") or {}
                         props = normalize_fn(raw_p)
+                        if props is None:
+                            continue
                         props["region"] = region
                         mid_lon = (bb[0] + bb[2]) / 2.0
                         mid_lat = (bb[1] + bb[3]) / 2.0
@@ -3901,7 +3905,7 @@ def build_prince_edward_island(
         if not pid:
             return None
         out: dict = {"pid": pid}
-        area_sqm = props.get("Shape_Area") or props.get("SHAPE.AREA")
+        area_sqm = props.get("Shape.STArea()") or props.get("Shape_Area") or props.get("SHAPE.AREA")
         if area_sqm is not None:
             try:
                 sqm = float(area_sqm)
@@ -3914,7 +3918,7 @@ def build_prince_edward_island(
     return stream_arcgis_rest_to_pmtiles(
         region="ca-pe",
         query_url=PE_PARCELS_QUERY_URL,
-        out_fields="PID,Shape_Area",
+        out_fields="PID,Shape.STArea()",
         chunk_names={"ca-pe": "Prince Edward Island"},
         chunk_fn=lambda lon, lat: "ca-pe",
         normalize_fn=normalize,

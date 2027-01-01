@@ -103,9 +103,16 @@ extension _MapScreenParcelOverlay on _MapScreenState {
   Future<void> _ensureLiveParcelLayersForPoint(double lat, double lon) async {
     final map = _mapboxMap;
     if (map == null || !_parcelOverlayEnabled) return;
-    final want = LiveLandLayers.propertyLineSourcesForPoint(lat, lon);
+    // Live government rasters are only a fallback: skip (and remove) a live
+    // source once an offline parcel pack covering this point is installed.
+    final offlineRegions = _installedParcelRegionsAt(lat, lon);
+    final want = [
+      for (final s in LiveLandLayers.propertyLineSourcesForPoint(lat, lon))
+        if (s.region == null || !offlineRegions.contains(s.region!.regionTag))
+          s,
+    ];
     final wantIds = {for (final s in want) s.id};
-    // Remove live parcel layers for other regions.
+    // Remove live parcel layers for other regions or covered by offline packs.
     for (final existingId in _liveParcelSourceIds.toList()) {
       if (!wantIds.contains(existingId)) {
         await _removeSingleLiveSource(map.style, existingId);
@@ -144,6 +151,21 @@ extension _MapScreenParcelOverlay on _MapScreenState {
         debugPrint('[ParcelOverlay] live source ${src.id} failed: $e');
       }
     }
+  }
+
+  /// Region tags (e.g. 'ca-ns') of installed offline parcel packs whose
+  /// bounds contain [lat]/[lon].
+  Set<String> _installedParcelRegionsAt(double lat, double lon) {
+    final out = <String>{};
+    for (final pack in ParcelPackService.instance.installed) {
+      if (!_parcelPackIds.contains(pack.id)) continue;
+      final b = pack.archive.header.bounds;
+      if (b.length < 4) continue;
+      if (lon < b[0] || lon > b[2] || lat < b[1] || lat > b[3]) continue;
+      final parts = pack.id.split('-');
+      if (parts.length >= 2) out.add('${parts[0]}-${parts[1]}');
+    }
+    return out;
   }
 
   Future<void> _removeLiveParcelLayers() async {
@@ -185,12 +207,19 @@ extension _MapScreenParcelOverlay on _MapScreenState {
 
     final liveSources = LiveLandLayers.propertyLineSourcesForPoint(lat, lon);
     final hasLiveCoverage = liveSources.isNotEmpty;
-    // Always reconcile so live layers from a previous province are removed
-    // once the map centre leaves that province's live coverage.
-    await _ensureLiveParcelLayersForPoint(lat, lon);
 
     final svc = ParcelPackService.instance;
     final res = await svc.ensurePacksForPoint(lat, lon);
+    if (!mounted || !_parcelOverlayEnabled) return;
+    for (final pack in res.packs) {
+      await _addParcelPackLayer(pack);
+    }
+    if (!mounted || !_parcelOverlayEnabled) return;
+
+    // Always reconcile so live layers from a previous province are removed
+    // once the map centre leaves that province's live coverage, and so the
+    // live fallback turns off once the offline pack for this area is shown.
+    await _ensureLiveParcelLayersForPoint(lat, lon);
     if (!mounted || !_parcelOverlayEnabled) return;
 
     if (res.result == LandEnsureResult.offline && !svc.offlineNoticeShown) {
@@ -211,9 +240,6 @@ extension _MapScreenParcelOverlay on _MapScreenState {
         'No property line data published for this area yet.',
         duration: const Duration(seconds: 4),
       );
-    }
-    for (final pack in res.packs) {
-      await _addParcelPackLayer(pack);
     }
   }
 
