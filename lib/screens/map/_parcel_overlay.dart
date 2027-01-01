@@ -185,9 +185,9 @@ extension _MapScreenParcelOverlay on _MapScreenState {
 
     final liveSources = LiveLandLayers.propertyLineSourcesForPoint(lat, lon);
     final hasLiveCoverage = liveSources.isNotEmpty;
-    if (hasLiveCoverage) {
-      await _ensureLiveParcelLayersForPoint(lat, lon);
-    }
+    // Always reconcile so live layers from a previous province are removed
+    // once the map centre leaves that province's live coverage.
+    await _ensureLiveParcelLayersForPoint(lat, lon);
 
     final svc = ParcelPackService.instance;
     final res = await svc.ensurePacksForPoint(lat, lon);
@@ -254,8 +254,7 @@ extension _MapScreenParcelOverlay on _MapScreenState {
     final layerIds = _parcelFillLayerIds;
     if (layerIds.isEmpty) {
       if (_liveParcelSourceIds.isNotEmpty) {
-        await _inspectLiveParcelAt(lat, lon);
-        return true;
+        return _inspectLiveParcelAt(lat, lon, quiet: true);
       }
       return false;
     }
@@ -285,38 +284,49 @@ extension _MapScreenParcelOverlay on _MapScreenState {
       debugPrint('[ParcelOverlay] queryRenderedFeatures failed: $e');
     }
     if (_liveParcelSourceIds.isNotEmpty) {
-      await _inspectLiveParcelAt(lat, lon);
-      return true;
+      return _inspectLiveParcelAt(lat, lon, quiet: true);
     }
     return false;
   }
 
   /// Queries live provincial ArcGIS parcel & Crown land services at [lat]/[lon]
   /// and opens [ParcelInfoSheet] with the result.
-  Future<void> _inspectLiveParcelAt(double lat, double lon) async {
-    if (!mounted) return;
-    AppNotification.info(
-      context,
-      'Looking up parcel & land info...',
-      duration: const Duration(seconds: 2),
-    );
-    final res = await LiveLandIdentifyService.instance.identifyAt(lat, lon);
-    if (!mounted) return;
-    if (res.errorMessage != null) {
+  /// Returns true when the parcel info sheet was opened.
+  Future<bool> _inspectLiveParcelAt(
+    double lat,
+    double lon, {
+    bool quiet = false,
+  }) async {
+    if (!mounted) return false;
+    if (!quiet) {
       AppNotification.info(
         context,
-        res.errorMessage!,
-        duration: const Duration(seconds: 4),
+        'Looking up parcel & land info...',
+        duration: const Duration(seconds: 2),
       );
-      return;
+    }
+    final res = await LiveLandIdentifyService.instance.identifyAt(lat, lon);
+    if (!mounted) return false;
+    if (res.errorMessage != null) {
+      // A plain map tap falls through to the usual tap action instead.
+      if (!quiet) {
+        AppNotification.info(
+          context,
+          res.errorMessage!,
+          duration: const Duration(seconds: 4),
+        );
+      }
+      return false;
     }
     if (!res.hasHit) {
-      AppNotification.info(
-        context,
-        'No parcel found at this spot (it may be on a road, water, or outside coverage).',
-        duration: const Duration(seconds: 3),
-      );
-      return;
+      if (!quiet) {
+        AppNotification.info(
+          context,
+          'No parcel found at this spot (it may be on a road, water, or outside coverage).',
+          duration: const Duration(seconds: 3),
+        );
+      }
+      return false;
     }
     final info = ParcelFeatureInfo(
       pid: res.pid,
@@ -330,6 +340,7 @@ extension _MapScreenParcelOverlay on _MapScreenState {
       updatedDate: res.updatedDate,
     );
     _showParcelInfoSheet(info, lat: lat, lon: lon);
+    return true;
   }
 
   void _showParcelInfoSheet(

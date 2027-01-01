@@ -198,5 +198,111 @@ void main() {
       final errRes = await failingSvc.identifyAt(44.6500, -63.6000);
       expect(errRes.errorMessage, contains('internet connection'));
     });
+
+    test('Yukon identify picks the surveyed parcel, not QUAD/GROUP admin areas', () {
+      final parcelJson = {
+        'results': [
+          {
+            'layerId': 22,
+            'layerName': 'Communities and Subdivisions - Surveyed',
+            'attributes': {'ENGLISH_NAME': 'QUAD 105D/11', 'ADMIN_AREA_TYPE': 'QUAD'},
+            'geometry': {'rings': [[[-135.0, 60.5], [-134.0, 60.5], [-134.0, 61.0], [-135.0, 60.5]]]},
+          },
+          {
+            'layerId': 23,
+            'layerName': 'Legal Survey Annotation',
+            'attributes': {'TEXTSTRING': '10'},
+          },
+          {
+            'layerId': 27,
+            'layerName': 'Land Parcels Polygon - Surveyed',
+            'attributes': {'PARCEL_ID_NUMBER': '8010458', 'GEOMETRY.AREA': '464.5'},
+            'geometry': {'rings': [[[-135.0570, 60.7210], [-135.0567, 60.7210], [-135.0567, 60.7212], [-135.0570, 60.7212], [-135.0570, 60.7210]]]},
+          },
+        ],
+      };
+      final res = LiveLandIdentifyService.parseIdentifyResponses(
+        region: LiveLandRegion.yt,
+        parcelJson: parcelJson,
+      );
+      expect(res.hasHit, isTrue);
+      expect(res.pid, '8010458');
+      expect(res.acres!, lessThan(1.0));
+    });
+
+    test('Yukon admin areas alone are not reported as a parcel', () {
+      final res = LiveLandIdentifyService.parseIdentifyResponses(
+        region: LiveLandRegion.yt,
+        parcelJson: {
+          'results': [
+            {
+              'layerId': 22,
+              'layerName': 'Communities and Subdivisions - Surveyed',
+              'attributes': {'ENGLISH_NAME': 'GROUP 5'},
+              'geometry': {'rings': [[[-135.0, 60.5], [-134.0, 60.5], [-134.0, 61.0], [-135.0, 60.5]]]},
+            },
+          ],
+        },
+      );
+      expect(res.hasHit, isFalse);
+    });
+
+    test('Alberta ATS identify prefers the legal subdivision over section/township', () {
+      Map<String, Object?> layer(int id, String name, String? pid) => {
+        'layerId': id,
+        'layerName': name,
+        'attributes': {'PID': ?pid},
+      };
+      final res = LiveLandIdentifyService.parseIdentifyResponses(
+        region: LiveLandRegion.ab,
+        parcelJson: {
+          'results': [
+            layer(2, 'ATS Section with Road Allowance Label Above Hydro', '501024160'),
+            layer(7, 'ATS Township Index Outline 1', '501024'),
+            layer(19, 'ATS Quarter Section with Road Allowance Outline', '50102416500'),
+            layer(20, 'ATS Legal Subdivision with Road Allowance Outline', '50102416080'),
+          ],
+        },
+      );
+      expect(res.pid, '50102416080');
+    });
+
+    test('supportsRegion is true only where a live lookup exists', () {
+      expect(LiveLandIdentifyService.supportsRegion(LiveLandRegion.ns), isTrue);
+      expect(LiveLandIdentifyService.supportsRegion(LiveLandRegion.pe), isTrue);
+      expect(LiveLandIdentifyService.supportsRegion(LiveLandRegion.ab), isTrue);
+      expect(LiveLandIdentifyService.supportsRegion(LiveLandRegion.yt), isTrue);
+      expect(LiveLandIdentifyService.supportsRegion(LiveLandRegion.on), isFalse);
+      expect(LiveLandIdentifyService.supportsRegion(LiveLandRegion.other), isFalse);
+    });
+
+    test('ring area subtracts holes and sums multi-part parcels', () {
+      List<List<double>> square(double lon, double lat, double d, bool cw) {
+        final pts = <List<double>>[
+          [lon, lat],
+          [lon, lat + d],
+          [lon + d, lat + d],
+          [lon + d, lat],
+          [lon, lat],
+        ];
+        return cw ? pts : pts.reversed.toList();
+      }
+      final outer = square(-63.60, 44.65, 0.009, true);
+      final hole = square(-63.597, 44.653, 0.003, false);
+      final second = square(-63.50, 44.65, 0.009, true);
+      final aOuter = LiveLandIdentifyService.computeRingsAreaSqMeters([outer])!;
+      final aHole = LiveLandIdentifyService.computeRingsAreaSqMeters([outer, hole])!;
+      final aHoleFirst = LiveLandIdentifyService.computeRingsAreaSqMeters([hole, outer])!;
+      final aMulti = LiveLandIdentifyService.computeRingsAreaSqMeters([outer, second])!;
+      expect(aOuter, greaterThan(600000));
+      expect(aHole, lessThan(aOuter));
+      expect(aHole, greaterThan(aOuter * 0.8));
+      expect(aHoleFirst, closeTo(aHole, 1.0));
+      expect(aMulti, closeTo(2 * aOuter, 1.0));
+      final ccw = LiveLandIdentifyService.computeRingsAreaSqMeters([
+        square(-63.60, 44.65, 0.009, false),
+      ])!;
+      expect(ccw, closeTo(aOuter, 1.0));
+    });
   });
 }

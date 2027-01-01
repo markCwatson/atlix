@@ -744,6 +744,11 @@ class LiveLandIdentifyService {
   static const int _maxCacheEntries = 64;
   static const Duration _requestTimeout = Duration(seconds: 10);
 
+  /// Regions where [identifyAt] has a live parcel or Crown land service.
+  static bool supportsRegion(LiveLandRegion region) =>
+      LiveLandLayers.propertyLineSources.any((s) => s.region == region) ||
+      region == LiveLandRegion.ns;
+
   @visibleForTesting
   void clearCache() => _cache.clear();
 
@@ -785,18 +790,17 @@ class LiveLandIdentifyService {
 
     final parcelSources = LiveLandLayers.propertyLineSourcesForPoint(lat, lon);
     final parcelSource = parcelSources.isNotEmpty ? parcelSources.first : null;
-    final String? crownServiceUrl = switch (region) {
-      LiveLandRegion.ns => LiveLandLayers.nsCrownService,
-      _ => null,
-    };
-
-    if (parcelSource == null && crownServiceUrl == null) {
+    if (!supportsRegion(region)) {
       return LiveParcelIdentifyResult(
         region: region,
         errorMessage:
             'No live parcel lookup service is available for ${region.displayName}.',
       );
     }
+    final String? crownServiceUrl = switch (region) {
+      LiveLandRegion.ns => LiveLandLayers.nsCrownService,
+      _ => null,
+    };
 
     try {
       final futures = <Future<Map<String, dynamic>?>>[
@@ -895,20 +899,37 @@ class LiveLandIdentifyService {
       final results = parcelJson['results'];
       if (results is List && results.isNotEmpty) {
         Map? chosen;
+        int chosenRank = 1 << 20;
+        Map? fallback;
         for (final item in results) {
           if (item is! Map) continue;
           final attrs = item['attributes'];
           if (attrs is! Map) continue;
+          final geom = item['geometry'];
+          final isPolygon = geom is Map && geom['rings'] is List;
           final candidatePid = _extractPid(attrs);
-          if (candidatePid == null) continue;
-          final srcId = attrs['SOURCE_ID']?.toString().toUpperCase() ?? '';
-          if (srcId != 'ROAD_SEG') {
-            chosen = item;
-            break;
+          if (candidatePid == null) {
+            // Only polygon features without an id may stand in (never lines,
+            // annotation or survey-admin areas such as Yukon QUAD/GROUP).
+            if (fallback == null &&
+                isPolygon &&
+                !_isNonParcelLayer(item['layerName']?.toString())) {
+              fallback = item;
+            }
+            continue;
           }
-          chosen ??= item;
+          final srcId = attrs['SOURCE_ID']?.toString().toUpperCase() ?? '';
+          if (srcId == 'ROAD_SEG') {
+            fallback ??= item;
+            continue;
+          }
+          final rank = _parcelLayerRank(item['layerName']?.toString());
+          if (rank < chosenRank) {
+            chosen = item;
+            chosenRank = rank;
+          }
         }
-        chosen ??= results.first is Map ? results.first as Map : null;
+        chosen ??= fallback;
 
         if (chosen != null) {
           final attrs = chosen['attributes'] is Map
@@ -963,10 +984,31 @@ class LiveLandIdentifyService {
       'pid',
       'PIN',
       'PARCEL_ID',
+      'PARCEL_ID_NUMBER',
       'PARCEL_NO',
       'LOT_NO',
       'ATS_LABEL',
     ]);
+  }
+
+  static bool _isNonParcelLayer(String? layerName) {
+    final n = (layerName ?? '').toLowerCase();
+    return n.contains('annotation') ||
+        n.contains('communities and subdivisions') ||
+        n.contains(' line');
+  }
+
+  /// Lower is better: prefer the most detailed parcel polygon when a service
+  /// returns several overlapping grid/parcel layers (e.g. Alberta ATS legal
+  /// subdivisions over sections over townships).
+  static int _parcelLayerRank(String? layerName) {
+    final n = (layerName ?? '').toLowerCase();
+    if (n.contains('legal subdivision')) return 0;
+    if (n.contains('quarter section')) return 1;
+    if (n.contains('parcel')) return 2;
+    if (n.contains('section')) return 3;
+    if (n.contains('township')) return 5;
+    return 4;
   }
 
   static String? _firstNonEmpty(Map attrs, List<String> keys) {
@@ -997,21 +1039,25 @@ class LiveLandIdentifyService {
   /// Computes spherical polygon area (m2) for Esri JSON rings in WGS84.
   static double? computeRingsAreaSqMeters(List rings) {
     if (rings.isEmpty) return null;
-    double total = 0.0;
-    for (int i = 0; i < rings.length; i++) {
-      final ring = rings[i];
+    // Esri JSON: outer rings are clockwise, holes counter-clockwise. Use the
+    // signed area so holes are subtracted and multi-part parcels are summed,
+    // independent of ring order.
+    final signed = <double>[];
+    for (final ring in rings) {
       if (ring is! List || ring.length < 3) continue;
-      final area = _ringAreaSqMeters(ring);
-      if (i == 0) {
-        total += area;
-      } else {
-        total -= area;
-      }
+      signed.add(_ringSignedAreaSqMeters(ring));
+    }
+    if (signed.isEmpty) return null;
+    double total = signed.fold(0.0, (a, b) => a + b);
+    if (!signed.any((a) => a > 0)) {
+      // No clockwise outer ring (unexpected orientation): use magnitudes.
+      total = signed.fold(0.0, (a, b) => a + b.abs());
     }
     return total > 0 ? total : null;
   }
 
-  static double _ringAreaSqMeters(List ring) {
+  /// Positive for clockwise rings in lon/lat (Esri outer-ring orientation).
+  static double _ringSignedAreaSqMeters(List ring) {
     const earthRadius = 6378137.0;
     const degToRad = math.pi / 180.0;
     double sum = 0.0;
@@ -1028,6 +1074,6 @@ class LiveLandIdentifyService {
       final lat2 = (p2[1] as num).toDouble() * degToRad;
       sum += (lon2 - lon1) * (2.0 + math.sin(lat1) + math.sin(lat2));
     }
-    return (sum.abs() * earthRadius * earthRadius) / 2.0;
+    return (sum * earthRadius * earthRadius) / 2.0;
   }
 }

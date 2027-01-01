@@ -579,15 +579,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     unawaited(_restoreContourPreference());
     unawaited(_restoreTerrainOverlayPreferences());
     unawaited(_restoreRadarPreference());
-    if (_waybackOverlayEnabled) unawaited(_applyWaybackLayer());
-    if (_landOverlayEnabled) {
-      _livePublicLandSourceIds.clear();
-      unawaited(_ensureLandForView());
-    }
-    if (_parcelOverlayEnabled) {
-      _liveParcelSourceIds.clear();
-      unawaited(_ensureParcelsForView());
-    }
     _resolveInitialCamera();
     _initLocation();
     _initSharedWaypointLinks();
@@ -1087,6 +1078,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     unawaited(_restoreContourPreference());
     unawaited(_restoreTerrainOverlayPreferences());
     unawaited(_restoreRadarPreference());
+    // Style (re)loads drop the live land/parcel rasters and Wayback imagery.
+    if (_waybackOverlayEnabled) unawaited(_applyWaybackLayer());
+    if (_landOverlayEnabled) {
+      _livePublicLandSourceIds.clear();
+      unawaited(_ensureLandForView());
+    }
+    if (_parcelOverlayEnabled) {
+      _liveParcelSourceIds.clear();
+      unawaited(_ensureParcelsForView());
+    }
     // Style (re)loads drop the saved-route and route-edit layers too.
     unawaited(_restoreRouteEditAfterStyleReload());
     // Style (re)loads drop the shown saved hike layers too.
@@ -1579,7 +1580,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Land or Property Lines on: offer Parcel & Land Info alongside the
     // usual long-press action.
     if ((_parcelOverlayEnabled || _landOverlayEnabled) &&
-        LiveLandLayers.regionForPoint(lat, lon).isCanada) {
+        LiveLandIdentifyService.supportsRegion(
+          LiveLandLayers.regionForPoint(lat, lon),
+        )) {
       await _showLandLongPressActions(lat, lon);
       return;
     }
@@ -1765,7 +1768,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   ) {
     if (_campingOverlayEnabled ||
         (_trailOverlayEnabled && _trailPackIds.isNotEmpty) ||
-        (_parcelOverlayEnabled && _parcelPackIds.isNotEmpty) ||
+        (_parcelOverlayEnabled &&
+            (_parcelPackIds.isNotEmpty || _liveParcelSourceIds.isNotEmpty)) ||
         (_huntingUnitOverlayEnabled && _huntingUnitPackIds.isNotEmpty)) {
       unawaited(() async {
         if (_campingOverlayEnabled) {
@@ -1774,7 +1778,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         if (_trailOverlayEnabled && _trailPackIds.isNotEmpty) {
           if (await _tryInspectTrail(gesture, lat, lon)) return;
         }
-        if (_parcelOverlayEnabled && _parcelPackIds.isNotEmpty) {
+        if (_parcelOverlayEnabled &&
+            (_parcelPackIds.isNotEmpty || _liveParcelSourceIds.isNotEmpty)) {
           if (await _tryInspectParcel(gesture, lat, lon)) return;
         }
         if (_huntingUnitOverlayEnabled && _huntingUnitPackIds.isNotEmpty) {
