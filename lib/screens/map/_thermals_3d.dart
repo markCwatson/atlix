@@ -73,6 +73,9 @@ extension _MapScreenThermals3D on _MapScreenState {
     final thermalsWanted = plan.thermals;
     final windWanted = plan.wind;
     try {
+      if (thermalsWanted || windWanted) {
+        await _refreshDrapedVisibleGround(map);
+      }
       if (thermalsWanted) {
         await _ensureThermal3dLayers(style);
         await _pushThermal3dData(style);
@@ -236,7 +239,12 @@ extension _MapScreenThermals3D on _MapScreenState {
     if (arrows) {
       data = _thermal3dFlow.arrowsGeoJson(field, cam.zoom);
     } else {
-      final count = LowPowerPrefs.instance.enabled ? 420 : 900;
+      final base = LowPowerPrefs.instance.enabled ? 420 : 900;
+      final count = drapedParticleCount(
+        baseCount: base,
+        areaRatio: _drapedVisibleAreaRatio,
+        maxCount: LowPowerPrefs.instance.enabled ? 800 : 1500,
+      );
       _thermal3dFlow.reconcile(field, count);
       data = _thermal3dFlow.flowGeoJson(
         field,
@@ -292,7 +300,14 @@ extension _MapScreenThermals3D on _MapScreenState {
     if (field == null) return;
     final cam = _thermalCamera.value;
     if (resetBounds) _updateDrapedWindBounds();
-    _wind3dFlow.ensure(LowPowerPrefs.instance.enabled ? 260 : 520);
+    final windBase = LowPowerPrefs.instance.enabled ? 260 : 520;
+    _wind3dFlow.ensure(
+      drapedParticleCount(
+        baseCount: windBase,
+        areaRatio: _drapedVisibleAreaRatio,
+        maxCount: LowPowerPrefs.instance.enabled ? 500 : 1000,
+      ),
+    );
     final w = field.getWind(cam.centerLat, cam.centerLon);
     final data = _wind3dFlow.geoJson(
       zoom: cam.zoom,
@@ -396,5 +411,53 @@ extension _MapScreenThermals3D on _MapScreenState {
   /// Style reloads drop custom sources and layers: re-add them if needed.
   void _restoreDrapedFlowAfterStyleLoad() {
     if (_drapedFlowActive) unawaited(_syncDrapedFlowLayers());
+  }
+
+  /// Visible ground rectangle (normalized Mercator) and its area relative
+  /// to the flat viewport, from the map's own camera bounds so pitch and
+  /// terrain are accounted for.
+  Future<void> _refreshDrapedVisibleGround(MapboxMap map) async {
+    try {
+      final cam = await map.getCameraState();
+      final vb = await map.coordinateBoundsForCamera(
+        CameraOptions(
+          center: cam.center,
+          zoom: cam.zoom,
+          bearing: cam.bearing,
+          pitch: cam.pitch,
+          padding: cam.padding,
+        ),
+      );
+      final sw = vb.southwest.coordinates;
+      final ne = vb.northeast.coordinates;
+      final x0 = lonToMercatorX(sw.lng.toDouble());
+      final x1 = lonToMercatorX(ne.lng.toDouble());
+      final y0 = latToMercatorY(ne.lat.toDouble());
+      final y1 = latToMercatorY(sw.lat.toDouble());
+      if (![x0, x1, y0, y1].every((v) => v.isFinite)) return;
+      _thermal3dFlow.setSpawnBounds(x0, x1, y0, y1);
+      final size = mounted
+          ? (MediaQuery.maybeOf(context)?.size ?? const Size(390, 844))
+          : const Size(390, 844);
+      final flatArea =
+          (size.width / _thermalCamera.value.worldPx) *
+          (size.height / _thermalCamera.value.worldPx);
+      final visArea = (x1 - x0).abs() * (y1 - y0).abs();
+      _drapedVisibleAreaRatio = flatArea > 0 ? visArea / flatArea : 1.0;
+      // Wind particles live in the visible ground too.
+      final scale = thermalCoverageScale(cam.pitch, _is3DEnabled);
+      final wp = _thermalCamera.value.worldPx;
+      final halfW = size.width / 2 / wp * scale;
+      final halfH = size.height / 2 / wp * scale;
+      final c = _thermalCamera.value;
+      _wind3dFlow.setBounds(
+        math.max(c.centerMx - halfW, math.min(x0, x1)).clamp(0.0, 1.0),
+        math.min(c.centerMx + halfW, math.max(x0, x1)).clamp(0.0, 1.0),
+        math.max(c.centerMy - halfH, math.min(y0, y1)).clamp(0.0, 1.0),
+        math.min(c.centerMy + halfH, math.max(y0, y1)).clamp(0.0, 1.0),
+      );
+    } catch (e) {
+      debugPrint('[Thermals3D] visible bounds failed: $e');
+    }
   }
 }

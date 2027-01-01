@@ -270,4 +270,59 @@ void main() {
       );
     });
   });
+
+  group('draped flow density over the visible ground', () {
+    test('particle count scales with visible ground area and caps at 1500', () {
+      expect(drapedParticleCount(baseCount: 900, areaRatio: 1.0), 900);
+      expect(drapedParticleCount(baseCount: 900, areaRatio: 0.5), 900);
+      expect(drapedParticleCount(baseCount: 900, areaRatio: 1.4), 1260);
+      expect(drapedParticleCount(baseCount: 900, areaRatio: 6.0), 1500);
+      expect(
+        drapedParticleCount(baseCount: 900, areaRatio: double.nan),
+        900,
+      );
+      expect(
+        drapedParticleCount(baseCount: 420, areaRatio: 9, maxCount: 800),
+        800,
+      );
+    });
+
+    test('particles spawn and stay inside the visible ground bounds', () {
+      final f = _field();
+      final b = DrapedFlowBuilder();
+      // Visible ground is the middle quarter of the expanded field.
+      final w = f.maxMx - f.minMx;
+      final h = f.maxMy - f.minMy;
+      final vx0 = f.minMx + w * 0.4;
+      final vx1 = f.minMx + w * 0.6;
+      final vy0 = f.minMy + h * 0.4;
+      final vy1 = f.minMy + h * 0.6;
+      b.setSpawnBounds(vx0, vx1, vy0, vy1);
+      b.reconcile(f, 300);
+      final r = b.spawnRect(f);
+      expect(r[0], greaterThan(f.minMx));
+      expect(r[1], lessThan(f.maxMx));
+      for (final p in b.particles) {
+        expect(p.mx, inInclusiveRange(r[0], r[1]));
+        expect(p.my, inInclusiveRange(r[2], r[3]));
+      }
+      for (int i = 0; i < 80; i++) {
+        b.step(f, 0.1, 14);
+      }
+      var inside = 0;
+      for (final p in b.particles) {
+        if (p.mx >= r[0] - 1e-9 &&
+            p.mx <= r[1] + 1e-9 &&
+            p.my >= r[2] - 1e-9 &&
+            p.my <= r[3] + 1e-9) {
+          inside++;
+        }
+      }
+      expect(inside, b.particles.length);
+
+      // Without visible bounds, particles use the whole field again.
+      b.setSpawnBounds(null, null, null, null);
+      expect(b.spawnRect(f), [f.minMx, f.maxMx, f.minMy, f.maxMy]);
+    });
+  });
 }

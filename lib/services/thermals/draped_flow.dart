@@ -38,6 +38,20 @@ double thermalCoverageScale(double pitchDeg, bool terrain3d) {
   return (1.0 + (p / 60.0) * 1.4).clamp(1.0, 2.4);
 }
 
+/// Particle count for draped flow so the density on screen stays roughly
+/// constant when the pitched view (or a zoom-out) shows more ground.
+/// [areaRatio] is the visible ground area divided by the flat viewport
+/// area, both in normalized Mercator. Capped at [maxCount].
+int drapedParticleCount({
+  required int baseCount,
+  required double areaRatio,
+  int maxCount = 1500,
+}) {
+  if (!areaRatio.isFinite || areaRatio <= 1.0) return baseCount;
+  final n = (baseCount * math.sqrt(areaRatio) * math.sqrt(areaRatio)).round();
+  return n.clamp(baseCount, math.max(baseCount, maxCount));
+}
+
 /// Colour bucket of a draped streak or arrow.
 enum DrapedFlowKind { rising, falling, switching, wind }
 
@@ -91,14 +105,61 @@ class DrapedFlowBuilder {
     return (f.centerSample?.windDominates ?? false) ? 0.45 : 0.28;
   }
 
+  /// Ground area (normalized Mercator) where particles live. The thermal
+  /// field is computed with a margin and, when pitched, expanded well past
+  /// the flat viewport, so seeding over the whole field spreads particles
+  /// off screen and thins the visible streaks. Null means the whole field.
+  double? _sMinMx, _sMaxMx, _sMinMy, _sMaxMy;
+
+  /// Visible ground bounds in normalized Mercator (any corner order).
+  /// Pass null to fall back to the whole field.
+  void setSpawnBounds(double? a, double? b, double? c, double? d) {
+    if (a == null || b == null || c == null || d == null) {
+      _sMinMx = _sMaxMx = _sMinMy = _sMaxMy = null;
+      return;
+    }
+    _sMinMx = math.min(a, b);
+    _sMaxMx = math.max(a, b);
+    _sMinMy = math.min(c, d);
+    _sMaxMy = math.max(c, d);
+  }
+
+  /// Spawn rectangle clipped to [f], or the field when no usable overlap.
+  List<double> spawnRect(ThermalField f) {
+    final a = _sMinMx;
+    if (a == null) return [f.minMx, f.maxMx, f.minMy, f.maxMy];
+    final x0 = math.max(f.minMx, a);
+    final x1 = math.min(f.maxMx, _sMaxMx!);
+    final y0 = math.max(f.minMy, _sMinMy!);
+    final y1 = math.min(f.maxMy, _sMaxMy!);
+    if (x1 - x0 < 1e-9 || y1 - y0 < 1e-9) {
+      return [f.minMx, f.maxMx, f.minMy, f.maxMy];
+    }
+    // Pad slightly so streaks drifting in from just off screen exist.
+    final px = (x1 - x0) * 0.06;
+    final py = (y1 - y0) * 0.06;
+    return [
+      math.max(f.minMx, x0 - px),
+      math.min(f.maxMx, x1 + px),
+      math.max(f.minMy, y0 - py),
+      math.min(f.maxMy, y1 + py),
+    ];
+  }
+
+  bool _inSpawn(ThermalField f, double mx, double my) {
+    final r = spawnRect(f);
+    return mx >= r[0] && mx <= r[1] && my >= r[2] && my <= r[3];
+  }
+
   void _respawn(
     DrapedFlowParticle p,
     ThermalField f, {
     required bool randomAge,
     int? index,
   }) {
-    p.mx = f.minMx + _rng.nextDouble() * (f.maxMx - f.minMx);
-    p.my = f.minMy + _rng.nextDouble() * (f.maxMy - f.minMy);
+    final r = spawnRect(f);
+    p.mx = r[0] + _rng.nextDouble() * (r[1] - r[0]);
+    p.my = r[2] + _rng.nextDouble() * (r[3] - r[2]);
     p.maxAge = 1.6 + _rng.nextDouble() * 1.8;
     p.age = randomAge ? _rng.nextDouble() * p.maxAge : 0.0;
     if (index != null && particles.isNotEmpty) {
@@ -123,7 +184,8 @@ class DrapedFlowBuilder {
       for (int i = 0; i < particles.length; i++) {
         final p = particles[i];
         p.isWind = (i / particles.length) < share;
-        if (!field.containsMercator(p.mx, p.my)) {
+        if (!field.containsMercator(p.mx, p.my) ||
+            !_inSpawn(field, p.mx, p.my)) {
           _respawn(p, field, randomAge: true);
         }
       }
@@ -138,7 +200,9 @@ class DrapedFlowBuilder {
     for (int i = 0; i < particles.length; i++) {
       final p = particles[i];
       p.age += dt;
-      if (p.age >= p.maxAge || !field.containsMercator(p.mx, p.my)) {
+      if (p.age >= p.maxAge ||
+          !field.containsMercator(p.mx, p.my) ||
+          !_inSpawn(field, p.mx, p.my)) {
         _respawn(p, field, randomAge: false);
         continue;
       }

@@ -532,6 +532,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// True while thermals / wind are drawn as terrain-draped style layers
   /// (pitched or 3D view) instead of the flat Canvas overlays.
   bool _drapedFlowActive = false;
+  double _drapedVisibleAreaRatio = 1.0;
   bool _drapedSyncRunning = false;
   bool _drapedSyncAgain = false;
   bool _drapedTickBusy = false;
