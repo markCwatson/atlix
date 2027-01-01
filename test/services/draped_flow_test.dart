@@ -324,5 +324,55 @@ void main() {
       b.setSpawnBounds(null, null, null, null);
       expect(b.spawnRect(f), [f.minMx, f.maxMx, f.minMy, f.maxMy]);
     });
+
+    test('screen samples give the pitched ground, ignoring sky misses', () {
+      // Near foreground, mid slopes, and far ground toward the horizon,
+      // plus sky pixels that missed the ground or landed far away.
+      final bounds = drapedVisibleGroundBounds(
+        samples: [
+          [-63.580, 45.700], // near
+          [-63.575, 45.720],
+          [-63.590, 45.745], // far
+          [-63.560, 45.748],
+          null, // sky
+          [-70.0, 50.0], // horizon skim, far from centre
+          [double.nan, 45.72],
+        ],
+        centerLon: -63.58,
+        centerLat: 45.72,
+      );
+      expect(bounds, isNotNull);
+      final minX = lonToMercatorX(-63.590);
+      final maxX = lonToMercatorX(-63.560);
+      final minY = latToMercatorY(45.748);
+      final maxY = latToMercatorY(45.700);
+      expect(bounds![0], closeTo(minX, 1e-9));
+      expect(bounds[1], closeTo(maxX, 1e-9));
+      expect(bounds[2], closeTo(minY, 1e-9));
+      expect(bounds[3], closeTo(maxY, 1e-9));
+
+      // The sampled ground is taller than a flat viewport band, and
+      // particles spawned there cover that taller range.
+      final f = _field();
+      final b = DrapedFlowBuilder();
+      b.setSpawnBounds(bounds[0], bounds[1], bounds[2], bounds[3]);
+      b.reconcile(f, 400);
+      final r = b.spawnRect(f);
+      var minPy = 1.0, maxPy = 0.0;
+      for (final p in b.particles) {
+        if (p.my < minPy) minPy = p.my;
+        if (p.my > maxPy) maxPy = p.my;
+      }
+      expect(maxPy - minPy, greaterThan((r[3] - r[2]) * 0.8));
+
+      expect(
+        drapedVisibleGroundBounds(
+          samples: [null, null],
+          centerLon: -63.58,
+          centerLat: 45.72,
+        ),
+        isNull,
+      );
+    });
   });
 }

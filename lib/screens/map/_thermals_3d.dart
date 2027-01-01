@@ -414,31 +414,56 @@ extension _MapScreenThermals3D on _MapScreenState {
   }
 
   /// Visible ground rectangle (normalized Mercator) and its area relative
-  /// to the flat viewport, from the map's own camera bounds so pitch and
-  /// terrain are accounted for.
+  /// to the flat viewport.
+  ///
+  /// Sampled with [MapboxMap.coordinatesForPixels] across the map view.
+  /// [MapboxMap.coordinateBoundsForCamera] returns the axis-aligned box of
+  /// the camera, which on a pitched 3D view stayed close to the flat
+  /// viewport and confined streaks to a band across the middle of the
+  /// terrain. Screen-pixel samples follow pitch and terrain, so the near
+  /// foreground and the ground toward the horizon are included. Pixels in
+  /// the sky are dropped.
   Future<void> _refreshDrapedVisibleGround(MapboxMap map) async {
     try {
       final cam = await map.getCameraState();
-      final vb = await map.coordinateBoundsForCamera(
-        CameraOptions(
-          center: cam.center,
-          zoom: cam.zoom,
-          bearing: cam.bearing,
-          pitch: cam.pitch,
-          padding: cam.padding,
-        ),
-      );
-      final sw = vb.southwest.coordinates;
-      final ne = vb.northeast.coordinates;
-      final x0 = lonToMercatorX(sw.lng.toDouble());
-      final x1 = lonToMercatorX(ne.lng.toDouble());
-      final y0 = latToMercatorY(ne.lat.toDouble());
-      final y1 = latToMercatorY(sw.lat.toDouble());
-      if (![x0, x1, y0, y1].every((v) => v.isFinite)) return;
-      _thermal3dFlow.setSpawnBounds(x0, x1, y0, y1);
       final size = mounted
           ? (MediaQuery.maybeOf(context)?.size ?? const Size(390, 844))
           : const Size(390, 844);
+      final pixels = <ScreenCoordinate?>[];
+      const cols = [0.02, 0.2, 0.4, 0.6, 0.8, 0.98];
+      const rows = [0.02, 0.12, 0.24, 0.36, 0.48, 0.60, 0.72, 0.84, 0.96];
+      for (final fy in rows) {
+        for (final fx in cols) {
+          pixels.add(ScreenCoordinate(x: size.width * fx, y: size.height * fy));
+        }
+      }
+      final pts = await map.coordinatesForPixels(pixels);
+      final samples = <List<double>?>[
+        for (final pt in pts)
+          pt == null
+              ? null
+              : [
+                  pt.coordinates.lng.toDouble(),
+                  pt.coordinates.lat.toDouble(),
+                ],
+      ];
+      final bounds = drapedVisibleGroundBounds(
+        samples: samples,
+        centerLon: cam.center.coordinates.lng.toDouble(),
+        centerLat: cam.center.coordinates.lat.toDouble(),
+      );
+      if (bounds == null) return;
+      final x0 = bounds[0];
+      final x1 = bounds[1];
+      final y0 = bounds[2];
+      final y1 = bounds[3];
+      debugPrint(
+        '[Thermals3D] visible ground '
+        'x=${x0.toStringAsFixed(5)}..${x1.toStringAsFixed(5)} '
+        'y=${y0.toStringAsFixed(5)}..${y1.toStringAsFixed(5)} '
+        'pitch=${cam.pitch.toStringAsFixed(1)}',
+      );
+      _thermal3dFlow.setSpawnBounds(x0, x1, y0, y1);
       final flatArea =
           (size.width / _thermalCamera.value.worldPx) *
           (size.height / _thermalCamera.value.worldPx);

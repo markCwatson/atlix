@@ -38,6 +38,48 @@ double thermalCoverageScale(double pitchDeg, bool terrain3d) {
   return (1.0 + (p / 60.0) * 1.4).clamp(1.0, 2.4);
 }
 
+
+/// Mercator bounds of ground points sampled across the map view.
+///
+/// [samples] are lon/lat pairs from screen pixels. A null entry is a pixel
+/// that missed the ground (sky above the horizon). Samples farther than
+/// [maxDegrees] from the camera centre are treated as sky misses too, so a
+/// ray that skims the horizon cannot stretch the spawn area across the map.
+/// Returns [minMx, maxMx, minMy, maxMy], or null when fewer than two
+/// samples landed on the ground.
+List<double>? drapedVisibleGroundBounds({
+  required List<List<double>?> samples,
+  required double centerLon,
+  required double centerLat,
+  double maxDegrees = 2.0,
+}) {
+  double? minX, maxX, minY, maxY;
+  var n = 0;
+  for (final s in samples) {
+    if (s == null || s.length < 2) continue;
+    final lon = s[0];
+    final lat = s[1];
+    if (!lon.isFinite || !lat.isFinite) continue;
+    if (lat.abs() > 85.0) continue;
+    if ((lon - centerLon).abs() > maxDegrees ||
+        (lat - centerLat).abs() > maxDegrees) {
+      continue;
+    }
+    final x = lonToMercatorX(lon);
+    final y = latToMercatorY(lat);
+    minX = minX == null ? x : math.min(minX, x);
+    maxX = maxX == null ? x : math.max(maxX, x);
+    minY = minY == null ? y : math.min(minY, y);
+    maxY = maxY == null ? y : math.max(maxY, y);
+    n++;
+  }
+  if (n < 2 || minX == null || maxX == null || minY == null || maxY == null) {
+    return null;
+  }
+  if (maxX - minX < 1e-9 || maxY - minY < 1e-9) return null;
+  return [minX, maxX, minY, maxY];
+}
+
 /// Particle count for draped flow so the density on screen stays roughly
 /// constant when the pitched view (or a zoom-out) shows more ground.
 /// [areaRatio] is the visible ground area divided by the flat viewport
