@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import 'map_menu_layers.dart';
-
 import '../blocs/hike_calorie_prefs_cubit.dart';
 import '../blocs/shown_hike_cubit.dart';
 import '../blocs/units_cubit.dart';
 import '../models/hike_track.dart';
 import '../services/hike_calorie_calculator.dart';
+import 'map_menu_layers.dart';
 
 /// Colour of a saved hike drawn on the main map, and of its card accents.
 /// Orange, clearly different from the teal line and dots of a hike that is

@@ -3162,7 +3162,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               ? () => _swapShooterAndTarget(state.lineId)
                               : null,
                           onUseGps: () => _useGpsOrigin(lineId: state.lineId),
-                          )),
+                        )),
                       );
                     }
                     return const SizedBox.shrink();

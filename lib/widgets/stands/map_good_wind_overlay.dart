@@ -262,9 +262,9 @@ class MapGoodWindOverlay extends StatelessWidget {
                     ],
                   ),
                 ],
-                ),
               ),
-            )),
+            ),
+          )),
         ),
       ],
     );

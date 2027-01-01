@@ -150,11 +150,11 @@ class ActiveCampingTripChip extends StatelessWidget {
                     ),
                   ),
                 ],
-                ),
               ),
             ),
           ),
-        )),
+        ),
+      )),
     );
   }
 }
