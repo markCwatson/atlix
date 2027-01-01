@@ -768,7 +768,22 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
     );
   }
 
+  bool _savingCalculationToSpot = false;
+
   Future<void> _saveCalculationToSpot(
+    BallisticCalcResult result,
+    String rangeDisplay,
+  ) async {
+    if (_savingCalculationToSpot) return;
+    _savingCalculationToSpot = true;
+    try {
+      await _saveCalculationToSpotNow(result, rangeDisplay);
+    } finally {
+      _savingCalculationToSpot = false;
+    }
+  }
+
+  Future<void> _saveCalculationToSpotNow(
     BallisticCalcResult result,
     String rangeDisplay,
   ) async {
@@ -783,7 +798,13 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
         subtitle: 'Attach this firing solution so it travels with the spot.',
       );
     }
-    if (!mounted || spot == null) return;
+    if (!mounted) return;
+    if (spot == null) {
+      if (directId != null) {
+        AppNotification.error(context, 'This hunting spot no longer exists.');
+      }
+      return;
+    }
     final rifle = _resolveRifle(context.read<ProfileCubit>().state).rifle;
     final defaultLabel = '${rifle.name} @ $rangeDisplay';
     final label = await showSaveToSpotLabelDialog(
@@ -815,8 +836,15 @@ class _BallisticCalculatorScreenState extends State<BallisticCalculatorScreen> {
       shooterLon: directId != null ? widget.directSaveShooterLon : null,
       createdAt: DateTime.now(),
     );
-    await HuntingSpotService.instance.addBallisticSolution(spot.id, saved);
+    final updated = await HuntingSpotService.instance.addBallisticSolution(
+      spot.id,
+      saved,
+    );
     if (!mounted) return;
+    if (updated == null) {
+      AppNotification.error(context, 'This hunting spot no longer exists.');
+      return;
+    }
     AppNotification.success(
       context,
       directId != null && widget.directSaveSpotName != null
