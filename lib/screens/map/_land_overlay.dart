@@ -216,6 +216,7 @@ extension _MapScreenLandOverlay on _MapScreenState {
     lat ??= _effectiveLat;
     lon ??= _effectiveLon;
     if (lat == null || lon == null) return;
+    await _ensureLivePublicLandLayersForPoint(lat, lon);
     final svc = LandPackService.instance;
     final res = await svc.ensurePackFor(lat, lon);
     if (!mounted || !_landOverlayEnabled) return;
@@ -314,6 +315,61 @@ extension _MapScreenLandOverlay on _MapScreenState {
       } catch (_) {}
     }
     _landPackIds.clear();
+    await _removeLivePublicLandLayers();
+  }
+
+  Future<void> _ensureLivePublicLandLayersForPoint(double lat, double lon) async {
+    final map = _mapboxMap;
+    if (map == null || !_landOverlayEnabled) return;
+    final want = LiveLandLayers.publicLandGapSourcesForPoint(lat, lon);
+    final wantIds = {for (final s in want) s.id};
+    for (final existingId in _livePublicLandSourceIds.toList()) {
+      if (!wantIds.contains(existingId)) {
+        await _removeSingleLiveSource(map.style, existingId);
+        _livePublicLandSourceIds.remove(existingId);
+      }
+    }
+    for (final src in want) {
+      if (_livePublicLandSourceIds.contains(src.id)) continue;
+      try {
+        if (!await map.style.styleSourceExists(src.sourceId)) {
+          await map.style.addSource(
+            RasterSource(
+              id: src.sourceId,
+              tiles: [src.tileUrlTemplate],
+              tileSize: src.tileSize.toDouble(),
+              minzoom: src.minZoom,
+              maxzoom: src.maxZoom,
+              bounds: src.bounds,
+              attribution: src.attribution,
+            ),
+          );
+        }
+        if (!await map.style.styleLayerExists(src.layerId)) {
+          await map.style.addLayer(
+            RasterLayer(
+              id: src.layerId,
+              sourceId: src.sourceId,
+              minZoom: src.minZoom,
+              rasterOpacity: src.opacity,
+              rasterFadeDuration: 150,
+            ),
+          );
+        }
+        _livePublicLandSourceIds.add(src.id);
+      } catch (e) {
+        debugPrint('[LandOverlay] live source ${src.id} failed: $e');
+      }
+    }
+  }
+
+  Future<void> _removeLivePublicLandLayers() async {
+    final map = _mapboxMap;
+    if (map == null) return;
+    for (final id in _livePublicLandSourceIds.toList()) {
+      await _removeSingleLiveSource(map.style, id);
+    }
+    _livePublicLandSourceIds.clear();
   }
 
   // ── Update filter (show/hide manager categories) ──────────────────

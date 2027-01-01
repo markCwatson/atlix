@@ -28,6 +28,10 @@ const _excludedSettingsKeys = <String, String>{
       'First-launch on-device data notice acknowledgement, per installation',
   'last_known_location': 'Ephemeral last GPS fix',
   'last_map_viewport': 'Ephemeral last map camera viewport',
+  'wayback_releases_v1':
+      'Cached Esri Wayback release catalog, refetched when stale',
+  'wayback_releases_ts_v1':
+      'Timestamp of the cached Esri Wayback release catalog',
 };
 
 /// Deliberately excluded persistent files in getApplicationDocumentsDirectory().

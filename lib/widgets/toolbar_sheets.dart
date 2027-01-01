@@ -624,6 +624,9 @@ class LayersMenuSheet extends StatelessWidget {
   /// High-resolution US aerial imagery from USDA/USGS NAIP (Pro).
   final bool naipImageryEnabled;
 
+  /// Historical satellite imagery from Esri World Imagery Wayback (Pro).
+  final bool waybackImageryEnabled;
+
   /// Animated North American rain radar overlay (Pro).
   final bool radarEnabled;
 
@@ -645,6 +648,7 @@ class LayersMenuSheet extends StatelessWidget {
   final VoidCallback? onRelief;
   final VoidCallback? onSlope;
   final VoidCallback? onNaipImagery;
+  final VoidCallback? onWaybackImagery;
   final VoidCallback? onRadar;
   final VoidCallback? onThermals;
   final VoidCallback? onStandWindCones;
@@ -668,6 +672,7 @@ class LayersMenuSheet extends StatelessWidget {
     this.reliefEnabled = false,
     this.slopeEnabled = false,
     this.naipImageryEnabled = false,
+    this.waybackImageryEnabled = false,
     this.radarEnabled = false,
     this.thermalsEnabled = false,
     this.standWindConesEnabled = false,
@@ -681,6 +686,7 @@ class LayersMenuSheet extends StatelessWidget {
     this.onRelief,
     this.onSlope,
     this.onNaipImagery,
+    this.onWaybackImagery,
     this.onRadar,
     this.onThermals,
     this.onStandWindCones,
@@ -700,6 +706,7 @@ class LayersMenuSheet extends StatelessWidget {
     reliefEnabled,
     slopeEnabled,
     naipImageryEnabled,
+    waybackImageryEnabled,
     radarEnabled,
     thermalsEnabled,
     standWindConesEnabled,
@@ -787,6 +794,21 @@ class LayersMenuSheet extends StatelessWidget {
             locked: !isPro,
             active: naipImageryEnabled,
             onTap: isPro ? onNaipImagery! : onUpgrade,
+          ),
+        if (onWaybackImagery != null)
+          ToolbarSheetOption(
+            key: const Key('layers-option-wayback'),
+            icon: Icons.history,
+            color: Colors.amberAccent,
+            label: 'Historical Imagery',
+            subtitle: isPro
+                ? (waybackImageryEnabled
+                      ? 'On · Esri World Imagery Wayback date slider'
+                      : 'Browse archived satellite imagery back to 2014 (Esri Wayback)')
+                : 'Pro: archived satellite imagery back to 2014 (Esri Wayback)',
+            locked: !isPro,
+            active: waybackImageryEnabled,
+            onTap: isPro ? onWaybackImagery! : onUpgrade,
           ),
         if (onRadar != null)
           ToolbarSheetOption(

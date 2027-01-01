@@ -90,6 +90,24 @@ Atlix only publishes parcel packs whose licence explicitly permits commercial re
 - **SK**: ISC Surface Cadastral is under a restricted/commercial licence.
 - **MB**: No open commercial-redistribution statewide parcel layer (Teranet Manitoba / MLI restricted).
 - **QC**: Cadastre du Québec licence for commercial app redistribution is unconfirmed / fee-based.
-- **NS**: GeoNOVA Property Online parcels are fee-based / restricted.
-- **PE**: No open commercial-redistribution parcel shapefile published under OGL-PEI.
+- **NS**: Now supported live via Service Nova Scotia NSPRD (`PLAN/PLAN_NSPRD_WM84/MapServer/0`, yellow outlines + PID labels + tap/long-press identify with Crown land check and Property Online lookup hint) and registered as `ca-ns` in `tools/build_parcel_tiles.py` (owner names remain private via Property Online).
+- **PE**: Now supported live via Government of PEI (`property_parcels/MapServer/0`, yellow outlines + PID labels + GeoLinc Plus lookup hint) and registered as `ca-pe` in `tools/build_parcel_tiles.py`.
 - **NL, YT, NT, NU**: No open territory-/province-wide private-property parcel boundary dataset under a commercial-redistribution licence.
+
+## Canadian Coverage Matrix (Crown Land & Property Lines)
+
+| Province / Territory | Crown / Public Land (Existing + Live Gaps) | Property Lines / Parcels (Existing + Live) |
+| --- | --- | --- |
+| **Nova Scotia (NS)** | Existing offline PMTiles (`ca-ns`: CPCAD + NS Crown Land) + Live NovaRoc Wildlife/Parks/Sanctuaries (`NovaRoc/MapServer`) | **NEW**: Live raster + identify from Service Nova Scotia NSPRD (`PLAN/PLAN_NSPRD_WM84/MapServer/0`) with yellow outlines, PID labels, Crown/Private check, acreage (ac/ha), and Property Online lookup hint; `ca-ns` builder added to `tools/build_parcel_tiles.py` |
+| **New Brunswick (NB)** | Existing offline PMTiles (`ca-nb`: CPCAD + GeoNB Crown Land) | Existing offline PMTiles (`ca-nb`: GeoNB SNB Parcels, 605k parcels) |
+| **Prince Edward Island (PE)** | Existing offline PMTiles (`ca-pe`: CPCAD) + **NEW** Live PEI Wildlife Management Areas (`GeoLinc_Wildlife_Management_Area/MapServer`) | **NEW**: Live raster + identify from Government of PEI (`property_parcels/MapServer/0`) with PID labels & GeoLinc Plus lookup hint; `ca-pe` builder added to `tools/build_parcel_tiles.py` |
+| **Newfoundland & Labrador (NL)** | Existing offline PMTiles (`ca-nl`: CPCAD). Checked `gov.nl.ca/landuseatlasmaps/rest/services/LandUseDetails/MapServer` (timed out during live probe) | No public province-wide parcel MapServer found (checked NL GeoHub & `gov.nl.ca/landuseatlasmaps`) |
+| **Quebec (QC)** | Existing offline PMTiles (`ca-qc`: CPCAD + PATP zones) + **NEW** Live MRNF Public Land (`Forets/STF_WMS/MapServer` layers 44–52) & Wildlife Territories (`Territoire/TRQ_WMS/MapServer`) | No open public parcel MapServer accessible (checked `appli.foncier.gouv.qc.ca/.../DocumenTerre_CadstQC/MapServer` → HTTP 403 restricted; Cadastre du Québec requires commercial auth) |
+| **Ontario (ON)** | Existing offline PMTiles (`ca-on`: CPCAD + Ontario LIO Crown Land) | No public parcel service exists (checked `ws.lioservices.lrc.gov.on.ca` & Ontario GeoHub — Ontario Parcel is exclusively sold by Teranet / MPAC) |
+| **Manitoba (MB)** | Existing offline PMTiles (`ca-mb`: CPCAD + MB Provincial Forests & Wildlife Lands) | Checked Manitoba ArcGIS Online: `ROLL_ENTRY/FeatureServer/0` publishes assessment roll polygons as a FeatureServer (no MapServer `/export` raster tiles); candidate for offline PMTiles builder |
+| **Saskatchewan (SK)** | Existing offline PMTiles (`ca-sk`: CPCAD + WHPA) + **NEW** Live SK Agricultural Crown Land (`CrownLand_AG/MapServer` layer 2) & SK Planning Wildlife Lands (`Planning/MapServer` layers 7, 14) | No open public parcel service exists (checked `gis.saskatchewan.ca` & ISC — Surface Cadastral is sold exclusively by ISC) |
+| **Alberta (AB)** | Existing offline PMTiles (`ca-ab`: CPCAD) + **NEW** Live AB Green Area (`land_green_white_area_public/MapServer`), Grazing Leases (`recaccess_grazing/MapServer`), & Military (`recaccess_military/MapServer`) | **NEW**: Live Alberta Township System (ATS) legal land grid (`alberta_township_system/MapServer`); surveyed private ownership parcels are sold exclusively by AltaLIS / SPIN2 |
+| **British Columbia (BC)** | Existing offline PMTiles (`ca-bc`: CPCAD + BC Crown Land) | Existing offline PMTiles (`ca-bc`: ParcelMap BC, 2.5M parcels) |
+| **Yukon (YT)** | Existing offline PMTiles (`ca-yt`: CPCAD) + **NEW** Live NRCan CLSS Canada Lands (`CLSS_Administrative_Boundaries/MapServer`) | **NEW**: Live GeoYukon Surveyed Land & Subdivisions (`GeoYukon/GY_LandTenure/MapServer` layers 21, 22) |
+| **Northwest Territories (NT)** | Existing offline PMTiles (`ca-nt`: CPCAD) + **NEW** Live NRCan CLSS Canada Lands | Checked GNWT `apps.geomatics.gov.nt.ca` (`ATLAS_Public/FeatureServer` returned HTTP 500); covered by NRCan CLSS Canada Lands where surveyed |
+| **Nunavut (NU)** | Existing offline PMTiles (`ca-nu`: CPCAD) + **NEW** Live NRCan CLSS Canada Lands | Covered by NRCan CLSS Canada Lands; no separate territorial private parcel MapServer published |

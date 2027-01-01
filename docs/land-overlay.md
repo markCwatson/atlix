@@ -75,3 +75,8 @@ the setback tileset.
 | `lib/screens/map/_land_overlay.dart` | Layers, colours, filter sheet, toggle, snackbar |
 | `lib/services/offline_region_service.dart` | Fetches packs when an offline region is saved |
 | `tools/build_land_tiles.py` | Builds the packs |
+
+## Live Provincial Gap Overlays & Historical Imagery
+
+- **Live Canadian gap overlays (`lib/services/live_land_layers.dart`)**: While Land Overlay is on, Atlix automatically activates live government ArcGIS raster layers for provinces where the offline PMTiles packs have coverage gaps — Alberta (Green Area, Grazing Leases, Military), Saskatchewan (Agricultural Crown Land & Wildlife Land), Quebec (MRNF Public Land & Wildlife Territories), PEI (Wildlife Management Areas), Nova Scotia (NovaRoc Wildlife/Parks/Sanctuaries), and Canada-wide NRCan CLSS Canada Lands / First Nation reserves. Provinces already covered offline (NS/NB/ON/BC Crown land) are not duplicated.
+- **Historical Imagery (`lib/services/wayback_imagery_service.dart`, Pro)**: Select **Historical Imagery** in the Layers sheet to browse Esri World Imagery Wayback archived satellite imagery back to 2014 via a floating dark-mode date slider. The release catalog (`waybackconfig.json`) is cached locally in Hive for 7 days and fails gracefully when offline. Attribution: *Esri, Maxar, Earthstar Geographics (World Imagery Wayback)*.
