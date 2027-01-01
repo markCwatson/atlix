@@ -43,6 +43,9 @@ class _SpotCardAssetState {
 
   /// A map pick is being saved; further taps and Cancel are ignored.
   bool completingPick = false;
+  bool planningWalkIn = false;
+  bool parkingPick = false;
+  bool saving = false;
 }
 
 final _spotCardAssetStates = Expando<_SpotCardAssetState>('spotCardAssets');
@@ -67,6 +70,7 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
     final a = _spotCardAssets;
     final standId = a.returnStandId;
     a.flow = null;
+    a.parkingPick = false;
     a.returnStandId = null;
     a.editingWalkInId = null;
     a.measureSpotId = null;
@@ -150,12 +154,12 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
   }) async {
     final stand = _activeHuntingSpotStand;
     if (stand == null) return;
+    final a = _spotCardAssets;
+    if (a.planningWalkIn || a.flow != null) return;
     _closeMapMenu();
     _cancelPoiMove();
     _cancelSpotParkingPick();
-    final a = _spotCardAssets;
-    a.returnStandId = stand.id;
-    a.editingWalkInId = existing?.id;
+    final gen = _huntingSpotOpenGen;
 
     List<GpxPoint>? initial;
     String message;
@@ -168,12 +172,29 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
       final fromLat = parking?.latitude ?? _effectiveLat;
       final fromLon = parking?.longitude ?? _effectiveLon;
       if (fromLat != null && fromLon != null) {
-        final plan = await WalkInRoutePlanner.buildRoute(
-          fromLat: fromLat,
-          fromLon: fromLon,
-          stand: stand,
-        );
+        final WalkInPlanResult plan;
+        a.planningWalkIn = true;
+        try {
+          plan = await WalkInRoutePlanner.buildRoute(
+            fromLat: fromLat,
+            fromLon: fromLon,
+            stand: stand,
+          );
+        } finally {
+          a.planningWalkIn = false;
+        }
         if (!mounted) return;
+        // The hunter closed this card, opened another stand or started a
+        // different action while the route was loading.
+        if (gen != _huntingSpotOpenGen ||
+            _activeHuntingSpotStand?.id != stand.id ||
+            a.flow != null ||
+            a.parkingPick ||
+            _spotParkingPickStand != null ||
+            _spotWindPickActive ||
+            _hikerTools.measure.active) {
+          return;
+        }
         initial = plan.points;
         final start = parking != null ? 'parking' : 'your location';
         message = plan.usedWalkingDirections
@@ -185,6 +206,8 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
             'Tap the map to draw your walk-in route to ${stand.displayName}.';
       }
     }
+    a.returnStandId = stand.id;
+    a.editingWalkInId = existing?.id;
     _watchMeasureForSpotCard();
     _beginSpotCardFlow(_SpotCardFlow.walkIn);
     _hikerTools.measure.start(
@@ -196,9 +219,24 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
     if (mounted) AppNotification.info(context, message);
   }
 
+  /// Runs one card save at a time so a double tap cannot create duplicates.
+  Future<void> _guardSpotCardSave(Future<void> Function() save) async {
+    final a = _spotCardAssets;
+    if (a.saving) return;
+    a.saving = true;
+    try {
+      await save();
+    } finally {
+      a.saving = false;
+    }
+  }
+
   /// Saves the planned walk-in from a card flow. Editing or redrawing updates
   /// the existing route in place; adding creates one and attaches it.
-  Future<void> _saveSpotCardWalkIn() async {
+  Future<void> _saveSpotCardWalkIn() =>
+      _guardSpotCardSave(_saveSpotCardWalkInNow);
+
+  Future<void> _saveSpotCardWalkInNow() async {
     final m = _hikerTools.measure;
     if (!m.canSave) return;
     final a = _spotCardAssets;
@@ -241,6 +279,7 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
         : MeasureController.defaultRouteName(now);
     final name = await showRouteNameDialog(context, defaultName);
     if (name == null || !mounted) return;
+    if (a.flow != _SpotCardFlow.walkIn || !m.active || !m.canSave) return;
     final route = m.toGpxRoute(id: const Uuid().v4(), name: name, now: now);
     await cubit.saveRoute(route, activate: false);
     if (standId != null) {
@@ -286,8 +325,16 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
     final stand = _activeHuntingSpotStand;
     if (stand == null) return;
     final a = _spotCardAssets;
+    if (a.parkingPick || a.flow != null) return;
+    a.parkingPick = true;
     a.returnStandId = stand.id;
-    await _pickParkingForStand(stand);
+    try {
+      await _pickParkingForStand(stand);
+    } catch (_) {
+      a.parkingPick = false;
+      a.returnStandId = null;
+      rethrow;
+    }
     if (!mounted) return;
     if (_spotParkingPickStand != null) {
       // Map pick mode: hide the card until the tap or Cancel.
@@ -295,6 +342,7 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
       setState(() {});
       return;
     }
+    a.parkingPick = false;
     a.returnStandId = null;
     await _refreshSpotCardAfterChange();
   }
@@ -302,9 +350,10 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
   /// Called after a parking map/waypoint pick or its Cancel finishes.
   Future<void> _spotCardParkingPickFinished() async {
     final a = _spotCardAssets;
-    if (a.returnStandId == null || a.flow != null) return;
+    if (!a.parkingPick || a.returnStandId == null || a.flow != null) return;
     if (_spotParkingPickStand != null) return;
     final standId = a.returnStandId;
+    a.parkingPick = false;
     a.returnStandId = null;
     if (!mounted) return;
     if (_activeHuntingSpot != null) {
@@ -489,7 +538,10 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
   }
 
   /// Saves the current measurement straight to the card's spot (no picker).
-  Future<void> _saveSpotCardMeasurement() async {
+  Future<void> _saveSpotCardMeasurement() =>
+      _guardSpotCardSave(_saveSpotCardMeasurementNow);
+
+  Future<void> _saveSpotCardMeasurementNow() async {
     final m = _hikerTools.measure;
     final spotId = _spotCardAssets.measureSpotId;
     if (!m.canSave || spotId == null) return;
@@ -501,6 +553,12 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
       defaultLabel: defaultLabel,
     );
     if (!mounted || label == null) return;
+    if (_spotCardAssets.flow != _SpotCardFlow.measure ||
+        _spotCardAssets.measureSpotId != spotId ||
+        !m.active ||
+        !m.canSave) {
+      return;
+    }
     final pts = m.points;
     final elevs = m.elevations;
     final measurement = SpotMeasurement(
@@ -518,10 +576,17 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
       bearingDeg: m.lastBearingDegrees,
       createdAt: DateTime.now(),
     );
-    await HuntingSpotService.instance.addMeasurement(spotId, measurement);
+    final saved = await HuntingSpotService.instance.addMeasurement(
+      spotId,
+      measurement,
+    );
     if (!mounted) return;
-    AppNotification.success(context, 'Saved "$label" to this hunting spot');
     m.stop();
+    if (saved == null) {
+      AppNotification.error(context, 'This hunting spot no longer exists.');
+    } else {
+      AppNotification.success(context, 'Saved "$label" to this hunting spot');
+    }
   }
 
   Future<void> _spotCardRenameMeasurement(String id) async {
