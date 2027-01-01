@@ -24,7 +24,7 @@ extension _MapScreenThermals3D on _MapScreenState {
     'wind': [248, 250, 252],
   };
 
-  static const List<double> _t3dBucketOpacity = [0.25, 0.55, 0.9];
+  static const List<double> _t3dBucketOpacity = [0.45, 0.75, 1.0];
 
   bool get _windOverlayOn => _windEnabled && _windField != null;
 
@@ -157,7 +157,7 @@ extension _MapScreenThermals3D on _MapScreenState {
             filter: _bucketFilter(k, b),
             lineCap: LineCap.ROUND,
             lineJoin: LineJoin.ROUND,
-            lineWidth: k == 'wind' ? 2.1 : 2.7,
+            lineWidth: k == 'wind' ? 2.8 : 3.4,
             lineGradientExpression: [
               'interpolate',
               ['linear'],
@@ -212,7 +212,7 @@ extension _MapScreenThermals3D on _MapScreenState {
           filter: _bucketFilter(null, b),
           lineCap: LineCap.ROUND,
           lineJoin: LineJoin.ROUND,
-          lineWidth: 2.0,
+          lineWidth: 2.8,
           lineGradientExpression: [
             'interpolate',
             ['linear'],
@@ -238,7 +238,7 @@ extension _MapScreenThermals3D on _MapScreenState {
     if (arrows) {
       data = _thermal3dFlow.arrowsGeoJson(field, cam.zoom);
     } else {
-      final count = LowPowerPrefs.instance.enabled ? 160 : 320;
+      final count = LowPowerPrefs.instance.enabled ? 260 : 560;
       _thermal3dFlow.reconcile(field, count);
       data = _thermal3dFlow.flowGeoJson(
         field,
@@ -294,7 +294,7 @@ extension _MapScreenThermals3D on _MapScreenState {
     if (field == null) return;
     final cam = _thermalCamera.value;
     if (resetBounds) _updateDrapedWindBounds();
-    _wind3dFlow.ensure(LowPowerPrefs.instance.enabled ? 110 : 220);
+    _wind3dFlow.ensure(LowPowerPrefs.instance.enabled ? 180 : 380);
     final w = field.getWind(cam.centerLat, cam.centerLon);
     final data = _wind3dFlow.geoJson(
       zoom: cam.zoom,
