@@ -182,11 +182,13 @@ class DrapedFlowBuilder {
       final strength = p.isWind
           ? (0.45 + speed * 0.08).clamp(0.45, 0.85)
           : (0.55 + speed * 0.25).clamp(0.55, 0.95);
-      final alpha = (env * strength * zoomAlpha).clamp(0.0, 1.0);
+      // Keep a floor so streaks stay readable for most of their life; the
+      // 2D Canvas can afford faint streaks because it draws ~1,800 of them.
+      final alpha = ((0.35 + 0.65 * env * strength) * zoomAlpha).clamp(0.0, 1.0);
       if (alpha < 0.05) continue;
       final lenPx = p.isWind
-          ? (14.0 + speed * 3.2).clamp(14.0, 34.0)
-          : (12.0 + speed * 11.0).clamp(12.0, 32.0);
+          ? (20.0 + speed * 4.0).clamp(20.0, 44.0)
+          : (20.0 + speed * 14.0).clamp(20.0, 46.0);
       final lenM = lenPx * mpp;
 
       final pts = <List<double>>[

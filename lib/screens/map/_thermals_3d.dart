@@ -131,8 +131,19 @@ extension _MapScreenThermals3D on _MapScreenState {
     return f;
   }
 
-  String _rgba(List<int> rgb, double a) =>
-      'rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a.toStringAsFixed(3)})';
+  /// Line width in px, about [base] at zoom 13, growing to ~5 px zoomed in.
+  static List<Object> _t3dWidth(double base) => [
+    'interpolate',
+    ['linear'],
+    ['zoom'],
+    11,
+    base * 0.75,
+    13,
+    base,
+    16,
+    base * 1.5,
+  ];
+
 
   Future<void> _ensureThermal3dLayers(StyleManager style) async {
     if (!await style.styleSourceExists(_t3dSource)) {
@@ -157,18 +168,12 @@ extension _MapScreenThermals3D on _MapScreenState {
             filter: _bucketFilter(k, b),
             lineCap: LineCap.ROUND,
             lineJoin: LineJoin.ROUND,
-            lineWidth: k == 'wind' ? 2.8 : 3.4,
-            lineGradientExpression: [
-              'interpolate',
-              ['linear'],
-              ['line-progress'],
-              0.0,
-              _rgba(rgb, 0.0),
-              0.45,
-              _rgba(rgb, op * 0.45),
-              1.0,
-              _rgba(rgb, op),
-            ],
+            lineWidthExpression: _t3dWidth(k == 'wind' ? 2.6 : 3.2),
+            // Solid colour: always renders, unlike line-gradient when the
+            // source has no line metrics. Per-streak fading comes from the
+            // opacity buckets.
+            lineColor: (0xFF << 24) | (rgb[0] << 16) | (rgb[1] << 8) | rgb[2],
+            lineOpacity: op,
           ),
         );
       }
@@ -181,7 +186,7 @@ extension _MapScreenThermals3D on _MapScreenState {
             filter: ['==', ['get', 'k'], k],
             lineCap: LineCap.ROUND,
             lineJoin: LineJoin.ROUND,
-            lineWidth: 2.2,
+            lineWidthExpression: _t3dWidth(2.6),
             lineColor: (0xFF << 24) | (rgb[0] << 16) | (rgb[1] << 8) | rgb[2],
             lineOpacity: 0.9,
           ),
@@ -212,16 +217,9 @@ extension _MapScreenThermals3D on _MapScreenState {
           filter: _bucketFilter(null, b),
           lineCap: LineCap.ROUND,
           lineJoin: LineJoin.ROUND,
-          lineWidth: 2.8,
-          lineGradientExpression: [
-            'interpolate',
-            ['linear'],
-            ['line-progress'],
-            0.0,
-            _rgba(rgb, 0.0),
-            1.0,
-            _rgba(rgb, op),
-          ],
+          lineWidthExpression: _t3dWidth(3.0),
+          lineColor: (0xFF << 24) | (rgb[0] << 16) | (rgb[1] << 8) | rgb[2],
+          lineOpacity: op,
         ),
       );
     }
@@ -238,7 +236,7 @@ extension _MapScreenThermals3D on _MapScreenState {
     if (arrows) {
       data = _thermal3dFlow.arrowsGeoJson(field, cam.zoom);
     } else {
-      final count = LowPowerPrefs.instance.enabled ? 260 : 560;
+      final count = LowPowerPrefs.instance.enabled ? 420 : 900;
       _thermal3dFlow.reconcile(field, count);
       data = _thermal3dFlow.flowGeoJson(
         field,
@@ -294,7 +292,7 @@ extension _MapScreenThermals3D on _MapScreenState {
     if (field == null) return;
     final cam = _thermalCamera.value;
     if (resetBounds) _updateDrapedWindBounds();
-    _wind3dFlow.ensure(LowPowerPrefs.instance.enabled ? 180 : 380);
+    _wind3dFlow.ensure(LowPowerPrefs.instance.enabled ? 260 : 520);
     final w = field.getWind(cam.centerLat, cam.centerLon);
     final data = _wind3dFlow.geoJson(
       zoom: cam.zoom,
@@ -318,7 +316,7 @@ extension _MapScreenThermals3D on _MapScreenState {
   void _syncDrapedFlowTimer() {
     if (_drapedAnimating) {
       _drapedFlowTimer ??= Timer.periodic(
-        const Duration(milliseconds: 80), // ~12.5 fps
+        const Duration(milliseconds: 110), // ~9 fps
         (_) => unawaited(_tickDrapedFlow()),
       );
     } else {
