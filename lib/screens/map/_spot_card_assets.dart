@@ -40,6 +40,9 @@ class _SpotCardAssetState {
   Poi? targetStand;
 
   bool listeningToMeasure = false;
+
+  /// A map pick is being saved; further taps and Cancel are ignored.
+  bool completingPick = false;
 }
 
 final _spotCardAssetStates = Expando<_SpotCardAssetState>('spotCardAssets');
@@ -372,20 +375,54 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
   }
 
   Future<void> _spotCardNewPoiMapTap(double lat, double lon) async {
-    final stand = _spotCardAssets.newPoiStand;
-    if (stand == null) return;
-    final poi = await _dropPoiPin('location', lat, lon);
-    await _spotCardLinkNewPoi(stand, poi, openEditor: true);
+    final a = _spotCardAssets;
+    final stand = a.newPoiStand;
+    if (stand == null || a.completingPick) return;
+    setState(() => a.completingPick = true);
+    try {
+      final poi = await _dropPoiPin('location', lat, lon);
+      await _spotCardLinkNewPoi(stand, poi, openEditor: true);
+    } catch (e) {
+      debugPrint('[HuntingSpot] adding waypoint failed: ${e}');
+      if (mounted) {
+        AppNotification.error(context, 'Could not add the waypoint.');
+      }
+    } finally {
+      a.completingPick = false;
+      await _endSpotCardFlow();
+    }
   }
 
   Future<void> _spotCardNewPoiPoiTap(Poi poi) async {
-    final stand = _spotCardAssets.newPoiStand;
-    if (stand == null) return;
+    final a = _spotCardAssets;
+    final stand = a.newPoiStand;
+    if (stand == null || a.completingPick) return;
     if (poi.id == stand.id) {
       AppNotification.info(context, 'That is the stand itself.');
       return;
     }
-    await _spotCardLinkNewPoi(stand, poi);
+    // Same candidates as the Link waypoint sheet.
+    if (StandWindService.isStand(poi)) {
+      AppNotification.info(
+        context,
+        'Stands cannot be linked as waypoints. Choose another waypoint.',
+      );
+      return;
+    }
+    if (poi.id == _activeHuntingSpot?.parkingPoiId) {
+      AppNotification.info(
+        context,
+        "That waypoint is already this spot's parking.",
+      );
+      return;
+    }
+    setState(() => a.completingPick = true);
+    try {
+      await _spotCardLinkNewPoi(stand, poi);
+    } finally {
+      a.completingPick = false;
+      await _endSpotCardFlow();
+    }
   }
 
   Future<void> _spotCardLinkNewPoi(
@@ -393,18 +430,28 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
     Poi poi, {
     bool openEditor = false,
   }) async {
-    await HuntingSpotService.instance.runSafely(() async {
-      final spot = await HuntingSpotService.instance.ensureSpotForStand(stand);
+    final svc = HuntingSpotService.instance;
+    var linked = false;
+    await svc.runSafely(() async {
+      final spot = await svc.ensureSpotForStand(stand);
       if (spot != null) {
-        await HuntingSpotService.instance.linkPoi(spot.id, poi.id);
+        final updated = await svc.linkPoi(spot.id, poi.id);
+        linked = updated != null && updated.linkedPoiIds.contains(poi.id);
       }
       return null;
     });
     if (mounted) {
-      AppNotification.success(
-        context,
-        'Linked ${poi.displayName} to ${stand.displayName}',
-      );
+      if (linked) {
+        AppNotification.success(
+          context,
+          'Linked ${poi.displayName} to ${stand.displayName}',
+        );
+      } else {
+        AppNotification.error(
+          context,
+          'Could not link ${poi.displayName} to ${stand.displayName}.',
+        );
+      }
     }
     // A freshly dropped waypoint opens the normal editor so the hunter can
     // set its name and type before the card comes back.
@@ -414,11 +461,11 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
           .firstOrNull;
       if (mounted) await _editWaypoint(fresh ?? poi);
     }
-    await _endSpotCardFlow();
   }
 
   void _spotCardCancelNewPoi() {
     if (_spotCardAssets.flow != _SpotCardFlow.newPoi) return;
+    if (_spotCardAssets.completingPick) return;
     unawaited(_endSpotCardFlow());
   }
 
@@ -653,25 +700,40 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
     final shotId = a.targetShotId;
     final stand = a.targetStand;
     if (spotId == null || shotId == null || stand == null) return;
-    final spot = await HuntingSpotService.instance.getById(spotId);
-    final b = spot?.ballisticSolutions.where((x) => x.id == shotId).firstOrNull;
-    if (b != null) {
-      await HuntingSpotService.instance.addBallisticSolution(
-        spotId,
-        _copyShot(
-          b,
-          shooterLat: b.shooterLat ?? stand.latitude,
-          shooterLon: b.shooterLon ?? stand.longitude,
-          targetLat: lat,
-          targetLon: lon,
-        ),
-      );
+    if (a.completingPick) return;
+    setState(() => a.completingPick = true);
+    try {
+      final spot = await HuntingSpotService.instance.getById(spotId);
+      final b = spot?.ballisticSolutions
+          .where((x) => x.id == shotId)
+          .firstOrNull;
+      if (b != null) {
+        final hasShooter = b.shooterLat != null && b.shooterLon != null;
+        await HuntingSpotService.instance.addBallisticSolution(
+          spotId,
+          _copyShot(
+            b,
+            shooterLat: hasShooter ? b.shooterLat : stand.latitude,
+            shooterLon: hasShooter ? b.shooterLon : stand.longitude,
+            targetLat: lat,
+            targetLon: lon,
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('[HuntingSpot] setting shot target failed: ${e}');
+      if (mounted) {
+        AppNotification.error(context, 'Could not save the shot target.');
+      }
+    } finally {
+      a.completingPick = false;
+      await _endSpotCardFlow();
     }
-    await _endSpotCardFlow();
   }
 
   void _spotCardCancelShotTarget() {
     if (_spotCardAssets.flow != _SpotCardFlow.shotTarget) return;
+    if (_spotCardAssets.completingPick) return;
     unawaited(_endSpotCardFlow());
   }
 
@@ -754,7 +816,9 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
                 const SizedBox(width: 6),
                 TextButton(
                   key: const ValueKey('spot-card-flow-cancel'),
-                  onPressed: newPoi
+                  onPressed: a.completingPick
+                      ? null
+                      : newPoi
                       ? _spotCardCancelNewPoi
                       : _spotCardCancelShotTarget,
                   style: TextButton.styleFrom(

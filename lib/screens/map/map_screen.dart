@@ -1375,6 +1375,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           unawaited(_spotCardNewPoiPoiTap(poi));
           return;
         }
+        if (_spotCardAssets.flow == _SpotCardFlow.shotTarget) {
+          unawaited(_spotCardShotTargetTap(poi.latitude, poi.longitude));
+          return;
+        }
         // While dropping a camping trip waypoint, a pin tap drops beside it.
         if (_campingTrip.pickTripId != null) {
           unawaited(_handleCampingWaypointPick(poi.latitude, poi.longitude));
