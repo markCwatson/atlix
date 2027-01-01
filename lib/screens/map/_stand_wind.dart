@@ -183,7 +183,11 @@ extension _MapScreenStandWind on _MapScreenState {
     ];
     final conesJson = ratings.isEmpty
         ? _emptyFc
-        : StandWindService.scentConesGeoJson(ratings);
+        : StandWindService.scentConesGeoJson(
+            ratings,
+            scentBearingOverride:
+                _thermalsEnabled ? _thermalField?.blendedScentBearingAt : null,
+          );
     final pointsJson = ratings.isEmpty
         ? _emptyFc
         : StandWindService.standStatusPointsGeoJson(ratings);
