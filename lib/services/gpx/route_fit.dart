@@ -103,6 +103,28 @@ class RouteFit {
     return RouteFitBounds(south: south, west: west, north: north, east: east);
   }
 
+  /// Geographic midpoint of [bounds] as `(lat, lon)`.
+  static (double, double) centerOf(RouteFitBounds bounds) => (
+    (bounds.south + bounds.north) / 2,
+    (bounds.west + bounds.east) / 2,
+  );
+
+  /// Returns true when the current camera center (`camLat`, `camLon`) is
+  /// well outside [bounds], indicating a previous `flyTo` was dropped (e.g.
+  /// while a pushed Routes page was popping) and should be re-applied.
+  static bool needsRefit({
+    required double camLat,
+    required double camLon,
+    required RouteFitBounds bounds,
+  }) {
+    final latMargin = math.max((bounds.north - bounds.south) * 0.75, 0.005);
+    final lonMargin = math.max((bounds.east - bounds.west) * 0.75, 0.005);
+    return camLat < bounds.south - latMargin ||
+        camLat > bounds.north + latMargin ||
+        camLon < bounds.west - lonMargin ||
+        camLon > bounds.east + lonMargin;
+  }
+
   /// Padding that keeps the route clear of the top HUD (compass, GPS panel
   /// and weather pill), the bottom route card and the side toggles.
   ///
