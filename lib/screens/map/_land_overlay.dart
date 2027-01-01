@@ -217,6 +217,7 @@ extension _MapScreenLandOverlay on _MapScreenState {
     lon ??= _effectiveLon;
     if (lat == null || lon == null) return;
     await _ensureLivePublicLandLayersForPoint(lat, lon);
+    unawaited(_syncNlCrownTitlesForView());
     final svc = LandPackService.instance;
     final res = await svc.ensurePackFor(lat, lon);
     if (!mounted || !_landOverlayEnabled) return;
@@ -316,6 +317,7 @@ extension _MapScreenLandOverlay on _MapScreenState {
     }
     _landPackIds.clear();
     await _removeLivePublicLandLayers();
+    await _removeNlCrownTitles();
   }
 
   Future<void> _ensureLivePublicLandLayersForPoint(double lat, double lon) async {
@@ -578,5 +580,194 @@ extension _MapScreenLandOverlay on _MapScreenState {
         builder: (_) => OfflineRegionsScreen(currentBounds: bounds),
       ),
     );
+  }
+  // ── NL Crown Titles (live GeoJSON, Land Overlay) ──────────────────
+  /// Loads NL Crown Titles for the visible area (zoom 12+) while Land
+  /// Overlay is on, and removes them elsewhere or when zoomed out.
+  Future<void> _syncNlCrownTitlesForView() async {
+    final map = _mapboxMap;
+    if (map == null) return;
+    if (!_landOverlayEnabled) {
+      await _removeNlCrownTitles();
+      return;
+    }
+    try {
+      final cam = await map.getCameraState();
+      final c = cam.center.coordinates;
+      if (cam.zoom < NlCrownTitlesService.minZoom ||
+          !NlCrownTitlesService.inNewfoundlandLabrador(
+            c.lat.toDouble(),
+            c.lng.toDouble(),
+          )) {
+        await _removeNlCrownTitles();
+        return;
+      }
+      final vb = await map.coordinateBoundsForCamera(
+        CameraOptions(
+          center: cam.center,
+          zoom: cam.zoom,
+          bearing: cam.bearing,
+          pitch: cam.pitch,
+        ),
+      );
+      final sw = vb.southwest.coordinates;
+      final ne = vb.northeast.coordinates;
+      var west = sw.lng.toDouble();
+      var east = ne.lng.toDouble();
+      if (east < west) {
+        west = c.lng.toDouble() - 0.1;
+        east = c.lng.toDouble() + 0.1;
+      }
+      final bounds = [west, sw.lat.toDouble(), east, ne.lat.toDouble()];
+      final seq = ++_nlCrownTitlesSeq;
+      final geojson = await NlCrownTitlesService.instance.fetchViewport(bounds);
+      if (!mounted || !_landOverlayEnabled || seq != _nlCrownTitlesSeq) return;
+      if (geojson == null) return; // offline: keep whatever is drawn
+      await _setNlCrownTitlesData(map.style, geojson);
+    } catch (e) {
+      debugPrint('[NlCrownTitles] sync failed: $e');
+    }
+  }
+
+  Future<void> _setNlCrownTitlesData(StyleManager style, String geojson) async {
+    if (await style.styleSourceExists(NlCrownTitlesService.sourceId)) {
+      await style.setStyleSourceProperty(
+        NlCrownTitlesService.sourceId,
+        'data',
+        geojson,
+      );
+    } else {
+      await style.addSource(
+        GeoJsonSource(id: NlCrownTitlesService.sourceId, data: geojson),
+      );
+    }
+    if (!await style.styleLayerExists(NlCrownTitlesService.fillLayerId)) {
+      await style.addLayer(
+        FillLayer(
+          id: NlCrownTitlesService.fillLayerId,
+          sourceId: NlCrownTitlesService.sourceId,
+          minZoom: NlCrownTitlesService.minZoom,
+          fillColor: 0xFF2ECC40,
+          fillOpacity: 0.22,
+        ),
+      );
+    }
+    if (!await style.styleLayerExists(NlCrownTitlesService.lineLayerId)) {
+      await style.addLayer(
+        LineLayer(
+          id: NlCrownTitlesService.lineLayerId,
+          sourceId: NlCrownTitlesService.sourceId,
+          minZoom: NlCrownTitlesService.minZoom,
+          lineColor: 0xFF148C1E,
+          lineWidth: 1.4,
+          lineOpacity: 0.9,
+        ),
+      );
+    }
+    _nlCrownTitlesShown = true;
+  }
+
+  Future<void> _removeNlCrownTitles() async {
+    final map = _mapboxMap;
+    _nlCrownTitlesSeq++;
+    if (map == null || !_nlCrownTitlesShown) return;
+    _nlCrownTitlesShown = false;
+    for (final id in [
+      NlCrownTitlesService.lineLayerId,
+      NlCrownTitlesService.fillLayerId,
+    ]) {
+      try {
+        if (await map.style.styleLayerExists(id)) {
+          await map.style.removeStyleLayer(id);
+        }
+      } catch (_) {}
+    }
+    try {
+      if (await map.style.styleSourceExists(NlCrownTitlesService.sourceId)) {
+        await map.style.removeStyleSource(NlCrownTitlesService.sourceId);
+      }
+    } catch (_) {}
+  }
+
+  /// Long-press "Parcel & Land Info" in NL while Crown titles are shown.
+  Future<void> _inspectNlCrownTitleAt(double lat, double lon) async {
+    final res = await NlCrownTitlesService.instance.queryPoint(lat, lon);
+    if (!mounted) return;
+    if (res.failed) {
+      AppNotification.info(
+        context,
+        'Crown title lookup requires an internet connection or the NL map server is temporarily unavailable.',
+        duration: const Duration(seconds: 4),
+      );
+      return;
+    }
+    final hit = res.hit;
+    if (hit == null) {
+      AppNotification.info(
+        context,
+        'No Crown title at this spot.',
+        duration: const Duration(seconds: 3),
+      );
+      return;
+    }
+    _showParcelInfoSheet(
+      ParcelFeatureInfo(
+        acres: hit.acres,
+        region: 'ca-nl',
+        source: NlCrownTitlesService.attribution,
+        regionHasOwner: false,
+        isCrownLand: true,
+        crownLandName: 'Newfoundland and Labrador Crown title (${hit.label})',
+      ),
+      lat: lat,
+      lon: lon,
+    );
+  }
+
+  /// Tap on a drawn NL Crown title: reports the Crown title type and number.
+  Future<bool> _tryInspectNlCrownTitle(
+    MapContentGestureContext gesture,
+    double lat,
+    double lon,
+  ) async {
+    final map = _mapboxMap;
+    if (map == null || !_landOverlayEnabled || !_nlCrownTitlesShown) {
+      return false;
+    }
+    try {
+      final hits = await map.queryRenderedFeatures(
+        RenderedQueryGeometry.fromScreenCoordinate(gesture.touchPosition),
+        RenderedQueryOptions(
+          layerIds: [NlCrownTitlesService.fillLayerId],
+          filter: null,
+        ),
+      );
+      if (!hits.any((h) => h != null)) return false;
+    } catch (e) {
+      debugPrint('[NlCrownTitles] queryRenderedFeatures failed: $e');
+      return false;
+    }
+    final res = await NlCrownTitlesService.instance.queryPoint(lat, lon);
+    if (!mounted) return true;
+    final hit = res.hit;
+    if (hit == null) {
+      if (res.failed) return false;
+      // Rendered hit but server says none (edge/simplified): still Crown.
+    }
+    _showParcelInfoSheet(
+      ParcelFeatureInfo(
+        acres: hit?.acres,
+        region: 'ca-nl',
+        source: NlCrownTitlesService.attribution,
+        regionHasOwner: false,
+        isCrownLand: true,
+        crownLandName: hit == null
+            ? 'Newfoundland and Labrador Crown title'
+            : 'Newfoundland and Labrador Crown title (${hit.label})',
+      ),
+      lat: lat,
+      lon: lon,
+    );
+    return true;
   }
 }

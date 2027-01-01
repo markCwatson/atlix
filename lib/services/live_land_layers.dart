@@ -134,6 +134,8 @@ class LiveLandLayers {
       'https://geospatial.alberta.ca/titan/rest/services/base/alberta_township_system/MapServer';
   static const String ytTenureService =
       'https://mapservices.gov.yk.ca/arcgis/rest/services/GeoYukon/GY_LandTenure/MapServer';
+  static const String ntFederalLandsService =
+      'https://www.apps.geomatics.gov.nt.ca/arcgis/rest/services/GNWT/PlanningCadastre_LCC/MapServer';
   static const String clssService =
       'https://proxyinternet.nrcan-rncan.gc.ca/arcgis/rest/services/CLSS-SATC/CLSS_Administrative_Boundaries/MapServer';
 
@@ -551,6 +553,30 @@ class LiveLandLayers {
       attribution: 'Restricted Areas: Government of Alberta',
       name: 'Alberta Military Ranges',
       identifyLayers: 'all:1,3',
+    ),
+    LiveLandSource(
+      id: 'nt_federal',
+      region: LiveLandRegion.nt,
+      kind: LiveLandSourceKind.publicLand,
+      serviceUrl: ntFederalLandsService,
+      tileUrlTemplate: exportTileUrl(
+        ntFederalLandsService,
+        dynamicLayersJson: buildFillDynamicLayersJson(
+          const [18],
+          fillRgba: const [46, 204, 64, 70],
+          outlineRgba: const [20, 140, 30, 255],
+          outlineWidth: 1.2,
+        ),
+        size: 512,
+        dpi: 120,
+      ),
+      bounds: regionBounds[LiveLandRegion.nt]!,
+      minZoom: 6.0,
+      maxZoom: 17.0,
+      opacity: 0.70,
+      attribution: 'Federal Lands: Government of Northwest Territories',
+      name: 'NWT Federally Managed Lands',
+      identifyLayers: 'all:18',
     ),
     LiveLandSource(
       id: 'ca_clss',

@@ -167,6 +167,7 @@ import '../../services/hunting_unit_pack_service.dart';
 import '../../services/trail_pack_service.dart';
 import '../../services/parcel_pack_service.dart';
 import '../../services/live_land_layers.dart';
+import '../../services/nl_crown_titles_service.dart';
 import '../../services/wayback_imagery_service.dart';
 import '../../services/setback_pack_service.dart';
 import '../../services/setback_rules.dart';
@@ -480,6 +481,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   // ── Live ArcGIS parcel & Crown land gap overlays ──────────────────
   final Set<String> _liveParcelSourceIds = {};
   final Set<String> _livePublicLandSourceIds = {};
+  bool _nlCrownTitlesShown = false;
+  int _nlCrownTitlesSeq = 0;
   // ── Historical Imagery (Esri World Imagery Wayback, Pro) ──────────
   bool _waybackOverlayEnabled = false;
   bool _waybackLoading = false;
@@ -1628,9 +1631,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Land or Property Lines on: offer Parcel & Land Info alongside the
     // usual long-press action.
     if ((_parcelOverlayEnabled || _landOverlayEnabled) &&
-        LiveLandIdentifyService.supportsRegion(
-          LiveLandLayers.regionForPoint(lat, lon),
-        )) {
+        (LiveLandIdentifyService.supportsRegion(
+              LiveLandLayers.regionForPoint(lat, lon),
+            ) ||
+            (_landOverlayEnabled && _nlCrownTitlesShown))) {
       await _showLandLongPressActions(lat, lon);
       return;
     }
@@ -1697,6 +1701,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     );
     if (!mounted || action == null) return;
     if (action == 'parcel') {
+      if (_landOverlayEnabled &&
+          _nlCrownTitlesShown &&
+          !LiveLandIdentifyService.supportsRegion(
+            LiveLandLayers.regionForPoint(lat, lon),
+          )) {
+        await _inspectNlCrownTitleAt(lat, lon);
+        return;
+      }
       await _inspectLiveParcelAt(lat, lon);
     } else if (_activityProfile.showBallistics) {
       await _runShot(lat, lon);
@@ -1818,7 +1830,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         (_trailOverlayEnabled && _trailPackIds.isNotEmpty) ||
         (_parcelOverlayEnabled &&
             (_parcelPackIds.isNotEmpty || _liveParcelSourceIds.isNotEmpty)) ||
-        (_huntingUnitOverlayEnabled && _huntingUnitPackIds.isNotEmpty)) {
+        (_huntingUnitOverlayEnabled && _huntingUnitPackIds.isNotEmpty) ||
+        (_landOverlayEnabled && _nlCrownTitlesShown)) {
       unawaited(() async {
         if (_campingOverlayEnabled) {
           if (await _tryInspectCampsite(gesture, lat, lon)) return;
@@ -1832,6 +1845,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         }
         if (_huntingUnitOverlayEnabled && _huntingUnitPackIds.isNotEmpty) {
           if (await _tryInspectHuntingUnit(gesture, lat, lon)) return;
+        }
+        if (_landOverlayEnabled && _nlCrownTitlesShown) {
+          if (await _tryInspectNlCrownTitle(gesture, lat, lon)) return;
         }
         if (mounted) _showPoiTypePicker(lat, lon);
       }());
