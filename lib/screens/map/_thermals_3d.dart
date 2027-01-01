@@ -39,8 +39,78 @@ extension _MapScreenThermals3D on _MapScreenState {
     );
     if (want != _drapedFlowActive) {
       setState(() => _drapedFlowActive = want);
+      // The thermal field is sized for the view it was built in: the flat
+      // view's field only covers the middle of a pitched view, and the
+      // pitched field spreads 2D streaks thin. Rebuild it for the new mode.
+      _rebuildThermalFieldForDrapedSwitch();
     }
     unawaited(_syncDrapedFlowLayers());
+  }
+
+  /// Rebuilds the thermal field after switching between the flat Canvas
+  /// overlay and the terrain-draped layers.
+  void _rebuildThermalFieldForDrapedSwitch() {
+    if (!_thermalsEnabled || !mounted || _mapboxMap == null) return;
+    _thermalVisibleMissKey = null;
+    _thermalRebuildPending = true;
+    _scheduleThermalRebuild(immediate: true);
+  }
+
+  /// On camera idle while draped: if the ground the pitched camera shows
+  /// reaches past the current thermal field (for example the switch to 3D
+  /// happened before the tilt finished), rebuild the field for this view.
+  Future<void> _rebuildThermalFieldIfVisibleGroundMissed() async {
+    final map = _mapboxMap;
+    if (map == null || !_drapedFlowActive || !_thermalsEnabled || !mounted) {
+      return;
+    }
+    final field = _thermalField;
+    if (field == null) return;
+    if (_thermalRebuildPending || (_thermalRebuildTimer?.isActive ?? false)) {
+      return;
+    }
+    try {
+      final cam = await map.getCameraState();
+      final vb = await map.coordinateBoundsForCamera(
+        CameraOptions(
+          center: cam.center,
+          zoom: cam.zoom,
+          bearing: cam.bearing,
+          pitch: cam.pitch,
+          padding: cam.padding,
+        ),
+      );
+      if (!mounted || !_drapedFlowActive || !_thermalsEnabled) return;
+      final current = _thermalField;
+      if (current == null || !identical(current, field)) return;
+      final sw = vb.southwest.coordinates;
+      final ne = vb.northeast.coordinates;
+      final misses = thermalFieldMissesVisibleGround(
+        fieldMinMx: field.minMx,
+        fieldMaxMx: field.minMx + field.stepMx * (field.nx - 1),
+        fieldMinMy: field.minMy,
+        fieldMaxMy: field.minMy + field.stepMy * (field.ny - 1),
+        visMinMx: lonToMercatorX(sw.lng.toDouble()),
+        visMaxMx: lonToMercatorX(ne.lng.toDouble()),
+        visMinMy: latToMercatorY(ne.lat.toDouble()),
+        visMaxMy: latToMercatorY(sw.lat.toDouble()),
+      );
+      if (!misses) return;
+      // Only try once per camera position, so a view whose visible ground
+      // stays larger than any field we can build does not rebuild forever.
+      final key =
+          '${cam.center.coordinates.lat.toStringAsFixed(5)},'
+          '${cam.center.coordinates.lng.toStringAsFixed(5)},'
+          '${cam.zoom.toStringAsFixed(3)},'
+          '${cam.bearing.toStringAsFixed(1)},'
+          '${cam.pitch.toStringAsFixed(1)},$_is3DEnabled';
+      if (_thermalVisibleMissKey == key) return;
+      _thermalVisibleMissKey = key;
+      _thermalRebuildPending = true;
+      _scheduleThermalRebuild(immediate: true);
+    } catch (e) {
+      debugPrint('[Thermals3D] visible ground check failed: $e');
+    }
   }
 
   Future<void> _syncDrapedFlowLayers() async {

@@ -38,6 +38,55 @@ double thermalCoverageScale(double pitchDeg, bool terrain3d) {
   return (1.0 + (p / 60.0) * 1.4).clamp(1.0, 2.4);
 }
 
+/// True when the ground visible on the map reaches past the thermal field
+/// [fieldMinMx..fieldMaxMx] x [fieldMinMy..fieldMaxMy], so the field has to
+/// be rebuilt to cover it. Used after the camera settles in a pitched / 3D
+/// view: the visible ground there can extend well beyond the field that was
+/// built for the flat view, which leaves the draped streaks in a patch in
+/// the middle of the screen.
+///
+/// [slack] is a fraction of the visible span allowed to stick out before a
+/// rebuild is worth it (streaks just past the field edge are not missed).
+/// Returns false for non-finite or empty visible bounds.
+bool thermalFieldMissesVisibleGround({
+  required double fieldMinMx,
+  required double fieldMaxMx,
+  required double fieldMinMy,
+  required double fieldMaxMy,
+  required double visMinMx,
+  required double visMaxMx,
+  required double visMinMy,
+  required double visMaxMy,
+  double slack = 0.03,
+}) {
+  final vals = [
+    fieldMinMx,
+    fieldMaxMx,
+    fieldMinMy,
+    fieldMaxMy,
+    visMinMx,
+    visMaxMx,
+    visMinMy,
+    visMaxMy,
+  ];
+  if (!vals.every((v) => v.isFinite)) return false;
+  final vx0 = math.min(visMinMx, visMaxMx);
+  final vx1 = math.max(visMinMx, visMaxMx);
+  final vy0 = math.min(visMinMy, visMaxMy);
+  final vy1 = math.max(visMinMy, visMaxMy);
+  final vw = vx1 - vx0;
+  final vh = vy1 - vy0;
+  if (vw <= 0 || vh <= 0) return false;
+  final fx0 = math.min(fieldMinMx, fieldMaxMx);
+  final fx1 = math.max(fieldMinMx, fieldMaxMx);
+  final fy0 = math.min(fieldMinMy, fieldMaxMy);
+  final fy1 = math.max(fieldMinMy, fieldMaxMy);
+  return vx0 < fx0 - vw * slack ||
+      vx1 > fx1 + vw * slack ||
+      vy0 < fy0 - vh * slack ||
+      vy1 > fy1 + vh * slack;
+}
+
 /// Particle count for draped flow so the density on screen stays roughly
 /// constant when the pitched view (or a zoom-out) shows more ground.
 /// [areaRatio] is the visible ground area divided by the flat viewport

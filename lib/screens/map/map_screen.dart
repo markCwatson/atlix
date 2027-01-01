@@ -552,6 +552,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   final DrapedFlowBuilder _thermal3dFlow = DrapedFlowBuilder();
   final DrapedWindBuilder _wind3dFlow = DrapedWindBuilder();
   double _thermalBuiltCoverage = 1.0;
+
+  /// Camera position for which a visible-ground miss already forced one
+  /// thermal field rebuild (see _rebuildThermalFieldIfVisibleGroundMissed).
+  String? _thermalVisibleMissKey;
   LocationWeather? _thermalWeather;
   double _thermalForecastOffsetHours = 0.0;
   bool _thermalLoading = false;

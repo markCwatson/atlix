@@ -416,4 +416,98 @@ void main() {
       expect(wrappedTail[1], closeTo(laterTail[1], 1e-5));
     });
   });
+
+  group('rebuild when the pitched view shows ground past the field', () {
+    // Field built for the flat view around the camera centre.
+    const fMinX = 0.40, fMaxX = 0.42, fMinY = 0.60, fMaxY = 0.64;
+
+    test('flat view inside the field needs no rebuild', () {
+      expect(
+        thermalFieldMissesVisibleGround(
+          fieldMinMx: fMinX,
+          fieldMaxMx: fMaxX,
+          fieldMinMy: fMinY,
+          fieldMaxMy: fMaxY,
+          visMinMx: 0.402,
+          visMaxMx: 0.418,
+          visMinMy: 0.605,
+          visMaxMy: 0.635,
+        ),
+        isFalse,
+      );
+    });
+
+    test('pitched view reaching past the field needs a rebuild', () {
+      // Visible ground extends well north (smaller Mercator y) of the field.
+      expect(
+        thermalFieldMissesVisibleGround(
+          fieldMinMx: fMinX,
+          fieldMaxMx: fMaxX,
+          fieldMinMy: fMinY,
+          fieldMaxMy: fMaxY,
+          visMinMx: 0.39,
+          visMaxMx: 0.43,
+          visMinMy: 0.50,
+          visMaxMy: 0.635,
+        ),
+        isTrue,
+      );
+      // Corner order does not matter.
+      expect(
+        thermalFieldMissesVisibleGround(
+          fieldMinMx: fMaxX,
+          fieldMaxMx: fMinX,
+          fieldMinMy: fMaxY,
+          fieldMaxMy: fMinY,
+          visMinMx: 0.43,
+          visMaxMx: 0.39,
+          visMinMy: 0.635,
+          visMaxMy: 0.50,
+        ),
+        isTrue,
+      );
+    });
+
+    test('a sliver past the edge is tolerated, invalid bounds ignored', () {
+      expect(
+        thermalFieldMissesVisibleGround(
+          fieldMinMx: fMinX,
+          fieldMaxMx: fMaxX,
+          fieldMinMy: fMinY,
+          fieldMaxMy: fMaxY,
+          visMinMx: 0.3998,
+          visMaxMx: 0.418,
+          visMinMy: 0.605,
+          visMaxMy: 0.635,
+        ),
+        isFalse,
+      );
+      expect(
+        thermalFieldMissesVisibleGround(
+          fieldMinMx: fMinX,
+          fieldMaxMx: fMaxX,
+          fieldMinMy: fMinY,
+          fieldMaxMy: fMaxY,
+          visMinMx: double.nan,
+          visMaxMx: 0.418,
+          visMinMy: 0.605,
+          visMaxMy: 0.635,
+        ),
+        isFalse,
+      );
+      expect(
+        thermalFieldMissesVisibleGround(
+          fieldMinMx: fMinX,
+          fieldMaxMx: fMaxX,
+          fieldMinMy: fMinY,
+          fieldMaxMy: fMaxY,
+          visMinMx: 0.41,
+          visMaxMx: 0.41,
+          visMinMy: 0.605,
+          visMaxMy: 0.635,
+        ),
+        isFalse,
+      );
+    });
+  });
 }

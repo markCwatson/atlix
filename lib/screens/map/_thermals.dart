@@ -151,6 +151,9 @@ extension _MapScreenThermals on _MapScreenState {
   /// the settled viewport (debounced slightly to coalesce rapid gestures).
   void _onThermalsMapIdle() {
     if (!_thermalsEnabled || !mounted) return;
+    if (_drapedFlowActive) {
+      unawaited(_rebuildThermalFieldIfVisibleGroundMissed());
+    }
     // Map idle also fires when tiles or other layers finish loading.
     // Keep a pending slider update and skip work if nothing has changed.
     if (_thermalRebuildTimer?.isActive ?? false) return;
