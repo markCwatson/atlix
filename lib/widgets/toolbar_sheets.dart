@@ -626,6 +626,9 @@ class LayersMenuSheet extends StatelessWidget {
 
   /// Animated North American rain radar overlay (Pro).
   final bool radarEnabled;
+
+  /// Animated terrain thermals flow overlay (Pro).
+  final bool thermalsEnabled;
   /// Stand & blind downwind scent cones (free for current/manual wind).
   final bool standWindConesEnabled;
   final VoidCallback onLandOverlay;
@@ -643,6 +646,7 @@ class LayersMenuSheet extends StatelessWidget {
   final VoidCallback? onSlope;
   final VoidCallback? onNaipImagery;
   final VoidCallback? onRadar;
+  final VoidCallback? onThermals;
   final VoidCallback? onStandWindCones;
   final VoidCallback onUpgrade;
 
@@ -665,6 +669,7 @@ class LayersMenuSheet extends StatelessWidget {
     this.slopeEnabled = false,
     this.naipImageryEnabled = false,
     this.radarEnabled = false,
+    this.thermalsEnabled = false,
     this.standWindConesEnabled = false,
     required this.onLandOverlay,
     required this.onSetbacks,
@@ -677,6 +682,7 @@ class LayersMenuSheet extends StatelessWidget {
     this.onSlope,
     this.onNaipImagery,
     this.onRadar,
+    this.onThermals,
     this.onStandWindCones,
     required this.onUpgrade,
     this.onRemoveAll,
@@ -695,6 +701,7 @@ class LayersMenuSheet extends StatelessWidget {
     slopeEnabled,
     naipImageryEnabled,
     radarEnabled,
+    thermalsEnabled,
     standWindConesEnabled,
   ].where((on) => on).length;
 
@@ -795,6 +802,21 @@ class LayersMenuSheet extends StatelessWidget {
             locked: !isPro,
             active: radarEnabled,
             onTap: isPro ? onRadar! : onUpgrade,
+          ),
+        if (onThermals != null)
+          ToolbarSheetOption(
+            key: const Key('layers-option-thermals'),
+            icon: Icons.air,
+            color: Colors.orangeAccent,
+            label: 'Thermals',
+            subtitle: isPro
+                ? (thermalsEnabled
+                      ? 'On · Tap to hide animated thermals'
+                      : 'Animated upslope & downslope thermal currents')
+                : 'Pro: animated upslope & downslope thermal currents',
+            locked: !isPro,
+            active: thermalsEnabled,
+            onTap: isPro ? onThermals! : onUpgrade,
           ),
         if (onStandWindCones != null)
           ToolbarSheetOption(

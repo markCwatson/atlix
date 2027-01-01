@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../models/activity_profile.dart';
+import '../thermals/thermal_model.dart';
 import '../../models/calibration_record.dart';
 import '../../models/calibration_session.dart';
 import '../../models/camp_target.dart';
@@ -126,6 +127,8 @@ bool isValidSettingValue(String box, String key, Object? value) {
       case 'settings/naip_imagery_enabled':
       case 'settings/rain_radar_enabled':
         return value is bool;
+      case 'settings/thermals_display_mode':
+        return inNames(ThermalDisplayMode.values);
       case 'profiles/active_index':
         return value is String && (int.tryParse(value) ?? -1) >= 0;
       case 'gpx_routes/active_route_id':

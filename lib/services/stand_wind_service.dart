@@ -307,12 +307,22 @@ class StandWindService {
 
   /// Builds a GeoJSON FeatureCollection of downwind scent-cone polygons for
   /// all stands in [ratings].
-  static String scentConesGeoJson(List<StandWindRating> ratings) {
+  ///
+  /// When [scentBearingOverride] is provided (for example from the active
+  /// thermals flow field), any non-null bearing it returns for a stand's
+  /// coordinates replaces the pure-wind downwind bearing so the cone reflects
+  /// blended wind + thermal scent drift.
+  static String scentConesGeoJson(
+    List<StandWindRating> ratings, {
+    double? Function(double lat, double lon)? scentBearingOverride,
+  }) {
     final features = <Map<String, dynamic>>[];
     for (final r in ratings) {
       final halfSpread = coneHalfSpreadDeg(r.windSpeedMph);
       final reach = coneReachMeters(r.windSpeedMph);
-      final downwind = r.downwindDeg;
+      final downwind =
+          scentBearingOverride?.call(r.stand.latitude, r.stand.longitude) ??
+          r.downwindDeg;
       final coords = _wedgeRing(
         lat: r.stand.latitude,
         lon: r.stand.longitude,
