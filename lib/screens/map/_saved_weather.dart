@@ -108,6 +108,7 @@ extension _MapScreenSavedWeather on _MapScreenState {
         _windForecastTime = null;
       }
     });
+    _syncDrapedFlowMode();
     if (p.hasSnapshot && _windEnabled && _windField != null) {
       _applySavedHourWind(hour);
     }
@@ -153,6 +154,7 @@ extension _MapScreenSavedWeather on _MapScreenState {
         );
       }
     });
+    _syncDrapedFlowMode();
     if (_standWindConesEnabled) unawaited(_refreshStandWindCones());
   }
 
@@ -170,6 +172,13 @@ extension _MapScreenSavedWeather on _MapScreenState {
           initialHour: _savedPlaybackHour?.time,
           windOverlayActive: _windEnabled && _windField != null,
           manualWindActive: _windEnabled && _windManual,
+          thermalsActive: _thermalsEnabled,
+          readThermalsActive: () => mounted && _thermalsEnabled,
+          onThermalsChanged: (on) => unawaited(
+            _setThermalDisplayMode(
+              on ? ThermalDisplayMode.animated : ThermalDisplayMode.off,
+            ),
+          ),
           onUpgrade: () => _showUpgradeSheet(context),
           onHourSelected: _applySavedHourWind,
           onWindOverlayChanged: (on, _) {
@@ -194,6 +203,7 @@ extension _MapScreenSavedWeather on _MapScreenState {
                 WindVector(speedKmh: mphToKmh(speed), bearingDeg: dir),
               );
             });
+            _syncDrapedFlowMode();
             _syncCamera();
             if (_standWindConesEnabled) unawaited(_refreshStandWindCones());
           },
@@ -353,6 +363,7 @@ extension _MapScreenSavedWeather on _MapScreenState {
         _windForecastTime = null;
       }
     });
+    _syncDrapedFlowMode();
     if (_standWindConesEnabled) unawaited(_refreshStandWindCones());
     await _removeSavedAreaLayers();
   }

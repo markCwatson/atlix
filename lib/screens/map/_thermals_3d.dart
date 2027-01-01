@@ -1,0 +1,402 @@
+part of 'map_screen.dart';
+
+// ignore_for_file: invalid_use_of_protected_member, library_private_types_in_public_api
+
+/// Thermals and the wind overlay drawn as Mapbox style layers, which Mapbox
+/// drapes on 3D terrain and clips at the horizon. Used whenever the map is
+/// pitched or 3D terrain is on; the flat 2D Canvas overlays are used
+/// otherwise (see [thermalUsesTerrainLayers]).
+extension _MapScreenThermals3D on _MapScreenState {
+  static const _t3dSource = 'atlix-thermal3d-src';
+  static const _w3dSource = 'atlix-wind3d-src';
+  static const _t3dKinds = ['rising', 'falling', 'switching', 'wind'];
+  static const _t3dBuckets = 3;
+
+  static String _t3dFlowLayer(String kind, int bucket) =>
+      'atlix-thermal3d-flow-$kind-$bucket';
+  static String _t3dArrowLayer(String kind) => 'atlix-thermal3d-arrow-$kind';
+  static String _w3dLayer(int bucket) => 'atlix-wind3d-flow-$bucket';
+
+  static const Map<String, List<int>> _t3dRgb = {
+    'rising': [255, 152, 0],
+    'falling': [56, 189, 248],
+    'switching': [192, 132, 252],
+    'wind': [248, 250, 252],
+  };
+
+  static const List<double> _t3dBucketOpacity = [0.25, 0.55, 0.9];
+
+  bool get _windOverlayOn => _windEnabled && _windField != null;
+
+  /// Recomputes whether the draped (3D) rendering should be used and
+  /// adds, updates or removes the style layers to match.
+  void _syncDrapedFlowMode() {
+    if (!mounted) return;
+    final want = thermalUsesTerrainLayers(
+      pitchDeg: _thermalCamera.value.pitchDeg,
+      terrain3d: _is3DEnabled,
+      currentlyDraped: _drapedFlowActive,
+    );
+    if (want != _drapedFlowActive) {
+      setState(() => _drapedFlowActive = want);
+    }
+    unawaited(_syncDrapedFlowLayers());
+  }
+
+  Future<void> _syncDrapedFlowLayers() async {
+    if (_drapedSyncRunning) {
+      _drapedSyncAgain = true;
+      return;
+    }
+    _drapedSyncRunning = true;
+    try {
+      do {
+        _drapedSyncAgain = false;
+        await _applyDrapedFlowLayers();
+      } while (_drapedSyncAgain);
+    } finally {
+      _drapedSyncRunning = false;
+    }
+  }
+
+  Future<void> _applyDrapedFlowLayers() async {
+    final map = _mapboxMap;
+    if (map == null) return;
+    final style = map.style;
+    final plan = drapedLayerPlan(
+      drapedActive: _drapedFlowActive,
+      mode: _thermalDisplayMode,
+      hasThermalField: _thermalField != null,
+      zoom: _thermalCamera.value.zoom,
+      windOverlayOn: _windOverlayOn,
+    );
+    final thermalsWanted = plan.thermals;
+    final windWanted = plan.wind;
+    try {
+      if (thermalsWanted) {
+        await _ensureThermal3dLayers(style);
+        await _pushThermal3dData(style);
+      } else {
+        await _removeLayersAndSource(style, _thermal3dLayerIds, _t3dSource);
+      }
+      if (windWanted) {
+        await _ensureWind3dLayers(style);
+        await _pushWind3dData(style, resetBounds: true);
+      } else {
+        await _removeLayersAndSource(style, _wind3dLayerIds, _w3dSource);
+      }
+    } catch (e) {
+      debugPrint('[Thermals3D] sync failed: $e');
+    }
+    _syncDrapedFlowTimer();
+  }
+
+  List<String> get _thermal3dLayerIds => [
+    for (final k in _t3dKinds)
+      for (int b = 0; b < _t3dBuckets; b++) _t3dFlowLayer(k, b),
+    for (final k in _t3dKinds) _t3dArrowLayer(k),
+  ];
+
+  List<String> get _wind3dLayerIds => [
+    for (int b = 0; b < _t3dBuckets; b++) _w3dLayer(b),
+  ];
+
+  Future<void> _removeLayersAndSource(
+    StyleManager style,
+    List<String> layerIds,
+    String sourceId,
+  ) async {
+    for (final id in layerIds) {
+      if (await style.styleLayerExists(id)) {
+        await style.removeStyleLayer(id);
+      }
+    }
+    if (await style.styleSourceExists(sourceId)) {
+      await style.removeStyleSource(sourceId);
+    }
+  }
+
+  List<Object> _bucketFilter(String? kind, int bucket) {
+    final f = <Object>['all'];
+    if (kind != null) {
+      f.add(['==', ['get', 'k'], kind]);
+    }
+    if (bucket == 0) {
+      f.add(['<', ['get', 'a'], 0.35]);
+    } else if (bucket == 1) {
+      f.add(['all', ['>=', ['get', 'a'], 0.35], ['<', ['get', 'a'], 0.7]]);
+    } else {
+      f.add(['>=', ['get', 'a'], 0.7]);
+    }
+    return f;
+  }
+
+  String _rgba(List<int> rgb, double a) =>
+      'rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a.toStringAsFixed(3)})';
+
+  Future<void> _ensureThermal3dLayers(StyleManager style) async {
+    if (!await style.styleSourceExists(_t3dSource)) {
+      await style.addSource(
+        GeoJsonSource(
+          id: _t3dSource,
+          data: kEmptyFeatureCollection,
+          lineMetrics: true,
+        ),
+      );
+    }
+    for (final k in _t3dKinds) {
+      final rgb = _t3dRgb[k]!;
+      for (int b = 0; b < _t3dBuckets; b++) {
+        final id = _t3dFlowLayer(k, b);
+        if (await style.styleLayerExists(id)) continue;
+        final op = _t3dBucketOpacity[b];
+        await style.addLayer(
+          LineLayer(
+            id: id,
+            sourceId: _t3dSource,
+            filter: _bucketFilter(k, b),
+            lineCap: LineCap.ROUND,
+            lineJoin: LineJoin.ROUND,
+            lineWidth: k == 'wind' ? 2.1 : 2.7,
+            lineGradientExpression: [
+              'interpolate',
+              ['linear'],
+              ['line-progress'],
+              0.0,
+              _rgba(rgb, 0.0),
+              0.45,
+              _rgba(rgb, op * 0.45),
+              1.0,
+              _rgba(rgb, op),
+            ],
+          ),
+        );
+      }
+      final aid = _t3dArrowLayer(k);
+      if (!await style.styleLayerExists(aid)) {
+        await style.addLayer(
+          LineLayer(
+            id: aid,
+            sourceId: _t3dSource,
+            filter: ['==', ['get', 'k'], k],
+            lineCap: LineCap.ROUND,
+            lineJoin: LineJoin.ROUND,
+            lineWidth: 2.2,
+            lineColor: (0xFF << 24) | (rgb[0] << 16) | (rgb[1] << 8) | rgb[2],
+            lineOpacity: 0.9,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _ensureWind3dLayers(StyleManager style) async {
+    if (!await style.styleSourceExists(_w3dSource)) {
+      await style.addSource(
+        GeoJsonSource(
+          id: _w3dSource,
+          data: kEmptyFeatureCollection,
+          lineMetrics: true,
+        ),
+      );
+    }
+    const rgb = [248, 250, 252];
+    for (int b = 0; b < _t3dBuckets; b++) {
+      final id = _w3dLayer(b);
+      if (await style.styleLayerExists(id)) continue;
+      final op = _t3dBucketOpacity[b];
+      await style.addLayer(
+        LineLayer(
+          id: id,
+          sourceId: _w3dSource,
+          filter: _bucketFilter(null, b),
+          lineCap: LineCap.ROUND,
+          lineJoin: LineJoin.ROUND,
+          lineWidth: 2.0,
+          lineGradientExpression: [
+            'interpolate',
+            ['linear'],
+            ['line-progress'],
+            0.0,
+            _rgba(rgb, 0.0),
+            1.0,
+            _rgba(rgb, op),
+          ],
+        ),
+      );
+    }
+  }
+
+  /// Adds the opacity bucket to each feature (property b is not needed;
+  /// the bucket is derived from a in the filter).
+  Future<void> _pushThermal3dData(StyleManager style) async {
+    final field = _thermalField;
+    if (field == null) return;
+    final cam = _thermalCamera.value;
+    final arrows = _thermalDisplayMode == ThermalDisplayMode.arrows;
+    final String data;
+    if (arrows) {
+      data = _thermal3dFlow.arrowsGeoJson(field, cam.zoom);
+    } else {
+      final count = LowPowerPrefs.instance.enabled ? 160 : 320;
+      _thermal3dFlow.reconcile(field, count);
+      data = _thermal3dFlow.flowGeoJson(
+        field,
+        cam.zoom,
+        zoomAlpha: ThermalModel.zoomOpacity(cam.zoom),
+      );
+    }
+    if (!await style.styleSourceExists(_t3dSource)) return;
+    await style.setStyleSourceProperty(_t3dSource, 'data', data);
+    // Show only the layers for the current mode.
+    for (final k in _t3dKinds) {
+      for (int b = 0; b < _t3dBuckets; b++) {
+        final id = _t3dFlowLayer(k, b);
+        if (await style.styleLayerExists(id)) {
+          await style.setStyleLayerProperty(
+            id,
+            'visibility',
+            arrows ? 'none' : 'visible',
+          );
+        }
+      }
+      final aid = _t3dArrowLayer(k);
+      if (await style.styleLayerExists(aid)) {
+        await style.setStyleLayerProperty(
+          aid,
+          'visibility',
+          arrows ? 'visible' : 'none',
+        );
+      }
+    }
+  }
+
+  void _updateDrapedWindBounds() {
+    final cam = _thermalCamera.value;
+    final size = MediaQuery.maybeOf(context)?.size ?? const Size(390, 844);
+    final scale = thermalCoverageScale(cam.pitchDeg, _is3DEnabled);
+    final wp = cam.worldPx;
+    final halfW = size.width / 2 / wp * scale;
+    final halfH = size.height / 2 / wp * scale;
+    _wind3dFlow.setBounds(
+      (cam.centerMx - halfW).clamp(0.0, 1.0),
+      (cam.centerMx + halfW).clamp(0.0, 1.0),
+      (cam.centerMy - halfH).clamp(0.0, 1.0),
+      (cam.centerMy + halfH).clamp(0.0, 1.0),
+    );
+  }
+
+  Future<void> _pushWind3dData(
+    StyleManager style, {
+    bool resetBounds = false,
+  }) async {
+    final field = _windField;
+    if (field == null) return;
+    final cam = _thermalCamera.value;
+    if (resetBounds) _updateDrapedWindBounds();
+    _wind3dFlow.ensure(LowPowerPrefs.instance.enabled ? 110 : 220);
+    final w = field.getWind(cam.centerLat, cam.centerLon);
+    final data = _wind3dFlow.geoJson(
+      zoom: cam.zoom,
+      speedKmh: w.speedKmh,
+      towardsDeg: w.towardsDeg,
+      opacity: _savedWindOpacity,
+    );
+    if (!await style.styleSourceExists(_w3dSource)) return;
+    await style.setStyleSourceProperty(_w3dSource, 'data', data);
+  }
+
+  bool get _drapedAnimating {
+    if (!_drapedFlowActive || !_appResumed) return false;
+    final thermalsFlow =
+        _thermalsEnabled &&
+        _thermalDisplayMode == ThermalDisplayMode.animated &&
+        _thermalField != null;
+    return thermalsFlow || _windOverlayOn;
+  }
+
+  void _syncDrapedFlowTimer() {
+    if (_drapedAnimating) {
+      _drapedFlowTimer ??= Timer.periodic(
+        const Duration(milliseconds: 80), // ~12.5 fps
+        (_) => unawaited(_tickDrapedFlow()),
+      );
+    } else {
+      _drapedFlowTimer?.cancel();
+      _drapedFlowTimer = null;
+      _drapedLastTick = null;
+    }
+  }
+
+  Future<void> _tickDrapedFlow() async {
+    final map = _mapboxMap;
+    if (map == null || !_drapedAnimating) {
+      _syncDrapedFlowTimer();
+      return;
+    }
+    if (_drapedTickBusy) return;
+    _drapedTickBusy = true;
+    try {
+      final now = DateTime.now();
+      final last = _drapedLastTick;
+      final dt = last == null
+          ? 0.08
+          : (now.difference(last).inMicroseconds / 1e6).clamp(0.0, 0.3);
+      _drapedLastTick = now;
+      final style = map.style;
+      final cam = _thermalCamera.value;
+      final field = _thermalField;
+      if (_thermalsEnabled &&
+          _thermalDisplayMode == ThermalDisplayMode.animated &&
+          field != null) {
+        _thermal3dFlow.step(field, dt, cam.zoom);
+        final data = _thermal3dFlow.flowGeoJson(
+          field,
+          cam.zoom,
+          zoomAlpha: ThermalModel.zoomOpacity(cam.zoom),
+        );
+        if (await style.styleSourceExists(_t3dSource)) {
+          await style.setStyleSourceProperty(_t3dSource, 'data', data);
+        }
+      }
+      final wf = _windField;
+      if (_windOverlayOn && wf != null) {
+        _updateDrapedWindBounds();
+        final w = wf.getWind(cam.centerLat, cam.centerLon);
+        _wind3dFlow.step(dt, cam.zoom, w.speedKmh, w.towardsDeg);
+        await _pushWind3dData(style);
+      }
+    } catch (e) {
+      debugPrint('[Thermals3D] tick failed: $e');
+    } finally {
+      _drapedTickBusy = false;
+    }
+  }
+
+  /// Camera frames while thermals are off but the wind overlay is on still
+  /// need the pitch / centre, which [_onThermalsCameraChanged] skips then.
+  void _onDrapedFlowCameraChanged(CameraChangedEventData e) {
+    final cam = e.cameraState;
+    if (!_thermalsEnabled) {
+      _thermalCamera.value = ThermalCamera(
+        centerLat: cam.center.coordinates.lat.toDouble(),
+        centerLon: cam.center.coordinates.lng.toDouble(),
+        zoom: cam.zoom,
+        bearingDeg: cam.bearing,
+        pitchDeg: cam.pitch,
+      );
+    }
+    if (!_thermalsEnabled && !_windOverlayOn && !_drapedFlowActive) return;
+    final draped = thermalUsesTerrainLayers(
+      pitchDeg: cam.pitch,
+      terrain3d: _is3DEnabled,
+      currentlyDraped: _drapedFlowActive,
+    );
+    if (draped != _drapedFlowActive) _syncDrapedFlowMode();
+  }
+
+  /// Style reloads drop custom sources and layers: re-add them if needed.
+  void _restoreDrapedFlowAfterStyleLoad() {
+    if (_drapedFlowActive) unawaited(_syncDrapedFlowLayers());
+  }
+}

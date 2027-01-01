@@ -119,6 +119,7 @@ import '../../widgets/gps_hud.dart';
 import '../../services/low_power_prefs.dart';
 import '../../services/thermals/thermal_dem_service.dart';
 import '../../services/thermals/thermal_model.dart';
+import '../../services/thermals/draped_flow.dart';
 import '../../widgets/thermals/thermal_overlay.dart';
 import '../../widgets/thermals/thermal_panel.dart';
 import '../../widgets/low_power_indicator.dart';
@@ -223,6 +224,7 @@ part '_terrain.dart';
 part '_contours.dart';
 part '_radar.dart';
 part '_thermals.dart';
+part '_thermals_3d.dart';
 part '_terrain_overlays.dart';
 part '_wayback_imagery.dart';
 part '_activity_profile.dart';
@@ -526,6 +528,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     const ThermalCamera(centerLat: 44.65, centerLon: -63.57, zoom: 14),
   );
   ThermalField? _thermalField;
+
+  /// True while thermals / wind are drawn as terrain-draped style layers
+  /// (pitched or 3D view) instead of the flat Canvas overlays.
+  bool _drapedFlowActive = false;
+  bool _drapedSyncRunning = false;
+  bool _drapedSyncAgain = false;
+  bool _drapedTickBusy = false;
+  Timer? _drapedFlowTimer;
+  DateTime? _drapedLastTick;
+  final DrapedFlowBuilder _thermal3dFlow = DrapedFlowBuilder();
+  final DrapedWindBuilder _wind3dFlow = DrapedWindBuilder();
+  double _thermalBuiltCoverage = 1.0;
   LocationWeather? _thermalWeather;
   double _thermalForecastOffsetHours = 0.0;
   bool _thermalLoading = false;
@@ -752,6 +766,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         _appResumed = false;
         if (mounted && _thermalsEnabled) setState(() {});
       }
+      _syncDrapedFlowTimer();
       _viewportSaveTimer?.cancel();
       _saveViewportNow();
     }
@@ -762,6 +777,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
           setState(() {});
           _onThermalsMapIdle();
         }
+        _syncDrapedFlowTimer();
       }
       // iOS may reclaim the loopback socket while suspended.
       if (_landPackIds.isNotEmpty ||
@@ -805,6 +821,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _radarAnimTimer?.cancel();
     _radarSourceCheckTimer?.cancel();
     _thermalRebuildTimer?.cancel();
+    _drapedFlowTimer?.cancel();
     _thermalBuildGen++;
     _thermalCamera.dispose();
     _focusWeatherTimer?.cancel();
@@ -1151,6 +1168,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (_standWindConesEnabled || _activeHuntingSpot != null) {
       unawaited(_refreshStandWindCones());
     }
+    // Style (re)loads drop the draped 3D thermals / wind layers too.
+    _restoreDrapedFlowAfterStyleLoad();
     // Style (re)loads drop the hunting spot route, measurement and ring layers.
     if (_activeHuntingSpot != null) {
       unawaited(_renderActiveHuntingSpotLayers());
@@ -2272,6 +2291,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _scheduleFocusWeather(); // debounced weather pill
                       _onRadarCameraChanged();
                       _onThermalsCameraChanged(e);
+                      _onDrapedFlowCameraChanged(e);
                     },
                     onMapIdleListener: (_) {
                     if (_spotWindPickActive) {
@@ -2292,6 +2312,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       }
                       _scheduleFocusWeather();
                       _onThermalsMapIdle();
+                      _syncDrapedFlowMode();
                     },
                   ),
                   ),
@@ -2390,7 +2411,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
                 // Wind particle overlay (scoped to the saved 10 km area
                 // while a saved snapshot is played back)
-                if (_windEnabled && _windField != null)
+                if (_windEnabled && _windField != null && !_drapedFlowActive)
                   AnimatedOpacity(
                     opacity: _savedWindOpacity,
                     duration: const Duration(milliseconds: 250),
@@ -2409,6 +2430,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       field: _thermalField,
                       cameraListenable: _thermalCamera,
                       appResumed: _appResumed,
+                      hidden: _drapedFlowActive,
                     ),
                   ),
 

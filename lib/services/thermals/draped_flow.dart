@@ -1,0 +1,476 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'thermal_dem_service.dart';
+import 'thermal_model.dart';
+
+/// Pitch (degrees) at or above which the flat 2D Canvas overlays are
+/// replaced by Mapbox style layers draped on the terrain.
+const double kThermalTerrainEnterPitchDeg = 5.0;
+
+/// Pitch (degrees) below which draped rendering switches back to the 2D
+/// Canvas overlay (hysteresis so the switch does not flicker near 5 deg).
+const double kThermalTerrainExitPitchDeg = 3.0;
+
+/// True when thermals (and the wind overlay) must be drawn as Mapbox style
+/// layers draped on the ground instead of the flat screen-space Canvas.
+///
+/// The Canvas overlays project Web Mercator straight to screen pixels and
+/// ignore pitch, terrain elevation and the horizon, so in a pitched or 3D
+/// view they spill into the sky. Mapbox draws style layers on the terrain
+/// surface and clips them at the horizon.
+bool thermalUsesTerrainLayers({
+  required double pitchDeg,
+  required bool terrain3d,
+  required bool currentlyDraped,
+}) {
+  if (terrain3d) return true;
+  if (currentlyDraped) return pitchDeg >= kThermalTerrainExitPitchDeg;
+  return pitchDeg >= kThermalTerrainEnterPitchDeg;
+}
+
+/// How much wider than the flat viewport the thermal grid should be when the
+/// camera is pitched: a pitched view sees ground far beyond the flat
+/// viewport toward the horizon.
+double thermalCoverageScale(double pitchDeg, bool terrain3d) {
+  final p = terrain3d ? math.max(pitchDeg, 40.0) : pitchDeg;
+  if (p < kThermalTerrainEnterPitchDeg) return 1.0;
+  return (1.0 + (p / 60.0) * 1.4).clamp(1.0, 2.4);
+}
+
+/// Colour bucket of a draped streak or arrow.
+enum DrapedFlowKind { rising, falling, switching, wind }
+
+const double _degPerM = 1.0 / 111320.0;
+
+double _r6(double v) => (v * 1e6).roundToDouble() / 1e6;
+
+List<double> _offsetLonLat(
+  double lon,
+  double lat,
+  double eastM,
+  double northM,
+) {
+  final cosLat = math.max(math.cos(lat * math.pi / 180.0), 0.05);
+  return [
+    _r6(lon + eastM * _degPerM / cosLat),
+    _r6(lat + northM * _degPerM),
+  ];
+}
+
+/// One animated particle for draped (3D) flow rendering, stored in
+/// normalized Web Mercator coordinates so it stays anchored to the ground.
+class DrapedFlowParticle {
+  double mx = 0;
+  double my = 0;
+  double age = 0;
+  double maxAge = 2;
+  bool isWind = false;
+}
+
+/// Builds GeoJSON for thermals drawn as Mapbox line layers that Mapbox
+/// drapes on 3D terrain. Pure Dart so it can be unit tested.
+class DrapedFlowBuilder {
+  DrapedFlowBuilder({int seed = 7}) : _rng = math.Random(seed);
+
+  final math.Random _rng;
+  final List<DrapedFlowParticle> particles = [];
+  ThermalField? _seededField;
+
+  static const double _earthCircumferenceM = 40075016.686;
+
+  /// Ground metres per logical pixel at [lat] and [zoom] (512 px tiles).
+  static double metersPerPixel(double lat, double zoom) =>
+      _earthCircumferenceM *
+      math.cos(lat * math.pi / 180.0) /
+      (512.0 * math.pow(2.0, zoom));
+
+  double _windShare(ThermalField f) {
+    if (!f.hasTerrain) return f.hasWind ? 1.0 : 0.0;
+    if (!f.hasWind) return 0.0;
+    return (f.centerSample?.windDominates ?? false) ? 0.45 : 0.28;
+  }
+
+  void _respawn(
+    DrapedFlowParticle p,
+    ThermalField f, {
+    required bool randomAge,
+    int? index,
+  }) {
+    p.mx = f.minMx + _rng.nextDouble() * (f.maxMx - f.minMx);
+    p.my = f.minMy + _rng.nextDouble() * (f.maxMy - f.minMy);
+    p.maxAge = 1.6 + _rng.nextDouble() * 1.8;
+    p.age = randomAge ? _rng.nextDouble() * p.maxAge : 0.0;
+    if (index != null && particles.isNotEmpty) {
+      p.isWind = (index / particles.length) < _windShare(f);
+    }
+  }
+
+  /// Makes sure the particle set matches [field] and [count].
+  void reconcile(ThermalField field, int count) {
+    if (particles.length != count) {
+      particles
+        ..clear()
+        ..addAll(List.generate(count, (_) => DrapedFlowParticle()));
+      for (int i = 0; i < count; i++) {
+        _respawn(particles[i], field, randomAge: true, index: i);
+      }
+      _seededField = field;
+      return;
+    }
+    if (!identical(_seededField, field)) {
+      final share = _windShare(field);
+      for (int i = 0; i < particles.length; i++) {
+        final p = particles[i];
+        p.isWind = (i / particles.length) < share;
+        if (!field.containsMercator(p.mx, p.my)) {
+          _respawn(p, field, randomAge: true);
+        }
+      }
+      _seededField = field;
+    }
+  }
+
+  /// Advances every particle by [dt] seconds along the thermal (or wind)
+  /// flow, mirroring the 2D overlay's drift speed in screen pixels.
+  void step(ThermalField field, double dt, double zoom) {
+    final worldPx = 512.0 * math.pow(2.0, zoom);
+    for (int i = 0; i < particles.length; i++) {
+      final p = particles[i];
+      p.age += dt;
+      if (p.age >= p.maxAge || !field.containsMercator(p.mx, p.my)) {
+        _respawn(p, field, randomAge: false);
+        continue;
+      }
+      final flow = field.sampleMercator(p.mx, p.my);
+      if (flow == null) {
+        _respawn(p, field, randomAge: false);
+        continue;
+      }
+      final vx = p.isWind ? flow.wx : flow.tx;
+      final vy = p.isWind ? flow.wy : flow.ty;
+      final speed = math.sqrt(vx * vx + vy * vy);
+      if (speed < 0.04) {
+        p.age += dt * 1.5;
+        continue;
+      }
+      final pxPerSec = (p.isWind ? 24.0 + speed * 14.0 : 18.0 + speed * 28.0)
+          .clamp(14.0, 96.0);
+      final stepM = (pxPerSec * dt) / worldPx;
+      p.mx += (vx / speed) * stepM;
+      p.my -= (vy / speed) * stepM; // north is decreasing Mercator Y
+    }
+  }
+
+  /// GeoJSON FeatureCollection of short streaks behind each particle head,
+  /// traced backward along the flow so curved flows bend. Coordinates run
+  /// tail to head so line-progress 1 is the head. Properties: k (kind name)
+  /// and a (opacity 0..1).
+  String flowGeoJson(ThermalField field, double zoom, {double zoomAlpha = 1}) {
+    final midLat = mercatorYToLat((field.minMy + field.maxMy) / 2);
+    final mpp = metersPerPixel(midLat, zoom);
+    final features = <Map<String, Object?>>[];
+    for (final p in particles) {
+      final flow = field.sampleMercator(p.mx, p.my);
+      if (flow == null) continue;
+      final vx = p.isWind ? flow.wx : flow.tx;
+      final vy = p.isWind ? flow.wy : flow.ty;
+      final speed = math.sqrt(vx * vx + vy * vy);
+      if (speed < 0.05) continue;
+      final lifeFrac = (p.age / p.maxAge).clamp(0.0, 1.0);
+      final env = math.sin(math.pi * lifeFrac);
+      final strength = p.isWind
+          ? (0.45 + speed * 0.08).clamp(0.45, 0.85)
+          : (0.55 + speed * 0.25).clamp(0.55, 0.95);
+      final alpha = (env * strength * zoomAlpha).clamp(0.0, 1.0);
+      if (alpha < 0.05) continue;
+      final lenPx = p.isWind
+          ? (14.0 + speed * 3.2).clamp(14.0, 34.0)
+          : (12.0 + speed * 11.0).clamp(12.0, 32.0);
+      final lenM = lenPx * mpp;
+
+      final pts = <List<double>>[
+        [_r6(mercatorXToLon(p.mx)), _r6(mercatorYToLat(p.my))],
+      ];
+      var mx = p.mx;
+      var my = p.my;
+      const segs = 3;
+      final segM = lenM / segs;
+      for (int s = 0; s < segs; s++) {
+        final f = field.sampleMercator(mx, my);
+        var dx = vx;
+        var dy = vy;
+        if (f != null) {
+          final fx = p.isWind ? f.wx : f.tx;
+          final fy = p.isWind ? f.wy : f.ty;
+          if (math.sqrt(fx * fx + fy * fy) > 1e-6) {
+            dx = fx;
+            dy = fy;
+          }
+        } else if (s > 0) {
+          break;
+        }
+        final n = math.sqrt(dx * dx + dy * dy);
+        if (n < 1e-9) break;
+        dx /= n;
+        dy /= n;
+        final lon = mercatorXToLon(mx);
+        final lat = mercatorYToLat(my);
+        final back = _offsetLonLat(lon, lat, -dx * segM, -dy * segM);
+        mx = lonToMercatorX(back[0]);
+        my = latToMercatorY(back[1]);
+        pts.add(back);
+      }
+      if (pts.length < 2) continue;
+      final kind = p.isWind
+          ? DrapedFlowKind.wind
+          : switch (flow.kind) {
+              ThermalKind.rising => DrapedFlowKind.rising,
+              ThermalKind.falling => DrapedFlowKind.falling,
+              ThermalKind.switching => DrapedFlowKind.switching,
+            };
+      features.add({
+        'type': 'Feature',
+        'properties': {'k': kind.name, 'a': _r6(alpha)},
+        'geometry': {
+          'type': 'LineString',
+          'coordinates': pts.reversed.toList(),
+        },
+      });
+    }
+    return jsonEncode({'type': 'FeatureCollection', 'features': features});
+  }
+
+  /// GeoJSON of static arrows on a grid (Arrows mode), with arrowheads.
+  /// Same placement rule as the 2D arrows: thermal flow when terrain drives
+  /// it, otherwise ground wind.
+  String arrowsGeoJson(ThermalField field, double zoom) {
+    final cellPx = field.stepMx * 512.0 * math.pow(2.0, zoom);
+    final stride = (48.0 / math.max(cellPx, 1.0)).round().clamp(1, 6);
+    final mpp = metersPerPixel(
+      mercatorYToLat((field.minMy + field.maxMy) / 2),
+      zoom,
+    );
+    final features = <Map<String, Object?>>[];
+
+    for (int j = 1; j < field.ny - 1; j += stride) {
+      final my = field.minMy + j * field.stepMy;
+      for (int i = 1; i < field.nx - 1; i += stride) {
+        final mx = field.minMx + i * field.stepMx;
+        final q = j * field.nx + i;
+        final tvx = field.tx[q];
+        final tvy = field.ty[q];
+        final tSpd = math.sqrt(tvx * tvx + tvy * tvy);
+        final wvx = field.wx[q];
+        final wvy = field.wy[q];
+        final wSpd = math.sqrt(wvx * wvx + wvy * wvy);
+        final drawThermal = field.hasTerrain && tSpd >= 0.08;
+        final vx = drawThermal ? tvx : wvx;
+        final vy = drawThermal ? tvy : wvy;
+        final spd = drawThermal ? tSpd : wSpd;
+        if (spd < 0.08) continue;
+        final ex = vx / spd;
+        final nyv = vy / spd;
+        final len = (12.0 + spd * 7.5).clamp(12.0, 26.0) * mpp;
+        final lon = mercatorXToLon(mx);
+        final lat = mercatorYToLat(my);
+        final tail = _offsetLonLat(lon, lat, -ex * len * 0.5, -nyv * len * 0.5);
+        final head = _offsetLonLat(lon, lat, ex * len * 0.5, nyv * len * 0.5);
+        final wl = 5.5 * mpp;
+        final px = -nyv;
+        final py = ex;
+        final left = _offsetLonLat(
+          head[0],
+          head[1],
+          -ex * wl + px * wl * 0.65,
+          -nyv * wl + py * wl * 0.65,
+        );
+        final right = _offsetLonLat(
+          head[0],
+          head[1],
+          -ex * wl - px * wl * 0.65,
+          -nyv * wl - py * wl * 0.65,
+        );
+        final kVal = field.kind[q];
+        final kind = !drawThermal
+            ? DrapedFlowKind.wind
+            : (kVal == 1
+                  ? DrapedFlowKind.rising
+                  : (kVal == 2
+                        ? DrapedFlowKind.switching
+                        : DrapedFlowKind.falling));
+        features.add({
+          'type': 'Feature',
+          'properties': {'k': kind.name, 'a': 0.9},
+          'geometry': {
+            'type': 'MultiLineString',
+            'coordinates': [
+              [tail, head],
+              [left, head, right],
+            ],
+          },
+        });
+      }
+    }
+    return jsonEncode({'type': 'FeatureCollection', 'features': features});
+  }
+}
+
+/// Animated ground-wind streaks draped on terrain for the wind overlay in a
+/// pitched / 3D view. The 2D wind overlay is a screen-space particle sheet,
+/// so in 3D it would paint over the sky the same way the thermals did.
+class DrapedWindBuilder {
+  DrapedWindBuilder({int seed = 11}) : _rng = math.Random(seed);
+
+  final math.Random _rng;
+  final List<DrapedFlowParticle> particles = [];
+
+  /// Bounds in normalized Mercator.
+  double minMx = 0, maxMx = 1, minMy = 0, maxMy = 1;
+
+  void setBounds(double a, double b, double c, double d) {
+    final changed = a != minMx || b != maxMx || c != minMy || d != maxMy;
+    minMx = a;
+    maxMx = b;
+    minMy = c;
+    maxMy = d;
+    if (changed) {
+      for (final p in particles) {
+        if (!_inside(p)) _respawn(p, randomAge: true);
+      }
+    }
+  }
+
+  bool _inside(DrapedFlowParticle p) =>
+      p.mx >= minMx && p.mx <= maxMx && p.my >= minMy && p.my <= maxMy;
+
+  void _respawn(DrapedFlowParticle p, {required bool randomAge}) {
+    p.mx = minMx + _rng.nextDouble() * (maxMx - minMx);
+    p.my = minMy + _rng.nextDouble() * (maxMy - minMy);
+    p.maxAge = 2.0 + _rng.nextDouble() * 2.5;
+    p.age = randomAge ? _rng.nextDouble() * p.maxAge : 0.0;
+  }
+
+  void ensure(int count) {
+    if (particles.length == count) return;
+    particles
+      ..clear()
+      ..addAll(
+        List.generate(count, (_) {
+          final p = DrapedFlowParticle()..isWind = true;
+          _respawn(p, randomAge: true);
+          return p;
+        }),
+      );
+  }
+
+  /// Moves particles toward [towardsDeg] (compass bearing the wind blows to).
+  void step(double dt, double zoom, double speedKmh, double towardsDeg) {
+    final worldPx = 512.0 * math.pow(2.0, zoom);
+    final zoomFactor = math
+        .pow(2, (zoom - 14) * 0.2)
+        .toDouble()
+        .clamp(0.75, 1.35);
+    final pxPerSec = ((28 + 7 * speedKmh).clamp(28.0, 420.0) * zoomFactor);
+    final stepLen = pxPerSec * dt / worldPx;
+    final rad = towardsDeg * math.pi / 180.0;
+    final ex = math.sin(rad);
+    final ny = math.cos(rad);
+    for (final p in particles) {
+      p.age += dt;
+      if (p.age >= p.maxAge || !_inside(p)) {
+        _respawn(p, randomAge: false);
+        continue;
+      }
+      p.mx += ex * stepLen;
+      p.my -= ny * stepLen;
+    }
+  }
+
+  double trailPx(double speedKmh, double zoom) {
+    final zoomFactor = math
+        .pow(2, (zoom - 14) * 0.2)
+        .toDouble()
+        .clamp(0.75, 1.35);
+    final speed = ((28 + 7 * speedKmh).clamp(28.0, 420.0) * zoomFactor);
+    return (speed * 0.32).clamp(18.0, 84.0);
+  }
+
+  String geoJson({
+    required double zoom,
+    required double speedKmh,
+    required double towardsDeg,
+    double opacity = 1,
+  }) {
+    final features = <Map<String, Object?>>[];
+    if (speedKmh >= 0.5 && opacity > 0.02) {
+      final latC = mercatorYToLat((minMy + maxMy) / 2);
+      final mpp = DrapedFlowBuilder.metersPerPixel(latC, zoom);
+      final lenM = trailPx(speedKmh, zoom) * mpp;
+      final rad = towardsDeg * math.pi / 180.0;
+      final ex = math.sin(rad);
+      final ny = math.cos(rad);
+      for (final p in particles) {
+        final life = (p.age / p.maxAge).clamp(0.0, 1.0);
+        final a = (math.sin(math.pi * life) * 0.9 * opacity).clamp(0.0, 1.0);
+        if (a < 0.05) continue;
+        final lon = mercatorXToLon(p.mx);
+        final lat = mercatorYToLat(p.my);
+        final tail = _offsetLonLat(lon, lat, -ex * lenM, -ny * lenM);
+        features.add({
+          'type': 'Feature',
+          'properties': {'k': 'wind', 'a': _r6(a)},
+          'geometry': {
+            'type': 'LineString',
+            'coordinates': [
+              tail,
+              [_r6(lon), _r6(lat)],
+            ],
+          },
+        });
+      }
+    }
+    return jsonEncode({'type': 'FeatureCollection', 'features': features});
+  }
+}
+
+const String kEmptyFeatureCollection =
+    '{"type":"FeatureCollection","features":[]}';
+
+/// Which terrain-draped style layers should be on the map.
+class DrapedLayerPlan {
+  final bool thermals;
+  final bool wind;
+  const DrapedLayerPlan({required this.thermals, required this.wind});
+
+  @override
+  bool operator ==(Object other) =>
+      other is DrapedLayerPlan &&
+      other.thermals == thermals &&
+      other.wind == wind;
+
+  @override
+  int get hashCode => Object.hash(thermals, wind);
+
+  @override
+  String toString() => 'DrapedLayerPlan(thermals: $thermals, wind: $wind)';
+}
+
+/// Decides which draped layers to add or keep. Layers not wanted are
+/// removed. Nothing draped is shown while the flat 2D Canvas path is active.
+DrapedLayerPlan drapedLayerPlan({
+  required bool drapedActive,
+  required ThermalDisplayMode mode,
+  required bool hasThermalField,
+  required double zoom,
+  required bool windOverlayOn,
+}) {
+  if (!drapedActive) return const DrapedLayerPlan(thermals: false, wind: false);
+  return DrapedLayerPlan(
+    thermals:
+        mode != ThermalDisplayMode.off &&
+        hasThermalField &&
+        ThermalModel.zoomOpacity(zoom) > 0.01,
+    wind: windOverlayOn,
+  );
+}

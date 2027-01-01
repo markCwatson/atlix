@@ -517,6 +517,7 @@ class ThermalFieldBuilder {
     double? fallbackWindSpeedMph,
     double? fallbackWindFromDeg,
     int targetCols = 42,
+    double coverageScale = 1.0,
   }) async {
     final w = math.max(viewportWidth, 200.0);
     final h = math.max(viewportHeight, 200.0);
@@ -533,6 +534,18 @@ class ThermalFieldBuilder {
     double maxMx = corners.map((c) => c.$1).reduce(math.max);
     double minMy = corners.map((c) => c.$2).reduce(math.min);
     double maxMy = corners.map((c) => c.$2).reduce(math.max);
+
+    if (coverageScale > 1.0) {
+      // Pitched / 3D views see ground well beyond the flat viewport.
+      final cx = (minMx + maxMx) / 2;
+      final cy = (minMy + maxMy) / 2;
+      final hx = (maxMx - minMx) / 2 * coverageScale;
+      final hy = (maxMy - minMy) / 2 * coverageScale;
+      minMx = cx - hx;
+      maxMx = cx + hx;
+      minMy = cy - hy;
+      maxMy = cy + hy;
+    }
 
     final padX = (maxMx - minMx) * 0.18;
     final padY = (maxMy - minMy) * 0.18;
