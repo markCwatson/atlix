@@ -46,6 +46,7 @@ import 'package:atlix/models/shotgun_setup.dart';
 import 'package:atlix/models/weather_data.dart';
 import 'package:atlix/services/thermals/thermal_model.dart';
 import 'package:atlix/widgets/map_expandable_menu.dart';
+import 'package:atlix/widgets/gpx/active_route_card.dart';
 import 'package:atlix/widgets/map_menu_layers.dart';
 import 'package:atlix/widgets/thermals/thermal_panel.dart';
 
@@ -446,7 +447,7 @@ void main() {
       final pattern = find.byWidgetPredicate(
         (w) => w.runtimeType.toString() == '_DismissiblePatternCard',
       );
-      final actualRouteCard = find.byKey(ValueKey('gpx-card-' + route.id));
+      final actualRouteCard = find.byType(ActiveRouteCard);
       _expectCard(tester, pattern, hidden: false);
       _expectCard(tester, actualRouteCard, hidden: false);
 

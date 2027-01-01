@@ -88,7 +88,6 @@ class MapMenuLayerStack extends StatelessWidget {
 /// state, and when the menu is closed the usual order is unchanged.
 class _MapMenuLayerInnerStack extends Stack {
   const _MapMenuLayerInnerStack({
-    super.key,
     required this.menuOpen,
     required super.children,
   });
@@ -135,7 +134,7 @@ class _RenderMapMenuLayerStack extends RenderStack {
     if (!_menuOpen) return children;
     return [
       ...children.where((child) => child is! _RenderMapMenuForeground),
-      ...children.where((child) => child is _RenderMapMenuForeground),
+      ...children.whereType<_RenderMapMenuForeground>(),
     ];
   }
 
