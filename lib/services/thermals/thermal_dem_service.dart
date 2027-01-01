@@ -518,6 +518,7 @@ class ThermalFieldBuilder {
     double? fallbackWindFromDeg,
     int targetCols = 42,
     double coverageScale = 1.0,
+    List<double>? coverMercatorBounds,
   }) async {
     final w = math.max(viewportWidth, 200.0);
     final h = math.max(viewportHeight, 200.0);
@@ -545,6 +546,26 @@ class ThermalFieldBuilder {
       maxMx = cx + hx;
       minMy = cy - hy;
       maxMy = cy + hy;
+    }
+
+    final cover = coverMercatorBounds;
+    if (cover != null && cover.length == 4 && cover.every((v) => v.isFinite)) {
+      // Pitched / 3D: cover the ground the map actually shows, which reaches
+      // much farther toward the horizon (and is not centred on the camera)
+      // than a symmetric expansion of the flat viewport.
+      final flatW = maxMx - minMx;
+      final flatH = maxMy - minMy;
+      final cx0 = math.min(cover[0], cover[1]);
+      final cx1 = math.max(cover[0], cover[1]);
+      final cy0 = math.min(cover[2], cover[3]);
+      final cy1 = math.max(cover[2], cover[3]);
+      // Ignore runaway bounds (e.g. a view to the horizon wrapping the world).
+      if (cx1 - cx0 <= flatW * 40 && cy1 - cy0 <= flatH * 40) {
+        minMx = math.min(minMx, cx0);
+        maxMx = math.max(maxMx, cx1);
+        minMy = math.min(minMy, cy0);
+        maxMy = math.max(maxMy, cy1);
+      }
     }
 
     final padX = (maxMx - minMx) * 0.18;

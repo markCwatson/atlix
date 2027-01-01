@@ -295,6 +295,12 @@ extension _MapScreenThermals on _MapScreenState {
 
     if (!mounted || !_thermalsEnabled || gen != _thermalBuildGen) return;
 
+    // In a pitched / 3D view, size the field to the ground actually shown.
+    final coverBounds = _drapedFlowActive
+        ? await _drapedVisibleGroundBounds()
+        : null;
+    if (!mounted || !_thermalsEnabled || gen != _thermalBuildGen) return;
+
     final field = await ThermalFieldBuilder.build(
       camera: cam,
       viewportWidth: size.width,
@@ -305,6 +311,7 @@ extension _MapScreenThermals on _MapScreenState {
       fallbackWindSpeedMph: _windEnabled ? _windSpeedMph : null,
       fallbackWindFromDeg: _windEnabled ? _windBearingDeg : null,
       coverageScale: thermalCoverageScale(cam.pitchDeg, _is3DEnabled),
+      coverMercatorBounds: coverBounds,
     );
 
     if (!mounted || !_thermalsEnabled || gen != _thermalBuildGen) return;

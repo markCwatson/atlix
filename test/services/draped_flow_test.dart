@@ -7,6 +7,20 @@ import 'package:atlix/services/thermals/thermal_dem_service.dart';
 import 'package:atlix/services/thermals/thermal_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _FlatElevation implements ElevationGridSource {
+  @override
+  Future<bool> ensureCoverage({
+    required double minMx,
+    required double maxMx,
+    required double minMy,
+    required double maxMy,
+    required int demZoom,
+  }) async => true;
+
+  @override
+  double elevationAtMercator(double mx, double my, int demZoom) => 100;
+}
+
 ThermalField _field({bool terrain = true, bool wind = true}) {
   const nx = 20;
   const ny = 20;
@@ -508,6 +522,76 @@ void main() {
         ),
         isFalse,
       );
+    });
+  });
+
+  group('thermal field sized to the pitched visible ground', () {
+    const cam = ThermalCamera(centerLat: 45.72, centerLon: -63.58, zoom: 13.2);
+
+    Future<ThermalField> build({List<double>? cover}) =>
+        ThermalFieldBuilder.build(
+          camera: cam,
+          viewportWidth: 390,
+          viewportHeight: 844,
+          utcTime: DateTime.utc(2027, 1, 1, 13),
+          elevationSource: _FlatElevation(),
+          fallbackWindSpeedMph: 6,
+          fallbackWindFromDeg: 270,
+          coverageScale: thermalCoverageScale(70, true),
+          coverMercatorBounds: cover,
+        );
+
+    double maxMyOf(ThermalField f) => f.minMy + f.stepMy * (f.ny - 1);
+    double maxMxOf(ThermalField f) => f.minMx + f.stepMx * (f.nx - 1);
+
+    test('field extends over visible ground far past the flat viewport', () async {
+      final flat = await build();
+      final cx = lonToMercatorX(-63.58);
+      final cy = latToMercatorY(45.72);
+      final w = maxMxOf(flat) - flat.minMx;
+      final h = maxMyOf(flat) - flat.minMy;
+      // Pitched view: ground reaches far toward the horizon (north, smaller y).
+      final cover = [cx - w * 6, cx + w * 6, cy - h * 9, cy + h * 0.8];
+      final pitched = await build(cover: cover);
+      expect(pitched.minMx, lessThanOrEqualTo(cover[0]));
+      expect(maxMxOf(pitched), greaterThanOrEqualTo(cover[1]));
+      expect(pitched.minMy, lessThanOrEqualTo(cover[2]));
+      expect(
+        thermalFieldMissesVisibleGround(
+          fieldMinMx: pitched.minMx,
+          fieldMaxMx: maxMxOf(pitched),
+          fieldMinMy: pitched.minMy,
+          fieldMaxMy: maxMyOf(pitched),
+          visMinMx: cover[0],
+          visMaxMx: cover[1],
+          visMinMy: cover[2],
+          visMaxMy: cover[3],
+        ),
+        isFalse,
+      );
+      // Without the visible bounds the symmetric field misses that ground.
+      expect(
+        thermalFieldMissesVisibleGround(
+          fieldMinMx: flat.minMx,
+          fieldMaxMx: maxMxOf(flat),
+          fieldMinMy: flat.minMy,
+          fieldMaxMy: maxMyOf(flat),
+          visMinMx: cover[0],
+          visMaxMx: cover[1],
+          visMinMy: cover[2],
+          visMaxMy: cover[3],
+        ),
+        isTrue,
+      );
+    });
+
+    test('runaway visible bounds are ignored', () async {
+      final flat = await build();
+      final cx = lonToMercatorX(-63.58);
+      final cy = latToMercatorY(45.72);
+      final huge = await build(cover: [cx - 0.4, cx + 0.4, cy - 0.4, cy + 0.4]);
+      expect(huge.minMx, closeTo(flat.minMx, 1e-12));
+      expect(huge.minMy, closeTo(flat.minMy, 1e-12));
     });
   });
 }

@@ -556,6 +556,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// Camera position for which a visible-ground miss already forced one
   /// thermal field rebuild (see _rebuildThermalFieldIfVisibleGroundMissed).
   String? _thermalVisibleMissKey;
+  Timer? _drapedVisibleCheckTimer;
   LocationWeather? _thermalWeather;
   double _thermalForecastOffsetHours = 0.0;
   bool _thermalLoading = false;
@@ -839,6 +840,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _radarSourceCheckTimer?.cancel();
     _thermalRebuildTimer?.cancel();
     _drapedFlowTimer?.cancel();
+    _drapedVisibleCheckTimer?.cancel();
     _thermalBuildGen++;
     _thermalCamera.dispose();
     _focusWeatherTimer?.cancel();

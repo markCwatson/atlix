@@ -43,6 +43,7 @@ extension _MapScreenThermals3D on _MapScreenState {
       // view's field only covers the middle of a pitched view, and the
       // pitched field spreads 2D streaks thin. Rebuild it for the new mode.
       _rebuildThermalFieldForDrapedSwitch();
+      if (want) _scheduleDrapedVisibleGroundCheck();
     }
     unawaited(_syncDrapedFlowLayers());
   }
@@ -54,6 +55,48 @@ extension _MapScreenThermals3D on _MapScreenState {
     _thermalVisibleMissKey = null;
     _thermalRebuildPending = true;
     _scheduleThermalRebuild(immediate: true);
+  }
+
+  /// Ground the current camera shows, as [minMx, maxMx, minMy, maxMy] in
+  /// normalized Mercator, or null if it cannot be read.
+  Future<List<double>?> _drapedVisibleGroundBounds() async {
+    final map = _mapboxMap;
+    if (map == null) return null;
+    try {
+      final cam = await map.getCameraState();
+      final vb = await map.coordinateBoundsForCamera(
+        CameraOptions(
+          center: cam.center,
+          zoom: cam.zoom,
+          bearing: cam.bearing,
+          pitch: cam.pitch,
+          padding: cam.padding,
+        ),
+      );
+      final sw = vb.southwest.coordinates;
+      final ne = vb.northeast.coordinates;
+      final x0 = lonToMercatorX(sw.lng.toDouble());
+      final x1 = lonToMercatorX(ne.lng.toDouble());
+      final y0 = latToMercatorY(ne.lat.toDouble());
+      final y1 = latToMercatorY(sw.lat.toDouble());
+      if (![x0, x1, y0, y1].every((v) => v.isFinite)) return null;
+      return [math.min(x0, x1), math.max(x0, x1), math.min(y0, y1), math.max(y0, y1)];
+    } catch (e) {
+      debugPrint('[Thermals3D] visible bounds failed: $e');
+      return null;
+    }
+  }
+
+  /// Camera moves (including a programmatic tilt) do not always end in a
+  /// map-idle event, so while draped, check shortly after the camera stops
+  /// changing whether the visible ground still fits in the thermal field.
+  void _scheduleDrapedVisibleGroundCheck() {
+    if (!_drapedFlowActive || !_thermalsEnabled) return;
+    _drapedVisibleCheckTimer?.cancel();
+    _drapedVisibleCheckTimer = Timer(const Duration(milliseconds: 700), () {
+      _drapedVisibleCheckTimer = null;
+      unawaited(_rebuildThermalFieldIfVisibleGroundMissed());
+    });
   }
 
   /// On camera idle while draped: if the ground the pitched camera shows
@@ -471,6 +514,7 @@ extension _MapScreenThermals3D on _MapScreenState {
       currentlyDraped: _drapedFlowActive,
     );
     if (draped != _drapedFlowActive) _syncDrapedFlowMode();
+    if (_drapedFlowActive) _scheduleDrapedVisibleGroundCheck();
   }
 
   /// Style reloads drop custom sources and layers: re-add them if needed.
