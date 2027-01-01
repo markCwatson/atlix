@@ -1137,7 +1137,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     }
     if (_parcelOverlayEnabled) {
       _liveParcelSourceIds.clear();
-      unawaited(_ensureParcelsForView());
+      unawaited(_restoreParcelPacksAfterStyleReload());
     }
     // Style (re)loads drop the saved-route and route-edit layers too.
     unawaited(_restoreRouteEditAfterStyleReload());

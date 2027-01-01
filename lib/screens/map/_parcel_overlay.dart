@@ -84,6 +84,19 @@ extension _MapScreenParcelOverlay on _MapScreenState {
     }
   }
 
+  /// Style reloads drop offline parcel sources and layers. Re-add every
+  /// previously shown pack before deciding whether the live fallback is needed.
+  Future<void> _restoreParcelPacksAfterStyleReload() async {
+    final previous = _parcelPackIds.toList();
+    _parcelPackIds.clear();
+    for (final id in previous) {
+      if (!mounted || !_parcelOverlayEnabled) return;
+      final pack = ParcelPackService.instance.pack(id);
+      if (pack != null) await _addParcelPackLayer(pack);
+    }
+    if (mounted && _parcelOverlayEnabled) await _ensureParcelsForView();
+  }
+
   Future<void> _removeParcelOverlayLayers() async {
     if (_mapboxMap == null) return;
     for (final id in _parcelPackIds.toList()) {
