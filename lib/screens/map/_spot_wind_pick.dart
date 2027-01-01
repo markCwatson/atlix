@@ -214,7 +214,10 @@ extension _MapScreenSpotWindPick on _MapScreenState {
               if (spot.parkingPoiId != null)
                 ListTile(
                   key: const ValueKey('parking-clear'),
-                  leading: const Icon(Icons.link_off, color: Colors.redAccent),
+                  leading: const Icon(
+                    Icons.link_off,
+                    color: Colors.redAccent,
+                  ),
                   title: const Text(
                     'Clear parking spot',
                     style: TextStyle(color: Colors.redAccent),

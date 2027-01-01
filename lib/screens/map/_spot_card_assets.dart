@@ -268,13 +268,12 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
     final ok = await _confirmSpotCardAction(
       title: 'Remove walk-in route?',
       message:
-          'Removes "${route.name}" from this hunting spot and deletes the route.',
+          'Removes "${route.name}" from this hunting spot. The route stays saved in Routes.',
       action: 'Remove',
     );
     if (!ok || !mounted) return;
-    final routes = context.read<GpxRouteCubit>();
+    // Detach only: the route itself stays saved in Routes.
     await HuntingSpotService.instance.setWalkInRoute(spot.id, null);
-    await routes.delete(route.id);
     await _refreshSpotCardAfterChange();
   }
 
@@ -367,7 +366,7 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
     final stand = _spotCardAssets.newPoiStand;
     if (stand == null) return;
     final poi = await _dropPoiPin('location', lat, lon);
-    await _spotCardLinkNewPoi(stand, poi);
+    await _spotCardLinkNewPoi(stand, poi, openEditor: true);
   }
 
   Future<void> _spotCardNewPoiPoiTap(Poi poi) async {
@@ -380,7 +379,11 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
     await _spotCardLinkNewPoi(stand, poi);
   }
 
-  Future<void> _spotCardLinkNewPoi(Poi stand, Poi poi) async {
+  Future<void> _spotCardLinkNewPoi(
+    Poi stand,
+    Poi poi, {
+    bool openEditor = false,
+  }) async {
     await HuntingSpotService.instance.runSafely(() async {
       final spot = await HuntingSpotService.instance.ensureSpotForStand(stand);
       if (spot != null) {
@@ -393,6 +396,14 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
         context,
         'Linked ${poi.displayName} to ${stand.displayName}',
       );
+    }
+    // A freshly dropped waypoint opens the normal editor so the hunter can
+    // set its name and type before the card comes back.
+    if (openEditor && mounted) {
+      final fresh = (await _poiService.loadAll())
+          .where((p) => p.id == poi.id)
+          .firstOrNull;
+      if (mounted) await _editWaypoint(fresh ?? poi);
     }
     await _endSpotCardFlow();
   }

@@ -33,9 +33,7 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
 
     final poiById = {for (final p in allPois) p.id: p};
     final freshStand = poiById[stand.id] ?? stand;
-    final parking = spot.parkingPoiId != null
-        ? poiById[spot.parkingPoiId!]
-        : null;
+    final parking = spot.parkingPoiId != null ? poiById[spot.parkingPoiId!] : null;
     final linked = [
       for (final id in spot.linkedPoiIds)
         if (poiById[id] != null) poiById[id]!,
@@ -170,9 +168,8 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
     setState(() {
       _activeHuntingSpot = spot;
       _activeHuntingSpotStand = freshStand;
-      _activeHuntingSpotParking = spot.parkingPoiId != null
-          ? poiById[spot.parkingPoiId!]
-          : null;
+      _activeHuntingSpotParking =
+          spot.parkingPoiId != null ? poiById[spot.parkingPoiId!] : null;
       _activeHuntingSpotLinkedPois = [
         for (final id in spot.linkedPoiIds)
           if (poiById[id] != null) poiById[id]!,
@@ -305,9 +302,7 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
           'properties': {},
           'geometry': {
             'type': 'LineString',
-            'coordinates': [
-              for (final p in seg) [p.lon, p.lat],
-            ],
+            'coordinates': [for (final p in seg) [p.lon, p.lat]],
           },
         });
       }
@@ -323,9 +318,7 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
           'properties': {'label': m.displayLabel},
           'geometry': {
             'type': 'LineString',
-            'coordinates': [
-              for (final p in m.points) [p.lon, p.lat],
-            ],
+            'coordinates': [for (final p in m.points) [p.lon, p.lat]],
           },
         });
       }
@@ -503,61 +496,56 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
       child: Offstage(
         offstage: _spotCardHiddenForFlow,
         child: HuntingSpotMapCard(
-          spot: spot,
-          stand: stand,
-          parkingPoi: _activeHuntingSpotParking,
-          walkInRoute: _activeHuntingSpotWalkIn,
-          linkedPois: _activeHuntingSpotLinkedPois,
-          windRating: _activeHuntingSpotRating,
-          huntForecast: _activeHuntingSpotForecast,
-          sunTimes: _activeHuntingSpotSunTimes,
-          utcOffsetSeconds: _activeHuntingSpotUtcOffsetSec,
-          onVisibilityChanged: (v) => unawaited(_updateActiveSpotVisibility(v)),
-          onFocusSpot: () => unawaited(_focusActiveHuntingSpotCamera()),
-          onEditGoodWinds: () => unawaited(_startGoodWindMapPicker(stand)),
-          onManageLinkedPois: () async {
-            await _manageSpotLinkedPois(stand);
-            if (mounted && _activeHuntingSpot != null) {
-              await _refreshActiveHuntingSpot();
-            }
-          },
-          onShareSpot: () => unawaited(
-            openShareItems(
-              context,
-              ShareSelection.of('hunting_spots', [spot.id]),
-            ),
-          ),
-          onClose: () => unawaited(_closeHuntingSpotOnMap()),
-          initiallyExpanded: _spotCardAssets.assetsExpanded,
-          onExpandedChanged: (v) => _spotCardAssets.assetsExpanded = v,
-          onAddWalkIn: () => unawaited(_spotCardPlanWalkIn()),
-          onEditWalkIn: () => unawaited(
-            _spotCardPlanWalkIn(existing: _activeHuntingSpotWalkIn),
-          ),
-          onRedrawWalkIn: () => unawaited(
-            _spotCardPlanWalkIn(
-              existing: _activeHuntingSpotWalkIn,
-              redraw: true,
-            ),
-          ),
-          onRemoveWalkIn: () => unawaited(_spotCardRemoveWalkIn()),
-          onSetParking: () => unawaited(_spotCardSetParking()),
-          onRemoveParking: () => unawaited(_spotCardRemoveParking()),
-          onFocusLinkedPoi: (p) => unawaited(_spotCardFocusPoi(p)),
-          onUnlinkPoi: (p) => unawaited(_spotCardUnlinkPoi(p)),
-          onNewLinkedPoi: _spotCardStartNewPoi,
-          onShowMeasurement: (m) => unawaited(_spotCardShowMeasurement(m)),
-          onRenameMeasurement: (id) =>
-              unawaited(_spotCardRenameMeasurement(id)),
-          onDeleteMeasurement: (id) =>
-              unawaited(_spotCardDeleteMeasurement(id)),
-          onAddMeasurement: _spotCardStartMeasurement,
-          onShowBallistic: (b) => unawaited(_spotCardShowShot(b)),
-          onRenameBallistic: (id) => unawaited(_spotCardRenameShot(id)),
-          onDeleteBallistic: (id) => unawaited(_spotCardDeleteShot(id)),
-          onSetBallisticTarget: _spotCardStartShotTarget,
-          onAddShot: () => unawaited(_spotCardAddShot()),
+        spot: spot,
+        stand: stand,
+        parkingPoi: _activeHuntingSpotParking,
+        walkInRoute: _activeHuntingSpotWalkIn,
+        linkedPois: _activeHuntingSpotLinkedPois,
+        windRating: _activeHuntingSpotRating,
+        huntForecast: _activeHuntingSpotForecast,
+        sunTimes: _activeHuntingSpotSunTimes,
+        utcOffsetSeconds: _activeHuntingSpotUtcOffsetSec,
+        onVisibilityChanged: (v) => unawaited(_updateActiveSpotVisibility(v)),
+        onFocusSpot: () => unawaited(_focusActiveHuntingSpotCamera()),
+        onEditGoodWinds: () => unawaited(_startGoodWindMapPicker(stand)),
+        onManageLinkedPois: () async {
+          await _manageSpotLinkedPois(stand);
+          if (mounted && _activeHuntingSpot != null) {
+            await _refreshActiveHuntingSpot();
+          }
+        },
+        onShareSpot: () => unawaited(
+          openShareItems(context, ShareSelection.of('hunting_spots', [spot.id])),
         ),
+        onClose: () => unawaited(_closeHuntingSpotOnMap()),
+        initiallyExpanded: _spotCardAssets.assetsExpanded,
+        onExpandedChanged: (v) => _spotCardAssets.assetsExpanded = v,
+        onAddWalkIn: () => unawaited(_spotCardPlanWalkIn()),
+        onEditWalkIn: () => unawaited(
+          _spotCardPlanWalkIn(existing: _activeHuntingSpotWalkIn),
+        ),
+        onRedrawWalkIn: () => unawaited(
+          _spotCardPlanWalkIn(
+            existing: _activeHuntingSpotWalkIn,
+            redraw: true,
+          ),
+        ),
+        onRemoveWalkIn: () => unawaited(_spotCardRemoveWalkIn()),
+        onSetParking: () => unawaited(_spotCardSetParking()),
+        onRemoveParking: () => unawaited(_spotCardRemoveParking()),
+        onFocusLinkedPoi: (p) => unawaited(_spotCardFocusPoi(p)),
+        onUnlinkPoi: (p) => unawaited(_spotCardUnlinkPoi(p)),
+        onNewLinkedPoi: _spotCardStartNewPoi,
+        onShowMeasurement: (m) => unawaited(_spotCardShowMeasurement(m)),
+        onRenameMeasurement: (id) => unawaited(_spotCardRenameMeasurement(id)),
+        onDeleteMeasurement: (id) => unawaited(_spotCardDeleteMeasurement(id)),
+        onAddMeasurement: _spotCardStartMeasurement,
+        onShowBallistic: (b) => unawaited(_spotCardShowShot(b)),
+        onRenameBallistic: (id) => unawaited(_spotCardRenameShot(id)),
+        onDeleteBallistic: (id) => unawaited(_spotCardDeleteShot(id)),
+        onSetBallisticTarget: _spotCardStartShotTarget,
+        onAddShot: () => unawaited(_spotCardAddShot()),
+          ),
       ),
     );
   }
