@@ -148,6 +148,8 @@ extension _MapScreenTerrain on _MapScreenState {
     } finally {
       _terrainBusy = false;
       _terrainRetoggle = false;
+      // Lift shot lines into the air in 3D, or put them back flat in 2D.
+      unawaited(_syncShotLines3d());
     }
   }
 
