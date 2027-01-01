@@ -3,6 +3,7 @@ import 'dart:ui' show FontFeature;
 import 'package:flutter/foundation.dart';
 
 import '../ballistics/conversions.dart' as conv;
+import '../services/coordinate_format.dart';
 import '../services/gps_fix_store.dart';
 import '../services/pin_directions_math.dart';
 import '../services/units.dart';
@@ -36,9 +37,22 @@ String formatHudLongitude(double lon) {
   return '$deg° ${lon < 0 ? 'W' : 'E'}';
 }
 
-/// Plain "lat, lon" with 5 dp, as copied to the clipboard.
-String formatHudCopyText(double lat, double lon) =>
-    '${lat.toStringAsFixed(5)}, ${lon.toStringAsFixed(5)}';
+/// Coordinates as copied to the clipboard, in the chosen [format].
+/// Decimal keeps the plain "lat, lon" form with 5 dp.
+String formatHudCopyText(
+  double lat,
+  double lon, {
+  CoordinateFormat format = CoordinateFormat.decimal,
+}) => CoordinateFormatter.format(lat, lon, format);
+
+/// One-line coordinates for the collapsed GPS panel.
+String formatHudLine(
+  double lat,
+  double lon,
+  CoordinateFormat format,
+) => format == CoordinateFormat.decimal
+    ? '${formatHudLatitude(lat)}  ${formatHudLongitude(lon)}'
+    : CoordinateFormatter.format(lat, lon, format);
 
 /// "±4 m" / "±13 ft". Null accuracy shows "--".
 String formatHudAccuracy(double? meters, Units units) {

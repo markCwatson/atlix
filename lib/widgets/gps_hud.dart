@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import '../blocs/units_cubit.dart';
 import '../services/gnss_status_service.dart';
 import '../services/gps_fix_store.dart';
+import '../services/coordinate_format.dart';
+import '../services/coordinate_format_prefs.dart';
 import '../services/gps_hud_prefs.dart';
 import '../services/low_power_prefs.dart';
 import '../services/units.dart';
@@ -148,6 +150,7 @@ class GpsHud extends StatefulWidget {
 class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
   late final GpsFixStore _store = widget.store ?? GpsFixStore.instance;
   late final GpsHudPrefs _prefs = widget.prefs ?? GpsHudPrefs.instance;
+  final CoordinateFormatPrefs _coordPrefs = CoordinateFormatPrefs.instance;
   final LowPowerPrefs _lowPower = LowPowerPrefs.instance;
   late final GnssStatusService _gnss =
       widget.gnss ?? GnssStatusService.instance;
@@ -168,6 +171,8 @@ class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _prefs.load();
     _prefs.addListener(_onPrefs);
+    _coordPrefs.load();
+    _coordPrefs.addListener(_onPrefs);
     _lowPower.addListener(_onLowPower);
     _lowPower.load();
     _wasCollapsed = _prefs.collapsed;
@@ -180,6 +185,7 @@ class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _prefs.removeListener(_onPrefs);
+    _coordPrefs.removeListener(_onPrefs);
     _lowPower.removeListener(_onLowPower);
     _ageTimer?.cancel();
     _refreshTimer?.cancel();
@@ -316,8 +322,21 @@ class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _cycleFormat() async {
+    await _coordPrefs.cycle();
+    if (!mounted) return;
+    AppNotification.info(
+      context,
+      'Coordinates: ${_coordPrefs.format.description}',
+    );
+  }
+
   Future<void> _copy(GpsFix fix) async {
-    final text = formatHudCopyText(fix.latitude, fix.longitude);
+    final text = formatHudCopyText(
+      fix.latitude,
+      fix.longitude,
+      format: _coordPrefs.format,
+    );
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
     AppNotification.success(context, 'Coordinates copied: $text');
@@ -326,7 +345,7 @@ class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _prefs,
+      listenable: Listenable.merge([_prefs, _coordPrefs]),
       builder: (context, _) {
         if (!_prefs.visible) return const SizedBox.shrink();
         return ListenableBuilder(
@@ -357,6 +376,7 @@ class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
       quality: quality,
       collapsed: collapsed,
       fix: fix,
+      format: _coordPrefs.format,
       onTap: () => _prefs.setCollapsed(!collapsed),
     );
 
@@ -370,6 +390,8 @@ class _GpsHudState extends State<GpsHud> with WidgetsBindingObserver {
         showSats: _showSats,
         quality: quality,
         onCopy: fix == null ? null : () => _copy(fix),
+        format: _coordPrefs.format,
+        onCycleFormat: () => _cycleFormat(),
       );
     }
 
@@ -447,8 +469,10 @@ class _Header extends StatelessWidget {
     required this.collapsed,
     required this.fix,
     required this.onTap,
+    this.format = CoordinateFormat.decimal,
   });
 
+  final CoordinateFormat format;
   final GpsFixState state;
   final GpsSignalQuality quality;
   final bool collapsed;
@@ -522,7 +546,7 @@ class _Header extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  '${formatHudLatitude(fix!.latitude)}  ${formatHudLongitude(fix!.longitude)}',
+                  formatHudLine(fix!.latitude, fix!.longitude, format),
                   maxLines: 1,
                   style: _mono(size: 9, color: _label),
                 ),
@@ -577,8 +601,12 @@ class _Body extends StatelessWidget {
     required this.showSats,
     required this.quality,
     required this.onCopy,
+    this.format = CoordinateFormat.decimal,
+    this.onCycleFormat,
   });
 
+  final CoordinateFormat format;
+  final VoidCallback? onCycleFormat;
   final GpsFix? fix;
   final Units units;
   final DateTime now;
@@ -599,20 +627,36 @@ class _Body extends StatelessWidget {
         InkWell(
           key: kGpsHudCoordsKey,
           onTap: onCopy,
+          onLongPress: onCycleFormat,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(8, 5, 6, 4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _row('LAT', f == null ? '--' : formatHudLatitude(f.latitude)),
-                const SizedBox(height: 2),
+                if (format == CoordinateFormat.decimal) ...[
+                  _row('LAT', f == null ? '--' : formatHudLatitude(f.latitude)),
+                  const SizedBox(height: 2),
+                ],
                 Row(
                   children: [
                     Expanded(
-                      child: _row(
-                        'LON',
-                        f == null ? '--' : formatHudLongitude(f.longitude),
-                      ),
+                      child: format == CoordinateFormat.decimal
+                          ? _row(
+                              'LON',
+                              f == null
+                                  ? '--'
+                                  : formatHudLongitude(f.longitude),
+                            )
+                          : _row(
+                              format.shortLabel,
+                              f == null
+                                  ? '--'
+                                  : CoordinateFormatter.format(
+                                      f.latitude,
+                                      f.longitude,
+                                      format,
+                                    ),
+                            ),
                     ),
                     // Small gap so the copy icon doesn't crowd the E/W letter.
                     const SizedBox(width: 5),
