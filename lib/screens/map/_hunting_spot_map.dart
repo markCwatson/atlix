@@ -18,6 +18,7 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
 
   /// Opens [stand]'s full hunting spot on the map, closing the tools menu.
   Future<void> _openHuntingSpotOnMap(Poi stand) async {
+    _abandonSpotCardFlow();
     _closeMapMenu();
     _cancelPoiMove();
     _cancelSpotParkingPick();

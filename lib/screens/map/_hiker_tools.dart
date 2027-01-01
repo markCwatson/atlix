@@ -65,6 +65,7 @@ extension _MapScreenHikerTools on _MapScreenState {
 
   /// Enters measuring mode (from the Tools menu).
   void _startMeasureMode() {
+    _abandonSpotCardFlow(onlyPicks: true);
     _cancelPoiMove();
     if (_locationPickMode || _windPickLocation) {
       setState(() {

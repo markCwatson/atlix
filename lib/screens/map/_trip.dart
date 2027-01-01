@@ -94,6 +94,7 @@ extension _MapScreenTrip on _MapScreenState {
   // ── Plan Route ───────────────────────────────────────────────────────
 
   void _startPlanRoute({String? tripId, String? tripName}) {
+    _abandonSpotCardFlow(onlyPicks: true);
     _closeMapMenu();
     _cancelPoiMove();
     if (_locationPickMode || _windPickLocation || _tripLayer.pickWaypoint) {

@@ -46,6 +46,7 @@ class _SpotCardAssetState {
   bool planningWalkIn = false;
   bool parkingPick = false;
   bool saving = false;
+  int flowVersion = 0;
 }
 
 final _spotCardAssetStates = Expando<_SpotCardAssetState>('spotCardAssets');
@@ -60,8 +61,33 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
 
   void _beginSpotCardFlow(_SpotCardFlow flow) {
     final a = _spotCardAssets;
+    a.flowVersion++;
+    a.completingPick = false;
     a.flow = flow;
     a.returnStandId = _activeHuntingSpotStand?.id ?? a.returnStandId;
+    if (mounted) setState(() {});
+  }
+
+  /// Leaves a card flow without reopening its card, because another stand or
+  /// map tool is taking over the map.
+  void _abandonSpotCardFlow({bool onlyPicks = false}) {
+    final a = _spotCardAssetStates[this];
+    if (a == null || a.flow == null) return;
+    final flow = a.flow;
+    final pick =
+        flow == _SpotCardFlow.newPoi || flow == _SpotCardFlow.shotTarget;
+    if (onlyPicks && !pick) return;
+    a.flowVersion++;
+    a.flow = null;
+    a.completingPick = false;
+    a.returnStandId = null;
+    a.editingWalkInId = null;
+    a.measureSpotId = null;
+    a.newPoiStand = null;
+    a.targetSpotId = null;
+    a.targetShotId = null;
+    a.targetStand = null;
+    if (!pick && _hikerTools.measure.active) _hikerTools.measure.stop();
     if (mounted) setState(() {});
   }
 
@@ -427,6 +453,7 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
     final a = _spotCardAssets;
     final stand = a.newPoiStand;
     if (stand == null || a.completingPick) return;
+    final version = a.flowVersion;
     setState(() => a.completingPick = true);
     try {
       final poi = await _dropPoiPin('location', lat, lon);
@@ -437,8 +464,10 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
         AppNotification.error(context, 'Could not add the waypoint.');
       }
     } finally {
-      a.completingPick = false;
-      await _endSpotCardFlow();
+      if (version == a.flowVersion) {
+        a.completingPick = false;
+        await _endSpotCardFlow();
+      }
     }
   }
 
@@ -465,12 +494,15 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
       );
       return;
     }
+    final version = a.flowVersion;
     setState(() => a.completingPick = true);
     try {
       await _spotCardLinkNewPoi(stand, poi);
     } finally {
-      a.completingPick = false;
-      await _endSpotCardFlow();
+      if (version == a.flowVersion) {
+        a.completingPick = false;
+        await _endSpotCardFlow();
+      }
     }
   }
 
@@ -766,6 +798,7 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
     final stand = a.targetStand;
     if (spotId == null || shotId == null || stand == null) return;
     if (a.completingPick) return;
+    final version = a.flowVersion;
     setState(() => a.completingPick = true);
     try {
       final spot = await HuntingSpotService.instance.getById(spotId);
@@ -791,8 +824,10 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
         AppNotification.error(context, 'Could not save the shot target.');
       }
     } finally {
-      a.completingPick = false;
-      await _endSpotCardFlow();
+      if (version == a.flowVersion) {
+        a.completingPick = false;
+        await _endSpotCardFlow();
+      }
     }
   }
 
