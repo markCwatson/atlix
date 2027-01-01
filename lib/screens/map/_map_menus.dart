@@ -76,6 +76,10 @@ extension _MapScreenMenus on _MapScreenState {
           toggle: _toggleRadarOverlay,
         ),
         MapOverlayToggle(
+          isOn: () => mounted && _thermalsEnabled,
+          toggle: _toggleThermalsOverlay,
+        ),
+        MapOverlayToggle(
           isOn: () => mounted && _standWindConesEnabled,
           toggle: _toggleStandWindCones,
         ),
@@ -149,6 +153,7 @@ extension _MapScreenMenus on _MapScreenState {
         _naipOverlayEnabled ||
         _waybackOverlayEnabled ||
         _radarOverlayEnabled ||
+            _thermalsEnabled ||
         _standWindConesEnabled;
     return SizedBox(
       width: 44,
@@ -202,6 +207,7 @@ extension _MapScreenMenus on _MapScreenState {
         naipImageryEnabled: _naipOverlayEnabled,
         waybackImageryEnabled: _waybackOverlayEnabled,
         radarEnabled: _radarOverlayEnabled,
+        thermalsEnabled: _thermalsEnabled,
         standWindConesEnabled: _standWindConesEnabled,
         onRemoveAll: () {
           Navigator.pop(ctx);
@@ -271,6 +277,11 @@ extension _MapScreenMenus on _MapScreenState {
           Navigator.pop(ctx);
           _closeMapMenu();
           _toggleRadarOverlay();
+        },
+        onThermals: () {
+          Navigator.pop(ctx);
+          _closeMapMenu();
+          _toggleThermalsOverlay();
         },
         onStandWindCones: () {
           Navigator.pop(ctx);
@@ -503,6 +514,7 @@ extension _MapScreenMenus on _MapScreenState {
             _naipOverlayEnabled ||
             _waybackOverlayEnabled ||
             _radarOverlayEnabled ||
+            _thermalsEnabled ||
             _measuring;
         return MapExpandableMenu(
           side: MapMenuSide.right,
