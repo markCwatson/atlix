@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -68,7 +69,12 @@ void main() {
         handled = true;
         requests.add(text.split('\r\n'));
         final bytes = utf8.encode(body);
-        final bad = mode == 'invalid' ? 'Bad(Header: x\r\n' : '';
+        final bad = switch (mode) {
+          'invalid' => 'Bad(Header: x\r\n',
+          'otherSpaced' => 'X-Other : value\r\n',
+          'largeHeader' => 'X-Large: ${"x" * (70 * 1024)}\r\n',
+          _ => '',
+        };
         var head =
             'HTTP/1.1 200 OK\r\n'
             'Content-Type: application/json; charset=utf-8\r\n'
@@ -165,7 +171,7 @@ void main() {
   for (final responseMode in ['normal', 'split', 'chunked']) {
     test('compatible client reads $responseMode response and keeps body', () async {
       mode = responseMode;
-      final client = createCompatibleLandHttpClient();
+      final client = createCompatibleLandHttpClient(testEndpoint: local());
       addTearDown(client.close);
       for (var i = 0; i < 2; i++) {
         final response = await client.get(local());
@@ -179,7 +185,7 @@ void main() {
 
   test('other invalid response header names are still rejected', () async {
     mode = 'invalid';
-    final client = createCompatibleLandHttpClient();
+    final client = createCompatibleLandHttpClient(testEndpoint: local());
     addTearDown(client.close);
     await expectLater(
       client.get(local()),
@@ -189,7 +195,7 @@ void main() {
 
   test('NL viewport and point queries work with compatible client', () async {
     final client = _RedirectClient(
-      createCompatibleLandHttpClient(),
+      createCompatibleLandHttpClient(testEndpoint: local()),
       server.port,
     );
     addTearDown(client.close);
@@ -206,17 +212,142 @@ void main() {
     expectValidRequestHeaders();
   });
 
-  test('default land client retries other hosts and reuses compatibility', () async {
+  test('default land client keeps strict parsing for other hosts', () async {
     HttpOverrides.global = null;
     final client = createLandHttpClient();
     addTearDown(client.close);
-    final first = await client.get(local());
-    expect(first.body, body);
+    for (var i = 0; i < 2; i++) {
+      await expectLater(
+        client.get(local()),
+        throwsA(
+          isA<http.ClientException>().having(
+            (e) => e.message,
+            'message',
+            contains('Invalid header field name, with 32'),
+          ),
+        ),
+      );
+    }
     expect(requests, hasLength(2));
-    final second = await client.get(local());
-    expect(second.body, body);
-    expect(requests, hasLength(3));
     expectValidRequestHeaders();
+  });
+
+  test('other spaced response header names are still rejected', () async {
+    mode = 'otherSpaced';
+    final client = createCompatibleLandHttpClient(testEndpoint: local());
+    addTearDown(client.close);
+    await expectLater(
+      client.get(local()),
+      throwsA(isA<http.ClientException>()),
+    );
+  });
+
+  for (final responseMode in ['normal', 'chunked']) {
+    test('compatible client caps $responseMode response body', () async {
+      mode = responseMode;
+      final client = createCompatibleLandHttpClient(
+        testEndpoint: local(),
+        maxResponseBytes: 32,
+      );
+      addTearDown(client.close);
+      await expectLater(
+        client.get(local()),
+        throwsA(
+          isA<http.ClientException>().having(
+            (e) => e.message,
+            'message',
+            contains('exceeds 32 bytes'),
+          ),
+        ),
+      );
+    });
+  }
+
+  test('compatible client rejects oversized response headers', () async {
+    mode = 'largeHeader';
+    final client = createCompatibleLandHttpClient(testEndpoint: local());
+    addTearDown(client.close);
+    await expectLater(
+      client.get(local()),
+      throwsA(
+        isA<http.ClientException>().having(
+          (e) => e.message,
+          'message',
+          isNot(contains('timed out')),
+        ),
+      ),
+    );
+  });
+
+  test('compatible client enforces strict parsing on redirects', () async {
+    final targetPort = server.port;
+    final redirect = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(redirect.close);
+    redirect.listen((socket) {
+      socket.listen((_) async {
+        try {
+          socket.write(
+            'HTTP/1.1 302 Found\r\n'
+            'Location: http://127.0.0.1:$targetPort/\r\n'
+            'Content-Length: 0\r\n\r\n',
+          );
+          await socket.flush();
+          await socket.close();
+        } catch (_) {
+          socket.destroy();
+        }
+      }, onError: (_) => socket.destroy());
+    });
+    final uri = Uri.parse('http://127.0.0.1:${redirect.port}/');
+    final client = createCompatibleLandHttpClient(testEndpoint: uri);
+    addTearDown(client.close);
+    await expectLater(
+      client.get(uri),
+      throwsA(
+        isA<http.ClientException>().having(
+          (e) => e.message,
+          'message',
+          contains('Invalid header field name, with 32'),
+        ),
+      ),
+    );
+    expect(requests, hasLength(1));
+  });
+
+  test('compatible client times out and closes stalled connections', () async {
+    final stalled = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(stalled.close);
+    final closed = Completer<void>();
+    stalled.listen((socket) {
+      socket.listen(
+        (_) {},
+        onDone: () {
+          if (!closed.isCompleted) closed.complete();
+          socket.destroy();
+        },
+        onError: (_) {
+          if (!closed.isCompleted) closed.complete();
+          socket.destroy();
+        },
+      );
+    });
+    final uri = Uri.parse('http://127.0.0.1:${stalled.port}/');
+    final client = createCompatibleLandHttpClient(
+      testEndpoint: uri,
+      requestTimeout: const Duration(milliseconds: 300),
+    );
+    addTearDown(client.close);
+    await expectLater(
+      client.get(uri),
+      throwsA(
+        isA<http.ClientException>().having(
+          (e) => e.message,
+          'message',
+          contains('timed out'),
+        ),
+      ),
+    );
+    await closed.future.timeout(const Duration(seconds: 3));
   });
 
   test('default land client rejects invalid outgoing header names', () async {

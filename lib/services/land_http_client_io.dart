@@ -8,20 +8,49 @@ import 'package:http/io_client.dart';
 
 import 'land_http_client.dart';
 
+const Duration _connectionTimeout = Duration(seconds: 10);
+const Duration _defaultRequestTimeout = Duration(seconds: 20);
+const int _defaultMaxResponseBytes = 16 * 1024 * 1024;
+
+bool _isNlEndpoint(Uri url) =>
+    url.scheme == 'https' && url.host == 'www.gov.nl.ca' && url.port == 443;
+
 http.Client createPlatformLandHttpClient() {
   final normal = http.Client();
   // Respect mocked clients used by tests.
   if (normal is! IOClient || HttpOverrides.current != null) return normal;
-  return _LandHttpClient(normal);
+  return _LandHttpClient(normal, allowed: _isNlEndpoint);
 }
 
 /// Creates a TLS-verified client that tolerates whitespace before the colon
 /// in response header names. Used directly by socket-level tests.
 @visibleForTesting
-http.Client createCompatibleLandHttpClient() => IOClient(_compatibleIo());
+http.Client createCompatibleLandHttpClient({
+  Uri? testEndpoint,
+  Duration requestTimeout = _defaultRequestTimeout,
+  int maxResponseBytes = _defaultMaxResponseBytes,
+}) {
+  if (testEndpoint == null) {
+    return IOClient(_compatibleIo(allowed: _isNlEndpoint));
+  }
+  return _LandHttpClient(
+    http.Client(),
+    allowed: (url) =>
+        url.scheme == testEndpoint.scheme &&
+        url.host == testEndpoint.host &&
+        url.port == testEndpoint.port,
+    requestTimeout: requestTimeout,
+    maxResponseBytes: maxResponseBytes,
+  );
+}
 
-HttpClient _compatibleIo() {
-  final client = HttpClient();
+HttpClient _compatibleIo({
+  required bool Function(Uri) allowed,
+  void Function(Socket)? onSocket,
+}) {
+  final client = HttpClient()
+    ..connectionTimeout = _connectionTimeout
+    ..idleTimeout = const Duration(seconds: 5);
   client.connectionFactory = (Uri url, String? proxyHost, int? proxyPort) async {
     if (proxyHost != null || proxyPort != null) {
       throw const HttpException('Proxy connections are not supported');
@@ -29,16 +58,23 @@ HttpClient _compatibleIo() {
     final Future<Socket> socket;
     final void Function() cancel;
     if (url.scheme == 'https') {
+      // Default certificate and hostname verification remains enabled.
       final task = await SecureSocket.startConnect(url.host, url.port);
       socket = task.socket;
       cancel = task.cancel;
-    } else {
+    } else if (url.scheme == 'http') {
       final task = await Socket.startConnect(url.host, url.port);
       socket = task.socket;
       cancel = task.cancel;
+    } else {
+      throw const HttpException('Unsupported URL scheme');
     }
     return ConnectionTask.fromSocket<Socket>(
-      socket.then<Socket>((s) => _HeaderFixingSocket(s)),
+      socket.then<Socket>((s) {
+        onSocket?.call(s);
+        // A redirect to any other destination keeps Dart's strict parser.
+        return allowed(url) ? _HeaderFixingSocket(s) : s;
+      }),
       cancel,
     );
   };
@@ -46,24 +82,145 @@ HttpClient _compatibleIo() {
 }
 
 class _LandHttpClient extends http.BaseClient {
-  _LandHttpClient(this._normal);
+  _LandHttpClient(
+    this._normal, {
+    required this.allowed,
+    this.requestTimeout = _defaultRequestTimeout,
+    this.maxResponseBytes = _defaultMaxResponseBytes,
+  });
 
   final http.Client _normal;
-  final Set<String> _compatibleHosts = {'www.gov.nl.ca'};
-  http.Client? _compatible;
+  final bool Function(Uri) allowed;
+  final Duration requestTimeout;
+  final int maxResponseBytes;
+  final Set<HttpClient> _active = {};
   bool _closed = false;
 
-  Future<http.StreamedResponse> _sendCompatible(http.BaseRequest request) {
+  Future<http.StreamedResponse> _sendCompatible(http.BaseRequest request) async {
     if (_closed) {
       throw http.ClientException('Client is already closed.', request.url);
     }
-    final compatible = _compatible ??= IOClient(_compatibleIo());
-    request.persistentConnection = false;
-    return compatible.send(request);
+    request.finalize();
+
+    // Each compatible response closes its connection. A separate client lets
+    // one failed request be aborted without interrupting other requests.
+    final sockets = <Socket>{};
+    var finished = false;
+    final io = _compatibleIo(
+      allowed: allowed,
+      onSocket: (socket) {
+        if (finished) {
+          socket.destroy();
+        } else {
+          sockets.add(socket);
+        }
+      },
+    );
+    _active.add(io);
+    final client = IOClient(io);
+    final result = Completer<http.StreamedResponse>();
+    StreamSubscription<List<int>>? subscription;
+
+    void fail(Object error, [StackTrace? stack]) {
+      if (!result.isCompleted) result.completeError(error, stack);
+    }
+
+    final timer = Timer(requestTimeout, () {
+      fail(
+        http.ClientException(
+          'Land service request timed out.',
+          request.url,
+        ),
+      );
+    });
+
+    Future<void> run() async {
+      try {
+        final copy = http.Request('GET', request.url)
+          ..headers.addAll(request.headers)
+          ..followRedirects = request.followRedirects
+          ..maxRedirects = request.maxRedirects
+          ..persistentConnection = false;
+        final response = await client.send(copy);
+        if (result.isCompleted || finished) {
+          unawaited(response.stream.listen(null).cancel());
+          return;
+        }
+        http.ClientException tooLarge() => http.ClientException(
+          'Land service response exceeds $maxResponseBytes bytes.',
+          request.url,
+        );
+        if ((response.contentLength ?? 0) > maxResponseBytes) {
+          unawaited(response.stream.listen(null).cancel());
+          fail(tooLarge());
+          return;
+        }
+        final bytes = BytesBuilder(copy: false);
+        subscription = response.stream.listen(
+          (chunk) {
+            if (result.isCompleted) return;
+            if (bytes.length + chunk.length > maxResponseBytes) {
+              fail(tooLarge());
+              return;
+            }
+            bytes.add(chunk);
+          },
+          onError: (Object error, StackTrace stack) => fail(error, stack),
+          onDone: () {
+            if (result.isCompleted) return;
+            final data = bytes.takeBytes();
+            result.complete(
+              http.StreamedResponse(
+                Stream<List<int>>.value(data),
+                response.statusCode,
+                contentLength: data.length,
+                request: request,
+                headers: response.headers,
+                isRedirect: response.isRedirect,
+                persistentConnection: false,
+                reasonPhrase: response.reasonPhrase,
+              ),
+            );
+          },
+        );
+      } catch (error, stack) {
+        fail(error, stack);
+      }
+    }
+
+    if (request case http.Abortable(:final abortTrigger?)) {
+      unawaited(
+        abortTrigger.then((_) {
+          fail(http.RequestAbortedException(request.url));
+        }),
+      );
+    }
+
+    unawaited(run());
+    try {
+      return await result.future;
+    } finally {
+      finished = true;
+      timer.cancel();
+      final sub = subscription;
+      if (sub != null) {
+        try {
+          await sub.cancel();
+        } catch (_) {}
+      }
+      _active.remove(io);
+      client.close();
+      for (final socket in sockets) {
+        socket.destroy();
+      }
+    }
   }
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (_closed) {
+      throw http.ClientException('Client is already closed.', request.url);
+    }
     for (final name in request.headers.keys) {
       if (!isValidHttpHeaderName(name)) {
         throw http.ClientException(
@@ -72,31 +229,20 @@ class _LandHttpClient extends http.BaseClient {
         );
       }
     }
-    if (_compatibleHosts.contains(request.url.host)) {
+    if (request.method == 'GET' && allowed(request.url)) {
       return _sendCompatible(request);
     }
-    try {
-      return await _normal.send(request);
-    } on http.ClientException catch (e) {
-      final badHeader =
-          e.message.contains('Invalid header field name, with 32') ||
-          e.message.contains('Invalid header field name, with 9');
-      if (!badHeader || request.method != 'GET' || _closed) rethrow;
-      final retry = http.Request('GET', request.url)
-        ..headers.addAll(request.headers)
-        ..followRedirects = request.followRedirects
-        ..maxRedirects = request.maxRedirects;
-      final response = await _sendCompatible(retry);
-      _compatibleHosts.add(request.url.host);
-      return response;
-    }
+    return _normal.send(request);
   }
 
   @override
   void close() {
     _closed = true;
     _normal.close();
-    _compatible?.close();
+    for (final client in _active) {
+      client.close(force: true);
+    }
+    _active.clear();
     super.close();
   }
 }
@@ -106,6 +252,11 @@ class _LandHttpClient extends http.BaseClient {
 class _HeaderNormalizer {
   final List<int> _pending = [];
   bool _inHeaders = true;
+  int _headerBytes = 0;
+  static const int maxHeaderBytes = 64 * 1024;
+
+  Never _tooLarge() =>
+      throw const HttpException('Land service response headers are too large.');
 
   static final RegExp _end = RegExp(r'\r?\n\r?\n');
 
@@ -120,7 +271,9 @@ class _HeaderNormalizer {
     }
     if (end == name.length) return line;
     final trimmed = name.substring(0, end);
-    if (!isValidHttpHeaderName(trimmed)) return line;
+    // Only the field observed from the NL server is repaired. In particular,
+    // malformed framing headers remain subject to Dart's strict parser.
+    if (trimmed.toLowerCase() != 'cache-control') return line;
     return trimmed + line.substring(colon);
   }
 
@@ -132,13 +285,11 @@ class _HeaderNormalizer {
       final s = latin1.decode(_pending);
       final match = _end.firstMatch(s);
       if (match == null) {
-        if (_pending.length > 128 * 1024) {
-          out.addAll(_pending);
-          _pending.clear();
-          _inHeaders = false;
-        }
+        if (_headerBytes + _pending.length > maxHeaderBytes) _tooLarge();
         break;
       }
+      _headerBytes += match.end;
+      if (_headerBytes > maxHeaderBytes) _tooLarge();
       final lines = s
           .substring(0, match.start)
           .split('\n')
@@ -187,7 +338,17 @@ class _HeaderFixingSocket extends Stream<Uint8List> implements Socket {
     _incoming = _socket.transform(
       StreamTransformer<Uint8List, Uint8List>.fromHandlers(
         handleData: (data, sink) {
-          final out = normalizer.add(data);
+          if (_headerFailed) return;
+          final List<int> out;
+          try {
+            out = normalizer.add(data);
+          } on HttpException catch (e, stack) {
+            _headerFailed = true;
+            sink.addError(e, stack);
+            sink.close();
+            _socket.destroy();
+            return;
+          }
           if (out.isNotEmpty) {
             sink.add(out is Uint8List ? out : Uint8List.fromList(out));
           }
@@ -206,6 +367,7 @@ class _HeaderFixingSocket extends Stream<Uint8List> implements Socket {
 
   final Socket _socket;
   late final Stream<Uint8List> _incoming;
+  bool _headerFailed = false;
 
   @override
   StreamSubscription<Uint8List> listen(
