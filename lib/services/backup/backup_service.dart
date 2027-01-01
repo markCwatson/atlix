@@ -10,6 +10,7 @@ import 'package:hive/hive.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../models/hunting_spot.dart';
+import '../coordinate_format_prefs.dart';
 import '../gps_hud_prefs.dart';
 import '../low_power_prefs.dart';
 import '../saved_photo_store.dart';
@@ -201,6 +202,7 @@ class BackupDomains {
     BackupSetting('settings', 'hike_calorie_terrain', BackupBoxType.untyped),
     BackupSetting('settings', 'gps_hud_visible', BackupBoxType.untyped),
     BackupSetting('settings', 'gps_hud_collapsed', BackupBoxType.untyped),
+    BackupSetting('settings', 'coordinate_format', BackupBoxType.untyped),
     BackupSetting('settings', 'low_power_mode', BackupBoxType.untyped),
     BackupSetting('settings', 'contour_lines_enabled', BackupBoxType.untyped),
     BackupSetting('settings', 'shaded_relief_enabled', BackupBoxType.untyped),
@@ -1452,6 +1454,9 @@ class BackupService {
     }
     if (Hive.isBoxOpen(LowPowerPrefs.boxName)) {
       await LowPowerPrefs.instance.load();
+    }
+    if (Hive.isBoxOpen(CoordinateFormatPrefs.boxName)) {
+      await CoordinateFormatPrefs.instance.load();
     }
     return BackupImportResult(plan.added, plan.skipped, plan.photoCount);
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/poi.dart';
 import '../../models/waypoint_colors.dart';
+import '../../widgets/coordinate_text.dart';
 import '../../widgets/poi_photo_thumbnail.dart';
 import 'waypoint_editor_sheet.dart' show WaypointGlyph;
 import 'waypoint_pin_renderer.dart' show kWaypointAccent;
@@ -199,10 +200,9 @@ class WaypointDetailSheet extends StatelessWidget {
                     style: const TextStyle(color: Colors.white54, fontSize: 14),
                   ),
                 const SizedBox(height: 4),
-                Text(
-                  '${poi.latitude.toStringAsFixed(5)}, '
-                  '${poi.longitude.toStringAsFixed(5)}',
-                  style: const TextStyle(color: Colors.white54, fontSize: 13),
+                CoordinateText(
+                  latitude: poi.latitude,
+                  longitude: poi.longitude,
                 ),
                 const SizedBox(height: 2),
                 Text(

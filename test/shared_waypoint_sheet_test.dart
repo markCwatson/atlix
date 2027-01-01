@@ -46,7 +46,7 @@ void main() {
     expect(find.text('North Stand'), findsOneWidget);
     expect(find.text('Tree Stand'), findsOneWidget);
     expect(find.text('By the creek'), findsOneWidget);
-    expect(find.text('44.6488, -63.5752'), findsOneWidget);
+    expect(find.text('44.64880, -63.57520'), findsOneWidget);
     expect(find.text('Save Waypoint'), findsOneWidget);
   });
 

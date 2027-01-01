@@ -8,6 +8,7 @@ import '../models/waypoint_folder.dart';
 import '../blocs/gpx_route_cubit.dart';
 import '../services/backup/share_data.dart';
 import '../services/gpx/gpx_files.dart';
+import '../services/gpx/kmz_export.dart';
 import '../services/gpx/gpx_parser.dart';
 import '../services/gpx/gpx_waypoint_importer.dart';
 import '../services/poi_service.dart';
@@ -500,6 +501,19 @@ class _WaypointsScreenState extends State<WaypointsScreen>
     );
   }
 
+  Future<void> _exportKmz(BuildContext anchor) async {
+    try {
+      final bytes = await KmzExport.buildAll();
+      if (!anchor.mounted) return;
+      await KmzExport.share(anchor, 'Atlix export', bytes);
+    } catch (_) {
+      if (!anchor.mounted) return;
+      ScaffoldMessenger.of(anchor).showSnackBar(
+        const SnackBar(content: Text('Could not export KMZ.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final pois = _pois;
@@ -525,6 +539,12 @@ class _WaypointsScreenState extends State<WaypointsScreen>
               backgroundColor: Colors.grey[850],
               foregroundColor: Colors.white,
               actions: [
+                IconButton(
+                  key: const Key('waypoints-export-kmz'),
+                  tooltip: 'Export KMZ for Google Earth',
+                  icon: const Icon(Icons.public),
+                  onPressed: () => _exportKmz(context),
+                ),
                 IconButton(
                   key: const Key('waypoints-import-gpx'),
                   tooltip: 'Import GPX (onX / HuntStand)',

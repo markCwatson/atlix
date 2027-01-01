@@ -200,6 +200,9 @@ class ShareItemButton extends StatelessWidget {
   final String tooltip;
   final Future<void> Function()? beforeShare;
   final ShareAlternative? alternative;
+
+  /// Extra export options listed under [alternative] (e.g. KMZ).
+  final List<ShareAlternative> moreAlternatives;
   final Key? buttonKey;
   final Color? color;
 
@@ -210,6 +213,7 @@ class ShareItemButton extends StatelessWidget {
     this.tooltip = 'Share with a friend',
     this.beforeShare,
     this.alternative,
+    this.moreAlternatives = const [],
     this.buttonKey,
     this.color,
   });
@@ -226,6 +230,7 @@ class ShareItemButton extends StatelessWidget {
         context,
         ShareSelection.of(domain, [id]),
         alternative: alternative,
+        moreAlternatives: moreAlternatives,
       );
     },
   );

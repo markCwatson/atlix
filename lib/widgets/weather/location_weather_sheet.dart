@@ -11,6 +11,7 @@ import '../../services/sun_moon_calc.dart';
 import '../../services/hunt_forecast_service.dart';
 import '../../services/hunt_forecast_prefs.dart';
 import 'hunt_forecast_card.dart';
+import 'solunar_section.dart';
 
 /// Called when the user flips the animated wind overlay switch.
 typedef WindOverlayChanged =
@@ -261,6 +262,8 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
             ],
             const SizedBox(height: 12),
             _sunRow(),
+            const SizedBox(height: 18),
+            _solunarSection(),
             if (_weather != null) ...[
               const SizedBox(height: 18),
               _hourlySection(_weather!),
@@ -556,6 +559,23 @@ class _LocationWeatherSheetState extends State<LocationWeatherSheet> {
       ],
     ),
   );
+
+  Widget _solunarSection() {
+    final w = _weather;
+    final saved = widget.savedProfile;
+    final offsetSeconds = w?.utcOffsetSeconds ?? saved?.utcOffsetSeconds;
+    return SolunarSection(
+      latitude: widget.latitude,
+      longitude: widget.longitude,
+      nowUtc: _now.toUtc(),
+      utcOffset: offsetSeconds == null
+          ? null
+          : Duration(seconds: offsetSeconds),
+      // Saved snapshots are a Pro feature already, so their days are open.
+      isPro: widget.isPro || _savedMode,
+      onUpgrade: widget.onUpgrade,
+    );
+  }
 
   Widget _sunRow() {
     final polar = switch (_sun.polar) {

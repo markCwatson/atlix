@@ -9,6 +9,8 @@ import '../models/campsite.dart';
 import '../models/unit_system.dart';
 import '../services/units.dart';
 import '../screens/backup_screen.dart';
+import '../services/coordinate_format.dart';
+import '../services/coordinate_format_prefs.dart';
 import '../services/gps_hud_prefs.dart';
 import '../services/low_power_prefs.dart';
 import 'hike_calorie_info_sheet.dart';
@@ -52,6 +54,8 @@ class SettingsSheet extends StatelessWidget {
         const HikeCalorieSettingsSection(),
         const SizedBox(height: 8),
         const GpsHudSettingsSection(),
+        const SizedBox(height: 8),
+        const CoordinateFormatSettingsSection(),
         const SizedBox(height: 8),
         const LowPowerSettingsSection(),
         const SizedBox(height: 8),
@@ -752,6 +756,53 @@ class _LowPowerSettingsSectionState extends State<LowPowerSettingsSection> {
               activeThumbColor: Colors.orangeAccent,
               value: _prefs.enabled,
               onChanged: _onChanged,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+
+/// Coordinate format for the GPS panel and waypoint details.
+class CoordinateFormatSettingsSection extends StatefulWidget {
+  const CoordinateFormatSettingsSection({super.key});
+
+  @override
+  State<CoordinateFormatSettingsSection> createState() =>
+      _CoordinateFormatSettingsSectionState();
+}
+
+class _CoordinateFormatSettingsSectionState
+    extends State<CoordinateFormatSettingsSection> {
+  final CoordinateFormatPrefs _prefs = CoordinateFormatPrefs.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    _prefs.load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionHeader('COORDINATES'),
+        ListenableBuilder(
+          listenable: _prefs,
+          builder: (context, _) => _UnitsRow(
+            title: 'Coordinate format',
+            subtitle:
+                'GPS panel and waypoint details. Long-press coordinates to switch.',
+            control: _UnitToggle<CoordinateFormat>(
+              keyPrefix: 'coordinate-format',
+              values: CoordinateFormat.values,
+              selected: _prefs.format,
+              nameOf: (f) => f.name,
+              labelOf: (f) => f.label,
+              onChanged: _prefs.setFormat,
             ),
           ),
         ),

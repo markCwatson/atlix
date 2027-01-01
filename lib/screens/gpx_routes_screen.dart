@@ -6,6 +6,7 @@ import '../blocs/trip_session_cubit.dart';
 import '../blocs/units_cubit.dart';
 import '../models/gpx_route.dart';
 import '../services/gpx/gpx_files.dart';
+import '../services/gpx/kmz_export.dart';
 import '../services/gpx/gpx_parser.dart';
 import '../services/gpx/gpx_waypoint_importer.dart';
 import '../services/poi_service.dart';
@@ -190,6 +191,7 @@ enum _RouteAction {
   edit,
   share,
   export,
+  exportKmz,
   download,
   rename,
   delete,
@@ -271,6 +273,10 @@ class _RouteTile extends StatelessWidget {
               child: Text('Export GPX'),
             ),
             const PopupMenuItem(
+              value: _RouteAction.exportKmz,
+              child: Text('Export KMZ (Google Earth)'),
+            ),
+            const PopupMenuItem(
               value: _RouteAction.download,
               child: Text('Download offline map'),
             ),
@@ -307,6 +313,14 @@ class _RouteTile extends StatelessWidget {
         );
       case _RouteAction.export:
         await GpxFiles.shareRoute(context, route);
+      case _RouteAction.exportKmz:
+        final bytes = await KmzExport.build(
+          name: route.name,
+          routes: [KmzExport.route(route)],
+        );
+        if (context.mounted) {
+          await KmzExport.share(context, route.name, bytes);
+        }
       case _RouteAction.download:
         await cubit.activate(route.id);
         if (context.mounted) Navigator.of(context).pop();

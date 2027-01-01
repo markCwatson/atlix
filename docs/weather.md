@@ -174,3 +174,7 @@ mosaic; ECCC stays the source for Canada.
 | Sources, frame times, tile URLs, US outline test | `lib/services/radar_layer.dart` |
 | Layer mounting, playback, source switching | `lib/screens/map/_radar.dart` |
 | Tests | `test/radar_layer_test.dart` |
+
+## Solunar Times
+
+The weather sheet shows a Solunar Times section under sunrise and sunset: major and minor periods, a 1-4 star rating, legal hunting hours and a 7-day outlook. See [solunar-coordinates-kmz.md](solunar-coordinates-kmz.md).
