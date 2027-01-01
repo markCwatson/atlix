@@ -161,4 +161,48 @@ void main() {
     expect(KmzWriter.fileNameFor('North stand / ridge'), 'North_stand_ridge.kmz');
     expect(KmzWriter.fileNameFor('   '), 'atlix.kmz');
   });
+
+  test('names and notes are XML escaped and invalid characters dropped', () {
+    final kml = KmzWriter.kml(
+      name: 'Tom & Jerry <trip>',
+      waypoints: const [
+        KmzWaypoint(
+          name: 'A & B <c> "d" \u0001\u0000',
+          lat: 44.6,
+          lon: -63.5,
+          typeId: 'stand',
+          typeLabel: 'Stand',
+          colorRgb: 0xEF6C00,
+          note: 'line1\nline2 \u0008 end \uFFFE',
+          folder: 'F<&>',
+        ),
+      ],
+      routes: const [
+        KmzLine(
+          name: 'R & R',
+          description: 'desc <x>',
+          segments: [
+            [(-63.5, 44.6, null), (-63.51, 44.61, null)],
+          ],
+        ),
+      ],
+    );
+    expect(kml, contains('Tom &amp; Jerry &lt;trip>'));
+    expect(kml, contains('A &amp; B &lt;c> "d"'));
+    expect(kml, contains('F&lt;&amp;>'));
+    expect(kml, contains('R &amp; R'));
+    expect(kml, contains('desc &lt;x>'));
+    expect(kml.contains('\u0000'), isFalse);
+    expect(kml.contains('\u0001'), isFalse);
+    expect(kml.contains('\u0008'), isFalse);
+    expect(kml.contains('\uFFFE'), isFalse);
+    // Parses as well-formed XML.
+    final doc = XmlDocument.parse(kml);
+    expect(doc.findAllElements('Placemark'), hasLength(2));
+  });
+
+  test('xmlSafe keeps emoji and whitespace', () {
+    expect(KmzWriter.xmlSafe('🦌 a\tb\nc'), '🦌 a\tb\nc');
+    expect(KmzWriter.xmlSafe('x\uD83Dy'), 'xy');
+  });
 }

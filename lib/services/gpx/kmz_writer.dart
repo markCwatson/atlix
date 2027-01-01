@@ -91,7 +91,7 @@ class KmzWriter {
         b.element(
           'Document',
           nest: () {
-            b.element('name', nest: name);
+            b.element('name', nest: xmlSafe(name));
             for (final e in iconKeys.entries) {
               _iconStyle(b, e.key, e.value, icons[e.key]);
             }
@@ -134,7 +134,7 @@ class KmzWriter {
                       b.element(
                         'Folder',
                         nest: () {
-                          b.element('name', nest: e.key);
+                          b.element('name', nest: xmlSafe(e.key));
                           for (final w in e.value) {
                             _waypoint(b, w);
                           }
@@ -151,7 +151,7 @@ class KmzWriter {
               b.element(
                 'Folder',
                 nest: () {
-                  b.element('name', nest: title);
+                  b.element('name', nest: xmlSafe(title));
                   for (final l in lines) {
                     _line(b, l, lineStyles[l]!);
                   }
@@ -256,9 +256,9 @@ class KmzWriter {
     b.element(
       'Placemark',
       nest: () {
-        b.element('name', nest: w.name);
+        b.element('name', nest: xmlSafe(w.name));
         final desc = descriptionFor(w);
-        if (desc.isNotEmpty) b.element('description', nest: desc);
+        if (desc.isNotEmpty) b.element('description', nest: xmlSafe(desc));
         if (w.time != null) {
           b.element(
             'TimeStamp',
@@ -297,9 +297,9 @@ class KmzWriter {
     b.element(
       'Placemark',
       nest: () {
-        b.element('name', nest: l.name);
+        b.element('name', nest: xmlSafe(l.name));
         if (l.description != null && l.description!.isNotEmpty) {
-          b.element('description', nest: l.description!);
+          b.element('description', nest: xmlSafe(l.description!));
         }
         if (l.time != null) {
           b.element(
@@ -354,6 +354,32 @@ class KmzWriter {
     final g = (rgb >> 8) & 0xff;
     final bl = rgb & 0xff;
     return 'ff${h(bl)}${h(g)}${h(r)}';
+  }
+
+  /// Drops characters that XML 1.0 does not allow (control characters
+  /// other than tab, newline and carriage return, U+FFFE, U+FFFF and lone
+  /// surrogates), so names or notes pasted from elsewhere can't make an
+  /// invalid KML file.
+  static String xmlSafe(String s) {
+    final out = StringBuffer();
+    final units = s.codeUnits;
+    for (var i = 0; i < units.length; i++) {
+      final c = units[i];
+      if (c < 0x20 && c != 0x9 && c != 0xA && c != 0xD) continue;
+      if (c == 0xFFFE || c == 0xFFFF) continue;
+      if (c >= 0xD800 && c <= 0xDBFF) {
+        final next = i + 1 < units.length ? units[i + 1] : 0;
+        if (next >= 0xDC00 && next <= 0xDFFF) {
+          out.writeCharCode(c);
+          out.writeCharCode(next);
+          i++;
+        }
+        continue;
+      }
+      if (c >= 0xDC00 && c <= 0xDFFF) continue;
+      out.writeCharCode(c);
+    }
+    return out.toString();
   }
 
   static String _num(double v) {
