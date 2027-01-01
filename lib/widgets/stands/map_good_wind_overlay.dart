@@ -184,8 +184,7 @@ class MapGoodWindOverlay extends StatelessWidget {
           left: 16,
           right: 16,
           bottom: bottomInset + 16,
-          child: MapMenuCard(
-          child: Material(
+          child: MapMenuCard(child: Material(
             color: const Color(0xF0181A1F),
             borderRadius: BorderRadius.circular(16),
             elevation: 8,
@@ -265,8 +264,7 @@ class MapGoodWindOverlay extends StatelessWidget {
                 ],
                 ),
               ),
-            ),
-          ),
+            )),
         ),
       ],
     );

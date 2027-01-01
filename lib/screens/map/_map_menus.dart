@@ -102,10 +102,10 @@ extension _MapScreenMenus on _MapScreenState {
     return Positioned.fill(
       child: MapMenuForeground(
         child: GestureDetector(
-        key: const Key('map-menu-dismiss-barrier'),
-        behavior: HitTestBehavior.opaque,
-        onTap: _closeMapMenu,
-      ),
+          key: const Key('map-menu-dismiss-barrier'),
+          behavior: HitTestBehavior.opaque,
+          onTap: _closeMapMenu,
+        ),
       ),
     );
   }

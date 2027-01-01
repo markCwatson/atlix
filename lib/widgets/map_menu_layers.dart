@@ -51,7 +51,7 @@ class MapMenuCard extends StatelessWidget {
   }
 }
 
-/// Marks a direct render child of [_MapMenuLayerInnerStack] (inside its
+/// Marks a direct render child of [MapMenuLayerStack] (inside its
 /// [Positioned]) that is drawn above every other layer while a menu is open.
 class MapMenuForeground extends SingleChildRenderObjectWidget {
   const MapMenuForeground({super.key, required Widget super.child});
