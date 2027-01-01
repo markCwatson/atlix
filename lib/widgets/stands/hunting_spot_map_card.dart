@@ -8,6 +8,7 @@ import '../../models/poi.dart';
 import '../../services/hunt_forecast_service.dart';
 import '../../services/stand_wind_service.dart';
 import '../../services/units.dart';
+import '../../services/gpx/route_math.dart';
 import '../../services/sun_moon_calc.dart';
 import 'best_stands_sheet.dart';
 
@@ -41,6 +42,19 @@ class HuntingSpotMapCard extends StatefulWidget {
   /// list is still open when the card comes back after an asset flow.
   final bool initiallyExpanded;
   final ValueChanged<bool>? onExpandedChanged;
+
+  /// Whether the whole card starts minimized to a compact single-row bar.
+  final bool initiallyMinimized;
+  final ValueChanged<bool>? onMinimizedChanged;
+
+  /// Shared Thermals overlay state and toggle (reuses Wind & Thermals state).
+  final bool thermalsEnabled;
+  final VoidCallback? onToggleThermals;
+
+  /// Real elevation profile for [walkInRoute] (embedded GPX or DEM lookup).
+  final RouteProfile? walkInProfile;
+  final bool walkInElevationLoading;
+  final VoidCallback? onShowWalkInDetails;
 
   // Asset editing actions (shown in the expanded Assets list only; the chip
   // row stays show/hide toggles).
@@ -83,6 +97,13 @@ class HuntingSpotMapCard extends StatefulWidget {
     this.onDeleteBallistic,
     this.initiallyExpanded = false,
     this.onExpandedChanged,
+    this.initiallyMinimized = false,
+    this.onMinimizedChanged,
+    this.thermalsEnabled = false,
+    this.onToggleThermals,
+    this.walkInProfile,
+    this.walkInElevationLoading = false,
+    this.onShowWalkInDetails,
     this.onAddWalkIn,
     this.onEditWalkIn,
     this.onRedrawWalkIn,
@@ -108,10 +129,16 @@ class HuntingSpotMapCard extends StatefulWidget {
 
 class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
   late bool _expanded = widget.initiallyExpanded;
+  late bool _minimized = widget.initiallyMinimized;
 
   void _toggleExpanded() {
     setState(() => _expanded = !_expanded);
     widget.onExpandedChanged?.call(_expanded);
+  }
+
+  void _setMinimized(bool value) {
+    setState(() => _minimized = value);
+    widget.onMinimizedChanged?.call(_minimized);
   }
 
   String _fmtClock(DateTime dt) {
@@ -141,6 +168,93 @@ class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
     );
     final units = context.units;
     final bottomInset = MediaQuery.of(context).padding.bottom;
+
+    if (_minimized) {
+      return Material(
+        key: const ValueKey('hunting-spot-map-card-minimized'),
+        color: const Color(0xF216181D),
+        borderRadius: const BorderRadius.all(Radius.circular(18)),
+        elevation: 12,
+        child: InkWell(
+          borderRadius: const BorderRadius.all(Radius.circular(18)),
+          onTap: () => _setMinimized(false),
+          child: SizedBox(
+            height: 50,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 12, right: 4),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.forest_outlined,
+                    color: Colors.orangeAccent,
+                    size: 19,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (rating != null) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(
+                          color: statusColor.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      child: Text(
+                        rating.status.label,
+                        style: TextStyle(
+                          color: statusColor,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                  IconButton(
+                    key: const ValueKey('spot-card-expand-card'),
+                    tooltip: 'Expand card',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _setMinimized(false),
+                    icon: const Icon(
+                      Icons.keyboard_arrow_up,
+                      color: Colors.white70,
+                      size: 22,
+                    ),
+                  ),
+                  IconButton(
+                    key: const ValueKey('spot-card-close'),
+                    tooltip: 'Close',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: widget.onClose,
+                    icon: const Icon(
+                      Icons.close,
+                      color: Colors.white70,
+                      size: 19,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Material(
       key: const ValueKey('hunting-spot-map-card'),
@@ -221,6 +335,17 @@ class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
                         Icons.ios_share,
                         color: Colors.amberAccent,
                         size: 19,
+                      ),
+                    ),
+                    IconButton(
+                      key: const ValueKey('spot-card-minimize'),
+                      tooltip: 'Minimize card',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _setMinimized(true),
+                      icon: const Icon(
+                        Icons.keyboard_arrow_down,
+                        color: Colors.white70,
+                        size: 22,
                       ),
                     ),
                     IconButton(
@@ -314,57 +439,98 @@ class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
                   ),
                 ),
 
+                if (widget.walkInRoute != null) ...[
+                  const SizedBox(height: 6),
+                  _walkInSummaryStrip(units),
+                ],
+
                 const SizedBox(height: 8),
 
-                // Show All / Hide All row + Details toggle
+                // Show All / Hide All, Winds, Thermals + Assets toggle
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    ActionChip(
-                      key: const ValueKey('spot-card-toggle-all'),
-                      avatar: Icon(
-                        vis.allVisible
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        size: 16,
-                        color: vis.allVisible ? Colors.black : Colors.white,
-                      ),
-                      label: Text(
-                        vis.allVisible ? 'Hide All' : 'Show All',
-                        style: TextStyle(
-                          color: vis.allVisible ? Colors.black : Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                        ),
-                      ),
-                      backgroundColor: vis.allVisible
-                          ? Colors.orangeAccent
-                          : Colors.white12,
-                      side: BorderSide.none,
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => widget.onVisibilityChanged(
-                        vis.allVisible
-                            ? HuntingSpotVisibility.allOff
-                            : HuntingSpotVisibility.allOn,
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          ActionChip(
+                            key: const ValueKey('spot-card-toggle-all'),
+                            avatar: Icon(
+                              vis.allVisible
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                              size: 16,
+                              color: vis.allVisible ? Colors.black : Colors.white,
+                            ),
+                            label: Text(
+                              vis.allVisible ? 'Hide All' : 'Show All',
+                              style: TextStyle(
+                                color: vis.allVisible ? Colors.black : Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
+                            ),
+                            backgroundColor: vis.allVisible
+                                ? Colors.orangeAccent
+                                : Colors.white12,
+                            side: BorderSide.none,
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => widget.onVisibilityChanged(
+                              vis.allVisible
+                                  ? HuntingSpotVisibility.allOff
+                                  : HuntingSpotVisibility.allOn,
+                            ),
+                          ),
+                          ActionChip(
+                            key: const ValueKey('spot-card-edit-winds'),
+                            avatar: const Icon(
+                              Icons.air,
+                              size: 15,
+                              color: Colors.greenAccent,
+                            ),
+                            label: const Text(
+                              'Winds',
+                              style: TextStyle(color: Colors.white, fontSize: 12),
+                            ),
+                            backgroundColor: Colors.white10,
+                            side: BorderSide.none,
+                            visualDensity: VisualDensity.compact,
+                            onPressed: widget.onEditGoodWinds,
+                          ),
+                          if (widget.onToggleThermals != null)
+                            ActionChip(
+                              key: const ValueKey('spot-card-toggle-thermals'),
+                              avatar: Icon(
+                                Icons.waves,
+                                size: 15,
+                                color: widget.thermalsEnabled
+                                    ? Colors.black
+                                    : Colors.orangeAccent,
+                              ),
+                              label: Text(
+                                'Thermals',
+                                style: TextStyle(
+                                  color: widget.thermalsEnabled
+                                      ? Colors.black
+                                      : Colors.white,
+                                  fontWeight: widget.thermalsEnabled
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              backgroundColor: widget.thermalsEnabled
+                                  ? Colors.orangeAccent
+                                  : Colors.white10,
+                              side: BorderSide.none,
+                              visualDensity: VisualDensity.compact,
+                              onPressed: widget.onToggleThermals,
+                            ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    ActionChip(
-                      key: const ValueKey('spot-card-edit-winds'),
-                      avatar: const Icon(
-                        Icons.air,
-                        size: 15,
-                        color: Colors.greenAccent,
-                      ),
-                      label: const Text(
-                        'Winds',
-                        style: TextStyle(color: Colors.white, fontSize: 12),
-                      ),
-                      backgroundColor: Colors.white10,
-                      side: BorderSide.none,
-                      visualDensity: VisualDensity.compact,
-                      onPressed: widget.onEditGoodWinds,
-                    ),
-                    const Spacer(),
                     TextButton.icon(
                       key: const ValueKey('spot-card-expand'),
                       onPressed: _toggleExpanded,
@@ -492,6 +658,64 @@ class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
     );
   }
 
+  Widget _walkInSummaryStrip(Units units) {
+    final route = widget.walkInRoute!;
+    final profile = widget.walkInProfile;
+    final distM = profile?.totalDistanceMeters ?? _routeMeters(route);
+    final hasElev = profile?.hasElevation ?? false;
+    final elevText = hasElev
+        ? ' · +${units.elevation(profile!.elevationGainMeters)} / -${units.elevation(profile.elevationLossMeters)}'
+        : '';
+
+    return Material(
+      color: Colors.white.withValues(alpha: 0.06),
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        key: const ValueKey('spot-card-walkin-summary'),
+        borderRadius: BorderRadius.circular(10),
+        onTap: widget.onShowWalkInDetails,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: Row(
+            children: [
+              const Icon(Icons.route, color: Colors.amberAccent, size: 16),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  'Walk-in · ${units.distance(distM)}$elevText',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              if (widget.walkInElevationLoading && !hasElev) ...[
+                const SizedBox(width: 6),
+                const SizedBox(
+                  width: 12,
+                  height: 12,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 1.6,
+                    color: Colors.amberAccent,
+                  ),
+                ),
+              ],
+              const SizedBox(width: 4),
+              const Icon(
+                Icons.chevron_right,
+                color: Colors.white54,
+                size: 17,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   static double _routeMeters(GpxRoute route) {
     var total = 0.0;
     for (final seg in route.segments) {
@@ -531,6 +755,7 @@ class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
           icon: Icons.route,
           color: Colors.amberAccent,
           title: '${walkIn.name} · ${units.distance(_routeMeters(walkIn))}',
+          onTap: widget.onShowWalkInDetails,
           actions: [
             _textAction(
               key: const ValueKey('spot-asset-edit-walk-in'),

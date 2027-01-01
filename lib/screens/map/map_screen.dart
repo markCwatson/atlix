@@ -107,7 +107,9 @@ import '../../widgets/stands/best_stands_sheet.dart';
 import '../../models/hunting_spot.dart';
 import '../../widgets/stands/hunting_spot_pickers.dart';
 import '../../widgets/stands/save_measurement_to_spot.dart';
+import '../../services/stands/stand_focus_helper.dart';
 import '../../widgets/stands/hunting_spot_map_card.dart';
+import '../../widgets/stands/stand_route_detail_sheet.dart';
 import '../../widgets/stands/map_good_wind_overlay.dart';
 import '../../services/saved_weather_area.dart';
 import '../../services/region_lookup.dart';
@@ -1901,6 +1903,22 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     // Measuring: taps add route points instead of dropping waypoints
     if (_hikerTools.measure.active) {
       _hikerTools.measure.addPoint(lat, lon);
+      return;
+    }
+
+    // A tap on the active stand's walk-in route opens its elevation & stats sheet.
+    if (_activeHuntingSpot != null &&
+        _activeHuntingSpotWalkIn != null &&
+        _activeHuntingSpot!.visibility.showWalkInRoute) {
+      unawaited(() async {
+        if (await _handleSpotWalkInRouteTap(gesture)) return;
+        if (!mounted) return;
+        final gpxState = context.read<GpxRouteCubit>().state;
+        if (gpxState.activeRoute != null && gpxState.visible && _gpx.ready) {
+          if (await _handleRouteEditTap(gesture)) return;
+        }
+        if (mounted) _onMapTapAwayFromRoute(gesture, lat, lon);
+      }());
       return;
     }
 
