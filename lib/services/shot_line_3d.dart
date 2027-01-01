@@ -27,6 +27,15 @@ class ShotLine3d {
   static const String emptyCollection =
       '{"type":"FeatureCollection","features":[]}';
 
+  /// Whether a shot line is drawn in the air: only in 3D, and only when both
+  /// endpoint ground elevations are known. Otherwise the flat 2D line stays.
+  static bool liftIn3d({
+    required bool is3D,
+    required double? shooterGroundM,
+    required double? targetGroundM,
+  }) =>
+      is3D && shooterGroundM != null && targetGroundM != null;
+
   /// Straight line-of-sight heights (metres above sea level) at [samples]
   /// evenly spaced points from the shooter to the target, inclusive.
   ///

@@ -1,0 +1,147 @@
+import 'dart:convert';
+
+import 'package:atlix/services/shot_line_3d.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('ShotLine3d.lineOfSightElevations', () {
+    test('starts at shooter ground plus eye height and ends at target ground',
+        () {
+      final e = ShotLine3d.lineOfSightElevations(
+        shooterGroundM: 120,
+        targetGroundM: 95,
+      );
+      expect(e, [121.5, 95.0]);
+    });
+
+    test('interpolates linearly between the endpoints', () {
+      final e = ShotLine3d.lineOfSightElevations(
+        shooterGroundM: 100,
+        targetGroundM: 50,
+        samples: 5,
+      );
+      // 101.5 -> 50 over 4 steps of -12.875.
+      expect(e.length, 5);
+      expect(e.first, closeTo(101.5, 1e-9));
+      expect(e[1], closeTo(88.625, 1e-9));
+      expect(e[2], closeTo(75.75, 1e-9));
+      expect(e[3], closeTo(62.875, 1e-9));
+      expect(e.last, closeTo(50, 1e-9));
+    });
+
+    test('uphill shot rises from eye to target', () {
+      final e = ShotLine3d.lineOfSightElevations(
+        shooterGroundM: 10,
+        targetGroundM: 60,
+        samples: 3,
+      );
+      expect(e, [11.5, 35.75, 60.0]);
+    });
+
+    test('samples below 2 are treated as 2', () {
+      final e = ShotLine3d.lineOfSightElevations(
+        shooterGroundM: 0,
+        targetGroundM: 0,
+        samples: 0,
+      );
+      expect(e, [1.5, 0.0]);
+    });
+  });
+
+  group('ShotLine3d.interpolatePoints', () {
+    test('keeps endpoints and spaces the middle evenly', () {
+      final p = ShotLine3d.interpolatePoints(
+        sLat: 45.72,
+        sLon: -63.58,
+        tLat: 45.724,
+        tLon: -63.576,
+        samples: 3,
+      );
+      expect(p.first, (45.72, -63.58));
+      expect(p[1].$1, closeTo(45.722, 1e-12));
+      expect(p[1].$2, closeTo(-63.578, 1e-12));
+      expect(p.last, (45.724, -63.576));
+    });
+  });
+
+  group('ShotLine3d GeoJSON', () {
+    test('feature carries elevation samples and matching vertices', () {
+      final f = ShotLine3dFeature(
+        sLat: 45.72,
+        sLon: -63.58,
+        tLat: 45.724,
+        tLon: -63.576,
+        elevations: ShotLine3d.lineOfSightElevations(
+          shooterGroundM: 80,
+          targetGroundM: 70,
+        ),
+        color: '#f44336',
+        width: 6,
+      );
+      final j = jsonDecode(ShotLine3d.featureCollection([f]))
+          as Map<String, dynamic>;
+      final feat = (j['features'] as List).single as Map<String, dynamic>;
+      expect(feat['properties']['elevation'], [81.5, 70.0]);
+      expect(feat['properties']['color'], '#f44336');
+      expect(feat['properties']['width'], 6);
+      expect(feat['geometry']['coordinates'], [
+        [-63.58, 45.72],
+        [-63.576, 45.724],
+      ]);
+    });
+
+    test('z-offset expression samples the elevation array by line progress',
+        () {
+      expect(ShotLine3d.zOffsetExpression.first, 'at-interpolated');
+      expect(jsonEncode(ShotLine3d.zOffsetExpression), contains('line-progress'));
+    });
+  });
+
+  group('2D / 3D switch', () {
+    test('2D keeps the flat line even when elevations are known', () {
+      expect(
+        ShotLine3d.liftIn3d(
+          is3D: false,
+          shooterGroundM: 100,
+          targetGroundM: 80,
+        ),
+        isFalse,
+      );
+    });
+
+    test('3D lifts the line when both endpoint elevations are known', () {
+      expect(
+        ShotLine3d.liftIn3d(
+          is3D: true,
+          shooterGroundM: 100,
+          targetGroundM: 80,
+        ),
+        isTrue,
+      );
+      // Sea level (0) is a known elevation, not a missing one.
+      expect(
+        ShotLine3d.liftIn3d(is3D: true, shooterGroundM: 0, targetGroundM: 0),
+        isTrue,
+      );
+    });
+
+    test('3D keeps the flat line while an elevation is unknown', () {
+      expect(
+        ShotLine3d.liftIn3d(
+          is3D: true,
+          shooterGroundM: null,
+          targetGroundM: 80,
+        ),
+        isFalse,
+      );
+      expect(
+        ShotLine3d.liftIn3d(
+          is3D: true,
+          shooterGroundM: 100,
+          targetGroundM: null,
+        ),
+        isFalse,
+      );
+    });
+  });
+}

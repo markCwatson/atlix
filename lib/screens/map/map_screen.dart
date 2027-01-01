@@ -77,6 +77,7 @@ import '../../models/wind_data.dart';
 import '../../services/ad_service.dart';
 import '../../services/ai_waypoint_service.dart';
 import '../../services/elevation_service.dart';
+import '../../services/shot_line_3d.dart';
 import '../../services/measure_controller.dart';
 import '../../widgets/measure_panel.dart';
 import '../../widgets/upgrade_sheet.dart';
@@ -244,6 +245,7 @@ part '_stand_wind.dart';
 part '_spot_wind_pick.dart';
 part '_hunting_spot_map.dart';
 part '_spot_card_assets.dart';
+part '_shot_line_3d.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key, this.debugBannerSlot});
@@ -288,6 +290,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   // ── Point-to-point ballistics (see _shooter_origin.dart) ──────────
   final Set<String> _customOriginLines = {}; // shots from a custom shooter
+
+  // ── 3D shot lines (see _shot_line_3d.dart) ────────────────────────
+  final Map<String, _ShotLine3dEntry> _shotLines3d = {};
+  final Map<String, (double, double)> _spotShotGround3d = {};
+  bool _shotLines3dSyncing = false;
+  bool _shotLines3dResync = false;
   PointAnnotation? _shooterPin; // pin at the custom shooter point
   (double, double)? _shooterPinAt; // where _shooterPin was drawn (lat, lon)
   int _shooterPinSeq = 0; // guards against racing pin updates
@@ -1155,6 +1163,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (_activeHuntingSpot != null) {
       unawaited(_renderActiveHuntingSpotLayers());
     }
+    // Style (re)loads drop the elevated 3D shot line layer too.
+    unawaited(_syncShotLines3d());
     await _applyStartupCamera();
     final applied = _startupCamera.appliedTarget;
     if (applied == null || !mounted) return;
@@ -1889,6 +1899,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   void _deleteEntry(String lineId) {
+    _untrack3dShotLine(lineId);
     final group = _annotationGroups.remove(lineId);
     if (group != null) {
       _lineManager?.delete(group.line);
@@ -1907,6 +1918,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   void _clearAllLines() {
+    _untrackAll3dShotLines();
     for (final group in _annotationGroups.values) {
       _lineManager?.delete(group.line);
       if (group.pin != null) _annotationManager?.delete(group.pin!);
@@ -1975,6 +1987,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               : Colors.red.toARGB32(),
           lineWidth: isShotgun ? 4.0 : 6.0,
         ),
+      );
+      _track3dShotLine(
+        line,
+        sLat: saved.shooterLat,
+        sLon: saved.shooterLon,
+        tLat: saved.targetLat,
+        tLon: saved.targetLon,
+        color: isShotgun
+            ? _MapScreenShotLine3d._shotLine3dOrange
+            : _MapScreenShotLine3d._shotLine3dRed,
+        width: isShotgun ? 4.0 : 6.0,
       );
       if (line == null) continue;
 
@@ -2286,6 +2309,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _onHuntingUnitMapIdle();
                       _onTrailMapIdle();
                       _onCampingMapIdle();
+                      _onShotLine3dMapIdle();
                       // Re-thin the edit vertices for the new zoom.
                       if (_routeEditController.active) {
                         unawaited(_drawRouteEdit());
