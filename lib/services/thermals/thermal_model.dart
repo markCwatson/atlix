@@ -132,9 +132,19 @@ class ThermalWeatherSlice {
     HourlyWeather? best;
     int bestDiffMs = 1 << 60;
     for (final h in weather.hourly) {
-      final diff = (h.time.millisecondsSinceEpoch -
-              targetWall.millisecondsSinceEpoch)
-          .abs();
+      // Hourly times are wall-clock values stored as local DateTimes.
+      // Compare their calendar fields, independent of the device time zone.
+      final hourWall = DateTime.utc(
+        h.time.year,
+        h.time.month,
+        h.time.day,
+        h.time.hour,
+        h.time.minute,
+        h.time.second,
+      );
+      final diff =
+          (hourWall.millisecondsSinceEpoch - targetWall.millisecondsSinceEpoch)
+              .abs();
       if (diff < bestDiffMs) {
         bestDiffMs = diff;
         best = h;
@@ -330,11 +340,13 @@ class ThermalModel {
     required double e,
     required double w,
     required double sampleDistM,
+    double? sampleDistYM,
     double? centerElevM,
   }) {
     final denom = 2.0 * math.max(sampleDistM, 1.0);
+    final denomY = 2.0 * math.max(sampleDistYM ?? sampleDistM, 1.0);
     final gx = (e - w) / denom; // elevation rise per metre going East
-    final gy = (n - s) / denom; // elevation rise per metre going North
+    final gy = (n - s) / denomY; // elevation rise per metre going North
     final grad = _hypot(gx, gy);
     final slopeDeg = math.atan(grad) * _radToDeg;
     final upslope = grad < 1e-6
@@ -548,15 +560,15 @@ class ThermalModel {
     required double lon,
   }) {
     final utc = nowUtc.toUtc();
-    final today = SunMoonCalc.sunTimes(utc, lat, lon);
-    final tomorrow = SunMoonCalc.sunTimes(
-      utc.add(const Duration(days: 1)),
-      lat,
-      lon,
-    );
+    // The UTC date can differ from the local solar date at this longitude.
+    final days = [
+      for (int day = -1; day <= 2; day++)
+        SunMoonCalc.sunTimes(utc.add(Duration(days: day)), lat, lon),
+    ];
 
-    double? nextOffsetHours(DateTime? a, DateTime? b) {
-      for (final candidate in [a, b]) {
+    double? nextOffsetHours(DateTime? Function(SunTimes) pick) {
+      for (final day in days) {
+        final candidate = pick(day);
         if (candidate == null) continue;
         final hrs = candidate.difference(utc).inMinutes / 60.0;
         if (hrs >= -0.25 && hrs <= maxForecastHours) {
@@ -570,10 +582,7 @@ class ThermalModel {
       const ThermalTimeShortcut(id: 'now', label: 'Now', offsetHours: 0.0),
     ];
 
-    final firstLight = nextOffsetHours(
-      today.civilDawn ?? today.sunrise,
-      tomorrow.civilDawn ?? tomorrow.sunrise,
-    );
+    final firstLight = nextOffsetHours((d) => d.civilDawn ?? d.sunrise);
     if (firstLight != null) {
       out.add(
         ThermalTimeShortcut(
@@ -584,7 +593,7 @@ class ThermalModel {
       );
     }
 
-    final midday = nextOffsetHours(today.solarNoon, tomorrow.solarNoon);
+    final midday = nextOffsetHours((d) => d.solarNoon);
     if (midday != null) {
       out.add(
         ThermalTimeShortcut(
@@ -595,10 +604,7 @@ class ThermalModel {
       );
     }
 
-    final lastLight = nextOffsetHours(
-      today.civilDusk ?? today.sunset,
-      tomorrow.civilDusk ?? tomorrow.sunset,
-    );
+    final lastLight = nextOffsetHours((d) => d.civilDusk ?? d.sunset);
     if (lastLight != null) {
       out.add(
         ThermalTimeShortcut(

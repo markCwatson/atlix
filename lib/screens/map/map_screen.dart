@@ -512,6 +512,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool _appResumed = true;
   Timer? _thermalRebuildTimer;
   int _thermalBuildGen = 0;
+  DateTime? _thermalWeatherFetchedAt;
+  DateTime? _thermalWeatherFailedAt;
+  double _thermalWeatherFailedLat = 0;
+  double _thermalWeatherFailedLon = 0;
+  bool _thermalRebuildPending = false;
+  bool _thermalDisableForSubscription = false;
+  ThermalCamera? _thermalBuiltCamera;
+  Size? _thermalBuiltSize;
+  DateTime? _thermalBuiltAt;
+  double _thermalBuiltOffset = 0;
   /// Generation that added (or last claimed) each pack in [_trailPackIds].
   final Map<String, int> _trailPackGenerations = {};
   /// Packs whose layers a stale add is still removing; a newer add of the
@@ -639,6 +649,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       if (state is SubscriptionPro && _bannerAds.enabled) {
         _bannerAds.disableAndDisposeAd();
       }
+      unawaited(_onThermalsSubscriptionChanged(state));
     });
     // Adjust zoom when profile loads/changes (shotgun → closer)
     // Also swap visible lines to match the new profile.
@@ -716,12 +727,21 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
-      if (_appResumed && mounted) setState(() => _appResumed = false);
+      if (_appResumed) {
+        _appResumed = false;
+        if (mounted && _thermalsEnabled) setState(() {});
+      }
       _viewportSaveTimer?.cancel();
       _saveViewportNow();
     }
     if (state == AppLifecycleState.resumed) {
-      if (!_appResumed && mounted) setState(() => _appResumed = true);
+      if (!_appResumed) {
+        _appResumed = true;
+        if (mounted && _thermalsEnabled) {
+          setState(() {});
+          _onThermalsMapIdle();
+        }
+      }
       // iOS may reclaim the loopback socket while suspended.
       if (_landPackIds.isNotEmpty ||
           _setbackPackIds.isNotEmpty ||
@@ -763,6 +783,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _radarAnimTimer?.cancel();
     _radarSourceCheckTimer?.cancel();
     _thermalRebuildTimer?.cancel();
+    _thermalBuildGen++;
     _thermalCamera.dispose();
     _focusWeatherTimer?.cancel();
     _compassSub?.cancel();
@@ -1301,6 +1322,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   void _onMapCreated(MapboxMap map) async {
     _mapboxMap = map;
+    if (_thermalsEnabled) _scheduleThermalRebuild();
     // Map HUD ornaments (see map_hud_layout.dart): bottom strip with the
     // Mapbox wordmark (left) and a subtle (i) beside it; native scale bar
     // off (the app draws a zoom-only one top-left); compass

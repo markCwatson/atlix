@@ -1,7 +1,7 @@
-import '../thermals/thermal_model.dart';
 import 'dart:convert';
 
 import '../../models/activity_profile.dart';
+import '../thermals/thermal_model.dart';
 import '../../models/calibration_record.dart';
 import '../../models/calibration_session.dart';
 import '../../models/camp_target.dart';

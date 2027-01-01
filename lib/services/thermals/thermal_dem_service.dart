@@ -205,11 +205,13 @@ class TerrariumDemService implements ElevationGridSource {
   Future<Float32List?> _fetchAndDecode(int z, int x, int y, String key) async {
     try {
       Uint8List? pngBytes;
+      bool fromDisk = false;
       final dir = await _ensureCacheDir();
       final diskFile = dir != null ? File('${dir.path}/${z}_${x}_$y.png') : null;
 
       if (diskFile != null && await diskFile.exists()) {
         pngBytes = await diskFile.readAsBytes();
+        fromDisk = true;
       } else {
         final url = _tileUrlTemplate
             .replaceFirst('{z}', '$z')
@@ -223,15 +225,26 @@ class TerrariumDemService implements ElevationGridSource {
           return null;
         }
         pngBytes = resp.bodyBytes;
-        if (diskFile != null) {
-          unawaited(_writeDiskTile(diskFile, pngBytes, dir!));
-        }
       }
 
-      final decoded = await decodeTerrariumPng(pngBytes);
+      Float32List? decoded;
+      try {
+        decoded = await decodeTerrariumPng(pngBytes);
+      } catch (_) {
+        decoded = null;
+      }
       if (decoded == null) {
+        if (fromDisk && diskFile != null) {
+          // Let a later attempt download the tile again.
+          try {
+            await diskFile.delete();
+          } catch (_) {}
+        }
         _failedAt[key] = DateTime.now();
         return null;
+      }
+      if (!fromDisk && diskFile != null) {
+        unawaited(_writeDiskTile(diskFile, pngBytes, dir!));
       }
 
       _failedAt.remove(key);
@@ -253,7 +266,10 @@ class TerrariumDemService implements ElevationGridSource {
     Directory dir,
   ) async {
     try {
-      await file.writeAsBytes(bytes, flush: false);
+      // Rename into place so an interrupted write can't leave a partial tile.
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsBytes(bytes, flush: false);
+      await tmp.rename(file.path);
       // Periodically trim oldest cached tiles if over cap.
       final entries = dir.listSync().whereType<File>().toList();
       if (entries.length > _maxDiskTiles) {
@@ -659,13 +675,16 @@ class ThermalFieldBuilder {
         }
         final tpi = cntNbr > 0 ? ec - (sumNbr / cntNbr) : 0.0;
 
+        // Each axis is one-sided at its own grid edges.
         final distM = cellMeters * (iR - iL) * 0.5;
+        final distYM = stepMy * _earthCircumferenceM * cosLat * (jD - jU) * 0.5;
         final sa = ThermalModel.slopeAspectFromSamples(
           n: eN,
           s: eS,
           e: eE,
           w: eW,
           sampleDistM: math.max(distM, 5.0),
+          sampleDistYM: math.max(distYM, 5.0),
           centerElevM: ec,
         );
 
@@ -726,6 +745,7 @@ class ThermalFieldBuilder {
           e: eE,
           w: eW,
           sampleDistM: math.max(cellMeters, 5.0),
+          sampleDistYM: math.max(stepMy * _earthCircumferenceM * cosLat, 5.0),
           centerElevM: cElev,
         );
         double sumNbr = 0.0;

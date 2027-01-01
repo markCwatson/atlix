@@ -22,6 +22,42 @@ extension _MapScreenThermals on _MapScreenState {
     }());
   }
 
+  Future<void> _onThermalsSubscriptionChanged(SubscriptionState state) async {
+    if (!mounted) return;
+    if (state is SubscriptionFree && _thermalsEnabled) {
+      // Hide the layer but keep the saved preference for when Pro returns.
+      _thermalDisableForSubscription = true;
+      _thermalRebuildTimer?.cancel();
+      _thermalBuildGen++;
+      _thermalRebuildPending = false;
+      setState(() {
+        _thermalDisplayMode = ThermalDisplayMode.off;
+        _thermalField = null;
+        _thermalLoading = false;
+        _thermalForecastOffsetHours = 0.0;
+      });
+      if (_standWindOverlayActive && _standWindKnown) {
+        unawaited(_refreshStandWindCones());
+      }
+    } else if (state is SubscriptionPro && !_thermalsEnabled) {
+      if (_thermalsToggledByUser && !_thermalDisableForSubscription) return;
+      await _thermalsPrefRestore;
+      final saved = await ThermalLayerPrefs.loadMode();
+      if (!mounted ||
+          _thermalsEnabled ||
+          !context.read<SubscriptionCubit>().isPro ||
+          saved == ThermalDisplayMode.off) {
+        return;
+      }
+      if (_thermalsToggledByUser && !_thermalDisableForSubscription) return;
+      _thermalDisableForSubscription = false;
+      _thermalRebuildPending = true;
+      setState(() => _thermalDisplayMode = saved);
+      await _syncThermalCameraFromMap();
+      _scheduleThermalRebuild(immediate: true);
+    }
+  }
+
   Future<void> _toggleThermalsOverlay() async {
     final next = _thermalsEnabled
         ? ThermalDisplayMode.off
@@ -30,9 +66,19 @@ extension _MapScreenThermals on _MapScreenState {
   }
 
   Future<void> _setThermalDisplayMode(ThermalDisplayMode mode) async {
+    if (!mounted) return;
+    if (mode != ThermalDisplayMode.off &&
+        !context.read<SubscriptionCubit>().isPro) {
+      return;
+    }
     _thermalsToggledByUser = true;
+    _thermalDisableForSubscription = false;
     if (_thermalDisplayMode == mode) return;
     _thermalRebuildTimer?.cancel();
+    if (mode == ThermalDisplayMode.off) {
+      _thermalBuildGen++;
+      _thermalRebuildPending = false;
+    }
     setState(() {
       _thermalDisplayMode = mode;
       if (mode == ThermalDisplayMode.off) {
@@ -46,12 +92,13 @@ extension _MapScreenThermals on _MapScreenState {
     unawaited(ThermalLayerPrefs.saveMode(mode));
 
     if (mode == ThermalDisplayMode.off) {
-      if (_standWindOverlayActive) {
+      if (_standWindOverlayActive && _standWindKnown) {
         unawaited(_refreshStandWindCones());
       }
       return;
     }
 
+    _thermalRebuildPending = true;
     await _syncThermalCameraFromMap();
     _scheduleThermalRebuild(immediate: true);
   }
@@ -61,6 +108,7 @@ extension _MapScreenThermals on _MapScreenState {
     if (map == null) return;
     try {
       final cam = await map.getCameraState();
+      if (!mounted) return;
       _thermalCamera.value = ThermalCamera(
         centerLat: cam.center.coordinates.lat.toDouble(),
         centerLon: cam.center.coordinates.lng.toDouble(),
@@ -98,13 +146,41 @@ extension _MapScreenThermals on _MapScreenState {
   /// Called when the camera settles. Recomputes the thermal flow field for
   /// the settled viewport (debounced slightly to coalesce rapid gestures).
   void _onThermalsMapIdle() {
-    if (!_thermalsEnabled) return;
+    if (!_thermalsEnabled || !mounted) return;
+    // Map idle also fires when tiles or other layers finish loading.
+    // Keep a pending slider update and skip work if nothing has changed.
+    if (_thermalRebuildTimer?.isActive ?? false) return;
+    final last = _thermalBuiltCamera;
+    final builtAt = _thermalBuiltAt;
+    final field = _thermalField;
+    if (!_thermalRebuildPending &&
+        last != null &&
+        builtAt != null &&
+        field != null) {
+      final cam = _thermalCamera.value;
+      final age = DateTime.now().difference(builtAt);
+      final fresh = field.hasTerrain
+          ? age < const Duration(minutes: 2)
+          : age < const Duration(seconds: 45);
+      final size = MediaQuery.maybeOf(context)?.size ?? const Size(390, 844);
+      if (fresh &&
+          last.centerLat == cam.centerLat &&
+          last.centerLon == cam.centerLon &&
+          last.zoom == cam.zoom &&
+          last.bearingDeg == cam.bearingDeg &&
+          _thermalBuiltSize == size &&
+          _thermalBuiltOffset == _thermalForecastOffsetHours) {
+        return;
+      }
+    }
+    _thermalRebuildPending = true;
     _scheduleThermalRebuild();
   }
 
   void _onThermalOffsetHoursChanged(double hours) {
     final clamped = hours.clamp(0.0, ThermalModel.maxForecastHours);
     if ((clamped - _thermalForecastOffsetHours).abs() < 0.01) return;
+    _thermalRebuildPending = true;
     setState(() => _thermalForecastOffsetHours = clamped);
     _scheduleThermalRebuild(debounceMs: 120);
   }
@@ -124,7 +200,10 @@ extension _MapScreenThermals on _MapScreenState {
 
   Future<void> _rebuildThermalField() async {
     if (!_thermalsEnabled || !mounted) return;
+    // The map's creation callback starts the first build.
+    if (_mapboxMap == null) return;
     final gen = ++_thermalBuildGen;
+    _thermalRebuildPending = true;
 
     // Make sure we have the freshest camera state before computing.
     await _syncThermalCameraFromMap();
@@ -132,7 +211,17 @@ extension _MapScreenThermals on _MapScreenState {
 
     final cam = _thermalCamera.value;
     if (cam.zoom < ThermalModel.fadeOutZoom) {
-      if (_thermalLoading) setState(() => _thermalLoading = false);
+      _thermalRebuildPending = false;
+      if (_thermalField != null || _thermalLoading) {
+        final hadField = _thermalField != null;
+        setState(() {
+          _thermalField = null;
+          _thermalLoading = false;
+        });
+        if (hadField && _standWindOverlayActive && _standWindKnown) {
+          unawaited(_refreshStandWindCones());
+        }
+      }
       return;
     }
 
@@ -145,7 +234,12 @@ extension _MapScreenThermals on _MapScreenState {
 
     // Fetch / reuse cached hourly forecast for the map centre.
     LocationWeather? weather = _thermalWeather;
-    final needWeather = weather == null ||
+    final now = DateTime.now();
+    final fetchedAt = _thermalWeatherFetchedAt;
+    final needWeather =
+        weather == null ||
+        fetchedAt == null ||
+        now.difference(fetchedAt) >= LocationWeatherService.cacheTtl ||
         _approxKm(
               weather.latitude,
               weather.longitude,
@@ -154,14 +248,35 @@ extension _MapScreenThermals on _MapScreenState {
             ) >
             5.0;
     if (needWeather) {
-      final fetched = await LocationWeatherService.instance.fetch(
-        cam.centerLat,
-        cam.centerLon,
-      );
+      final failedAt = _thermalWeatherFailedAt;
+      final backingOff =
+          failedAt != null &&
+          now.difference(failedAt) < const Duration(seconds: 45) &&
+          _approxKm(
+                _thermalWeatherFailedLat,
+                _thermalWeatherFailedLon,
+                cam.centerLat,
+                cam.centerLon,
+              ) <=
+              5.0;
+      final fetched = backingOff
+          ? null
+          : await LocationWeatherService.instance.fetch(
+              cam.centerLat,
+              cam.centerLon,
+            );
+      if (!mounted || !_thermalsEnabled || gen != _thermalBuildGen) return;
       if (fetched != null) {
         weather = fetched;
         _thermalWeather = fetched;
+        _thermalWeatherFetchedAt = DateTime.now();
+        _thermalWeatherFailedAt = null;
       } else {
+        if (!backingOff) {
+          _thermalWeatherFailedAt = DateTime.now();
+          _thermalWeatherFailedLat = cam.centerLat;
+          _thermalWeatherFailedLon = cam.centerLon;
+        }
         // Offline graceful fallback: reuse stand/focus weather if available.
         weather ??= _standWindWeather ?? _focusWeather;
       }
@@ -182,13 +297,19 @@ extension _MapScreenThermals on _MapScreenState {
 
     if (!mounted || !_thermalsEnabled || gen != _thermalBuildGen) return;
 
+    _thermalBuiltCamera = cam;
+    _thermalBuiltSize = size;
+    _thermalBuiltAt = DateTime.now();
+    _thermalBuiltOffset = _thermalForecastOffsetHours;
+    _thermalRebuildPending = _thermalRebuildTimer?.isActive ?? false;
     setState(() {
       _thermalField = field;
       _thermalLoading = false;
     });
 
     // If stand scent cones are active, update them with the new wind+thermal field.
-    if (_standWindOverlayActive) {
+    // Avoid repeating the "no wind" warning on every rebuild while offline.
+    if (_standWindOverlayActive && _standWindKnown) {
       unawaited(_refreshStandWindCones());
     }
   }
