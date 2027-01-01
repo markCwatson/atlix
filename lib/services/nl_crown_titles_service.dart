@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'land_http_client.dart';
+
 /// One Newfoundland and Labrador Crown title polygon hit at a tapped point.
 class NlCrownTitleHit {
   final String? titleNumber;
@@ -40,7 +42,7 @@ class NlCrownTitleHit {
 /// GeoJSON for the visible area instead. Requests are capped, cached by a
 /// snapped bounding box and time out rather than hanging offline.
 class NlCrownTitlesService {
-  NlCrownTitlesService({http.Client? client}) : _client = client ?? http.Client();
+  NlCrownTitlesService({http.Client? client}) : _client = client ?? createLandHttpClient();
 
   static final NlCrownTitlesService instance = NlCrownTitlesService();
 

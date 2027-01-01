@@ -5,6 +5,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'land_http_client.dart';
+
 /// Canadian province/territory (or outside) used to pick live government
 /// ArcGIS land and property-line services automatically from the map centre.
 enum LiveLandRegion {
@@ -758,7 +760,7 @@ class LiveParcelIdentifyResult {
 /// parcel and Crown land services.
 class LiveLandIdentifyService {
   LiveLandIdentifyService({http.Client? client})
-    : _client = client ?? http.Client();
+    : _client = client ?? createLandHttpClient();
 
   static final LiveLandIdentifyService instance = LiveLandIdentifyService();
 
