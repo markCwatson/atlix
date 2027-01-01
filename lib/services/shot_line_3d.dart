@@ -35,7 +35,11 @@ class ShotLine3d {
     required double? shooterGroundM,
     required double? targetGroundM,
   }) =>
-      is3D && shooterGroundM != null && targetGroundM != null;
+      is3D &&
+      shooterGroundM != null &&
+      targetGroundM != null &&
+      shooterGroundM.isFinite &&
+      targetGroundM.isFinite;
 
   /// True ground elevation in metres from a Mapbox terrain query.
   ///
@@ -43,13 +47,43 @@ class ShotLine3d {
   /// the terrain exaggeration. Sea-referenced elevated lines with
   /// `line-elevation-ground-scale` 1 are scaled by the exaggeration when
   /// drawn, so they need unexaggerated metres: divide by [exaggeration].
+  ///
+  /// Returns null when the exaggeration is missing, zero or invalid: the
+  /// true height cannot be recovered then, so the caller uses the elevation
+  /// service instead.
   static double? trueGroundFromMapQuery(
     double? mapElevationM,
-    double exaggeration,
+    double? exaggeration,
   ) {
     if (mapElevationM == null || !mapElevationM.isFinite) return null;
-    if (!exaggeration.isFinite || exaggeration <= 0) return mapElevationM;
-    return mapElevationM / exaggeration;
+    if (exaggeration == null || !exaggeration.isFinite || exaggeration <= 0) {
+      return null;
+    }
+    final value = mapElevationM / exaggeration;
+    return value.isFinite ? value : null;
+  }
+
+  /// Removes the elevated layer and its source. Each is attempted separately
+  /// so a failure removing one does not leave the other behind unnoticed.
+  /// Returns false if either could not be removed.
+  static Future<bool> removeElevatedLayers({
+    required Future<bool> Function(String) layerExists,
+    required Future<void> Function(String) removeLayer,
+    required Future<bool> Function(String) sourceExists,
+    required Future<void> Function(String) removeSource,
+  }) async {
+    var ok = true;
+    try {
+      if (await layerExists(layerId)) await removeLayer(layerId);
+    } catch (_) {
+      ok = false;
+    }
+    try {
+      if (await sourceExists(sourceId)) await removeSource(sourceId);
+    } catch (_) {
+      ok = false;
+    }
+    return ok;
   }
 
   /// Straight line-of-sight heights (metres above sea level) at [samples]
@@ -188,4 +222,54 @@ class ShotLine3dFeature {
       ],
     },
   };
+}
+
+
+/// Cached true ground height of one endpoint, for regular shots and for
+/// saved shots of a hunting spot.
+class ShotLineGround {
+  ShotLineGround(this.lat, this.lon);
+
+  final double lat;
+  final double lon;
+  double? meters;
+  bool fromFallback = false;
+  DateTime? _failedAt;
+
+  /// Minimum time before asking the elevation service again after a failure.
+  static const retryDelay = Duration(seconds: 10);
+
+  /// Whether the rendered terrain should still be queried on a later idle.
+  bool get needsMap => meters == null || fromFallback;
+
+  bool canRetryService(DateTime now) {
+    final failed = _failedAt;
+    return failed == null || now.difference(failed) >= retryDelay;
+  }
+
+  Future<void> fill({
+    required Future<double?> Function(double lat, double lon) map,
+    required Future<double?> Function(double lat, double lon) service,
+    DateTime Function()? now,
+  }) async {
+    if (!needsMap) return;
+    final fromMap = await map(lat, lon);
+    if (fromMap != null && fromMap.isFinite) {
+      meters = fromMap;
+      fromFallback = false;
+      _failedAt = null;
+      return;
+    }
+    if (meters != null) return;
+    final t = (now ?? DateTime.now)();
+    if (!canRetryService(t)) return;
+    final value = await service(lat, lon);
+    if (value != null && value.isFinite) {
+      meters = value;
+      fromFallback = true;
+      _failedAt = null;
+    } else {
+      _failedAt = t;
+    }
+  }
 }

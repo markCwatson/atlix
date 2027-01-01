@@ -293,7 +293,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   // ── 3D shot lines (see _shot_line_3d.dart) ────────────────────────
   final Map<String, _ShotLine3dEntry> _shotLines3d = {};
-  final Map<String, (double, double)> _spotShotGround3d = {};
+  final Map<String, (ShotLineGround, ShotLineGround)> _spotShotGround3d = {};
+  bool _shotLines3dRetry = false;
   final ShotLineRestoreQueue _shotLineRestoreQueue = ShotLineRestoreQueue();
   int _shotLinesClearGen = 0;
   bool _shotLines3dSyncing = false;
@@ -796,6 +797,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _disposeShotLines3d();
     WidgetsBinding.instance.removeObserver(this);
     LowPowerPrefs.instance.removeListener(_onLowPowerChanged);
     _viewportSaveTimer?.cancel();

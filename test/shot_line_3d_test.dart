@@ -165,8 +165,32 @@ void main() {
       expect(ShotLine3d.trueGroundFromMapQuery(double.nan, 3.0), isNull);
     });
 
-    test('invalid exaggeration falls back to the raw value', () {
-      expect(ShotLine3d.trueGroundFromMapQuery(40.0, 0), 40.0);
+    test('zero, missing or invalid exaggeration leaves the map value unknown',
+        () {
+      for (final exaggeration in <double?>[
+        0,
+        -0.0,
+        null,
+        -1,
+        double.nan,
+        double.infinity,
+        double.negativeInfinity,
+      ]) {
+        expect(
+          ShotLine3d.trueGroundFromMapQuery(0, exaggeration),
+          isNull,
+          reason: 'exaggeration: $exaggeration',
+        );
+        expect(ShotLine3d.trueGroundFromMapQuery(40, exaggeration), isNull);
+      }
+      expect(
+        ShotLine3d.trueGroundFromMapQuery(
+          double.infinity,
+          3,
+        ),
+        isNull,
+      );
+      expect(ShotLine3d.trueGroundFromMapQuery(0, 3), 0);
     });
   });
 
@@ -229,6 +253,149 @@ void main() {
       var ran = false;
       await queue.run(() async => ran = true);
       expect(ran, isTrue);
+    });
+  });
+
+  group('Terrain not loaded', () {
+    test('uses the elevation service, then upgrades to map terrain', () async {
+      final g = ShotLineGround(45.585, -63.577);
+      double? mapValue;
+      var serviceCalls = 0;
+      Future<void> fill() => g.fill(
+        map: (_, _) async => mapValue,
+        service: (_, _) async {
+          serviceCalls++;
+          return 284;
+        },
+      );
+
+      await fill();
+      expect(g.meters, 284);
+      expect(g.fromFallback, isTrue);
+      expect(g.needsMap, isTrue);
+
+      await fill();
+      expect(g.meters, 284);
+      expect(serviceCalls, 1);
+
+      mapValue = 286;
+      await fill();
+      expect(g.meters, 286);
+      expect(g.fromFallback, isFalse);
+      expect(g.needsMap, isFalse);
+
+      mapValue = 999;
+      await fill();
+      expect(g.meters, 286);
+    });
+
+    test('zero exaggeration uses the elevation service', () async {
+      final g = ShotLineGround(45.585, -63.577);
+      await g.fill(
+        map: (_, _) async => ShotLine3d.trueGroundFromMapQuery(0, 0),
+        service: (_, _) async => 284,
+      );
+      expect(g.meters, 284);
+      expect(g.fromFallback, isTrue);
+    });
+
+    test('failed lookups keep the line flat and throttle service retries',
+        () async {
+      final g = ShotLineGround(45.585, -63.577);
+      var now = DateTime(2027, 1, 1);
+      var serviceCalls = 0;
+      double? serviceValue;
+      Future<void> fill() => g.fill(
+        map: (_, _) async => double.nan,
+        service: (_, _) async {
+          serviceCalls++;
+          return serviceValue;
+        },
+        now: () => now,
+      );
+
+      await fill();
+      expect(g.meters, isNull);
+      expect(
+        ShotLine3d.liftIn3d(
+          is3D: true,
+          shooterGroundM: g.meters,
+          targetGroundM: 100,
+        ),
+        isFalse,
+      );
+      await fill();
+      expect(serviceCalls, 1);
+
+      now = now.add(ShotLineGround.retryDelay);
+      serviceValue = 0;
+      await fill();
+      expect(serviceCalls, 2);
+      expect(g.meters, 0);
+    });
+
+    test('non-finite elevations do not lift a line', () {
+      expect(
+        ShotLine3d.liftIn3d(
+          is3D: true,
+          shooterGroundM: double.nan,
+          targetGroundM: 10,
+        ),
+        isFalse,
+      );
+      expect(
+        ShotLine3d.liftIn3d(
+          is3D: true,
+          shooterGroundM: 10,
+          targetGroundM: double.infinity,
+        ),
+        isFalse,
+      );
+    });
+  });
+
+  group('Removing elevated layers', () {
+    test('removes the layer before its source and tolerates repeats', () async {
+      final layers = <String>{ShotLine3d.layerId};
+      final sources = <String>{ShotLine3d.sourceId};
+      final calls = <String>[];
+      Future<bool> clear() => ShotLine3d.removeElevatedLayers(
+        layerExists: (id) async => layers.contains(id),
+        removeLayer: (id) async {
+          layers.remove(id);
+          calls.add('layer');
+        },
+        sourceExists: (id) async => sources.contains(id),
+        removeSource: (id) async {
+          sources.remove(id);
+          calls.add('source');
+        },
+      );
+      expect(await clear(), isTrue);
+      expect(await clear(), isTrue);
+      expect(calls, ['layer', 'source']);
+      expect(layers, isEmpty);
+      expect(sources, isEmpty);
+    });
+
+    test('a failed removal is reported and can be retried', () async {
+      var fail = true;
+      var sourceChecked = false;
+      Future<bool> clear() => ShotLine3d.removeElevatedLayers(
+        layerExists: (_) async => true,
+        removeLayer: (_) async {
+          if (fail) throw StateError('style reloading');
+        },
+        sourceExists: (_) async {
+          sourceChecked = true;
+          return true;
+        },
+        removeSource: (_) async {},
+      );
+      expect(await clear(), isFalse);
+      expect(sourceChecked, isTrue);
+      fail = false;
+      expect(await clear(), isTrue);
     });
   });
 }
