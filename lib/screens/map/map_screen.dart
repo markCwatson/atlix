@@ -77,6 +77,7 @@ import '../../models/wind_data.dart';
 import '../../services/ad_service.dart';
 import '../../services/ai_waypoint_service.dart';
 import '../../services/elevation_service.dart';
+import '../../services/shot_line_3d.dart';
 import '../../services/measure_controller.dart';
 import '../../widgets/measure_panel.dart';
 import '../../widgets/upgrade_sheet.dart';
@@ -244,6 +245,7 @@ part '_stand_wind.dart';
 part '_spot_wind_pick.dart';
 part '_hunting_spot_map.dart';
 part '_spot_card_assets.dart';
+part '_shot_line_3d.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key, this.debugBannerSlot});
@@ -288,6 +290,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   // ── Point-to-point ballistics (see _shooter_origin.dart) ──────────
   final Set<String> _customOriginLines = {}; // shots from a custom shooter
+
+  // ── 3D shot lines (see _shot_line_3d.dart) ────────────────────────
+  final Map<String, _ShotLine3dEntry> _shotLines3d = {};
+  final Map<String, (ShotLineGround, ShotLineGround)> _spotShotGround3d = {};
+  bool _shotLines3dRetry = false;
+  final ShotLineRestoreQueue _shotLineRestoreQueue = ShotLineRestoreQueue();
+  int _shotLinesClearGen = 0;
+  bool _shotLines3dSyncing = false;
+  bool _shotLines3dResync = false;
   PointAnnotation? _shooterPin; // pin at the custom shooter point
   (double, double)? _shooterPinAt; // where _shooterPin was drawn (lat, lon)
   int _shooterPinSeq = 0; // guards against racing pin updates
@@ -786,6 +797,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _disposeShotLines3d();
     WidgetsBinding.instance.removeObserver(this);
     LowPowerPrefs.instance.removeListener(_onLowPowerChanged);
     _viewportSaveTimer?.cancel();
@@ -1155,6 +1167,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     if (_activeHuntingSpot != null) {
       unawaited(_renderActiveHuntingSpotLayers());
     }
+    // Style (re)loads drop the elevated 3D shot line layer too.
+    unawaited(_syncShotLines3d());
     await _applyStartupCamera();
     final applied = _startupCamera.appliedTarget;
     if (applied == null || !mounted) return;
@@ -1889,6 +1903,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   void _deleteEntry(String lineId) {
+    _untrack3dShotLine(lineId);
     final group = _annotationGroups.remove(lineId);
     if (group != null) {
       _lineManager?.delete(group.line);
@@ -1907,6 +1922,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   }
 
   void _clearAllLines() {
+    _untrackAll3dShotLines();
     for (final group in _annotationGroups.values) {
       _lineManager?.delete(group.line);
       if (group.pin != null) _annotationManager?.delete(group.pin!);
@@ -1924,8 +1940,15 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     context.read<ShotgunPatternCubit>().clear();
   }
 
-  Future<void> _loadSavedLines({required String profileId}) async {
-    if (!_activityProfile.showBallistics) return;
+  /// Startup, profile changes and activity changes can all ask to restore
+  /// saved shots. Run those one at a time and never draw a shot that is
+  /// already on the map.
+  Future<void> _loadSavedLines({required String profileId}) =>
+      _shotLineRestoreQueue.run(() => _restoreSavedLines(profileId: profileId));
+
+  Future<void> _restoreSavedLines({required String profileId}) async {
+    if (!mounted || !_activityProfile.showBallistics) return;
+    final gen = _shotLinesClearGen;
     final allLines = await _lineService.loadAll();
     final lines = allLines.where((l) => l.profileId == profileId).toList();
     // Load all profiles so we can look up shotgun setups by ID
@@ -1948,6 +1971,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         saved.targetLon,
       );
       if (exceedsMaxRange(savedRangeYds, savedType)) continue;
+      if (!mounted || gen != _shotLinesClearGen) return;
+      if (_shotLines3d.containsKey(saved.id) ||
+          _annotationGroups.containsKey(saved.id)) {
+        continue;
+      }
 
       // Draw pin at target
       final pin = await _annotationManager?.create(
@@ -1975,6 +2003,22 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
               : Colors.red.toARGB32(),
           lineWidth: isShotgun ? 4.0 : 6.0,
         ),
+      );
+      if (!mounted || gen != _shotLinesClearGen) {
+        if (line != null) await _lineManager?.delete(line);
+        if (pin != null) await _annotationManager?.delete(pin);
+        return;
+      }
+      _track3dShotLine(
+        line,
+        sLat: saved.shooterLat,
+        sLon: saved.shooterLon,
+        tLat: saved.targetLat,
+        tLon: saved.targetLon,
+        color: isShotgun
+            ? _MapScreenShotLine3d._shotLine3dOrange
+            : _MapScreenShotLine3d._shotLine3dRed,
+        width: isShotgun ? 4.0 : 6.0,
       );
       if (line == null) continue;
 
@@ -2007,6 +2051,14 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         ),
       );
       if (labelAnnotation == null) continue;
+      if (!mounted || gen != _shotLinesClearGen) {
+        _shotLines3d.remove(line.id);
+        await _lineManager?.delete(line);
+        if (pin != null) await _annotationManager?.delete(pin);
+        await _labelManager?.delete(labelAnnotation);
+        if (mounted) unawaited(_syncShotLines3d());
+        return;
+      }
 
       _annotationGroups[line.id] = _AnnotationGroup(
         line: line,
@@ -2286,6 +2338,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _onHuntingUnitMapIdle();
                       _onTrailMapIdle();
                       _onCampingMapIdle();
+                      _onShotLine3dMapIdle();
                       // Re-thin the edit vertices for the new zoom.
                       if (_routeEditController.active) {
                         unawaited(_drawRouteEdit());

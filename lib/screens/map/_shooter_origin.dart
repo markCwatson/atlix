@@ -26,6 +26,7 @@ extension _MapScreenShooterOrigin on _MapScreenState {
   /// Removes a shot line that never got a result (error computing it).
   void _discardLine(PolylineAnnotation? line, PointAnnotation? pin) {
     if (line != null) _lineManager?.delete(line);
+    _untrack3dShotLine(line?.id);
     if (pin != null) _annotationManager?.delete(pin);
   }
 
@@ -112,6 +113,7 @@ extension _MapScreenShooterOrigin on _MapScreenState {
   Future<void> _clearCalculatorPickDrawing() async {
     final pin = _calcPickPin;
     final line = _calcPickLine;
+    _untrack3dShotLine(line?.id);
     _calcPickPin = null;
     _calcPickLine = null;
     try {
@@ -163,6 +165,15 @@ extension _MapScreenShooterOrigin on _MapScreenState {
           lineColor: Colors.orangeAccent.toARGB32(),
           lineWidth: 4.0,
         ),
+      );
+      _track3dShotLine(
+        _calcPickLine,
+        sLat: shooterLat,
+        sLon: shooterLon,
+        tLat: targetLat,
+        tLon: targetLon,
+        color: _MapScreenShotLine3d._shotLine3dOrange,
+        width: 4.0,
       );
     } catch (_) {}
 
@@ -463,6 +474,15 @@ extension _MapScreenShooterOrigin on _MapScreenState {
           lineWidth: 4.0,
         ),
       );
+      _track3dShotLine(
+        line,
+        sLat: shooterLat,
+        sLon: shooterLon,
+        tLat: lat,
+        tLon: lon,
+        color: _MapScreenShotLine3d._shotLine3dOrange,
+        width: 4.0,
+      );
 
       // Compute pattern
       cubit.predict(
@@ -557,6 +577,15 @@ extension _MapScreenShooterOrigin on _MapScreenState {
         lineColor: Colors.red.toARGB32(),
         lineWidth: 6.0,
       ),
+    );
+    _track3dShotLine(
+      line,
+      sLat: shooterLat,
+      sLon: shooterLon,
+      tLat: lat,
+      tLon: lon,
+      color: _MapScreenShotLine3d._shotLine3dRed,
+      width: 6.0,
     );
 
     // Compute solution

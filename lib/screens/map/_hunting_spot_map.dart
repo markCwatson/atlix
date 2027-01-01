@@ -123,6 +123,7 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
       _activeHuntingSpotUtcOffsetSec = null;
     });
     await _clearHuntingSpotMapLayers();
+    if (_is3DEnabled) unawaited(_syncShotLines3d());
     // Put the cone and tick overlay back to what the Layers toggle says.
     if (_standWindConesEnabled) {
       await _refreshStandWindCones();
@@ -403,6 +404,8 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
       _spotRingLayer,
       jsonEncode({'type': 'FeatureCollection', 'features': ringFeatures}),
     );
+    // 3D: lift the spot's saved ballistic lines into the air.
+    if (_is3DEnabled) unawaited(_syncShotLines3d());
   }
 
   Future<void> _upsertSpotLineLayer(
