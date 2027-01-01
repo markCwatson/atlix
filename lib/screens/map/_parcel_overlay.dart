@@ -165,6 +165,17 @@ extension _MapScreenParcelOverlay on _MapScreenState {
       final parts = pack.id.split('-');
       if (parts.length >= 2) out.add('${parts[0]}-${parts[1]}');
     }
+    // Neighbouring chunks have overlapping bounding boxes. Keep the live
+    // fallback if any chunk that should cover this point is missing.
+    final idx = ParcelPackService.instance.cachedIndex;
+    if (idx != null) {
+      for (final info in idx.packsForPoint(lat, lon)) {
+        if (!_parcelPackIds.contains(info.id) ||
+            !ParcelPackService.instance.isInstalled(info.id)) {
+          out.remove(info.region);
+        }
+      }
+    }
     return out;
   }
 
@@ -207,6 +218,11 @@ extension _MapScreenParcelOverlay on _MapScreenState {
 
     final liveSources = LiveLandLayers.propertyLineSourcesForPoint(lat, lon);
     final hasLiveCoverage = liveSources.isNotEmpty;
+
+    // Show the live fallback right away and drop other provinces' layers
+    // instead of waiting for a large offline pack to download.
+    await _ensureLiveParcelLayersForPoint(lat, lon);
+    if (!mounted || !_parcelOverlayEnabled) return;
 
     final svc = ParcelPackService.instance;
     final res = await svc.ensurePacksForPoint(lat, lon);
