@@ -145,6 +145,7 @@ extension _MapScreenSpotWindPick on _MapScreenState {
             : null,
         onChanged: (next) => setState(() => _spotWindPickSelected = next),
         topBannerOffset: MediaQuery.of(context).padding.top + 68 + _gpsHudBand,
+        bottomOffset: _floatingCardBottom(context),
         onCancel: () => unawaited(_finishGoodWindMapPicker(save: false)),
         onDone: () => unawaited(_finishGoodWindMapPicker(save: true)),
       ),

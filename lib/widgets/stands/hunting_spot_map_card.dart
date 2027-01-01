@@ -145,7 +145,7 @@ class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
     return Material(
       key: const ValueKey('hunting-spot-map-card'),
       color: const Color(0xF216181D),
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      borderRadius: const BorderRadius.all(Radius.circular(20)),
       elevation: 12,
       child: Padding(
         padding: EdgeInsets.fromLTRB(14, 10, 14, 12 + bottomInset),

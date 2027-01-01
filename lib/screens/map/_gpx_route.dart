@@ -395,7 +395,7 @@ extension _MapScreenGpxRoute on _MapScreenState {
         return Positioned(
           left: 64,
           right: 64,
-          bottom: MediaQuery.of(context).padding.bottom + 5,
+          bottom: sideButtonsBottom(_mapAreaPadding(context)),
           child: MapMenuCard(child: TripRouteBarGate(
             child: ActiveRouteCard(
               key: ValueKey('gpx-card-${route.id}'),

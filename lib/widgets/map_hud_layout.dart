@@ -65,6 +65,11 @@ double rightButtonsBottom(EdgeInsets padding) => sideButtonsBottom(padding);
 /// Bottom of the left-hand button column; same as the right-hand one.
 double leftButtonsBottom(EdgeInsets padding) => sideButtonsBottom(padding);
 
+/// Bottom of a full-width map card: 10 pt above the collapsed Tools and
+/// Map Controls buttons (both 44 pt tall), so the buttons stay reachable.
+double bottomCardAboveButtons(EdgeInsets padding) =>
+    sideButtonsBottom(padding) + 44 + 10;
+
 /// Top of the top-left HUD band (compass) for the safe-area [padding].
 double profilePillTop(EdgeInsets padding) => padding.top + kProfilePillTopGap;
 
