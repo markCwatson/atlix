@@ -117,6 +117,10 @@ import '../../widgets/compass_overlay.dart';
 import '../../widgets/zoom_scale_bar.dart';
 import '../../widgets/gps_hud.dart';
 import '../../services/low_power_prefs.dart';
+import '../../services/thermals/thermal_dem_service.dart';
+import '../../services/thermals/thermal_model.dart';
+import '../../widgets/thermals/thermal_overlay.dart';
+import '../../widgets/thermals/thermal_panel.dart';
 import '../../widgets/low_power_indicator.dart';
 import '../../services/gps_fix_store.dart';
 import '../../widgets/map_expandable_menu.dart';
@@ -213,6 +217,7 @@ part '_backcountry.dart';
 part '_terrain.dart';
 part '_contours.dart';
 part '_radar.dart';
+part '_thermals.dart';
 part '_terrain_overlays.dart';
 part '_activity_profile.dart';
 part '_hiker_tools.dart';
@@ -491,6 +496,22 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   DateTime? _radarSourceCheckAt;
   Timer? _radarSourceCheckTimer;
   Timer? _radarAnimTimer;
+
+  // ── Animated Thermals (Pro) ───────────────────────────────────────
+  ThermalDisplayMode _thermalDisplayMode = ThermalDisplayMode.off;
+  Future<void>? _thermalsPrefRestore;
+  bool _thermalsToggledByUser = false;
+  final ValueNotifier<ThermalCamera> _thermalCamera = ValueNotifier<ThermalCamera>(
+    const ThermalCamera(centerLat: 44.65, centerLon: -63.57, zoom: 14),
+  );
+  ThermalField? _thermalField;
+  LocationWeather? _thermalWeather;
+  double _thermalForecastOffsetHours = 0.0;
+  bool _thermalLoading = false;
+  bool _thermalPanelCollapsed = false;
+  bool _appResumed = true;
+  Timer? _thermalRebuildTimer;
+  int _thermalBuildGen = 0;
   /// Generation that added (or last claimed) each pack in [_trailPackIds].
   final Map<String, int> _trailPackGenerations = {};
   /// Packs whose layers a stale add is still removing; a newer add of the
@@ -566,6 +587,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     unawaited(_restoreContourPreference());
     unawaited(_restoreTerrainOverlayPreferences());
     unawaited(_restoreRadarPreference());
+    unawaited(_restoreThermalsPreference());
     _resolveInitialCamera();
     _initLocation();
     _initSharedWaypointLinks();
@@ -694,10 +716,12 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
+      if (_appResumed && mounted) setState(() => _appResumed = false);
       _viewportSaveTimer?.cancel();
       _saveViewportNow();
     }
     if (state == AppLifecycleState.resumed) {
+      if (!_appResumed && mounted) setState(() => _appResumed = true);
       // iOS may reclaim the loopback socket while suspended.
       if (_landPackIds.isNotEmpty ||
           _setbackPackIds.isNotEmpty ||
@@ -738,6 +762,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _campingIdleTimer?.cancel();
     _radarAnimTimer?.cancel();
     _radarSourceCheckTimer?.cancel();
+    _thermalRebuildTimer?.cancel();
+    _thermalCamera.dispose();
     _focusWeatherTimer?.cancel();
     _compassSub?.cancel();
     _stopPositionStream();
@@ -2081,6 +2107,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _onMyCampPickCameraChanged(e);
                       _scheduleFocusWeather(); // debounced weather pill
                       _onRadarCameraChanged();
+                      _onThermalsCameraChanged(e);
                     },
                     onMapIdleListener: (_) {
                     if (_spotWindPickActive) {
@@ -2100,6 +2127,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         unawaited(_drawRouteEdit());
                       }
                       _scheduleFocusWeather();
+                      _onThermalsMapIdle();
                     },
                   ),
                   ),
@@ -2206,6 +2234,17 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       windField: _windField!,
                       mapBearingDeg: _mapBearing,
                       zoom: _mapZoom,
+                    ),
+                  ),
+
+                // Animated / static terrain thermals overlay (Pro)
+                if (_thermalsEnabled)
+                  Positioned.fill(
+                    child: ThermalOverlay(
+                      mode: _thermalDisplayMode,
+                      field: _thermalField,
+                      cameraListenable: _thermalCamera,
+                      appResumed: _appResumed,
                     ),
                   ),
 
@@ -2367,6 +2406,16 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     left: 12,
                     right: 12,
                     child: Center(child: _radarControlBar(context)),
+                  ),
+
+                // Animated Thermals control panel while Thermals is active
+                if (_thermalsEnabled)
+                  Positioned(
+                    bottom: MediaQuery.of(context).padding.bottom +
+                        (_radarOverlayEnabled ? 156 : 82),
+                    left: 12,
+                    right: 12,
+                    child: Center(child: _thermalControlPanelWidget(context)),
                   ),
 
                 // Distance / elevation measuring read-out
