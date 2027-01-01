@@ -24,7 +24,7 @@ extension _MapScreenThermals3D on _MapScreenState {
     'wind': [248, 250, 252],
   };
 
-  static const List<double> _t3dBucketOpacity = [0.45, 0.75, 1.0];
+  static const List<double> _t3dBucketOpacity = [0.7, 0.88, 1.0];
 
   bool get _windOverlayOn => _windEnabled && _windField != null;
 
