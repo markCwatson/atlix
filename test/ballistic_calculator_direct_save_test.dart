@@ -79,7 +79,7 @@ void main() {
       );
       await HuntingSpotService.instance.save(
         HuntingSpot(
-          id: 'spot_${id}',
+          id: 'spot_$id',
           standPoiId: id,
           linkedPoiIds: const ['cam'],
           createdAt: now,
@@ -95,7 +95,7 @@ void main() {
   });
 
   HuntingSpot? spot(String id) {
-    final raw = Hive.box<String>(HuntingSpotService.boxName).get('spot_${id}');
+    final raw = Hive.box<String>(HuntingSpotService.boxName).get('spot_$id');
     return raw == null
         ? null
         : HuntingSpot.fromJson(

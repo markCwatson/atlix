@@ -459,7 +459,7 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
       final poi = await _dropPoiPin('location', lat, lon);
       await _spotCardLinkNewPoi(stand, poi, openEditor: true);
     } catch (e) {
-      debugPrint('[HuntingSpot] adding waypoint failed: ${e}');
+      debugPrint('[HuntingSpot] adding waypoint failed: $e');
       if (mounted) {
         AppNotification.error(context, 'Could not add the waypoint.');
       }
@@ -819,7 +819,7 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
         );
       }
     } catch (e) {
-      debugPrint('[HuntingSpot] setting shot target failed: ${e}');
+      debugPrint('[HuntingSpot] setting shot target failed: $e');
       if (mounted) {
         AppNotification.error(context, 'Could not save the shot target.');
       }
