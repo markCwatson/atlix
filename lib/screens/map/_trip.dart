@@ -94,6 +94,7 @@ extension _MapScreenTrip on _MapScreenState {
   // ── Plan Route ───────────────────────────────────────────────────────
 
   void _startPlanRoute({String? tripId, String? tripName}) {
+    _abandonSpotCardFlow(onlyPicks: true);
     _closeMapMenu();
     _cancelPoiMove();
     if (_locationPickMode || _windPickLocation || _tripLayer.pickWaypoint) {
@@ -125,6 +126,9 @@ extension _MapScreenTrip on _MapScreenState {
   Future<void> _saveBuiltRoute() async {
     final campingId = _campingTrip.planTripId;
     if (campingId != null) return _saveCampingRoute(campingId);
+    if (_spotCardAssets.flow == _SpotCardFlow.walkIn) {
+      return _saveSpotCardWalkIn();
+    }
     final m = _hikerTools.measure;
     if (!m.canSave) return;
     final now = DateTime.now();
