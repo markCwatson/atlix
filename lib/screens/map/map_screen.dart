@@ -337,6 +337,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     final mq = MediaQuery.of(context);
     final area = _mapAreaHeight ?? mq.size.height;
     final h = area - _floatingCardBottom(context) - gpsHudTop(mq.padding);
+    if (_is3DEnabled) {
+      // Leave room above the scrollable card for the 3D controller, keeping
+      // the card at its full width. On a very short screen, keep at least
+      // 160 pt for the card; the map stack then narrows it if necessary.
+      final controllerHeight =
+          16 + 16 + 2 + 120 + 2 + mq.textScaler.scale(10) * 1.5;
+      final reserve = mq.padding.top + 8 + controllerHeight + 8;
+      final in3D = area - _floatingCardBottom(context) - reserve;
+      final limited = in3D >= 160 ? in3D : (h < 160 ? h : 160.0);
+      if (limited <= 0) return 0;
+      return limited < h ? limited : (h > 0 ? h : 0);
+    }
     return h > 0 ? h : 0;
   }
 
@@ -3004,7 +3016,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       _mapAreaPadding(context),
                       _sideButtonsHeight,
                     ),
-                    child: MapMenuCard(child: _exaggerationSlider()),
+                    child: MapMenuCard(isTerrainController: true, child: _exaggerationSlider()),
                   ),
 
 

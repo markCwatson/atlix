@@ -175,6 +175,7 @@ extension _MapScreenTerrain on _MapScreenState {
   /// Vertical elevation exaggeration slider (visible in 3D mode only).
   Widget _exaggerationSlider() {
     return Container(
+      key: const Key('terrain-exaggeration-control'),
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
       decoration: BoxDecoration(
         color: Colors.black87,
