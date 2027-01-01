@@ -3,6 +3,8 @@ package dev.markcwatson.atlix.car
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.*
+import android.text.Spannable
+import android.text.SpannableString
 import androidx.car.app.*
 import androidx.car.app.constraints.ConstraintManager
 import androidx.car.app.model.*
@@ -717,10 +719,22 @@ class WaypointListScreen(
             .forEach { (w, _) -> targets.add(CarTarget(w.id, w.name, w.pos) to w.type) }
         val items = ItemList.Builder()
         targets.take(limit.coerceAtLeast(1)).forEach { (t, label) ->
-            val d = here?.let { CarGeo.format(CarGeo.distance(it, t.pos), snap.metric) }
-            val sub = listOfNotNull(d, label.ifBlank { null }).joinToString(" · ")
             val row = Row.Builder().setTitle(t.name.ifBlank { label.ifBlank { "Waypoint" } })
-            if (sub.isNotBlank()) row.addText(sub)
+            // PlaceListNavigationTemplate requires a DistanceSpan on non-browsable rows.
+            if (here != null) {
+                val tail = label.ifBlank { null }?.let { " · $it" }.orEmpty()
+                val distanceText = SpannableString(" $tail")
+                distanceText.setSpan(
+                    DistanceSpan.create(carDistance(CarGeo.distance(here, t.pos), snap.metric)),
+                    0,
+                    1,
+                    Spannable.SPAN_INCLUSIVE_INCLUSIVE,
+                )
+                row.addText(distanceText)
+            } else {
+                row.setBrowsable(true)
+                row.addText(listOfNotNull(label.ifBlank { null }, "Waiting for GPS fix").joinToString(" · "))
+            }
             items.addItem(row
                 .setMetadata(Metadata.Builder().setPlace(
                     Place.Builder(CarLocation.create(t.pos.lat, t.pos.lon)).setMarker(PlaceMarker.Builder().build()).build()
