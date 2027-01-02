@@ -791,6 +791,9 @@ extension _MapScreenPoi on _MapScreenState {
     if (spot != null && !isPoiVisibleForHuntingSpot(poi, spot)) {
       return true;
     }
+    if (_activeStandGroup != null && !_isPoiVisibleForActiveStandGroup(poi)) {
+      return true;
+    }
     final shown = _campingTrip.shown;
     if (shown != null && !shown.trip.waypointIds.contains(poi.id)) {
       return true;

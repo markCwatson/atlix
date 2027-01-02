@@ -34,6 +34,7 @@ class BestStandsSheet extends StatefulWidget {
   final ValueChanged<Poi> onSelectStand;
   final ValueChanged<Poi>? onEditGoodWinds;
   final VoidCallback? onToggleCones;
+  final VoidCallback? onManageGroups;
   final DateTime? now;
 
   const BestStandsSheet({
@@ -49,6 +50,7 @@ class BestStandsSheet extends StatefulWidget {
     this.conesEnabled = false,
     this.onEditGoodWinds,
     this.onToggleCones,
+    this.onManageGroups,
     this.now,
   });
 
@@ -197,6 +199,17 @@ class _BestStandsSheetState extends State<BestStandsSheet> {
                     ),
                   ),
                 ),
+                if (widget.onManageGroups != null)
+                  TextButton.icon(
+                    key: const ValueKey('best-stands-groups-btn'),
+                    onPressed: widget.onManageGroups,
+                    icon: const Icon(Icons.workspaces_outline, size: 16),
+                    label: const Text('Groups'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.orangeAccent,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
                 if (widget.onToggleCones != null)
                   TextButton.icon(
                     key: const ValueKey('best-stands-toggle-cones'),

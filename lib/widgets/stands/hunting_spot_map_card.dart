@@ -50,6 +50,7 @@ class HuntingSpotMapCard extends StatefulWidget {
   /// Shared Thermals overlay state and toggle (reuses Wind & Thermals state).
   final bool thermalsEnabled;
   final VoidCallback? onToggleThermals;
+  final VoidCallback? onManageGroups;
 
   /// Real elevation profile for [walkInRoute] (embedded GPX or DEM lookup).
   final RouteProfile? walkInProfile;
@@ -101,6 +102,7 @@ class HuntingSpotMapCard extends StatefulWidget {
     this.onMinimizedChanged,
     this.thermalsEnabled = false,
     this.onToggleThermals,
+    this.onManageGroups,
     this.walkInProfile,
     this.walkInElevationLoading = false,
     this.onShowWalkInDetails,
@@ -507,7 +509,24 @@ class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
                             visualDensity: VisualDensity.compact,
                             onPressed: widget.onEditGoodWinds,
                           ),
-                          if (widget.onToggleThermals != null)
+                          if (widget.onManageGroups != null)
+                        ActionChip(
+                          key: const ValueKey('spot-card-groups'),
+                          avatar: const Icon(
+                            Icons.workspaces_outline,
+                            size: 15,
+                            color: Colors.orangeAccent,
+                          ),
+                          label: const Text(
+                            'Groups',
+                            style: TextStyle(color: Colors.white, fontSize: 12),
+                          ),
+                          backgroundColor: const Color(0xFF232730),
+                          side: const BorderSide(color: Colors.white24),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: widget.onManageGroups,
+                        ),
+                      if (widget.onToggleThermals != null)
                             ActionChip(
                               key: const ValueKey('spot-card-toggle-thermals'),
                               avatar: Icon(

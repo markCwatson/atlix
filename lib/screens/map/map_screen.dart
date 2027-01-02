@@ -101,16 +101,19 @@ import '../../services/last_location_store.dart';
 import '../../services/hunt_forecast_service.dart';
 import '../../services/location_weather_service.dart';
 import '../../services/hunting_spot_service.dart';
+import '../../services/stand_group_service.dart';
 import '../../services/pending_map_focus.dart';
 import '../../services/stands/measurement_map_labels.dart';
 import '../../services/stand_wind_service.dart';
 import '../../services/sun_moon_calc.dart';
 import '../../widgets/stands/best_stands_sheet.dart';
 import '../../models/hunting_spot.dart';
+import '../../models/stand_group.dart';
 import '../../widgets/stands/hunting_spot_pickers.dart';
 import '../../widgets/stands/save_measurement_to_spot.dart';
 import '../../services/stands/stand_focus_helper.dart';
 import '../../widgets/stands/hunting_spot_map_card.dart';
+import '../../widgets/stands/stand_groups_sheet.dart';
 import '../../widgets/stands/stand_route_detail_sheet.dart';
 import '../../widgets/stands/map_good_wind_overlay.dart';
 import '../../services/saved_weather_area.dart';
@@ -253,6 +256,7 @@ part '_route_edit.dart';
 part '_stand_wind.dart';
 part '_spot_wind_pick.dart';
 part '_hunting_spot_map.dart';
+part '_stand_groups_map.dart';
 part '_spot_card_assets.dart';
 part '_shot_line_3d.dart';
 
@@ -404,6 +408,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   SunTimes? _activeHuntingSpotSunTimes;
   int? _activeHuntingSpotUtcOffsetSec;
   int _huntingSpotOpenGen = 0;
+  // Active Stand Group map view state
+  StandGroup? _activeStandGroup;
+  List<Poi> _activeStandGroupStands = const [];
+  List<HuntingSpot> _activeStandGroupSpots = const [];
+  List<GpxRoute> _activeStandGroupWalkIns = const [];
   PointAnnotation? _poiMovePin; // the pin being moved
   final _HikerTools _hikerTools = _HikerTools(); // AI pins + measuring
   bool _windEnabled = false;
@@ -701,6 +710,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       if (mounted) unawaited(_refreshContourLabels());
       if (mounted && _activeHuntingSpot != null) {
         unawaited(_renderActiveHuntingSpotLayers());
+      } else if (mounted && _activeStandGroup != null) {
+        unawaited(_renderActiveStandGroupLayers());
       }
     });
     _compassSub = FlutterCompass.events?.listen((event) {
@@ -2827,6 +2838,8 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
                 // Active Hunting Spot map card (opened from Stands page)
                 _huntingSpotMapCardOverlay(context),
+                // Active Stand Group map card (showing all stands in a group)
+                _standGroupMapCardOverlay(context),
 
                 // On-map good-wind selector and parking-spot pick banner
                 _spotParkingPickBanner(context),

@@ -484,6 +484,10 @@ extension _MapScreenStandWind on _MapScreenState {
           Navigator.of(ctx).pop();
           unawaited(_toggleStandWindCones());
         },
+        onManageGroups: () {
+          Navigator.of(ctx).pop();
+          unawaited(_openStandGroupsSheet());
+        },
         onSelectStand: (stand) {
           _closeMapMenu();
           unawaited(_openHuntingSpotOnMap(stand));
