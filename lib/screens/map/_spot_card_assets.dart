@@ -224,8 +224,8 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
     final stand = (_activeHuntingSpotStand?.id == targetId
             ? _activeHuntingSpotStand
             : null) ??
-        _activeHuntingSpotLinkedPois.where((p) => p.id == targetId).firstOrNull;
-    if (stand == null) return;
+        (await _poiService.loadAll()).where((p) => p.id == targetId).firstOrNull;
+    if (!mounted || stand == null) return;
 
     final hasFirst = m.points.isNotEmpty;
     final hasGps = _effectiveLat != null && _effectiveLon != null;

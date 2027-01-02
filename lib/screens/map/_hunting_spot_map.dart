@@ -10,6 +10,8 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
   static const _spotWalkInLayer = 'hunting-spot-walkin-line';
   static const _spotMeasureSrc = 'hunting-spot-measure-src';
   static const _spotMeasureLayer = 'hunting-spot-measure-line';
+  static const _spotMeasureLabelSrc = 'hunting-spot-measure-label-src';
+  static const _spotMeasureLabelLayer = 'hunting-spot-measure-label';
   static const _spotBallisticSrc = 'hunting-spot-ballistic-src';
   static const _spotBallisticLayer = 'hunting-spot-ballistic-line';
   static const _spotRingSrc = 'hunting-spot-ring-src';
@@ -377,6 +379,7 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
     final stand = _activeHuntingSpotStand;
     if (map == null || spot == null || stand == null) return;
     final vis = spot.visibility;
+    final units = context.read<UnitsCubit>().state;
 
     // 1. Scent cone / good-wind ticks. The card's Cone and Ticks toggles only
     // affect this stand; the Layers toggle for all stands is left as it was.
@@ -457,6 +460,15 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
       color: 0xFF64FFDA,
       width: 3.0,
     );
+    final measureLabelGeoJson = vis.showMeasurements
+        ? MeasurementMapLabels.buildGeoJson(spot.measurements, units)
+        : _emptyFc;
+    await _upsertSpotLabelLayer(
+      style,
+      _spotMeasureLabelSrc,
+      _spotMeasureLabelLayer,
+      measureLabelGeoJson,
+    );
     await _upsertSpotLineLayer(
       style,
       _spotBallisticSrc,
@@ -506,6 +518,41 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
     }
   }
 
+  Future<void> _upsertSpotLabelLayer(
+    StyleManager style,
+    String srcId,
+    String layerId,
+    String geoJson,
+  ) async {
+    try {
+      if (await style.styleSourceExists(srcId)) {
+        await style.setStyleSourceProperty(srcId, 'data', geoJson);
+      } else {
+        await style.addSource(GeoJsonSource(id: srcId, data: geoJson));
+      }
+      if (!await style.styleLayerExists(layerId)) {
+        await style.addLayer(
+          SymbolLayer(
+            id: layerId,
+            sourceId: srcId,
+            textFieldExpression: ['get', 'label'],
+            textSize: 13.0,
+            textColor: Colors.white.toARGB32(),
+            textHaloColor: Colors.black.toARGB32(),
+            textHaloWidth: 1.5,
+            textAnchor: TextAnchor.CENTER,
+            textAllowOverlap: false,
+            textIgnorePlacement: false,
+            textPadding: 4.0,
+            textMaxWidth: 14.0,
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('[HuntingSpotMap] label layer $layerId failed: $e');
+    }
+  }
+
   Future<void> _clearHuntingSpotMapLayers() async {
     final map = _mapboxMap;
     if (map == null) return;
@@ -513,6 +560,7 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
     for (final src in const [
       _spotWalkInSrc,
       _spotMeasureSrc,
+      _spotMeasureLabelSrc,
       _spotBallisticSrc,
       _spotRingSrc,
     ]) {
