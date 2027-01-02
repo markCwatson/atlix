@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
+/// Order of bottom cards while a stand is selected, from the bottom up.
+enum MapCardOrder { route, stand, detail, radar, thermals, historicalImagery }
+
 /// Tells the cards on the map whether a map menu is open.
 class MapMenuScope extends InheritedWidget {
   const MapMenuScope({super.key, required this.open, required super.child});
@@ -23,9 +26,13 @@ class MapMenuCard extends StatelessWidget {
     super.key,
     required this.child,
     this.isTerrainController = false,
+    this.stackOrder,
   });
 
   final Widget child;
+
+  /// Cards with an order stack above and below a selected stand's card.
+  final MapCardOrder? stackOrder;
 
   /// True for the 3D controller, which moves above the other cards when it
   /// would otherwise cover them.
@@ -39,6 +46,7 @@ class MapMenuCard extends StatelessWidget {
         : const Duration(milliseconds: 180);
     return _MapCardMarker(
       controller: isTerrainController,
+      stackOrder: stackOrder,
       child: IgnorePointer(
         ignoring: hidden,
         child: ExcludeSemantics(
@@ -53,7 +61,16 @@ class MapMenuCard extends StatelessWidget {
                 opacity: hidden ? 0 : 1,
                 duration: duration,
                 curve: Curves.easeOutCubic,
-                child: _MapCardContent(child: child),
+                child: _MapCardContent(
+                  child: stackOrder == null
+                      ? child
+                      : SingleChildScrollView(
+                          primary: false,
+                          physics: const ClampingScrollPhysics(),
+                          clipBehavior: Clip.none,
+                          child: _NaturalCardSize(child: child),
+                        ),
+                ),
               ),
             ),
           ),
@@ -82,19 +99,80 @@ class _RenderMapCardContent extends RenderProxyBox {
     }
     if (ancestor is _RenderMapCardMarker) {
       ancestor.contentSize = size;
+      final nextClip = ancestor.stackOrder != null &&
+          ancestor.naturalHeight > size.height + 0.5;
+      if (nextClip != _clip) {
+        _clip = nextClip;
+        markNeedsPaint();
+      }
+    }
+  }
+
+  bool _clip = false;
+  final LayerHandle<ClipRectLayer> _clipLayer = LayerHandle<ClipRectLayer>();
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_clip && child != null) {
+      _clipLayer.layer = context.pushClipRect(
+        needsCompositing,
+        offset,
+        Offset.zero & size,
+        super.paint,
+        oldLayer: _clipLayer.layer,
+      );
+    } else {
+      _clipLayer.layer = null;
+      super.paint(context, offset);
+    }
+  }
+
+  @override
+  void dispose() {
+    _clipLayer.layer = null;
+    super.dispose();
+  }
+}
+
+class _NaturalCardSize extends SingleChildRenderObjectWidget {
+  const _NaturalCardSize({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderNaturalCardSize();
+}
+
+class _RenderNaturalCardSize extends RenderProxyBox {
+  @override
+  void performLayout() {
+    super.performLayout();
+    RenderObject? ancestor = parent;
+    while (ancestor != null && ancestor is! _RenderMapCardMarker) {
+      ancestor = ancestor.parent;
+    }
+    if (ancestor is _RenderMapCardMarker) {
+      if (ancestor.recordedNaturalHeight != size.height) {
+        ancestor.recordedNaturalHeight = size.height;
+        ancestor._stack?._scheduleCheck();
+      }
     }
   }
 }
 
 /// Reports the controller and the bottom cards to the map stack.
 class _MapCardMarker extends SingleChildRenderObjectWidget {
-  const _MapCardMarker({required this.controller, required super.child});
+  const _MapCardMarker({
+    required this.controller,
+    required this.stackOrder,
+    required super.child,
+  });
 
   final bool controller;
+  final MapCardOrder? stackOrder;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderMapCardMarker(controller);
+      _RenderMapCardMarker(controller, stackOrder);
 
   @override
   void updateRenderObject(
@@ -102,13 +180,21 @@ class _MapCardMarker extends SingleChildRenderObjectWidget {
     _RenderMapCardMarker renderObject,
   ) {
     renderObject.controller = controller;
+    if (renderObject.stackOrder != stackOrder) {
+      renderObject.stackOrder = stackOrder;
+      renderObject._stack?._scheduleCheck();
+    }
   }
 }
 
 class _RenderMapCardMarker extends RenderProxyBox {
-  _RenderMapCardMarker(this.controller);
+  _RenderMapCardMarker(this.controller, this.stackOrder);
 
   bool controller;
+  MapCardOrder? stackOrder;
+  double recordedNaturalHeight = 0;
+
+  double get naturalHeight => recordedNaturalHeight;
   Size recordedSize = Size.zero;
   Size contentSize = Size.zero;
   _RenderMapMenuLayerStack? _stack;
@@ -246,7 +332,13 @@ class _RenderMapMenuLayerStack extends RenderStack {
   }
 
   void _scheduleCheck() {
-    if (_checkScheduled || !_markers.any((m) => m.controller)) return;
+    if (_checkScheduled) return;
+    if (!_markers.any(
+          (m) => m.controller || m.stackOrder == MapCardOrder.stand,
+        ) &&
+        _lastStackSignature.isEmpty) {
+      return;
+    }
     _checkScheduled = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _checkScheduled = false;
@@ -307,7 +399,127 @@ class _RenderMapMenuLayerStack extends RenderStack {
     return y;
   }
 
+
+  String _lastStackSignature = '';
+  bool _stacked = false;
+
+  List<_RenderMapCardMarker> _stackCards() {
+    final visible = _visibleCards()
+        .where(
+          (m) =>
+              m.stackOrder != null &&
+              _directChild(m) == m &&
+              (m.parentData as StackParentData).bottom != null,
+        )
+        .toList();
+    if (!visible.any((m) => m.stackOrder == MapCardOrder.stand) ||
+        visible.length < 2) {
+      return [];
+    }
+    final order = getChildrenAsList();
+    visible.sort((a, b) {
+      final byRole = a.stackOrder!.index.compareTo(b.stackOrder!.index);
+      if (byRole != 0) return byRole;
+      return order.indexOf(a).compareTo(order.indexOf(b));
+    });
+    return visible;
+  }
+
+  String _stackSignature(List<_RenderMapCardMarker> cards) {
+    if (cards.isEmpty) return '';
+    return [
+      for (final m in cards)
+        '${identityHashCode(m)}:${m.naturalHeight.toStringAsFixed(1)}',
+    ].join('|');
+  }
+
+  bool _needsStackCheck() {
+    if (!hasSize) return false;
+    final cards = _stackCards();
+    if (_stackSignature(cards) != _lastStackSignature) {
+      // Avoid repeating the layout if the only difference is one that the
+      // layout itself settled on.
+      return true;
+    }
+    for (var i = 0; i < cards.length; i++) {
+      for (var j = i + 1; j < cards.length; j++) {
+        final overlap = _rectOf(cards[i]).intersect(_rectOf(cards[j]));
+        if (overlap.width > 0.5 && overlap.height > 0.5) return true;
+      }
+    }
+    return false;
+  }
+
+  /// Gives small cards their full height and shares what remains between
+  /// the taller ones.
+  List<double> _fitHeights(List<double> heights, double available) {
+    final result = List<double>.from(heights);
+    final total = heights.fold<double>(0, (sum, h) => sum + h);
+    if (total <= available) return result;
+    final indices = List<int>.generate(heights.length, (i) => i)
+      ..sort((a, b) => heights[a].compareTo(heights[b]));
+    var remaining = available < 0 ? 0.0 : available;
+    for (var i = 0; i < indices.length; i++) {
+      final share = remaining / (indices.length - i);
+      final index = indices[i];
+      final h = heights[index] < share ? heights[index] : share;
+      result[index] = h.floorToDouble();
+      remaining -= result[index];
+    }
+    return result;
+  }
+
+  void _layoutStackedCards() {
+    _stacked = false;
+    final cards = _stackCards();
+    if (cards.isEmpty) {
+      _lastStackSignature = '';
+      return;
+    }
+    _stacked = true;
+    final bottom = _rectOf(cards.first).bottom;
+    final heights = [for (final m in cards) m.naturalHeight];
+    final gaps = _gap * (cards.length - 1);
+
+    var top = _topLimit;
+    final controller = _controller();
+    if (controller != null) {
+      final reserved = top + controller.recordedSize.height + _gap;
+      final room = bottom - reserved - gaps;
+      // Keep the 3D controller above the cards when every card can still
+      // have a usable height. Otherwise the controller narrows the cards.
+      if (room >= cards.length * 72) top = reserved;
+    }
+
+    final fitted = _fitHeights(heights, bottom - top - gaps);
+    var cursor = bottom;
+    for (var i = 0; i < cards.length; i++) {
+      final m = cards[i];
+      final data = m.parentData! as StackParentData;
+      if (fitted[i] < m.size.height - 0.5) {
+        final c = data.positionedChildConstraints(size);
+        m.layout(
+          BoxConstraints(
+            minWidth: c.minWidth,
+            maxWidth: c.maxWidth,
+            maxHeight: fitted[i],
+          ),
+          parentUsesSize: true,
+        );
+      }
+      final rect = _rectOf(m);
+      data.offset = Offset(
+        data.offset.dx,
+        data.offset.dy + cursor - rect.bottom,
+      );
+      cursor = _rectOf(m).top - _gap;
+    }
+    _lastStackSignature = _stackSignature(cards);
+    markNeedsSemanticsUpdate();
+  }
+
   bool _needsCheck() {
+    if (_needsStackCheck()) return true;
     final controller = _controller();
     if (controller == null || !hasSize) return false;
     final direct = _directChild(controller);
@@ -330,6 +542,7 @@ class _RenderMapMenuLayerStack extends RenderStack {
   @override
   void performLayout() {
     super.performLayout();
+    _layoutStackedCards();
     _wasNarrowed = false;
     final controller = _controller();
     if (controller == null) return;
@@ -359,6 +572,7 @@ class _RenderMapMenuLayerStack extends RenderStack {
       if (child == null || !handled.add(child)) continue;
       final data = child.parentData! as StackParentData;
       final left = data.offset.dx;
+      final previousBottom = data.offset.dy + child.size.height;
       final width = c.left - _gap - left;
       if (width <= 0 || width >= child.size.width) continue;
       child.layout(
@@ -372,7 +586,9 @@ class _RenderMapMenuLayerStack extends RenderStack {
       if (data.bottom != null) {
         data.offset = Offset(
           left,
-          size.height - data.bottom! - child.size.height,
+          _stacked && child is _RenderMapCardMarker && child.stackOrder != null
+              ? previousBottom - child.size.height
+              : size.height - data.bottom! - child.size.height,
         );
       }
     }

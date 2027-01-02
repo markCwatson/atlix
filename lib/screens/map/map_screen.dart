@@ -2704,7 +2704,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     bottom: _floatingCardBottom(context),
                     left: 12,
                     right: 12,
-                    child: MapMenuCard(child: Center(child: _radarControlBar(context))),
+                    child: MapMenuCard(stackOrder: MapCardOrder.radar, child: Center(heightFactor: 1, child: _radarControlBar(context))),
                   ),
 
                 // Animated Thermals control panel while Thermals is active
@@ -2714,7 +2714,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         (_radarOverlayEnabled ? 74 : 0),
                     left: 12,
                     right: 12,
-                    child: MapMenuCard(child: Center(child: _thermalControlPanelWidget(context))),
+                    child: MapMenuCard(stackOrder: MapCardOrder.thermals, child: Center(heightFactor: 1, child: _thermalControlPanelWidget(context))),
                   ),
                 // Historical Imagery (Esri Wayback) date slider bar
                 if (_waybackOverlayEnabled)
@@ -2722,7 +2722,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     bottom: _floatingCardBottom(context) + (_radarOverlayEnabled ? 74 : 0) + (_thermalsEnabled ? 150 : 0),
                     left: 12,
                     right: 12,
-                    child: MapMenuCard(child: Center(child: _waybackControlBar(context))),
+                    child: MapMenuCard(stackOrder: MapCardOrder.historicalImagery, child: Center(heightFactor: 1, child: _waybackControlBar(context))),
                   ),
 
                 // Distance / elevation measuring read-out
@@ -3141,7 +3141,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         left: 12,
                         right: 12,
                         bottom: _floatingCardBottom(context),
-                        child: MapMenuCard(child: MapFloatingBottomCard(maxHeight: _floatingCardMaxHeight(context), child: _DismissibleSolutionCard(
+                        child: MapMenuCard(stackOrder: MapCardOrder.detail, child: MapFloatingBottomCard(maxHeight: _floatingCardMaxHeight(context), child: _DismissibleSolutionCard(
                           solution: state.solution,
                           fromCustomOrigin: state.customOrigin,
                           elevationAvailable: state.elevationAvailable,
@@ -3190,7 +3190,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                         left: 12,
                         right: 12,
                         bottom: _floatingCardBottom(context),
-                        child: MapMenuCard(child: MapFloatingBottomCard(maxHeight: _floatingCardMaxHeight(context), child: _DismissiblePatternCard(
+                        child: MapMenuCard(stackOrder: MapCardOrder.detail, child: MapFloatingBottomCard(maxHeight: _floatingCardMaxHeight(context), child: _DismissiblePatternCard(
                           result: state.result,
                           setup: state.setup,
                           fromCustomOrigin: state.customOrigin,
