@@ -205,17 +205,25 @@ extension _MapScreenStandWind on _MapScreenState {
           FillLayer(
             id: _coneFillId,
             sourceId: _coneSrcId,
-            fillOpacity: 0.28,
+            fillOpacityExpression: [
+              'coalesce',
+              ['get', 'opacity'],
+              0.28,
+            ],
             fillColorExpression: [
-              'match',
-              ['get', 'status'],
-              'good',
-              '#4CAF50',
-              'marginal',
-              '#FFB74D',
-              'bad',
-              '#EF5350',
-              '#4FC3F7',
+              'coalesce',
+              ['get', 'color'],
+              [
+                'match',
+                ['get', 'status'],
+                'good',
+                '#4CAF50',
+                'marginal',
+                '#FFB74D',
+                'bad',
+                '#EF5350',
+                '#4FC3F7',
+              ],
             ],
           ),
         );
@@ -223,8 +231,9 @@ extension _MapScreenStandWind on _MapScreenState {
           LineLayer(
             id: _coneLineId,
             sourceId: _coneSrcId,
-            lineWidth: 2.0,
-            lineOpacity: 0.85,
+            filter: ['==', ['get', 'outline'], true],
+            lineWidth: 1.5,
+            lineOpacity: 0.45,
             lineColorExpression: [
               'match',
               ['get', 'status'],

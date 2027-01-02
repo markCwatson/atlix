@@ -326,7 +326,10 @@ extension _MapScreenThermals on _MapScreenState {
       _thermalField = field;
       _thermalLoading = false;
     });
-    if (_drapedFlowActive) unawaited(_syncDrapedFlowLayers());
+    if (_drapedFlowActive) {
+      _scheduleThermalProjectionRefresh();
+      unawaited(_syncDrapedFlowLayers());
+    }
 
     // If stand scent cones are active, update them with the new wind+thermal field.
     // Avoid repeating the "no wind" warning on every rebuild while offline.

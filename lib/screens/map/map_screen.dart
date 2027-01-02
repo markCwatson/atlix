@@ -122,6 +122,7 @@ import '../../widgets/gps_hud.dart';
 import '../../services/low_power_prefs.dart';
 import '../../services/thermals/thermal_dem_service.dart';
 import '../../services/thermals/thermal_model.dart';
+import '../../services/thermals/thermal_projection_grid.dart';
 import '../../services/thermals/draped_flow.dart';
 import '../../widgets/thermals/thermal_overlay.dart';
 import '../../widgets/thermals/thermal_panel.dart';
@@ -567,6 +568,10 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     const ThermalCamera(centerLat: 44.65, centerLon: -63.57, zoom: 14),
   );
   ThermalField? _thermalField;
+  final ValueNotifier<ThermalProjectionGrid?> _thermalProjection =
+      ValueNotifier<ThermalProjectionGrid?>(null);
+  bool _thermalProjBusy = false;
+  bool _thermalProjAgain = false;
 
   /// True while thermals / wind are drawn as terrain-draped style layers
   /// (pitched or 3D view) instead of the flat Canvas overlays.
@@ -577,7 +582,6 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   bool _drapedTickBusy = false;
   Timer? _drapedFlowTimer;
   DateTime? _drapedLastTick;
-  final DrapedFlowBuilder _thermal3dFlow = DrapedFlowBuilder();
   final DrapedWindBuilder _wind3dFlow = DrapedWindBuilder();
   double _thermalBuiltCoverage = 1.0;
 
@@ -871,6 +875,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _drapedVisibleCheckTimer?.cancel();
     _thermalBuildGen++;
     _thermalCamera.dispose();
+    _thermalProjection.dispose();
     _focusWeatherTimer?.cancel();
     _compassSub?.cancel();
     _stopPositionStream();
@@ -2527,15 +2532,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                     ),
                   ),
 
-                // Animated / static terrain thermals overlay (Pro)
+                // Animated / static terrain thermals overlay (Pro).
+                // In 3D / pitched views, positions are projected through the
+                // Mapbox 3D terrain mesh so streaks match 2D styling.
                 if (_thermalsEnabled)
                   Positioned.fill(
                     child: ThermalOverlay(
                       mode: _thermalDisplayMode,
                       field: _thermalField,
                       cameraListenable: _thermalCamera,
+                      projectionListenable: _thermalProjection,
+                      requireProjection: _drapedFlowActive,
                       appResumed: _appResumed,
-                      hidden: _drapedFlowActive,
                     ),
                   ),
 

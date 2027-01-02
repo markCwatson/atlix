@@ -98,9 +98,18 @@ extension _MapScreenTerrain on _MapScreenState {
     if (_mapboxMap == null) return;
     try {
       await _mapboxMap!.style.setStyleTerrainProperty('exaggeration', value);
+      if (_drapedFlowActive && _thermalsEnabled) {
+        _scheduleThermalProjectionRefresh();
+      }
     } catch (e) {
       debugPrint('[Terrain] Failed to update exaggeration: $e');
     }
+  }
+
+  /// Exits 3D mode immediately (no-op if already in 2D).
+  Future<void> _exit3D() async {
+    if (!_is3DEnabled) return;
+    await _toggle3D();
   }
 
   /// Toggle 3D mode on/off.
@@ -172,11 +181,12 @@ extension _MapScreenTerrain on _MapScreenState {
     );
   }
 
-  /// Vertical elevation exaggeration slider (visible in 3D mode only).
+  /// Vertical elevation exaggeration slider + one-tap 2D exit button
+  /// (visible in 3D mode only).
   Widget _exaggerationSlider() {
     return Container(
       key: const Key('terrain-exaggeration-control'),
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
       decoration: BoxDecoration(
         color: Colors.black87,
         borderRadius: BorderRadius.circular(12),
@@ -184,7 +194,47 @@ extension _MapScreenTerrain on _MapScreenState {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.landscape, color: Colors.white54, size: 16),
+          Tooltip(
+            message: 'Exit 3D',
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                key: const Key('terrain-exit-3d-button'),
+                onTap: _exit3D,
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  constraints: const BoxConstraints(
+                    minWidth: 34,
+                    minHeight: 24,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.orangeAccent.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: Colors.orangeAccent.withValues(alpha: 0.7),
+                      width: 1,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text(
+                    '2D',
+                    style: TextStyle(
+                      color: Colors.orangeAccent,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Icon(Icons.landscape, color: Colors.white54, size: 14),
           const SizedBox(height: 2),
           RotatedBox(
             quarterTurns: -1,
@@ -198,7 +248,7 @@ extension _MapScreenTerrain on _MapScreenState {
                 thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
               ),
               child: SizedBox(
-                width: 120,
+                width: 92,
                 child: Slider(
                   value: _elevationExaggeration,
                   min: 1.0,
