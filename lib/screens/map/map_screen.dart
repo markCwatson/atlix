@@ -101,6 +101,7 @@ import '../../services/last_location_store.dart';
 import '../../services/hunt_forecast_service.dart';
 import '../../services/location_weather_service.dart';
 import '../../services/hunting_spot_service.dart';
+import '../../services/stands/measurement_map_labels.dart';
 import '../../services/stand_wind_service.dart';
 import '../../services/sun_moon_calc.dart';
 import '../../widgets/stands/best_stands_sheet.dart';
@@ -696,6 +697,9 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       if (mounted && map != null) _applyMapOrnaments(map, units);
       // Contour elevation labels follow the feet / metres setting.
       if (mounted) unawaited(_refreshContourLabels());
+      if (mounted && _activeHuntingSpot != null) {
+        unawaited(_renderActiveHuntingSpotLayers());
+      }
     });
     _compassSub = FlutterCompass.events?.listen((event) {
       if (mounted && event.heading != null) {
