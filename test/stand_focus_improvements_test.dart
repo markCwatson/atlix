@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -68,12 +72,36 @@ GpxRoute _route({bool withElevation = false}) => GpxRoute(
 Widget _wrap(Widget child) => BlocProvider<UnitsCubit>(
   create: (_) => UnitsCubit(UnitsService(), countryCode: 'US'),
   child: MaterialApp(
-    theme: ThemeData.dark(),
+    theme: ThemeData.dark().copyWith(
+      textTheme: ThemeData.dark().textTheme.apply(fontFamily: 'Roboto'),
+    ),
     home: Scaffold(body: Center(child: child)),
   ),
 );
 
 void main() {
+  setUpAll(() async {
+    var dir = File(Platform.resolvedExecutable).parent;
+    for (var i = 0; i < 6; i++) {
+      final fonts = Directory('${dir.path}/bin/cache/artifacts/material_fonts');
+      if (fonts.existsSync()) {
+        final loader = FontLoader('Roboto');
+        for (final name in ['Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf']) {
+          loader.addFont(
+            Future.value(
+              ByteData.sublistView(
+                File('${fonts.path}/$name').readAsBytesSync(),
+              ),
+            ),
+          );
+        }
+        await loader.load();
+        return;
+      }
+      dir = dir.parent;
+    }
+  });
+
   final now = DateTime(2027, 1, 1);
   final stand = _poi('stand-1', typeId: 'tree_stand', name: 'North Ridge Stand');
   final parking = _poi('park-1', typeId: 'parking', name: 'Gate Parking');
@@ -202,6 +230,72 @@ void main() {
       expect(lastMinimized, isFalse);
       expect(find.byKey(const ValueKey('hunting-spot-map-card')), findsOneWidget);
     });
+
+    for (final screenWidth in [390.0, 320.0]) {
+      testWidgets(
+        'expanded header keeps the stand name readable at ${screenWidth.toInt()} pt',
+        (tester) async {
+          tester.view.physicalSize = Size(screenWidth, 844);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.reset);
+
+          await tester.pumpWidget(
+            _wrap(
+              // Map overlay insets the card 12 pt on each side.
+              SizedBox(
+                width: screenWidth - 24,
+                child: HuntingSpotMapCard(
+                  spot: makeSpot(),
+                  stand: stand,
+                  windRating: StandWindRating(
+                    stand: stand,
+                    status: StandWindStatus.good,
+                    windDirectionDeg: 315,
+                    windSpeedMph: 8,
+                    reason: 'NW wind matches good winds',
+                  ),
+                  onVisibilityChanged: (_) {},
+                  onFocusSpot: () {},
+                  onEditGoodWinds: () {},
+                  onManageLinkedPois: () {},
+                  onShareSpot: () {},
+                  onClose: () {},
+                ),
+              ),
+            ),
+          );
+
+          expect(tester.takeException(), isNull);
+          final titleFinder = find.byKey(const ValueKey('spot-card-title'));
+          expect(titleFinder, findsOneWidget);
+          final paragraph = tester.renderObject<RenderParagraph>(titleFinder);
+          expect(
+            paragraph.didExceedMaxLines,
+            isFalse,
+            reason: 'stand name should not be truncated',
+          );
+
+          // The wind badge sits under the name, not beside it.
+          final titleRect = tester.getRect(titleFinder);
+          final badgeRect = tester.getRect(
+            find.text(StandWindStatus.good.label),
+          );
+          expect(badgeRect.top, greaterThanOrEqualTo(titleRect.bottom));
+
+          // All header actions stay on the card.
+          for (final key in [
+            'spot-card-focus',
+            'spot-card-share',
+            'spot-card-minimize',
+            'spot-card-close',
+          ]) {
+            final r = tester.getRect(find.byKey(ValueKey(key)));
+            expect(r.right, lessThanOrEqualTo(screenWidth));
+            expect(r.left, greaterThanOrEqualTo(0));
+          }
+        },
+      );
+    }
 
     testWidgets('shows Thermals button next to Winds and toggles callback', (tester) async {
       var thermalsTapped = 0;

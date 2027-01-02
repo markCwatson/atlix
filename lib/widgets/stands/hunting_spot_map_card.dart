@@ -272,7 +272,9 @@ class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Header row: title, status badge, focus, share, close
+                // Header: title gets the full width beside the icon and close
+                // button; the wind badge and the other actions sit on a second
+                // line so the name is not squeezed (small phones included).
                 Row(
                   children: [
                     const Icon(
@@ -284,7 +286,8 @@ class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
                     Expanded(
                       child: Text(
                         title,
-                        maxLines: 1,
+                        key: const ValueKey('spot-card-title'),
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white,
@@ -293,6 +296,21 @@ class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
                         ),
                       ),
                     ),
+                    IconButton(
+                      key: const ValueKey('spot-card-close'),
+                      tooltip: 'Close',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: widget.onClose,
+                      icon: const Icon(
+                        Icons.close,
+                        color: Colors.white70,
+                        size: 20,
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
                     if (rating != null)
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -315,6 +333,7 @@ class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
                           ),
                         ),
                       ),
+                    const Spacer(),
                     IconButton(
                       key: const ValueKey('spot-card-focus'),
                       tooltip: 'Focus whole spot',
@@ -346,17 +365,6 @@ class _HuntingSpotMapCardState extends State<HuntingSpotMapCard> {
                         Icons.keyboard_arrow_down,
                         color: Colors.white70,
                         size: 22,
-                      ),
-                    ),
-                    IconButton(
-                      key: const ValueKey('spot-card-close'),
-                      tooltip: 'Close',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: widget.onClose,
-                      icon: const Icon(
-                        Icons.close,
-                        color: Colors.white70,
-                        size: 20,
                       ),
                     ),
                   ],
