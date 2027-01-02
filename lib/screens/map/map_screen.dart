@@ -101,6 +101,7 @@ import '../../services/last_location_store.dart';
 import '../../services/hunt_forecast_service.dart';
 import '../../services/location_weather_service.dart';
 import '../../services/hunting_spot_service.dart';
+import '../../services/pending_map_focus.dart';
 import '../../services/stands/measurement_map_labels.dart';
 import '../../services/stand_wind_service.dart';
 import '../../services/sun_moon_calc.dart';
@@ -691,6 +692,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _attachShownHikeTools();
     _attachCampingTripTools();
     _attachMyCampPick();
+    PendingMapFocus.pending.addListener(_onPendingMapFocus);
     // Keep the native Mapbox scale bar disabled if units change.
     _unitsSub = context.read<UnitsCubit>().stream.listen((units) {
       final map = _mapboxMap;
@@ -900,6 +902,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     _disposeTripTools();
     _disposeShownHikeTools();
     _disposeMyCampPick();
+    PendingMapFocus.pending.removeListener(_onPendingMapFocus);
     _poiMove.dispose();
     super.dispose();
   }
@@ -907,6 +910,72 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   /// Loads the banner for the current orientation, or reloads it when the
   /// orientation changed: portrait keeps the anchored adaptive banner sized
   /// to the screen width, landscape uses the slim fixed 320x50 banner.
+  void _onPendingMapFocus() {
+    if (!mounted || _mapboxMap == null) return;
+    unawaited(_consumePendingMapFocus());
+  }
+
+  Future<void> _consumePendingMapFocus() async {
+    final map = _mapboxMap;
+    if (map == null || !mounted) return;
+    final target = PendingMapFocus.take();
+    if (target == null) return;
+    _noteStartupExplicitTarget();
+    _startupCamera.markUserMovedMap();
+    switch (target.kind) {
+      case MapFocusKind.stand:
+        final spot = await HuntingSpotService.instance.getById(target.id);
+        final allPois = await _poiService.loadAll();
+        if (!mounted) return;
+        final standPoi = spot != null
+            ? allPois.where((p) => p.id == spot.standPoiId).firstOrNull
+            : allPois.where((p) => p.id == target.id).firstOrNull;
+        if (standPoi != null) {
+          await _openHuntingSpotOnMap(standPoi, showAll: true);
+        }
+        return;
+      case MapFocusKind.gpxRoute:
+        final cubit = context.read<GpxRouteCubit>();
+        if (cubit.state.routes.isEmpty) {
+          await cubit.load();
+        }
+        if (!mounted) return;
+        final route = cubit.state.routes
+            .where((r) => r.id == target.id)
+            .firstOrNull;
+        if (route != null) {
+          cubit.activate(route.id);
+          await _flyToGpxRoute(route);
+        }
+        return;
+      case MapFocusKind.hikeTrack:
+        final tracks = await HikeTrackService().loadAll();
+        if (!mounted) return;
+        final track = tracks.where((t) => t.id == target.id).firstOrNull;
+        if (track != null) {
+          _shownHikeCubit.show(track);
+        }
+        return;
+      case MapFocusKind.poi:
+        final allPois = await _poiService.loadAll();
+        if (!mounted) return;
+        final poi = allPois.where((p) => p.id == target.id).firstOrNull;
+        if (poi == null) return;
+        if (poi.typeId == 'stand') {
+          await _openHuntingSpotOnMap(poi, showAll: true);
+        } else {
+          await map.flyTo(
+            CameraOptions(
+              center: Point(coordinates: Position(poi.longitude, poi.latitude)),
+              zoom: 15.5,
+            ),
+            MapAnimationOptions(duration: 600),
+          );
+        }
+        return;
+    }
+  }
+
   void _syncBannerAd() {
     if (!mounted) return;
     _bannerAds.sync(
@@ -1220,6 +1289,7 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
     unawaited(_restoreRouteEditAfterStyleReload());
     // Style (re)loads drop the shown saved hike layers too.
     unawaited(_restoreShownHikeAfterStyleLoad());
+    unawaited(_consumePendingMapFocus());
     unawaited(_restoreCampingTripAfterStyleLoad());
     if (_standWindConesEnabled || _activeHuntingSpot != null) {
       unawaited(_refreshStandWindCones());

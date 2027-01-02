@@ -389,7 +389,17 @@ class BackupImportResult {
   final Map<String, int> added;
   final Map<String, int> skipped;
   final int photosRestored;
-  const BackupImportResult(this.added, this.skipped, this.photosRestored);
+
+  /// Resolved local record IDs per domain from a share import (both newly
+  /// added and already-present duplicates), used to open the item on the map.
+  final Map<String, List<String>> resolvedIds;
+
+  const BackupImportResult(
+    this.added,
+    this.skipped,
+    this.photosRestored, {
+    this.resolvedIds = const {},
+  });
 }
 
 /// Thrown by a test hook to simulate the app being killed mid-restore: the
@@ -1327,7 +1337,16 @@ class BackupService {
       added['hunting_spots'] = applied;
       skipped['hunting_spots'] = (skipped['hunting_spots'] ?? 0) + combined;
     }
-    return BackupImportResult(added, skipped, result.photosRestored);
+    final resolvedIds = <String, List<String>>{
+      for (final e in remap.entries)
+        if (e.value.isNotEmpty) e.key: e.value.values.toList(),
+    };
+    return BackupImportResult(
+      added,
+      skipped,
+      result.photosRestored,
+      resolvedIds: resolvedIds,
+    );
   }
 
   Future<BackupImportResult> _apply(
