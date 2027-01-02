@@ -13,6 +13,7 @@ import '../../models/hike_track.dart';
 import '../../models/hunting_spot.dart';
 import '../../models/plant_result.dart';
 import '../../models/poi.dart';
+import '../../models/stand_group.dart';
 import '../../models/waypoint_folder.dart';
 import '../../models/saved_line.dart';
 import '../../models/track_result.dart';
@@ -29,6 +30,8 @@ void decodeListRecord(String domain, Map<String, dynamic> r) {
   switch (domain) {
     case 'waypoint_folders':
       WaypointFolder.fromJson(r);
+    case 'stand_groups':
+      StandGroup.fromJson(r);
     case 'waypoints':
       Poi.fromJson(r);
     case 'track_ids':

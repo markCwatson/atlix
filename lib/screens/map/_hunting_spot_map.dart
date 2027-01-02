@@ -20,6 +20,7 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
   /// Opens [stand]'s full hunting spot on the map, closing the tools menu.
   /// When [showAll] is true, forces every spot visibility toggle ON.
   Future<void> _openHuntingSpotOnMap(Poi stand, {bool showAll = false}) async {
+    await _closeStandGroupMapView(redraw: false);
     _abandonSpotCardFlow();
     _closeMapMenu();
     _cancelPoiMove();
@@ -614,6 +615,7 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
           onMinimizedChanged: (v) => _spotCardAssets.cardMinimized = v,
           thermalsEnabled: _thermalsEnabled,
           onToggleThermals: () => unawaited(_toggleThermalsOverlay()),
+        onManageGroups: () => unawaited(_openStandGroupPickerForActiveStand()),
           walkInProfile: _spotCardAssets.walkInProfile,
           walkInElevationLoading: _spotCardAssets.walkInElevationLoading,
           onShowWalkInDetails: _activeHuntingSpotWalkIn == null

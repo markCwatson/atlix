@@ -95,6 +95,12 @@ class BackupDomains {
       key: 'folders',
     ),
     BackupListDomain(
+      id: 'stand_groups',
+      label: 'Stand groups',
+      box: 'stand_groups',
+      key: 'groups',
+    ),
+    BackupListDomain(
       id: 'waypoints',
       label: 'Waypoints',
       box: 'poi_pins',
