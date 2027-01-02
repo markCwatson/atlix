@@ -82,6 +82,15 @@ void main() {
     await putList('waypoint_folders', 'folders', [
       waypointFolderJson('folder-1', name: 'North 40'),
     ]);
+    await putList('stand_groups', 'groups', [
+      {
+        'id': 'group-1',
+        'name': 'North Ridge Area',
+        'standPoiIds': ['wp-1'],
+        'createdAt': '2026-12-30T10:00:00.000Z',
+        'updatedAt': '2026-12-30T10:00:00.000Z',
+      },
+    ]);
     await putList('poi_pins', 'pins', [
       {
         ...poiJson(
