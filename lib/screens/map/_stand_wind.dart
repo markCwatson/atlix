@@ -127,9 +127,10 @@ extension _MapScreenStandWind on _MapScreenState {
       _activeHuntingSpot != null && _activeHuntingSpotStand?.id == s.id;
 
   /// Scent cones: all stands when the Layers toggle is on; while a spot card
-  /// is open its stand follows the card's Cone toggle.
+  /// is open only its stand is shown (following the card's Cone toggle).
   bool _standConeShown(Poi s) {
     if (_isActiveSpotStand(s)) return _activeHuntingSpot!.visibility.showScentCone;
+    if (_activeHuntingSpot != null) return false;
     return _standWindConesEnabled;
   }
 
@@ -138,6 +139,7 @@ extension _MapScreenStandWind on _MapScreenState {
     if (_isActiveSpotStand(s)) {
       return _activeHuntingSpot!.visibility.showGoodWindTicks;
     }
+    if (_activeHuntingSpot != null) return false;
     return _standWindConesEnabled;
   }
 
@@ -582,6 +584,43 @@ extension _MapScreenStandWind on _MapScreenState {
               ),
             ),
           ],
+          const SizedBox(height: 8),
+          Builder(
+            builder: (_) {
+              final isFocusedAll =
+                  _activeHuntingSpotStand?.id == poi.id &&
+                  (_activeHuntingSpot?.visibility.allVisible ?? false);
+              return FilledButton.icon(
+                key: const ValueKey('stand-detail-show-all'),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  if (isFocusedAll) {
+                    unawaited(_closeHuntingSpotOnMap());
+                  } else {
+                    unawaited(_openHuntingSpotOnMap(poi, showAll: true));
+                  }
+                },
+                icon: Icon(
+                  isFocusedAll
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 16,
+                ),
+                label: Text(
+                  isFocusedAll
+                      ? 'Hide Stand Assets'
+                      : 'Show All for This Stand',
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: isFocusedAll
+                      ? Colors.white12
+                      : Colors.orangeAccent,
+                  foregroundColor: isFocusedAll ? Colors.white : Colors.black,
+                  visualDensity: VisualDensity.compact,
+                ),
+              );
+            },
+          ),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,

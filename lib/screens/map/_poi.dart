@@ -421,7 +421,11 @@ extension _MapScreenPoi on _MapScreenState {
         latitude: poi.latitude,
         longitude: poi.longitude,
         iconImage: iconImage,
-        iconSize: _waypointIconSize,
+        iconSize: poiIconSizeForHuntingSpot(
+          poi,
+          _activeHuntingSpot,
+          _waypointIconSize,
+        ),
       ),
     );
     if (annotation != null && (stale() || _poiPinHidden(poi))) {
@@ -808,6 +812,10 @@ extension _MapScreenPoi on _MapScreenState {
   }
 
   bool _poiPinHidden(Poi poi) {
+    final spot = _activeHuntingSpot;
+    if (spot != null && !isPoiVisibleForHuntingSpot(poi, spot)) {
+      return true;
+    }
     final shown = _campingTrip.shown;
     if (shown != null && !shown.trip.waypointIds.contains(poi.id)) {
       return true;

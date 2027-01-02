@@ -12,6 +12,10 @@ enum _SpotCardFlow { walkIn, measure, newPoi, shotTarget }
 
 class _SpotCardAssetState {
   bool assetsExpanded = false;
+  bool cardMinimized = false;
+  RouteProfile? walkInProfile;
+  bool walkInElevationLoading = false;
+  int walkInElevationGen = 0;
 
   /// Flow that hid the card, if any.
   _SpotCardFlow? flow;

@@ -13,11 +13,11 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
   static const _spotBallisticSrc = 'hunting-spot-ballistic-src';
   static const _spotBallisticLayer = 'hunting-spot-ballistic-line';
   static const _spotRingSrc = 'hunting-spot-ring-src';
-  static const _spotRingLayer = 'hunting-spot-ring-circle';
   static const _emptyFc = '{"type":"FeatureCollection","features":[]}';
 
   /// Opens [stand]'s full hunting spot on the map, closing the tools menu.
-  Future<void> _openHuntingSpotOnMap(Poi stand) async {
+  /// When [showAll] is true, forces every spot visibility toggle ON.
+  Future<void> _openHuntingSpotOnMap(Poi stand, {bool showAll = false}) async {
     _abandonSpotCardFlow();
     _closeMapMenu();
     _cancelPoiMove();
@@ -25,8 +25,16 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
     if (_hikerTools.measure.active) _stopMeasureMode();
 
     final gen = ++_huntingSpotOpenGen;
-    final spot = await HuntingSpotService.instance.ensureSpotForStand(stand);
-    if (!mounted || spot == null || gen != _huntingSpotOpenGen) return;
+    final initialSpot = await HuntingSpotService.instance.ensureSpotForStand(stand);
+    if (!mounted || initialSpot == null || gen != _huntingSpotOpenGen) return;
+    final spot = (showAll && !initialSpot.visibility.allVisible)
+        ? (await HuntingSpotService.instance.updateVisibility(
+              initialSpot.id,
+              HuntingSpotVisibility.allOn,
+            ) ??
+            initialSpot)
+        : initialSpot;
+    if (!mounted || gen != _huntingSpotOpenGen) return;
     final allPois = await _poiService.loadAll();
     final windData = await _ensureStandWindWeather();
     // Closed, or another spot opened, while loading.
@@ -78,6 +86,7 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
       freshStand.longitude,
     );
 
+    _spotCardAssets.cardMinimized = false;
     setState(() {
       _activeHuntingSpot = spot;
       _activeHuntingSpotStand = freshStand;
@@ -89,7 +98,9 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
       _activeHuntingSpotSunTimes = sunTimes;
       _activeHuntingSpotUtcOffsetSec = weather?.utcOffsetSeconds;
     });
+    _loadActiveSpotWalkInElevation(walkIn);
 
+    await _redrawPoiPins();
     await _renderActiveHuntingSpotLayers();
     await _focusActiveHuntingSpotCamera();
   }
@@ -104,13 +115,23 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
       visibility,
     );
     if (!mounted || updated == null) return;
+    final pinsChanged =
+        spot.visibility.showParking != updated.visibility.showParking ||
+        spot.visibility.showLinkedPois != updated.visibility.showLinkedPois;
     setState(() => _activeHuntingSpot = updated);
+    if (pinsChanged) {
+      await _redrawPoiPins();
+    }
     await _renderActiveHuntingSpotLayers();
   }
 
   Future<void> _closeHuntingSpotOnMap() async {
     _huntingSpotOpenGen++;
     if (_activeHuntingSpot == null) return;
+    _spotCardAssets.cardMinimized = false;
+    _spotCardAssets.walkInProfile = null;
+    _spotCardAssets.walkInElevationLoading = false;
+    _spotCardAssets.walkInElevationGen++;
     setState(() {
       _activeHuntingSpot = null;
       _activeHuntingSpotStand = null;
@@ -122,6 +143,7 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
       _activeHuntingSpotSunTimes = null;
       _activeHuntingSpotUtcOffsetSec = null;
     });
+    await _redrawPoiPins();
     await _clearHuntingSpotMapLayers();
     if (_is3DEnabled) unawaited(_syncShotLines3d());
     // Put the cone and tick overlay back to what the Layers toggle says.
@@ -185,7 +207,77 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
             )
           : null;
     });
+    _loadActiveSpotWalkInElevation(walkIn);
+    await _redrawPoiPins();
     await _renderActiveHuntingSpotLayers();
+  }
+
+  void _loadActiveSpotWalkInElevation(GpxRoute? route) {
+    final assets = _spotCardAssets;
+    final gen = ++assets.walkInElevationGen;
+    if (route == null) {
+      assets.walkInProfile = null;
+      assets.walkInElevationLoading = false;
+      return;
+    }
+    final peek = StandRouteElevationLoader.instance.peekProfile(route);
+    if (peek != null) {
+      assets.walkInProfile = peek;
+      assets.walkInElevationLoading = false;
+      return;
+    }
+    assets.walkInProfile = RouteProfile.fromRoute(route);
+    assets.walkInElevationLoading = true;
+    unawaited(() async {
+      final loaded = await StandRouteElevationLoader.instance.loadProfile(route);
+      if (!mounted || gen != assets.walkInElevationGen) return;
+      setState(() {
+        assets.walkInProfile = loaded;
+        assets.walkInElevationLoading = false;
+      });
+    }());
+  }
+
+  Future<bool> _handleSpotWalkInRouteTap(MapContentGestureContext gesture) async {
+    final map = _mapboxMap;
+    final spot = _activeHuntingSpot;
+    final walkIn = _activeHuntingSpotWalkIn;
+    if (map == null || spot == null || walkIn == null || !spot.visibility.showWalkInRoute) {
+      return false;
+    }
+    try {
+      final pt = gesture.touchPosition;
+      const r = 18.0;
+      final hits = await map.queryRenderedFeatures(
+        RenderedQueryGeometry.fromScreenBox(
+          ScreenBox(
+            min: ScreenCoordinate(x: pt.x - r, y: pt.y - r),
+            max: ScreenCoordinate(x: pt.x + r, y: pt.y + r),
+          ),
+        ),
+        RenderedQueryOptions(layerIds: [_spotWalkInLayer], filter: null),
+      );
+      if (hits.isNotEmpty && mounted) {
+        _showActiveSpotWalkInDetails();
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  void _showActiveSpotWalkInDetails() {
+    final walkIn = _activeHuntingSpotWalkIn;
+    if (walkIn == null || !mounted) return;
+    unawaited(
+      showStandRouteDetailSheet(
+        context,
+        route: walkIn,
+        profile: _spotCardAssets.walkInProfile,
+        loadingElevation: _spotCardAssets.walkInElevationLoading,
+        onFocusRoute: () => unawaited(_flyToGpxRoute(walkIn)),
+        onEditRoute: () => unawaited(_spotCardPlanWalkIn(existing: walkIn)),
+      ),
+    );
   }
 
   Future<void> _focusActiveHuntingSpotCamera() async {
@@ -345,33 +437,8 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
       }
     }
 
-    // 5. Highlight rings for parking & linked POIs
-    final ringFeatures = <Map<String, dynamic>>[];
-    if (vis.showParking && _activeHuntingSpotParking != null) {
-      ringFeatures.add({
-        'type': 'Feature',
-        'properties': {'color': '#4FC3F7'},
-        'geometry': {
-          'type': 'Point',
-          'coordinates': [
-            _activeHuntingSpotParking!.longitude,
-            _activeHuntingSpotParking!.latitude,
-          ],
-        },
-      });
-    }
-    if (vis.showLinkedPois) {
-      for (final p in _activeHuntingSpotLinkedPois) {
-        ringFeatures.add({
-          'type': 'Feature',
-          'properties': {'color': '#FFD54F'},
-          'geometry': {
-            'type': 'Point',
-            'coordinates': [p.longitude, p.latitude],
-          },
-        });
-      }
-    }
+    // Non-associated waypoints are hidden and stand assets are emphasized via
+    // icon sizing in _poi.dart rather than drawing rings around pins.
 
     final style = map.style;
     await _upsertSpotLineLayer(
@@ -398,12 +465,12 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
       color: 0xFFFF7043,
       width: 3.0,
     );
-    await _upsertSpotRingLayer(
-      style,
-      _spotRingSrc,
-      _spotRingLayer,
-      jsonEncode({'type': 'FeatureCollection', 'features': ringFeatures}),
-    );
+    // Clear any legacy ring layer features if present.
+    try {
+      if (await style.styleSourceExists(_spotRingSrc)) {
+        await style.setStyleSourceProperty(_spotRingSrc, 'data', _emptyFc);
+      }
+    } catch (_) {}
     // 3D: lift the spot's saved ballistic lines into the air.
     if (_is3DEnabled) unawaited(_syncShotLines3d());
   }
@@ -436,35 +503,6 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
       }
     } catch (e) {
       debugPrint('[HuntingSpotMap] line layer $layerId failed: $e');
-    }
-  }
-
-  Future<void> _upsertSpotRingLayer(
-    StyleManager style,
-    String srcId,
-    String layerId,
-    String geoJson,
-  ) async {
-    try {
-      if (await style.styleSourceExists(srcId)) {
-        await style.setStyleSourceProperty(srcId, 'data', geoJson);
-      } else {
-        await style.addSource(GeoJsonSource(id: srcId, data: geoJson));
-      }
-      if (!await style.styleLayerExists(layerId)) {
-        await style.addLayer(
-          CircleLayer(
-            id: layerId,
-            sourceId: srcId,
-            circleRadius: 16.0,
-            circleColor: 0x00000000,
-            circleStrokeWidth: 3.0,
-            circleStrokeColorExpression: ['get', 'color'],
-          ),
-        );
-      }
-    } catch (e) {
-      debugPrint('[HuntingSpotMap] ring layer $layerId failed: $e');
     }
   }
 
@@ -524,6 +562,15 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
           onClose: () => unawaited(_closeHuntingSpotOnMap()),
           initiallyExpanded: _spotCardAssets.assetsExpanded,
           onExpandedChanged: (v) => _spotCardAssets.assetsExpanded = v,
+          initiallyMinimized: _spotCardAssets.cardMinimized,
+          onMinimizedChanged: (v) => _spotCardAssets.cardMinimized = v,
+          thermalsEnabled: _thermalsEnabled,
+          onToggleThermals: () => unawaited(_toggleThermalsOverlay()),
+          walkInProfile: _spotCardAssets.walkInProfile,
+          walkInElevationLoading: _spotCardAssets.walkInElevationLoading,
+          onShowWalkInDetails: _activeHuntingSpotWalkIn == null
+              ? null
+              : _showActiveSpotWalkInDetails,
           onAddWalkIn: () => unawaited(_spotCardPlanWalkIn()),
           onEditWalkIn: () => unawaited(
             _spotCardPlanWalkIn(existing: _activeHuntingSpotWalkIn),
