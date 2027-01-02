@@ -17,13 +17,6 @@ extension _MapScreenThermals3D on _MapScreenState {
   static String _t3dArrowLayer(String kind) => 'atlix-thermal3d-arrow-$kind';
   static String _w3dLayer(int bucket) => 'atlix-wind3d-flow-$bucket';
 
-  static const Map<String, List<int>> _t3dRgb = {
-    'rising': [255, 152, 0],
-    'falling': [56, 189, 248],
-    'switching': [192, 132, 252],
-    'wind': [248, 250, 252],
-  };
-
   static const List<double> _t3dBucketOpacity = [0.7, 0.88, 1.0];
 
   bool get _windOverlayOn => _windEnabled && _windField != null;
@@ -39,11 +32,22 @@ extension _MapScreenThermals3D on _MapScreenState {
     );
     if (want != _drapedFlowActive) {
       setState(() => _drapedFlowActive = want);
+      if (!want) {
+        _thermalProjection.value = null;
+      } else {
+        _scheduleThermalProjectionRefresh();
+        _scheduleDrapedVisibleGroundCheck();
+      }
       // The thermal field is sized for the view it was built in: the flat
       // view's field only covers the middle of a pitched view, and the
       // pitched field spreads 2D streaks thin. Rebuild it for the new mode.
       _rebuildThermalFieldForDrapedSwitch();
-      if (want) _scheduleDrapedVisibleGroundCheck();
+    } else if (!want || !_thermalsEnabled) {
+      if (_thermalProjection.value != null) {
+        _thermalProjection.value = null;
+      }
+    } else {
+      _scheduleThermalProjectionRefresh();
     }
     unawaited(_syncDrapedFlowLayers());
   }
@@ -183,18 +187,14 @@ extension _MapScreenThermals3D on _MapScreenState {
       zoom: _thermalCamera.value.zoom,
       windOverlayOn: _windOverlayOn,
     );
-    final thermalsWanted = plan.thermals;
+    // Thermals now render through ThermalOverlay projected onto 3D terrain so
+    // 3D matches 2D visually; remove any legacy draped thermal line layers.
     final windWanted = plan.wind;
     try {
-      if (thermalsWanted || windWanted) {
+      if (windWanted) {
         await _refreshDrapedVisibleGround(map);
       }
-      if (thermalsWanted) {
-        await _ensureThermal3dLayers(style);
-        await _pushThermal3dData(style);
-      } else {
-        await _removeLayersAndSource(style, _thermal3dLayerIds, _t3dSource);
-      }
+      await _removeLayersAndSource(style, _thermal3dLayerIds, _t3dSource);
       if (windWanted) {
         await _ensureWind3dLayers(style);
         await _pushWind3dData(style, resetBounds: true);
@@ -261,56 +261,6 @@ extension _MapScreenThermals3D on _MapScreenState {
   ];
 
 
-  Future<void> _ensureThermal3dLayers(StyleManager style) async {
-    if (!await style.styleSourceExists(_t3dSource)) {
-      await style.addSource(
-        GeoJsonSource(
-          id: _t3dSource,
-          data: kEmptyFeatureCollection,
-          lineMetrics: true,
-        ),
-      );
-    }
-    for (final k in _t3dKinds) {
-      final rgb = _t3dRgb[k]!;
-      for (int b = 0; b < _t3dBuckets; b++) {
-        final id = _t3dFlowLayer(k, b);
-        if (await style.styleLayerExists(id)) continue;
-        final op = _t3dBucketOpacity[b];
-        await style.addLayer(
-          LineLayer(
-            id: id,
-            sourceId: _t3dSource,
-            filter: _bucketFilter(k, b),
-            lineCap: LineCap.ROUND,
-            lineJoin: LineJoin.ROUND,
-            lineWidthExpression: _t3dWidth(k == 'wind' ? 2.6 : 3.2),
-            // Solid colour: always renders, unlike line-gradient when the
-            // source has no line metrics. Per-streak fading comes from the
-            // opacity buckets.
-            lineColor: (0xFF << 24) | (rgb[0] << 16) | (rgb[1] << 8) | rgb[2],
-            lineOpacity: op,
-          ),
-        );
-      }
-      final aid = _t3dArrowLayer(k);
-      if (!await style.styleLayerExists(aid)) {
-        await style.addLayer(
-          LineLayer(
-            id: aid,
-            sourceId: _t3dSource,
-            filter: ['==', ['get', 'k'], k],
-            lineCap: LineCap.ROUND,
-            lineJoin: LineJoin.ROUND,
-            lineWidthExpression: _t3dWidth(2.6),
-            lineColor: (0xFF << 24) | (rgb[0] << 16) | (rgb[1] << 8) | rgb[2],
-            lineOpacity: 0.9,
-          ),
-        );
-      }
-    }
-  }
-
   Future<void> _ensureWind3dLayers(StyleManager style) async {
     if (!await style.styleSourceExists(_w3dSource)) {
       await style.addSource(
@@ -338,50 +288,6 @@ extension _MapScreenThermals3D on _MapScreenState {
           lineOpacity: op,
         ),
       );
-    }
-  }
-
-  /// Adds the opacity bucket to each feature (property b is not needed;
-  /// the bucket is derived from a in the filter).
-  Future<void> _pushThermal3dData(StyleManager style) async {
-    final field = _thermalField;
-    if (field == null) return;
-    final cam = _thermalCamera.value;
-    final arrows = _thermalDisplayMode == ThermalDisplayMode.arrows;
-    final String data;
-    if (arrows) {
-      data = _thermal3dFlow.arrowsGeoJson(field, cam.zoom);
-    } else {
-      // Flow is anchored to the Arrows grid, not free particles, so the
-      // streaks cover the same ground Arrows does from near to the horizon.
-      data = _thermal3dFlow.gridFlowGeoJson(
-        field,
-        cam.zoom,
-        zoomAlpha: ThermalModel.zoomOpacity(cam.zoom),
-      );
-    }
-    if (!await style.styleSourceExists(_t3dSource)) return;
-    await style.setStyleSourceProperty(_t3dSource, 'data', data);
-    // Show only the layers for the current mode.
-    for (final k in _t3dKinds) {
-      for (int b = 0; b < _t3dBuckets; b++) {
-        final id = _t3dFlowLayer(k, b);
-        if (await style.styleLayerExists(id)) {
-          await style.setStyleLayerProperty(
-            id,
-            'visibility',
-            arrows ? 'none' : 'visible',
-          );
-        }
-      }
-      final aid = _t3dArrowLayer(k);
-      if (await style.styleLayerExists(aid)) {
-        await style.setStyleLayerProperty(
-          aid,
-          'visibility',
-          arrows ? 'visible' : 'none',
-        );
-      }
     }
   }
 
@@ -429,11 +335,7 @@ extension _MapScreenThermals3D on _MapScreenState {
 
   bool get _drapedAnimating {
     if (!_drapedFlowActive || !_appResumed) return false;
-    final thermalsFlow =
-        _thermalsEnabled &&
-        _thermalDisplayMode == ThermalDisplayMode.animated &&
-        _thermalField != null;
-    return thermalsFlow || _windOverlayOn;
+    return _windOverlayOn;
   }
 
   void _syncDrapedFlowTimer() {
@@ -466,20 +368,6 @@ extension _MapScreenThermals3D on _MapScreenState {
       _drapedLastTick = now;
       final style = map.style;
       final cam = _thermalCamera.value;
-      final field = _thermalField;
-      if (_thermalsEnabled &&
-          _thermalDisplayMode == ThermalDisplayMode.animated &&
-          field != null) {
-        _thermal3dFlow.stepGridFlow(dt);
-        final data = _thermal3dFlow.gridFlowGeoJson(
-          field,
-          cam.zoom,
-          zoomAlpha: ThermalModel.zoomOpacity(cam.zoom),
-        );
-        if (await style.styleSourceExists(_t3dSource)) {
-          await style.setStyleSourceProperty(_t3dSource, 'data', data);
-        }
-      }
       final wf = _windField;
       if (_windOverlayOn && wf != null) {
         _updateDrapedWindBounds();
@@ -514,7 +402,89 @@ extension _MapScreenThermals3D on _MapScreenState {
       currentlyDraped: _drapedFlowActive,
     );
     if (draped != _drapedFlowActive) _syncDrapedFlowMode();
-    if (_drapedFlowActive) _scheduleDrapedVisibleGroundCheck();
+    if (_drapedFlowActive) {
+      if (_thermalsEnabled) _scheduleThermalProjectionRefresh();
+      _scheduleDrapedVisibleGroundCheck();
+    }
+  }
+
+  /// Coalesced refresh of the 3D terrain projection grid via a single batched
+  /// Mapbox `pixelsForCoordinates` call. At most one call is in flight at a
+  /// time; camera moves arriving mid-flight trigger one immediate follow-up.
+  void _scheduleThermalProjectionRefresh() {
+    if (!_drapedFlowActive || !_thermalsEnabled || !mounted) {
+      if (_thermalProjection.value != null) {
+        _thermalProjection.value = null;
+      }
+      return;
+    }
+    if (_thermalProjBusy) {
+      _thermalProjAgain = true;
+      return;
+    }
+    unawaited(_runThermalProjectionLoop());
+  }
+
+  Future<void> _runThermalProjectionLoop() async {
+    if (_thermalProjBusy) return;
+    _thermalProjBusy = true;
+    try {
+      do {
+        _thermalProjAgain = false;
+        await _computeThermalProjectionOnce();
+      } while (_thermalProjAgain &&
+          mounted &&
+          _drapedFlowActive &&
+          _thermalsEnabled);
+    } finally {
+      _thermalProjBusy = false;
+    }
+  }
+
+  Future<void> _computeThermalProjectionOnce() async {
+    final map = _mapboxMap;
+    final field = _thermalField;
+    if (map == null ||
+        field == null ||
+        !mounted ||
+        !_drapedFlowActive ||
+        !_thermalsEnabled) {
+      return;
+    }
+    final size = MediaQuery.maybeOf(context)?.size ?? const Size(390, 844);
+    const cols = 17;
+    const rows = 17;
+    final samplePts = ThermalProjectionGrid.sampleLonLatPoints(
+      field,
+      cols: cols,
+      rows: rows,
+    );
+    try {
+      final screenCoords = await map.pixelsForCoordinates([
+        for (final pt in samplePts)
+          Point(coordinates: Position(pt.$1, pt.$2)),
+      ]);
+      if (!mounted || !_drapedFlowActive || !_thermalsEnabled) return;
+      final points = <(double, double)?>[
+        for (final sc in screenCoords)
+          sc == null ? null : (sc.x.toDouble(), sc.y.toDouble()),
+      ];
+      final grid = ThermalProjectionGrid.fromScreenPoints(
+        minMx: field.minMx,
+        maxMx: field.maxMx,
+        minMy: field.minMy,
+        maxMy: field.maxMy,
+        cols: cols,
+        rows: rows,
+        viewportWidth: size.width,
+        viewportHeight: size.height,
+        flatWorldPx: _thermalCamera.value.worldPx,
+        points: points,
+      );
+      _thermalProjection.value = grid.hasVisibleCells ? grid : null;
+    } catch (e) {
+      debugPrint('[Thermals3D] projection grid failed: $e');
+    }
   }
 
   /// Style reloads drop custom sources and layers: re-add them if needed.
@@ -544,7 +514,6 @@ extension _MapScreenThermals3D on _MapScreenState {
       final y0 = latToMercatorY(ne.lat.toDouble());
       final y1 = latToMercatorY(sw.lat.toDouble());
       if (![x0, x1, y0, y1].every((v) => v.isFinite)) return;
-      _thermal3dFlow.setSpawnBounds(x0, x1, y0, y1);
       final size = mounted
           ? (MediaQuery.maybeOf(context)?.size ?? const Size(390, 844))
           : const Size(390, 844);

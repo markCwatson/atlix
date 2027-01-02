@@ -179,7 +179,7 @@ void main() {
       expect(ranked[0].huntForecast, isNotNull);
     });
 
-    test('generates valid GeoJSON scent cone polygons pointing downwind', () {
+    test('generates valid GeoJSON scent cone gradient polygons pointing downwind', () {
       final oak = _stand('1', 'Oak Ridge', goodWinds: ['N']);
       // Wind FROM North (0 deg) blows South (180 deg) -> cone latitude < stand lat.
       final rating = StandWindService.rateStand(
@@ -190,17 +190,64 @@ void main() {
       final fc = jsonDecode(StandWindService.scentConesGeoJson([rating]))
           as Map<String, dynamic>;
       final features = fc['features'] as List;
-      expect(features.length, 1);
-      final feat = features.first as Map<String, dynamic>;
-      expect(feat['properties']['status'], 'good');
-      final ring = (feat['geometry']['coordinates'] as List).first as List;
+      expect(features.length, StandWindService.scentConeBands.length);
+
+      // Outermost band carries the outline flag; inner bands do not.
+      final outer = features.first as Map<String, dynamic>;
+      final core = features.last as Map<String, dynamic>;
+      expect(outer['properties']['status'], 'good');
+      expect(outer['properties']['outline'], isTrue);
+      expect(outer['properties']['band'], 0);
+      expect(core['properties']['outline'], isFalse);
+      expect(core['properties']['band'], StandWindService.scentConeBands.length - 1);
+
+      final outerRing = (outer['geometry']['coordinates'] as List).first as List;
+      final coreRing = (core['geometry']['coordinates'] as List).first as List;
       // Origin and closing point match stand coordinates.
-      expect(ring.first[0], closeTo(oak.longitude, 1e-6));
-      expect(ring.first[1], closeTo(oak.latitude, 1e-6));
-      expect(ring.last[0], closeTo(oak.longitude, 1e-6));
+      expect(outerRing.first[0], closeTo(oak.longitude, 1e-6));
+      expect(outerRing.first[1], closeTo(oak.latitude, 1e-6));
+      expect(outerRing.last[0], closeTo(oak.longitude, 1e-6));
       // Midpoint of arc is south of stand.
-      final mid = ring[ring.length ~/ 2] as List;
-      expect((mid[1] as num).toDouble(), lessThan(oak.latitude));
+      final outerMid = outerRing[outerRing.length ~/ 2] as List;
+      final coreMid = coreRing[coreRing.length ~/ 2] as List;
+      expect((outerMid[1] as num).toDouble(), lessThan(oak.latitude));
+      // Core band is strictly narrower in longitude and shorter in reach than outer.
+      double lonSpan(List ring) {
+        final lons = [for (final p in ring) (p[0] as num).toDouble()];
+        return lons.reduce((a, b) => a > b ? a : b) -
+            lons.reduce((a, b) => a < b ? a : b);
+      }
+      expect(lonSpan(coreRing), lessThan(lonSpan(outerRing) * 0.2));
+      expect((coreMid[1] as num).toDouble(), greaterThan((outerMid[1] as num).toDouble()));
+
+      // Cumulative opacity at core is much denser than the dispersed outer edge.
+      double remain = 1.0;
+      for (final f in features) {
+        remain *= 1.0 - ((f as Map<String, dynamic>)['properties']['opacity'] as num).toDouble();
+      }
+      final coreAlpha = 1.0 - remain;
+      final outerAlpha = (outer['properties']['opacity'] as num).toDouble();
+      expect(outerAlpha, lessThan(0.12));
+      expect(coreAlpha, greaterThan(0.45));
+    });
+
+    test('scent cone gradient is strictly darker at the downwind core for every status', () {
+      double luminance(String hex) {
+        final r = int.parse(hex.substring(1, 3), radix: 16) / 255.0;
+        final g = int.parse(hex.substring(3, 5), radix: 16) / 255.0;
+        final b = int.parse(hex.substring(5, 7), radix: 16) / 255.0;
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      }
+
+      for (final status in StandWindStatus.values) {
+        final edgeHex = StandWindService.scentConeBandColor(status, 0.0);
+        final midHex = StandWindService.scentConeBandColor(status, 0.5);
+        final coreHex = StandWindService.scentConeBandColor(status, 1.0);
+        expect(edgeHex, matches(RegExp(r'^#[0-9A-F]{6}$')));
+        expect(coreHex, matches(RegExp(r'^#[0-9A-F]{6}$')));
+        expect(luminance(coreHex), lessThan(luminance(midHex)), reason: status.name);
+        expect(luminance(midHex), lessThan(luminance(edgeHex)), reason: status.name);
+      }
     });
   });
 

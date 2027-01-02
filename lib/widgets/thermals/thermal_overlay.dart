@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart';
 import '../../services/low_power_prefs.dart';
 import '../../services/thermals/thermal_dem_service.dart';
 import '../../services/thermals/thermal_model.dart';
+import '../../services/thermals/thermal_projection_grid.dart';
 
 /// Animated particle-streak and static-arrows overlay for terrain thermals
 /// and ground wind, locked to the Mapbox camera via [cameraListenable].
@@ -23,8 +24,16 @@ class ThermalOverlay extends StatefulWidget {
   /// ticker when false.
   final bool appResumed;
 
-  /// True while thermals are drawn by terrain-draped Mapbox layers (pitched
-  /// or 3D view). The flat Canvas overlay draws nothing then.
+  /// Optional 3D terrain projection mesh for pitched / 3D views. When
+  /// [requireProjection] is true, positions and flow vectors are projected
+  /// through this mesh so streaks match 2D styling while sitting on 3D terrain.
+  final ValueListenable<ThermalProjectionGrid?>? projectionListenable;
+
+  /// True in pitched / 3D views where flat Mercator projection must not be
+  /// used (waits for [projectionListenable] to supply a terrain mesh).
+  final bool requireProjection;
+
+  /// True to hide the Canvas overlay completely.
   final bool hidden;
 
   const ThermalOverlay({
@@ -32,6 +41,8 @@ class ThermalOverlay extends StatefulWidget {
     required this.mode,
     required this.field,
     required this.cameraListenable,
+    this.projectionListenable,
+    this.requireProjection = false,
     this.appResumed = true,
     this.hidden = false,
   });
@@ -58,6 +69,8 @@ class _ThermalOverlayState extends State<ThermalOverlay>
     with SingleTickerProviderStateMixin {
   static const int _normalParticles = 1800;
   static const int _lowPowerParticles = 850;
+  static const int _normal3dParticles = 750;
+  static const int _lowPower3dParticles = 380;
 
   late final Ticker _ticker;
   final _ThermalFrameNotifier _frame = _ThermalFrameNotifier();
@@ -74,11 +87,15 @@ class _ThermalOverlayState extends State<ThermalOverlay>
   Int32List _coreCol = Int32List(0);
   Uint16List _indices = Uint16List(0);
 
+  ThermalProjectionGrid? get _activeProjection =>
+      widget.requireProjection ? widget.projectionListenable?.value : null;
+
   @override
   void initState() {
     super.initState();
     _ticker = createTicker(_onTick);
     widget.cameraListenable.addListener(_onCameraChanged);
+    widget.projectionListenable?.addListener(_onProjectionChanged);
     LowPowerPrefs.instance.addListener(_onLowPowerChanged);
     _reconcileParticles();
     _syncTicker();
@@ -91,8 +108,16 @@ class _ThermalOverlayState extends State<ThermalOverlay>
       old.cameraListenable.removeListener(_onCameraChanged);
       widget.cameraListenable.addListener(_onCameraChanged);
     }
-    if (old.field != widget.field || old.mode != widget.mode) {
-      _reconcileParticles();
+    if (old.projectionListenable != widget.projectionListenable) {
+      old.projectionListenable?.removeListener(_onProjectionChanged);
+      widget.projectionListenable?.addListener(_onProjectionChanged);
+    }
+    if (old.field != widget.field ||
+        old.mode != widget.mode ||
+        old.requireProjection != widget.requireProjection) {
+      _reconcileParticles(
+        forceResize: old.requireProjection != widget.requireProjection,
+      );
     }
     _syncTicker();
     _frame.fire();
@@ -101,6 +126,7 @@ class _ThermalOverlayState extends State<ThermalOverlay>
   @override
   void dispose() {
     widget.cameraListenable.removeListener(_onCameraChanged);
+    widget.projectionListenable?.removeListener(_onProjectionChanged);
     LowPowerPrefs.instance.removeListener(_onLowPowerChanged);
     _ticker.dispose();
     _frame.dispose();
@@ -108,6 +134,27 @@ class _ThermalOverlayState extends State<ThermalOverlay>
   }
 
   void _onCameraChanged() {
+    _syncTicker();
+    _frame.fire();
+  }
+
+  void _onProjectionChanged() {
+    final proj = _activeProjection;
+    final field = widget.field;
+    if (proj != null && proj.hasVisibleCells && field != null && _particles.isNotEmpty) {
+      // Respawn any particles that fell outside the newly visible 3D terrain.
+      for (int i = 0; i < _particles.length; i++) {
+        final p = _particles[i];
+        final pt = proj.project(p.mx, p.my);
+        if (pt == null ||
+            pt.$1 < -36 ||
+            pt.$2 < -36 ||
+            pt.$1 > proj.viewportWidth + 36 ||
+            pt.$2 > proj.viewportHeight + 36) {
+          _respawn(p, field, randomAge: true, index: i, total: _particles.length);
+        }
+      }
+    }
     _syncTicker();
     _frame.fire();
   }
@@ -161,8 +208,13 @@ class _ThermalOverlayState extends State<ThermalOverlay>
     final field = widget.field;
     if (field == null || widget.mode != ThermalDisplayMode.animated) return;
 
-    final target =
-        LowPowerPrefs.instance.enabled ? _lowPowerParticles : _normalParticles;
+    final target = widget.requireProjection
+        ? (LowPowerPrefs.instance.enabled
+              ? _lowPower3dParticles
+              : _normal3dParticles)
+        : (LowPowerPrefs.instance.enabled
+              ? _lowPowerParticles
+              : _normalParticles);
     _ensureBuffers(target);
 
     final needReseed =
@@ -203,10 +255,17 @@ class _ThermalOverlayState extends State<ThermalOverlay>
     int? index,
     int? total,
   }) {
-    final spanX = field.maxMx - field.minMx;
-    final spanY = field.maxMy - field.minMy;
-    p.mx = field.minMx + _rng.nextDouble() * spanX;
-    p.my = field.minMy + _rng.nextDouble() * spanY;
+    final proj = _activeProjection;
+    final sampled = proj?.sampleVisibleMercator(_rng);
+    if (sampled != null) {
+      p.mx = sampled.$1;
+      p.my = sampled.$2;
+    } else {
+      final spanX = field.maxMx - field.minMx;
+      final spanY = field.maxMy - field.minMy;
+      p.mx = field.minMx + _rng.nextDouble() * spanX;
+      p.my = field.minMy + _rng.nextDouble() * spanY;
+    }
     p.maxAge = 1.6 + _rng.nextDouble() * 1.8;
     p.age = randomAge ? _rng.nextDouble() * p.maxAge : 0.0;
     if (index != null && total != null && total > 0) {
@@ -231,6 +290,8 @@ class _ThermalOverlayState extends State<ThermalOverlay>
 
     final cam = widget.cameraListenable.value;
     final worldPx = cam.worldPx;
+    final proj = _activeProjection;
+    if (widget.requireProjection && proj == null) return;
 
     for (int i = 0; i < _particles.length; i++) {
       final p = _particles[i];
@@ -238,6 +299,18 @@ class _ThermalOverlayState extends State<ThermalOverlay>
       if (p.age >= p.maxAge || !field.containsMercator(p.mx, p.my)) {
         _respawn(p, field, randomAge: false);
         continue;
+      }
+
+      if (proj != null) {
+        final pt = proj.project(p.mx, p.my);
+        if (pt == null ||
+            pt.$1 < -40 ||
+            pt.$2 < -40 ||
+            pt.$1 > proj.viewportWidth + 40 ||
+            pt.$2 > proj.viewportHeight + 40) {
+          _respawn(p, field, randomAge: false);
+          continue;
+        }
       }
 
       final flow = field.sampleMercator(p.mx, p.my);
@@ -258,7 +331,8 @@ class _ThermalOverlayState extends State<ThermalOverlay>
       // Web Mercator units so particles stay anchored to the terrain.
       final pxPerSec = (p.isWind ? 24.0 + speed * 14.0 : 18.0 + speed * 28.0)
           .clamp(14.0, 96.0);
-      final stepM = (pxPerSec * dt) / worldPx;
+      final localPx = proj != null ? proj.localPxPerMercator(p.mx, p.my) : worldPx;
+      final stepM = (pxPerSec * dt) / localPx;
       final inv = 1.0 / speed;
       p.mx += (vx * inv) * stepM;
       p.my -= (vy * inv) * stepM; // North is decreasing Mercator Y
@@ -285,6 +359,8 @@ class _ThermalOverlayState extends State<ThermalOverlay>
                 mode: widget.mode,
                 field: widget.field!,
                 cameraListenable: widget.cameraListenable,
+                projectionListenable: widget.projectionListenable,
+                requireProjection: widget.requireProjection,
                 particles: _particles,
                 haloPos: _haloPos,
                 haloCol: _haloCol,
@@ -336,6 +412,8 @@ class _ThermalPainter extends CustomPainter {
   final ThermalDisplayMode mode;
   final ThermalField field;
   final ValueListenable<ThermalCamera> cameraListenable;
+  final ValueListenable<ThermalProjectionGrid?>? projectionListenable;
+  final bool requireProjection;
   final List<_ThermalParticle> particles;
   final Float32List haloPos;
   final Int32List haloCol;
@@ -350,6 +428,8 @@ class _ThermalPainter extends CustomPainter {
     required this.mode,
     required this.field,
     required this.cameraListenable,
+    required this.projectionListenable,
+    required this.requireProjection,
     required this.particles,
     required this.haloPos,
     required this.haloCol,
@@ -365,12 +445,15 @@ class _ThermalPainter extends CustomPainter {
     final zoomAlpha = ThermalModel.zoomOpacity(cam.zoom);
     if (zoomAlpha <= 0.01 || size.isEmpty) return;
 
-    _paintPoolingGlow(canvas, size, cam, zoomAlpha);
+    final proj = requireProjection ? projectionListenable?.value : null;
+    if (requireProjection && proj == null) return;
+
+    _paintPoolingGlow(canvas, size, cam, proj, zoomAlpha);
 
     if (mode == ThermalDisplayMode.animated) {
-      _paintAnimatedStreaks(canvas, size, cam, zoomAlpha);
+      _paintAnimatedStreaks(canvas, size, cam, proj, zoomAlpha);
     } else if (mode == ThermalDisplayMode.arrows) {
-      _paintStaticArrows(canvas, size, cam, zoomAlpha);
+      _paintStaticArrows(canvas, size, cam, proj, zoomAlpha);
     }
   }
 
@@ -378,6 +461,7 @@ class _ThermalPainter extends CustomPainter {
     Canvas canvas,
     Size size,
     ThermalCamera cam,
+    ThermalProjectionGrid? proj,
     double zoomAlpha,
   ) {
     if (!field.hasTerrain) return;
@@ -391,7 +475,18 @@ class _ThermalPainter extends CustomPainter {
         final pVal = field.pool[j * field.nx + i];
         if (pVal < 0.14) continue;
         final mx = field.minMx + i * field.stepMx;
-        final (sx, sy) = cam.mercatorToScreen(mx, my, size.width, size.height);
+        final double sx;
+        final double sy;
+        if (proj != null) {
+          final pt = proj.project(mx, my);
+          if (pt == null) continue;
+          sx = pt.$1;
+          sy = pt.$2;
+        } else {
+          final pt = cam.mercatorToScreen(mx, my, size.width, size.height);
+          sx = pt.$1;
+          sy = pt.$2;
+        }
         if (sx < -radius ||
             sy < -radius ||
             sx > size.width + radius ||
@@ -409,6 +504,7 @@ class _ThermalPainter extends CustomPainter {
     Canvas canvas,
     Size size,
     ThermalCamera cam,
+    ThermalProjectionGrid? proj,
     double zoomAlpha,
   ) {
     final w = size.width;
@@ -430,15 +526,32 @@ class _ThermalPainter extends CustomPainter {
       final speed = _hypot(vx, vy);
       if (speed < 0.05) continue;
 
-      final (sx, sy) = cam.mercatorToScreen(p.mx, p.my, w, h);
-      if (sx < -36 || sy < -36 || sx > w + 36 || sy > h + 36) continue;
-
-      // Rotate world velocity (East = +x, North = -y in screen coords) by -bearing.
       final inv = 1.0 / speed;
       final worldDx = vx * inv;
       final worldDy = -vy * inv;
-      final dirX = worldDx * cosB - worldDy * sinB;
-      final dirY = worldDx * sinB + worldDy * cosB;
+
+      final double sx;
+      final double sy;
+      final double dirX;
+      final double dirY;
+      final double scale;
+      if (proj != null) {
+        final pv = proj.projectVector(p.mx, p.my, worldDx, worldDy);
+        if (pv == null) continue;
+        sx = pv.x;
+        sy = pv.y;
+        dirX = pv.dirX;
+        dirY = pv.dirY;
+        scale = pv.scale;
+      } else {
+        final pt = cam.mercatorToScreen(p.mx, p.my, w, h);
+        sx = pt.$1;
+        sy = pt.$2;
+        dirX = worldDx * cosB - worldDy * sinB;
+        dirY = worldDx * sinB + worldDy * cosB;
+        scale = 1.0;
+      }
+      if (sx < -36 || sy < -36 || sx > w + 36 || sy > h + 36) continue;
 
       // Smooth fade-in and fade-out over particle lifetime.
       final lifeFrac = (p.age / p.maxAge).clamp(0.0, 1.0);
@@ -449,11 +562,13 @@ class _ThermalPainter extends CustomPainter {
       final alpha = (env * strength * zoomAlpha).clamp(0.0, 1.0);
       if (alpha < 0.03) continue;
 
-      final len = p.isWind
+      final baseLen = p.isWind
           ? (14.0 + speed * 3.2).clamp(14.0, 34.0)
           : (12.0 + speed * 11.0).clamp(12.0, 32.0);
-      final halfCore = p.isWind ? 1.05 : 1.35;
-      final halfHalo = halfCore + 1.0;
+      final len = baseLen * scale;
+      final widthScale = 0.78 + 0.22 * scale;
+      final halfCore = (p.isWind ? 1.05 : 1.35) * widthScale;
+      final halfHalo = halfCore + 1.0 * widthScale;
 
       // Perpendicular vector.
       final px = -dirY;
@@ -538,6 +653,7 @@ class _ThermalPainter extends CustomPainter {
     Canvas canvas,
     Size size,
     ThermalCamera cam,
+    ThermalProjectionGrid? proj,
     double zoomAlpha,
   ) {
     final w = size.width;
@@ -548,7 +664,10 @@ class _ThermalPainter extends CustomPainter {
 
     // Choose grid stride so arrows are spaced roughly 44–56 px apart.
     final cellPx = field.stepMx * cam.worldPx;
-    final stride = (48.0 / math.max(cellPx, 1.0)).round().clamp(1, 6);
+    final stride = proj != null
+        ? 1
+        : (48.0 / math.max(cellPx, 1.0)).round().clamp(1, 6);
+    final occupied = proj != null ? <int>{} : null;
 
     final haloPaint = Paint()
       ..color = Colors.black.withValues(alpha: 0.45 * zoomAlpha)
@@ -565,9 +684,6 @@ class _ThermalPainter extends CustomPainter {
       final my = field.minMy + j * field.stepMy;
       for (int i = 1; i < field.nx - 1; i += stride) {
         final mx = field.minMx + i * field.stepMx;
-        final (sx, sy) = cam.mercatorToScreen(mx, my, w, h);
-        if (sx < -24 || sy < -24 || sx > w + 24 || sy > h + 24) continue;
-
         final q = j * field.nx + i;
         final tvx = field.tx[q];
         final tvy = field.ty[q];
@@ -586,10 +702,36 @@ class _ThermalPainter extends CustomPainter {
         final inv = 1.0 / spd;
         final worldDx = vx * inv;
         final worldDy = -vy * inv;
-        final dirX = worldDx * cosB - worldDy * sinB;
-        final dirY = worldDx * sinB + worldDy * cosB;
 
-        final len = (12.0 + spd * 7.5).clamp(12.0, 26.0);
+        final double sx;
+        final double sy;
+        final double dirX;
+        final double dirY;
+        final double scale;
+        if (proj != null) {
+          final pv = proj.projectVector(mx, my, worldDx, worldDy);
+          if (pv == null) continue;
+          sx = pv.x;
+          sy = pv.y;
+          dirX = pv.dirX;
+          dirY = pv.dirY;
+          scale = pv.scale;
+        } else {
+          final pt = cam.mercatorToScreen(mx, my, w, h);
+          sx = pt.$1;
+          sy = pt.$2;
+          dirX = worldDx * cosB - worldDy * sinB;
+          dirY = worldDx * sinB + worldDy * cosB;
+          scale = 1.0;
+        }
+        if (sx < -24 || sy < -24 || sx > w + 24 || sy > h + 24) continue;
+
+        if (occupied != null) {
+          final cellKey = (sx ~/ 44) * 10000 + (sy ~/ 44);
+          if (!occupied.add(cellKey)) continue;
+        }
+
+        final len = (12.0 + spd * 7.5).clamp(12.0, 26.0) * scale;
         final p1 = Offset(sx - dirX * len * 0.5, sy - dirY * len * 0.5);
         final p2 = Offset(sx + dirX * len * 0.5, sy + dirY * len * 0.5);
 
@@ -642,6 +784,8 @@ class _ThermalPainter extends CustomPainter {
   bool shouldRepaint(_ThermalPainter old) =>
       old.mode != mode ||
       old.field != field ||
+      old.requireProjection != requireProjection ||
+      old.projectionListenable != projectionListenable ||
       old.particles != particles;
 }
 

@@ -312,6 +312,41 @@ class StandWindService {
   /// thermals flow field), any non-null bearing it returns for a stand's
   /// coordinates replaces the pure-wind downwind bearing so the cone reflects
   /// blended wind + thermal scent drift.
+  /// Nested concentric plume bands for a scent cone, ordered outermost to
+  /// innermost. Stacking overlapping bands avoids anti-aliasing seams while
+  /// making scent darkest and most concentrated along the downwind centre line
+  /// and softly dispersed toward the edges and far tip.
+  static const List<
+      ({double spreadFrac, double reachFrac, double opacity, double shade})>
+  scentConeBands = [
+    (spreadFrac: 1.00, reachFrac: 1.00, opacity: 0.07, shade: 0.00),
+    (spreadFrac: 0.86, reachFrac: 0.96, opacity: 0.07, shade: 0.14),
+    (spreadFrac: 0.72, reachFrac: 0.91, opacity: 0.08, shade: 0.29),
+    (spreadFrac: 0.58, reachFrac: 0.85, opacity: 0.09, shade: 0.43),
+    (spreadFrac: 0.44, reachFrac: 0.78, opacity: 0.10, shade: 0.57),
+    (spreadFrac: 0.31, reachFrac: 0.70, opacity: 0.11, shade: 0.71),
+    (spreadFrac: 0.19, reachFrac: 0.61, opacity: 0.12, shade: 0.86),
+    (spreadFrac: 0.09, reachFrac: 0.50, opacity: 0.14, shade: 1.00),
+  ];
+
+  /// Interpolated hex colour for a scent-cone gradient band: lighter/dispersed
+  /// at [shade] == 0.0 (outer edge) and darker/concentrated at [shade] == 1.0
+  /// (downwind centre line), tuned to stay legible over satellite imagery.
+  static String scentConeBandColor(StandWindStatus status, double shade) {
+    final t = shade.clamp(0.0, 1.0);
+    final ((int, int, int) outer, (int, int, int) core) = switch (status) {
+      StandWindStatus.good => ((0x66, 0xBB, 0x6A), (0x1B, 0x5E, 0x20)),
+      StandWindStatus.marginal => ((0xFF, 0xD5, 0x4F), (0xE6, 0x51, 0x00)),
+      StandWindStatus.bad => ((0xEF, 0x53, 0x50), (0x99, 0x1B, 0x1B)),
+      StandWindStatus.unconfigured => ((0x4F, 0xC3, 0xF7), (0x01, 0x57, 0x9B)),
+    };
+    final r = (outer.$1 + (core.$1 - outer.$1) * t).round().clamp(0, 255);
+    final g = (outer.$2 + (core.$2 - outer.$2) * t).round().clamp(0, 255);
+    final b = (outer.$3 + (core.$3 - outer.$3) * t).round().clamp(0, 255);
+    String hex(int v) => v.toRadixString(16).padLeft(2, '0').toUpperCase();
+    return '#${hex(r)}${hex(g)}${hex(b)}';
+  }
+
   static String scentConesGeoJson(
     List<StandWindRating> ratings, {
     double? Function(double lat, double lon)? scentBearingOverride,
@@ -323,25 +358,32 @@ class StandWindService {
       final downwind =
           scentBearingOverride?.call(r.stand.latitude, r.stand.longitude) ??
           r.downwindDeg;
-      final coords = _wedgeRing(
-        lat: r.stand.latitude,
-        lon: r.stand.longitude,
-        centerBearingDeg: downwind,
-        halfSpreadDeg: halfSpread,
-        radiusMeters: reach,
-        arcSteps: 16,
-      );
-      features.add({
-        'type': 'Feature',
-        'properties': {
-          'id': r.stand.id,
-          'status': r.status.name,
-        },
-        'geometry': {
-          'type': 'Polygon',
-          'coordinates': [coords],
-        },
-      });
+      for (var i = 0; i < scentConeBands.length; i++) {
+        final band = scentConeBands[i];
+        final coords = _wedgeRing(
+          lat: r.stand.latitude,
+          lon: r.stand.longitude,
+          centerBearingDeg: downwind,
+          halfSpreadDeg: halfSpread * band.spreadFrac,
+          radiusMeters: reach * band.reachFrac,
+          arcSteps: (12 + 8 * band.spreadFrac).round(),
+        );
+        features.add({
+          'type': 'Feature',
+          'properties': {
+            'id': r.stand.id,
+            'status': r.status.name,
+            'band': i,
+            'opacity': band.opacity,
+            'color': scentConeBandColor(r.status, band.shade),
+            'outline': i == 0,
+          },
+          'geometry': {
+            'type': 'Polygon',
+            'coordinates': [coords],
+          },
+        });
+      }
     }
     return jsonEncode({'type': 'FeatureCollection', 'features': features});
   }
