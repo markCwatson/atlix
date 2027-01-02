@@ -149,29 +149,44 @@ class MeasureController extends ChangeNotifier {
     _selected = null;
     _selectingPoint = false;
     if (initialPoints != null) {
-      for (final p in initialPoints) {
-        final entry = _Entry(_nextId++, MeasurePoint(p.lat, p.lon));
-        if (p.elevationMeters != null) {
-          entry.elevation = p.elevationMeters;
-        }
-        _entries.add(entry);
-      }
-      // Look up elevation for endpoints/key vertices when missing (throttled
-      // to avoid flooding online lookups on dense walking polylines).
-      final missing = [for (final e in _entries) if (e.elevation == null) e];
-      if (missing.length <= 25) {
-        for (final e in missing) {
-          _fetchElevation(e);
-        }
-      } else {
-        final step = (missing.length / 20).ceil();
-        for (var i = 0; i < missing.length; i += step) {
-          _fetchElevation(missing[i]);
-        }
-        if (missing.last.elevation == null) _fetchElevation(missing.last);
-      }
+      _loadEntries(initialPoints);
     }
     _notify();
+  }
+
+  /// Replaces the current route points while staying in the active mode
+  /// (used when auto-planning a walk-in route from the Route Builder).
+  void replacePoints(Iterable<GpxPoint> points) {
+    if (!_active) return;
+    _entries.clear();
+    _selected = null;
+    _selectingPoint = false;
+    _loadEntries(points);
+    _notify();
+  }
+
+  void _loadEntries(Iterable<GpxPoint> points) {
+    for (final p in points) {
+      final entry = _Entry(_nextId++, MeasurePoint(p.lat, p.lon));
+      if (p.elevationMeters != null) {
+        entry.elevation = p.elevationMeters;
+      }
+      _entries.add(entry);
+    }
+    // Look up elevation for endpoints/key vertices when missing (throttled
+    // to avoid flooding online lookups on dense walking polylines).
+    final missing = [for (final e in _entries) if (e.elevation == null) e];
+    if (missing.length <= 25) {
+      for (final e in missing) {
+        _fetchElevation(e);
+      }
+    } else {
+      final step = (missing.length / 20).ceil();
+      for (var i = 0; i < missing.length; i += step) {
+        _fetchElevation(missing[i]);
+      }
+      if (missing.last.elevation == null) _fetchElevation(missing.last);
+    }
   }
 
   /// Turns the current measurement into a route plan, keeping the points.

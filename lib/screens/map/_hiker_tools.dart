@@ -136,6 +136,10 @@ extension _MapScreenHikerTools on _MapScreenState {
                   controller: m,
                   onSave: _saveBuiltRoute,
                   onClose: _stopMeasureMode,
+                  onAutoPlan: m.targetPoiId != null
+                      ? () => unawaited(_autoPlanWalkInRoute())
+                      : null,
+                  autoPlanLoading: _spotCardAssets.planningWalkIn,
                 )
               : MeasurePanel(
                   controller: m,

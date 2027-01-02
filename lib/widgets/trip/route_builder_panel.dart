@@ -13,12 +13,16 @@ class RouteBuilderPanel extends StatelessWidget {
   final MeasureController controller;
   final VoidCallback onSave;
   final VoidCallback onClose;
+  final VoidCallback? onAutoPlan;
+  final bool autoPlanLoading;
 
   const RouteBuilderPanel({
     super.key,
     required this.controller,
     required this.onSave,
     required this.onClose,
+    this.onAutoPlan,
+    this.autoPlanLoading = false,
   });
 
   @override
@@ -91,6 +95,14 @@ class RouteBuilderPanel extends StatelessWidget {
               Wrap(
                 spacing: 4,
                 children: [
+                  if (c.targetPoiId != null && onAutoPlan != null)
+                    _chip(
+                      'route-auto-plan',
+                      Icons.alt_route,
+                      autoPlanLoading ? 'Planning…' : 'Auto route',
+                      autoPlanLoading ? null : onAutoPlan,
+                      color: Colors.lightBlueAccent,
+                    ),
                   if (count > 0)
                     _chip(
                       'route-edit-point',
@@ -149,10 +161,15 @@ class RouteBuilderPanel extends StatelessWidget {
       );
     }
     if (count < 2) {
+      final isWalkIn = controller.targetPoiName != null;
       return Text(
         count == 0
-            ? 'Tap the map to add route points'
-            : 'Tap the next point · long-press a point to move it',
+            ? (isWalkIn
+                  ? 'Tap the map to place your starting point, or use Auto route'
+                  : 'Tap the map to add route points')
+            : (isWalkIn
+                  ? 'Tap the next point, or tap Auto route from this point'
+                  : 'Tap the next point · long-press a point to move it'),
         style: secondary,
       );
     }
