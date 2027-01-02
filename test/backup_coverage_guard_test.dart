@@ -44,6 +44,7 @@ const _notShareable = <String, String>{
   'weapon_profiles': 'Personal firearm profiles',
   'shotgun_calibrations': 'Personal pattern calibrations',
   'weather_profiles': 'Short-lived saved forecasts',
+  'stand_groups': 'Local hunting-area stand groupings; individual stands are shared directly',
   'settings': 'Personal preferences must never change a friend\'s app',
 };
 

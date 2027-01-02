@@ -183,6 +183,18 @@ void main() {
         'folders',
         jsonEncode([waypointFolderJson('folder-1', name: 'North 40')]),
       );
+      await (await Hive.openBox<String>('stand_groups')).put(
+        'groups',
+        jsonEncode([
+          {
+            'id': 'group-1',
+            'name': 'North Ridge Area',
+            'standPoiIds': ['poi-stand-1'],
+            'createdAt': '2026-12-30T10:00:00.000Z',
+            'updatedAt': '2026-12-30T10:00:00.000Z',
+          },
+        ]),
+      );
       await (await Hive.openBox<String>('poi_pins')).put(
         'pins',
         jsonEncode(pois),
