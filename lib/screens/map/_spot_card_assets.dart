@@ -189,8 +189,6 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
     _closeMapMenu();
     _cancelPoiMove();
     _cancelSpotParkingPick();
-    final gen = _huntingSpotOpenGen;
-
     List<GpxPoint>? initial;
     String message;
     if (existing != null && !redraw && existing.points.length >= 2) {
@@ -198,43 +196,9 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
       message =
           'Editing the walk-in to ${stand.displayName}. Tap or long-press points to adjust, then Save.';
     } else {
-      final parking = _activeHuntingSpotParking;
-      final fromLat = parking?.latitude ?? _effectiveLat;
-      final fromLon = parking?.longitude ?? _effectiveLon;
-      if (fromLat != null && fromLon != null) {
-        final WalkInPlanResult plan;
-        a.planningWalkIn = true;
-        try {
-          plan = await WalkInRoutePlanner.buildRoute(
-            fromLat: fromLat,
-            fromLon: fromLon,
-            stand: stand,
-          );
-        } finally {
-          a.planningWalkIn = false;
-        }
-        if (!mounted) return;
-        // The hunter closed this card, opened another stand or started a
-        // different action while the route was loading.
-        if (gen != _huntingSpotOpenGen ||
-            _activeHuntingSpotStand?.id != stand.id ||
-            a.flow != null ||
-            a.parkingPick ||
-            _spotParkingPickStand != null ||
-            _spotWindPickActive ||
-            _hikerTools.measure.active) {
-          return;
-        }
-        initial = plan.points;
-        final start = parking != null ? 'parking' : 'your location';
-        message = plan.usedWalkingDirections
-            ? 'Walk-in from $start to ${stand.displayName} ready. Adjust points, then Save.'
-            : 'Offline woods route from $start to ${stand.displayName}. Tap the map to shape it, then Save.';
-      } else {
-        initial = [GpxPoint(lat: stand.latitude, lon: stand.longitude)];
-        message =
-            'Tap the map to draw your walk-in route to ${stand.displayName}.';
-      }
+      initial = null;
+      message =
+          'Tap the map to place your starting point for ${stand.displayName}, or tap Auto route.';
     }
     a.returnStandId = stand.id;
     a.editingWalkInId = existing?.id;
@@ -247,6 +211,105 @@ extension _MapScreenSpotCardAssets on _MapScreenState {
       initialPoints: initial,
     );
     if (mounted) AppNotification.info(context, message);
+  }
+
+  /// Auto-plans a walk-in route to the active planner's target stand from
+  /// either the first dropped point or the user's current location.
+  Future<void> _autoPlanWalkInRoute() async {
+    final m = _hikerTools.measure;
+    final a = _spotCardAssets;
+    if (!m.isPlanning || a.planningWalkIn) return;
+    final targetId = m.targetPoiId;
+    if (targetId == null) return;
+    final stand = (_activeHuntingSpotStand?.id == targetId
+            ? _activeHuntingSpotStand
+            : null) ??
+        _activeHuntingSpotLinkedPois.where((p) => p.id == targetId).firstOrNull;
+    if (stand == null) return;
+
+    final hasFirst = m.points.isNotEmpty;
+    final hasGps = _effectiveLat != null && _effectiveLon != null;
+    if (!hasFirst && !hasGps) {
+      if (mounted) {
+        AppNotification.info(
+          context,
+          'Tap a starting point on the map first (no GPS location available).',
+        );
+      }
+      return;
+    }
+
+    late final double fromLat;
+    late final double fromLon;
+    late final String startLabel;
+    if (hasFirst && hasGps) {
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: const Key('walkin-auto-origin-dialog'),
+          title: const Text('Auto-plan walk-in route'),
+          content: const Text(
+            'Choose where to start the automatic route to this stand:',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              key: const Key('walkin-auto-from-gps'),
+              onPressed: () => Navigator.pop(ctx, 'gps'),
+              child: const Text('Current location'),
+            ),
+            FilledButton(
+              key: const Key('walkin-auto-from-first'),
+              onPressed: () => Navigator.pop(ctx, 'first'),
+              child: const Text('First point'),
+            ),
+          ],
+        ),
+      );
+      if (choice == null || !mounted || !m.isPlanning) return;
+      if (choice == 'first') {
+        fromLat = m.points.first.lat;
+        fromLon = m.points.first.lon;
+        startLabel = 'your first point';
+      } else {
+        fromLat = _effectiveLat!;
+        fromLon = _effectiveLon!;
+        startLabel = 'your location';
+      }
+    } else if (hasFirst) {
+      fromLat = m.points.first.lat;
+      fromLon = m.points.first.lon;
+      startLabel = 'your first point';
+    } else {
+      fromLat = _effectiveLat!;
+      fromLon = _effectiveLon!;
+      startLabel = 'your location';
+    }
+
+    a.planningWalkIn = true;
+    if (mounted) setState(() {});
+    final WalkInPlanResult plan;
+    try {
+      plan = await WalkInRoutePlanner.buildRoute(
+        fromLat: fromLat,
+        fromLon: fromLon,
+        stand: stand,
+      );
+    } finally {
+      a.planningWalkIn = false;
+      if (mounted) setState(() {});
+    }
+    if (!mounted || !m.isPlanning || m.targetPoiId != stand.id) return;
+    m.replacePoints(plan.points);
+    AppNotification.info(
+      context,
+      plan.usedWalkingDirections
+          ? 'Walk-in from $startLabel to ${stand.displayName} ready. Adjust points, then Save.'
+          : 'Offline woods route from $startLabel to ${stand.displayName}. Tap the map to shape it, then Save.',
+    );
   }
 
   /// Runs one card save at a time so a double tap cannot create duplicates.
