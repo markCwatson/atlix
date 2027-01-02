@@ -14,6 +14,9 @@ class _GpxMapLayer {
   /// Last [GpxRouteState.showSeq] the map framed the route for.
   int framedShowSeq = 0;
 
+  /// Monotonic counter for camera fits so stale delayed re-fits cancel cleanly.
+  int fitSeq = 0;
+
   /// Last announced download (route id, status).
   (String, RouteDownloadStatus)? lastDownloadKey;
 
@@ -40,19 +43,29 @@ extension _MapScreenGpxRoute on _MapScreenState {
   _GpxMapLayer get _gpx => _gpxMapLayers[this] ??= _GpxMapLayer();
 
   /// Open the Routes list (from the Hike menu).
-  void _openGpxRoutes(BuildContext sheetContext) {
+  Future<void> _openGpxRoutes(BuildContext sheetContext) async {
+    final cubit = context.read<GpxRouteCubit>();
+    final beforeSeq = cubit.state.showSeq;
     Navigator.of(
       sheetContext,
       rootNavigator: true,
     ).popUntil((route) => route is! PopupRoute);
-    Navigator.of(context).push(
+    await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => BlocProvider.value(
-          value: context.read<GpxRouteCubit>(),
+          value: cubit,
           child: const GpxRoutesScreen(),
         ),
       ),
     );
+    if (!mounted) return;
+    final after = cubit.state;
+    final route = after.activeRoute;
+    if (route != null && after.visible && after.showSeq != beforeSeq) {
+      _noteStartupExplicitTarget();
+      _startupCamera.markUserMovedMap();
+      await _flyToGpxRoute(route);
+    }
   }
 
   /// Draw, replace or remove the route layers to match [state]. Calls that
@@ -95,6 +108,17 @@ extension _MapScreenGpxRoute on _MapScreenState {
     final draft = edit.active && edit.routeId == route.id
         ? edit.draft?.segments
         : null;
+    // A style reload (e.g. switching map style or 2D/3D) drops custom sources
+    // without clearing g.ready. Verify the source still exists before reusing.
+    if (g.ready) {
+      try {
+        if (!await map.style.styleSourceExists(_src)) {
+          g.ready = false;
+        }
+      } catch (_) {
+        g.ready = false;
+      }
+    }
     if (g.ready && g.routeId == route.id) {
       if (!identical(draft, g.drawnDraft)) {
         g.drawnDraft = draft;
@@ -252,7 +276,7 @@ extension _MapScreenGpxRoute on _MapScreenState {
 
   Future<void> _removeGpxLayers() async {
     final g = _gpx;
-    if (!g.ready || _mapboxMap == null) return;
+    if (_mapboxMap == null) return;
     final style = _mapboxMap!.style;
     for (final id in [_scrub, _pts, _line, _casing]) {
       try {
@@ -267,13 +291,62 @@ extension _MapScreenGpxRoute on _MapScreenState {
     g.ready = false;
   }
 
+  Future<CameraOptions> _gpxRouteCamera(
+    MapboxMap map,
+    RouteFitBounds bounds,
+    RouteFitPadding padding,
+  ) async {
+    var bearing = 0.0;
+    var pitch = 0.0;
+    if (_is3DEnabled) {
+      try {
+        final camState = await map.getCameraState();
+        bearing = camState.bearing;
+        pitch = camState.pitch;
+      } catch (_) {
+        pitch = 60.0;
+      }
+    }
+    final insets = MbxEdgeInsets(
+      top: padding.top,
+      left: padding.left,
+      bottom: padding.bottom,
+      right: padding.right,
+    );
+    try {
+      final camera = await map.cameraForCoordinateBounds(
+        CoordinateBounds(
+          southwest: Point(coordinates: Position(bounds.west, bounds.south)),
+          northeast: Point(coordinates: Position(bounds.east, bounds.north)),
+          infiniteBounds: false,
+        ),
+        insets,
+        bearing,
+        pitch,
+        RouteFit.maxZoom,
+        null,
+      );
+      if (camera.center != null) return camera;
+    } catch (e) {
+      debugPrint('[GpxRoute] cameraForCoordinateBounds failed: $e');
+    }
+    final (midLat, midLon) = RouteFit.centerOf(bounds);
+    return CameraOptions(
+      center: Point(coordinates: Position(midLon, midLat)),
+      zoom: 14.0,
+      bearing: bearing,
+      pitch: pitch,
+      padding: insets,
+    );
+  }
+
   /// Frame the whole route, clear of the top HUD, the bottom route card
-  /// and the side toggles. Uses the same cameraForCoordinateBounds fit as
-  /// the shown-hike framing.
+  /// and the side toggles, in both 2D and 3D.
   Future<void> _flyToGpxRoute(GpxRoute route) async {
     final map = _mapboxMap;
     final bounds = RouteFit.boundsOf(route);
     if (map == null || bounds == null || !mounted) return;
+    final fitSeq = ++_gpx.fitSeq;
     final mq = MediaQuery.of(context);
     final padding = RouteFit.padding(
       mapHeight: mq.size.height,
@@ -284,27 +357,44 @@ extension _MapScreenGpxRoute on _MapScreenState {
       cardBottom: mq.padding.bottom + 5,
     );
     try {
-      final camera = await map.cameraForCoordinateBounds(
-        CoordinateBounds(
-          southwest: Point(coordinates: Position(bounds.west, bounds.south)),
-          northeast: Point(coordinates: Position(bounds.east, bounds.north)),
-          infiniteBounds: false,
-        ),
-        MbxEdgeInsets(
-          top: padding.top,
-          left: padding.left,
-          bottom: padding.bottom,
-          right: padding.right,
-        ),
-        null,
-        null,
-        RouteFit.maxZoom,
-        null,
-      );
+      final camera = await _gpxRouteCamera(map, bounds, padding);
+      if (!mounted || fitSeq != _gpx.fitSeq) return;
       await map.flyTo(camera, MapAnimationOptions(duration: 1200));
     } catch (e) {
       debugPrint('[GpxRoute] fit failed: $e');
     }
+
+    // Selecting a route from a pushed screen (e.g. GpxRoutesScreen) can fire
+    // flyTo while the page transition is still animating away, causing iOS/Android
+    // Mapbox to drop the move. Re-check once the map is back on top.
+    final id = route.id;
+    unawaited(
+      Future<void>.delayed(const Duration(milliseconds: 650), () async {
+        if (!mounted || fitSeq != _gpx.fitSeq) return;
+        final st = context.read<GpxRouteCubit>().state;
+        if (st.activeRouteId != id || !st.visible) return;
+        if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+        final m = _mapboxMap;
+        if (m == null) return;
+        try {
+          final cur = await m.getCameraState();
+          final camLat = cur.center.coordinates.lat.toDouble();
+          final camLon = cur.center.coordinates.lng.toDouble();
+          if (!RouteFit.needsRefit(
+            camLat: camLat,
+            camLon: camLon,
+            bounds: bounds,
+          )) {
+            return;
+          }
+          final camera = await _gpxRouteCamera(m, bounds, padding);
+          if (!mounted || fitSeq != _gpx.fitSeq) return;
+          await m.flyTo(camera, MapAnimationOptions(duration: 800));
+        } catch (e) {
+          debugPrint('[GpxRoute] post-pop refit failed: $e');
+        }
+      }),
+    );
   }
 
   /// Highlight the point [distanceMeters] along the route (null clears it).
