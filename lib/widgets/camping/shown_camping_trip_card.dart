@@ -32,7 +32,7 @@ class ShownCampingTripCard extends StatelessWidget {
       bottom: bottom,
       left: 12,
       right: 12,
-      child: MapMenuCard(child: Center(
+      child: MapMenuCard(stackOrder: MapCardOrder.detail, child: Center(heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Material(

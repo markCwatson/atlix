@@ -535,7 +535,7 @@ extension _MapScreenHuntingSpotMap on _MapScreenState {
       right: 12,
       bottom: _floatingCardBottom(context),
       // Hidden (state kept) while a card-started asset flow owns the map.
-      child: MapMenuCard(child: MapFloatingBottomCard(maxHeight: _floatingCardMaxHeight(context), child: Offstage(
+      child: MapMenuCard(stackOrder: MapCardOrder.stand, child: MapFloatingBottomCard(maxHeight: _floatingCardMaxHeight(context), child: Offstage(
         offstage: _spotCardHiddenForFlow,
         child: HuntingSpotMapCard(
           spot: spot,

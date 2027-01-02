@@ -95,7 +95,7 @@ class ActiveCampingTripChip extends StatelessWidget {
       left: 68,
       right: 68,
       bottom: bottom,
-      child: MapMenuCard(child: Center(
+      child: MapMenuCard(stackOrder: MapCardOrder.detail, child: Center(heightFactor: 1,
         child: Material(
           key: const ValueKey('active-camping-chip'),
           color: Colors.black87,
