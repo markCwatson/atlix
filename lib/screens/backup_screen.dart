@@ -10,6 +10,7 @@ import '../services/backup/backup_intake.dart';
 import '../services/backup/backup_service.dart';
 import '../services/backup/share_data.dart';
 import '../widgets/app_restarter.dart';
+import '../services/pending_map_focus.dart';
 
 /// Minimum passphrase length for a backup.
 const backupMinPassphraseLength = 10;
@@ -612,7 +613,8 @@ class _BackupImportScreenState extends State<BackupImportScreen> {
       if (!mounted) return;
       setState(() => _busy = false);
       if (s.isShare) {
-        await showDialog<void>(
+        final focusTarget = PendingMapFocus.resolveFromShare(r.resolvedIds);
+        final showOnMap = await showDialog<bool>(
           context: context,
           barrierDismissible: false,
           builder: (ctx) => AlertDialog(
@@ -631,18 +633,39 @@ class _BackupImportScreenState extends State<BackupImportScreen> {
               ].join('\n'),
             ),
             actions: [
-              FilledButton(
-                key: const Key('share-import-done'),
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Done'),
-              ),
+              if (added == 0 && focusTarget != null) ...[
+                TextButton(
+                  key: const Key('share-import-done'),
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Done'),
+                ),
+                FilledButton.icon(
+                  key: const Key('share-import-show-on-map'),
+                  onPressed: () => Navigator.pop(ctx, true),
+                  icon: const Icon(Icons.map_outlined, size: 18),
+                  label: const Text('Show on map'),
+                ),
+              ] else
+                FilledButton(
+                  key: const Key('share-import-done'),
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Done'),
+                ),
             ],
           ),
         );
         if (!mounted) return;
         if (added == 0) {
-          Navigator.of(context).maybePop();
+          if (showOnMap == true && focusTarget != null) {
+            PendingMapFocus.request(focusTarget);
+            Navigator.of(context).popUntil((route) => route.isFirst);
+          } else {
+            Navigator.of(context).maybePop();
+          }
         } else {
+          if (focusTarget != null) {
+            PendingMapFocus.request(focusTarget);
+          }
           AppRestarter.restart(context);
         }
         return;
