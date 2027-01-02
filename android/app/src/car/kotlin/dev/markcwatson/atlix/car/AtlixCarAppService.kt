@@ -52,6 +52,52 @@ class CarMapRenderer(private val metricProvider: () -> Boolean) : MapboxCarMapOb
     var last: LatLon? = null
     var course = 0.0
     var onLocation: ((LatLon) -> Unit)? = null
+    var simulating = false
+        private set
+    private var realLocation: LatLon? = null
+
+    fun beginSimulatedDrive() {
+        if (simulating) return
+        realLocation = last
+        simulating = true
+        surface?.mapSurface?.location?.updateSettings { enabled = false }
+    }
+
+    fun setSimulatedLocation(here: LatLon) {
+        last?.let { if (CarGeo.distance(it, here) > 1) course = CarGeo.bearing(it, here) }
+        last = here
+        if (following) followCamera(Point.fromLngLat(here.lon, here.lat),
+            if (guidanceActive && guidanceFollow) guidancePadding else CarGuidanceView.Padding.ZERO)
+        draw()
+    }
+
+    internal fun onRealIndicatorPosition(here: LatLon) {
+        realLocation = here
+        if (simulating) return
+        last?.let { if (CarGeo.distance(it, here) > 3) course = CarGeo.bearing(it, here) }
+        last = here
+        if (following) {
+            val pad = if (guidanceActive && guidanceFollow) guidancePadding else CarGuidanceView.Padding.ZERO
+            followCamera(Point.fromLngLat(here.lon, here.lat), pad)
+        }
+        refreshGuidancePlacement()
+        onLocation?.invoke(here)
+    }
+
+    fun clearSimulatedDrive() {
+        if (!simulating) return
+        simulating = false
+        last = realLocation
+        surface?.mapSurface?.location?.updateSettings { enabled = true }
+        if (following && !guidanceActive) {
+            last?.let { l ->
+                surface?.mapSurface?.mapboxMap?.setCamera(
+                    CameraOptions.Builder().center(Point.fromLngLat(l.lon, l.lat)).zoom(15.0)
+                        .padding(paddingInsets(CarGuidanceView.Padding.ZERO)).build())
+            }
+        }
+        draw()
+    }
     private var circles: CircleAnnotationManager? = null
     private var lines: PolylineAnnotationManager? = null
     var guide: List<List<LatLon>> = emptyList()
@@ -142,21 +188,13 @@ class CarMapRenderer(private val metricProvider: () -> Boolean) : MapboxCarMapOb
             draw()
         }
         ms.location.updateSettings {
-            enabled = true
+            enabled = !simulating
             locationPuck = createDefault2DPuck(withBearing = true)
             puckBearingEnabled = true
             puckBearing = PuckBearing.COURSE
         }
         ms.location.addOnIndicatorPositionChangedListener { p ->
-            val here = LatLon(p.latitude(), p.longitude())
-            last?.let { if (CarGeo.distance(it, here) > 3) course = CarGeo.bearing(it, here) }
-            last = here
-            if (following) {
-                val pad = if (guidanceActive && guidanceFollow) guidancePadding else CarGuidanceView.Padding.ZERO
-                followCamera(p, pad)
-            }
-            refreshGuidancePlacement()
-            onLocation?.invoke(here)
+            onRealIndicatorPosition(LatLon(p.latitude(), p.longitude()))
         }
     }
 
@@ -206,6 +244,13 @@ class CarMapRenderer(private val metricProvider: () -> Boolean) : MapboxCarMapOb
                 m.create(CircleAnnotationOptions().withPoint(Point.fromLngLat(it.pos.lon, it.pos.lat))
                     .withCircleColor("#4CAF50").withCircleRadius(10.0)
                     .withCircleStrokeColor("#FFFFFF").withCircleStrokeWidth(3.0))
+            }
+            if (simulating) {
+                last?.let { here ->
+                    m.create(CircleAnnotationOptions().withPoint(Point.fromLngLat(here.lon, here.lat))
+                        .withCircleColor("#2196F3").withCircleRadius(10.0)
+                        .withCircleStrokeColor("#FFFFFF").withCircleStrokeWidth(3.0))
+                }
             }
         }
         lines?.let { m ->
@@ -413,6 +458,131 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
     private var phoneTargetId: String? = null
     private var phoneTripDismissedId: String? = null
     private var endingFromPhone = false
+    private var navStarted = false
+
+    // Google Play review mode: only enabled by Android Auto's host callback.
+    private val autoDriveHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var autoDriveEnabled = false
+    private var autoDriveRunning = false
+    private var autoDriveDestroyed = false
+    private var autoDrivePath: List<LatLon> = emptyList()
+    private var autoDriveRoute: CarRouteData? = null
+    private var autoDriveAlong = 0.0
+    private var autoDriveSpeed = 15.0
+    private var autoDriveWait = 0
+    private val autoDriveTick = object : Runnable {
+        override fun run() {
+            if (!autoDriveEnabled || !autoDriveRunning || autoDriveDestroyed || target == null) return
+            if (advanceAutoDrive()) autoDriveHandler.postDelayed(this, 1000L)
+            else autoDriveRunning = false
+        }
+    }
+
+    private fun startAutoDrive() {
+        autoDriveHandler.removeCallbacks(autoDriveTick)
+        autoDriveRunning = autoDriveEnabled && !autoDriveDestroyed && target != null
+        autoDrivePath = emptyList()
+        autoDriveRoute = null
+        autoDriveAlong = 0.0
+        autoDriveWait = 0
+        if (autoDriveRunning) autoDriveHandler.post(autoDriveTick)
+    }
+
+    private fun stopAutoDrive() {
+        autoDriveHandler.removeCallbacks(autoDriveTick)
+        autoDriveRunning = false
+        autoDrivePath = emptyList()
+        autoDriveRoute = null
+        renderer.clearSimulatedDrive()
+    }
+
+    private fun interpolateDrive(a: LatLon, b: LatLon, fraction: Double): LatLon {
+        var deltaLon = b.lon - a.lon
+        if (deltaLon > 180) deltaLon -= 360
+        if (deltaLon < -180) deltaLon += 360
+        var lon = a.lon + deltaLon * fraction
+        if (lon > 180) lon -= 360
+        if (lon < -180) lon += 360
+        return LatLon(a.lat + (b.lat - a.lat) * fraction, lon)
+    }
+
+    /** Move along the chosen route when the host requests a simulated drive.
+     *  Returns false after reaching the destination. */
+    private fun advanceAutoDrive(): Boolean {
+        val t = target ?: return false
+        renderer.beginSimulatedDrive()
+        val here = renderer.last
+        if (here == null) {
+            val initial = route?.geometry?.firstOrNull()
+                ?: LatLon(if (t.pos.lat > 89.9) t.pos.lat - 0.005 else t.pos.lat + 0.005, t.pos.lon)
+            renderer.setSimulatedLocation(initial)
+            onLocation(initial)
+            return true
+        }
+        if (route == null) {
+            if (routeInFlight && autoDriveWait < 15) {
+                autoDriveWait++
+                return true
+            }
+            if (!routeInFlight && autoDriveWait == 0) {
+                autoDriveWait++
+                onLocation(here)
+                return true
+            }
+        }
+        if (autoDrivePath.isEmpty() || autoDriveRoute !== route) {
+            autoDriveRoute = route
+            val points = mutableListOf(here)
+            route?.geometry?.let { g ->
+                if (g.size >= 2) {
+                    val projection = CarGeo.project(here, g)
+                    val i = projection.segmentIndex.coerceIn(0, g.size - 2)
+                    val a = g[i]
+                    val b = g[i + 1]
+                    val k = kotlin.math.cos(Math.toRadians(here.lat))
+                    fun longitudeDelta(from: Double, to: Double): Double {
+                        var d = to - from
+                        if (d > 180) d -= 360
+                        if (d < -180) d += 360
+                        return d
+                    }
+                    val dx = longitudeDelta(a.lon, b.lon) * k
+                    val dy = b.lat - a.lat
+                    val denominator = dx * dx + dy * dy
+                    val f = if (denominator > 0) {
+                        ((longitudeDelta(a.lon, here.lon) * k * dx + (here.lat - a.lat) * dy) / denominator)
+                            .coerceIn(0.0, 1.0)
+                    } else 0.0
+                    points.add(interpolateDrive(a, b, f))
+                    points.addAll(g.drop(i + 1))
+                } else {
+                    points.addAll(g)
+                }
+            }
+            points.add(t.pos)
+            autoDrivePath = points
+            autoDriveAlong = 0.0
+            // Complete even a long route within about 30 seconds for review.
+            autoDriveSpeed = max(15.0, CarGeo.polylineLength(points) / 30.0)
+        }
+        val length = CarGeo.polylineLength(autoDrivePath)
+        autoDriveAlong = min(length, autoDriveAlong + autoDriveSpeed)
+        var remaining = autoDriveAlong
+        var next = autoDrivePath.last()
+        for (i in 0 until autoDrivePath.size - 1) {
+            val a = autoDrivePath[i]
+            val b = autoDrivePath[i + 1]
+            val segment = CarGeo.distance(a, b)
+            if (segment > 0 && remaining <= segment) {
+                next = interpolateDrive(a, b, (remaining / segment).coerceIn(0.0, 1.0))
+                break
+            }
+            remaining -= segment
+        }
+        renderer.setSimulatedLocation(next)
+        onLocation(next)
+        return autoDriveAlong < length
+    }
 
     init {
         // Pan gestures from the head unit move the map (handled by the
@@ -420,6 +590,13 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
         marker = "atlix-map"
         nav.setNavigationManagerCallback(object : NavigationManagerCallback {
             override fun onStopNavigation() = endNavigation()
+            override fun onAutoDriveEnabled() {
+                autoDriveHandler.post {
+                    if (autoDriveDestroyed) return@post
+                    autoDriveEnabled = true
+                    if (target != null && !autoDriveRunning) startAutoDrive()
+                }
+            }
         })
         CarBridge.addListener(listener)
         CarBridge.addPhoneListener(phoneListener)
@@ -429,9 +606,16 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
         renderer.onLocation = { onLocation(it) }
         lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
             override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) {
+                autoDriveDestroyed = true
+                autoDriveEnabled = false
+                stopAutoDrive()
                 CarBridge.removeListener(listener)
                 CarBridge.removePhoneListener(phoneListener)
-                if (target != null) nav.navigationEnded()
+                if (navStarted) {
+                    nav.navigationEnded()
+                    navStarted = false
+                }
+                nav.clearNavigationManagerCallback()
             }
         })
     }
@@ -454,14 +638,19 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
     }
 
     private fun startNavigationInternal(t: CarTarget, preloadedRoute: CarRouteData? = null) {
+        stopAutoDrive()
         CarBridge.cancelRouteRequests()
         target = t; route = preloadedRoute; step = null; stepIndex = 0
         pastRoadEnd = false; routeFresh = (preloadedRoute != null); routeInFlight = false
         nextRouteAttempt = 0L; resetRerouteTracking()
-        nav.navigationStarted()
+        if (!navStarted) {
+            nav.navigationStarted()
+            navStarted = true
+        }
         renderer.placeVehicleForGuidance()
         // Fetches the road route now, or on the first GPS fix if there is none yet.
         renderer.last?.let { onLocation(it) }
+        if (autoDriveEnabled) startAutoDrive()
         invalidate()
     }
 
@@ -569,6 +758,7 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
     }
 
     private fun endNavigation() {
+        stopAutoDrive()
         val hadTarget = target != null
         val wasFromPhone = sessionFromPhone
         if (hadTarget && !endingFromPhone && (wasFromPhone || CarBridge.phoneDirections.active)) {
@@ -576,7 +766,10 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
             CarBridge.notifyNavigationEnded()
         }
         sessionFromPhone = false
-        if (target != null) nav.navigationEnded()
+        if (navStarted) {
+            nav.navigationEnded()
+            navStarted = false
+        }
         target = null; route = null; step = null
         routeFresh = false; routeInFlight = false; pastRoadEnd = false
         CarBridge.cancelRouteRequests()
@@ -591,8 +784,30 @@ class CarMapScreen(ctx: CarContext, private val renderer: CarMapRenderer) : Scre
         // narrow card can drop "onto <road>".
         val variants = CarGuidanceView.instructionVariants(text)
         val cue = CarText.Builder(variants.first()).apply { variants.drop(1).forEach { addVariant(it) } }.build()
-        step = Step.Builder(cue).setManeuver(Maneuver.Builder(type).setIcon(iconOverride ?: icon).build()).build()
+        val builtStep = Step.Builder(cue).setManeuver(Maneuver.Builder(type).setIcon(iconOverride ?: icon).build()).build()
+        step = builtStep
         stepDistance = d; total = tot; seconds = secs
+        val t = target
+        if (navStarted && t != null) {
+            val remSecs = if (secs.isFinite() && secs >= 0.0) secs.toLong() else 0L
+            val arrive = DateTimeWithZone.create(System.currentTimeMillis() + remSecs * 1000L, TimeZone.getDefault())
+            val destEstimate = TravelEstimate.Builder(dist(tot), arrive)
+                .setRemainingTimeSeconds(remSecs)
+                .build()
+            val stepRemSecs = if (tot > 0.0 && d.isFinite() && d >= 0.0) {
+                (remSecs * (d / tot).coerceIn(0.0, 1.0)).toLong()
+            } else 0L
+            val stepArrive = DateTimeWithZone.create(System.currentTimeMillis() + stepRemSecs * 1000L, TimeZone.getDefault())
+            val stepEstimate = TravelEstimate.Builder(dist(d), stepArrive)
+                .setRemainingTimeSeconds(stepRemSecs)
+                .build()
+            val trip = Trip.Builder()
+                .addDestination(Destination.Builder().setName(t.name.ifBlank { "Destination" }).build(), destEstimate)
+                .addStep(builtStep, stepEstimate)
+                .setLoading(false)
+                .build()
+            nav.updateTrip(trip)
+        }
         invalidate()
     }
 
